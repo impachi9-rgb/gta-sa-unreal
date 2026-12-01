@@ -1158,6 +1158,16 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   buildings; docs/notes/stencil-shadows.ru.md) log `LogSaStencilShadows` every 5 s (`Stencil shadows:
   fx 2, N objects and M cars in the pool, V volume vertices, alpha A ...`); `-SaNoStencilShadows`
   turns them off for an A/B frame. Scenarios: `stencil-shadows-car`, `stencil-shadows-pole`.
+- The Modern sun (off by default; docs/notes/sun-light.ru.md, ADR 0155): `-SaSunLight` (or
+  `-SaGfx=light:sun`) adds one movable directional light with cascaded shadow maps, driven by the
+  timecycle, and draws the world, peds and cars with the lit copies of their materials that
+  `tools/ue_lit_materials.py` makes; the stencil shadows and the ped shadows are off while it is on.
+  `-SaSunShare=<0..1>` (0.4) is the lit share of the executable's colour, `-SaSunDirection=sky` takes
+  the visible sun above 10 degrees instead of the stencil shadow direction, `-SaSunShadowDistance=<m>`
+  (120) and `-SaSunCascades=<n>` (3) set the cascades, `-SaSunKeepExeShadows` keeps the
+  executable's shadows too (diagnostic). `LogSaSunLight` logs the options at start and every 5 s
+  `Sun light: travel x y z (stencil|sky), intensity, shadow, share; N of M tracked components lit,
+  ...; exe shadows off`. Scenario: `sun-light-grove`.
 
 Details and what is not ported: `docs/notes/ped-avoidance.ru.md`.
 
