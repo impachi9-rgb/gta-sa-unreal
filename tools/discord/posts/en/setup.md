@@ -9,7 +9,7 @@ The agent asks which path you want, installs what is missing, checks your `gta_s
 Gameplay ported from `gta_sa.exe` into the portable core, proven by oracles.
 • You need: Windows, your own GTA SA **1.0 US** (`gta_sa.exe` only), Git, Python 3.11+ with Unicorn and Capstone, CMake, Visual Studio 2022 Build Tools (C++).
 • No Unreal, no conversion, no cooking.
-• Setup: about 30 min once, mostly the VS Build Tools download. Build and test from a fresh clone: about 5.5 min on a Ryzen 7 7800X3D (10–20 min on 4–8 threads).
+• Setup: about 30 min once, mostly the VS Build Tools download. Build and test from a fresh clone: about 6 min on a Ryzen 7 7800X3D (10–20 min on 4–8 threads).
 • Then a small port with an oracle: typically 20–60 min of agent time.
 
 **Full path: the game**
