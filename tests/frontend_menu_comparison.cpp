@@ -43,6 +43,7 @@ struct FrontendMenuTestAccess {
     void Closing(const MenuInputs& in, const MenuWorld& world, Radar& radar) { menu.CheckForMenuClosing(in, world, radar); }
     void BeginFrontEnd() { menu.BeginFrontEnd(); }
     void SetGameLoaded() { menu.gameNotLoaded_ = false; }
+    MenuScreenItem Item(std::int8_t page, int index) const { return menu.screens_[page].items[index]; }
     void SetScroll(std::int8_t direction, float speed, std::uint8_t row) {
         menu.statsScrollDirection_ = direction;
         menu.statsScrollSpeed_ = speed;
@@ -225,6 +226,33 @@ struct Frontend {
 };
 
 void Behaviour() {
+    {
+        // Not in the executable: the port's "Graphics: Original / Modern" entry on the Options page
+        // (docs/notes/graphics-settings.ru.md), only when the host enables it.
+        Frontend plain;
+        Check(FrontendMenuTestAccess{plain.menu}.Item(kScreenOptions, 4).action == 2, "without the entry, Back is the fifth row");
+        Frontend game;
+        game.menu.EnableGraphicsEntry();
+        const MenuScreenItem entry = FrontendMenuTestAccess{game.menu}.Item(kScreenOptions, 4);
+        const MenuScreenItem back = FrontendMenuTestAccess{game.menu}.Item(kScreenOptions, 5);
+        Check(entry.action == 100 && entry.type == 12 && back.action == 2 && back.x == 490 && back.y == 380,
+              "the entry goes under Language, Back keeps its place");
+        game.menu.FrontendLoaded();
+        game.Idle();
+        FrontendMenuTestAccess{game.menu}.Start(true, kScreenOptions, 4, false, true, 0, false, game.radar);
+        Check(game.menu.GraphicsModern(), "Modern by default");
+        game.Key(&MenuInputs::rightJustPressed);
+        Check(!game.menu.GraphicsModern() && game.menu.TakeGraphicsModeChanged() && !game.menu.TakeGraphicsModeChanged(),
+              "right switches to Original, reported once");
+        game.Key(&MenuInputs::enterJustPressed);
+        Check(game.menu.GraphicsModern() && game.menu.TakeGraphicsModeChanged() && !game.menu.TakeGraphicsScreenRequest(),
+              "Enter on Original switches to Modern");
+        game.Key(&MenuInputs::enterJustPressed);
+        Check(game.menu.TakeGraphicsScreenRequest() && !game.menu.TakeGraphicsModeChanged() && game.menu.CurrentScreen() == kScreenOptions,
+              "Enter on Modern asks for the graphics screen and stays on the page");
+        game.Key(&MenuInputs::downJustPressed);
+        Check(game.menu.CurrentItem() == 5, "down from the entry is Back");
+    }
     {
         Frontend game;
         game.menu.FrontendLoaded();

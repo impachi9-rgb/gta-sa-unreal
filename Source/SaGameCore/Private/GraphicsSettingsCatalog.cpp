@@ -1,0 +1,236 @@
+// Every graphics option of the port, registered once (GraphicsSettings.h). Nothing here is in the
+// executable. Look settings take their "Original" value under the Original mode: the original
+// game's picture, which every visual deviation keeps behind its launch switch. Bug fixes from
+// SilentPatch and widescreen are not graphics options here and stay as they are.
+//
+// To add an option: one Setting below. A Live option is applied by the host by its id
+// (FSaGraphicsOptions::Apply, SaGraphicsOptions.cpp); a Restart option gives each value the
+// switches the host reads through SaCommandLine() at start. Costs are GPU ms measured by
+// -SaGfxBench (docs/notes/ue-graphics.ru.md); "" when not measured.
+#include "GraphicsSettings.h"
+
+#include <cstdio>
+
+namespace sa::gfx {
+namespace {
+
+Setting Make(const char* id, const char* label, Category category, std::vector<Value> values, const char* description) {
+    Setting setting;
+    setting.id = id;
+    setting.label = label;
+    setting.category = category;
+    setting.values = std::move(values);
+    setting.description = description;
+    return setting;
+}
+
+void Add(Registry& registry, Setting setting) {
+    std::string error;
+    if (!registry.Add(std::move(setting), &error)) {
+        // A catalog mistake: the tests (tests/graphics_settings_behavior.cpp) register the
+        // catalog and fail on it; a build without them still runs without the option.
+        std::fprintf(stderr, "graphics settings: %s\n", error.c_str());
+    }
+}
+
+}
+
+void AddBuiltinSettings(Registry& registry) {
+    // Display. Frame pacing is the player's own (bug 280, docs/notes/frame-evenness.ru.md).
+    {
+        Setting s = Make("framelimit", "Frame limit", Category::Display,
+                         {{"Off"}, {"60"}, {"120"}, {"144"}, {"165"}, {"240"}},
+                         "Caps the frame rate on an even grid of frame starts. The simulation keeps its own fixed step "
+                         "at any frame rate.");
+        s.scope = Scope::Shared;
+        s.reference = "docs/notes/frame-evenness.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("vsync", "VSync", Category::Display, {{"Off"}, {"On"}},
+                         "Waits for the display's refresh: no tearing, a little more latency.");
+        s.scope = Scope::Shared;
+        Add(registry, std::move(s));
+    }
+
+    // Quality.
+    {
+        Setting s = Make("aa", "Anti-aliasing", Category::Quality,
+                         {{"Game menu (MSAA)"}, {"FXAA", "~0 ms"}, {"TAA", "~0 ms"}, {"TSR", "+0.05 ms"}},
+                         "Game menu (MSAA) keeps the level chosen in the original Display menu. FXAA, TAA and TSR are "
+                         "Unreal's post-process methods; TSR is the sharpest in motion.");
+        s.presets = {0, 0, 0, 3};
+        s.reference = "docs/notes/ue-graphics.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("sharpen", "Sharpen", Category::Quality, {{"Off"}, {"On", "~0 ms"}},
+                         "Unreal's tonemapper sharpening. Useful with TSR or a reduced render scale.");
+        s.reference = "docs/notes/ue-graphics.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("skysmooth", "Smooth sky gradients", Category::Quality,
+                         {{"On", "", ""}, {"Original", "", "-SaNoOutputDither -SaSkyLinear"}},
+                         "Removes banding from the sky and the colour filter: a half-float post chain, a final dither "
+                         "and smooth sky ramps. Original keeps the executable's 8-bit steps and linear ramps.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0015-sky-no-banding.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("deband", "Texture debanding", Category::Quality,
+                         {{"On", "", ""}, {"Original", "", "-SaExeTextureSteps"}},
+                         "Smooths the 8-bit steps in the clouds', particles' and shadows' textures.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0016-texture-deband.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("lightsmooth", "Smooth lights", Category::Quality,
+                         {{"On", "", ""}, {"Original", "", "-SaNeonExe -SaLightsStepped"}},
+                         "Street lights and neon fade between the game's steps instead of switching in 30 FPS steps.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0018-lights-smooth-neon.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("weaponalpha", "Weapon edges", Category::Quality,
+                         {{"Smooth", "", ""}, {"Original", "", "-SaWeaponAlphaBlend"}},
+                         "Draws the cut-out parts of a weapon in the hand with alpha to coverage and the ped's light.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0133-weapon-alpha-coverage.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("hdtextures", "HD interface textures", Category::Quality,
+                         {{"From mods", "", ""}, {"Off", "", "-SaNoHd"}},
+                         "Uses the HD interface textures of the mods installed in your game folder, when there are any.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0017-hd-asset-overrides.ru.md";
+        Add(registry, std::move(s));
+    }
+
+    // Upscaling & frame generation (docs/adr/0151-render-scale.ru.md).
+    {
+        Setting s = Make("scale", "Render scale", Category::Upscaling,
+                         {{"100 %"}, {"85 %"}, {"77 %"}, {"67 %"}, {"58 %"}, {"50 %"}, {"Auto 60 FPS"}, {"Auto 120 FPS"}},
+                         "Renders the scene at a share of the output resolution and upscales it; the HUD and menus stay "
+                         "sharp. Auto lowers the share to hold the frame rate.");
+        s.presets = {3, 1, 0, 0};
+        s.reference = "docs/adr/0151-render-scale.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("upscaler", "Upscaler", Category::Upscaling,
+                         {{"Auto"}, {"Spatial"}, {"TSR"}, {"DLSS"}, {"FSR"}, {"XeSS"}},
+                         "How a reduced render scale reaches the screen. Auto uses TSR below 100 %. DLSS, FSR and XeSS "
+                         "need their vendor plugin installed.");
+        s.reference = "docs/adr/0151-render-scale.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("framegen", "Frame generation", Category::Upscaling, {{"Off"}, {"DLSS"}, {"FSR"}, {"XeSS"}},
+                         "Inserts generated frames between rendered ones. Needs a vendor plugin and Direct3D 12; the "
+                         "simulation is not affected.");
+        s.reference = "docs/adr/0151-render-scale.ru.md";
+        Add(registry, std::move(s));
+    }
+
+    // Effects: Unreal post effects the executable does not have (docs/notes/ue-graphics.ru.md).
+    {
+        Setting s = Make("bloom", "Bloom", Category::Effects, {{"Off"}, {"Soft", "+0.10 ms"}, {"Strong", "+0.05 ms"}},
+                         "A glow around bright areas.");
+        s.presets = {0, 0, 0, 1};
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("lensflares", "Lens flares", Category::Effects, {{"Off"}, {"On", "~0 ms"}},
+                         "Flares from the sun and bright lights.");
+        s.presets = {0, 0, 0, 1};
+        Add(registry, std::move(s));
+    }
+    Add(registry, Make("motionblur", "Motion blur", Category::Effects, {{"Off"}, {"On", "+0.11 ms"}, {"Strong", "+0.11 ms"}},
+                       "Blurs fast movement of the camera and of objects."));
+    Add(registry, Make("tonecurve", "Filmic tone curve", Category::Effects, {{"Off"}, {"On", "~0 ms"}},
+                       "Unreal's filmic tone curve: deeper shadows, softer highlights."));
+    Add(registry, Make("vivid", "Vivid colours", Category::Effects, {{"Off"}, {"On", "~0 ms"}},
+                       "More saturation and contrast."));
+    Add(registry, Make("vignette", "Vignette", Category::Effects, {{"Off"}, {"On", "+0.10 ms"}},
+                       "Darkens the corners of the picture."));
+    Add(registry, Make("filmgrain", "Film grain", Category::Effects, {{"Off"}, {"On", "~0 ms"}}, "Adds a fine film grain."));
+    Add(registry, Make("fringe", "Chromatic aberration", Category::Effects, {{"Off"}, {"On", "~0 ms"}},
+                       "Colour fringes towards the edges of the picture."));
+
+    // View distance.
+    {
+        Setting s = Make("viewdist", "Detail distance", Category::ViewDistance,
+                         {{"Original", "", "-SaStreamExe"}, {"500 m", "", "-SaHdDistance=500"}, {"800 m", "", ""}},
+                         "How far detailed models replace the low-detail ones, with more memory for streaming. Original "
+                         "keeps the executable's distances (300 m) and streaming budget. The menu's Draw Distance "
+                         "slider still scales all of them.");
+        s.modern = 2;
+        s.presets = {1, 1, 2, 2};
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0011-generous-streaming-hd-800.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("lodfade", "Level-of-detail fade", Category::ViewDistance,
+                         {{"Per object", "", ""}, {"Original", "", "-SaLodFadeExe"}},
+                         "Each object fades between its detailed and low-detail model by itself. Original fades a whole "
+                         "model type at once, as the executable does.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0013-lod-fade-per-entity.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("carfade", "Traffic fade-in", Category::ViewDistance,
+                         {{"Smooth", "", ""}, {"Original", "", "-SaCarFadeExe"}},
+                         "Traffic cars fade in at any distance instead of appearing at once.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0027-car-fade.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("grass", "Grass distance", Category::ViewDistance,
+                         {{"Far", "", ""}, {"Original", "", "-SaPlantsExe"}},
+                         "Grass and plants reach farther and thin out without a hard edge.");
+        s.original = 1;
+        s.presets = {1, 0, 0, 0};
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0026-plants-farther.ru.md";
+        Add(registry, std::move(s));
+    }
+
+    // Performance: optimisations that do not mean to change the picture; the player's in both modes.
+    {
+        Setting s = Make("hlod", "Far city proxies", Category::Performance,
+                         {{"On", "", ""}, {"Off", "", "-SaNoHlod"}},
+                         "Draws the far city from merged proxies beyond 400 m: far fewer draw calls for the same models.");
+        s.scope = Scope::Shared;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0043-hlod-proxies.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        Setting s = Make("farpose", "Far ped animation rate", Category::Performance,
+                         {{"Every frame", "", ""}, {"Every 2nd frame", "", "-SaPedFarPoseRate=2"},
+                          {"Every 4th frame", "", "-SaPedFarPoseRate=4"}},
+                         "Poses the bones of peds farther than 50 m less often. Their movement and the game are not "
+                         "affected.");
+        s.scope = Scope::Shared;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0025-far-ped-pose-rate.ru.md";
+        Add(registry, std::move(s));
+    }
+}
+
+}

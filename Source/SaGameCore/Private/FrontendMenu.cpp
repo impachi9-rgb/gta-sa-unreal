@@ -29,6 +29,8 @@ enum Action : std::int8_t {
     kActionResolution = 56, kActionResetCfg = 57, kActionControlType = 58, kActionMouseSteering = 59,
     kActionMouseFly = 60, kActionDrawDist = 61, kActionMouseSens = 62, kActionUserTracksPlayMode = 63,
     kActionUserTracksAutoScan = 64, kActionStorePhotos = 65,
+    // Not in the executable: the port's "Graphics: Original / Modern" entry (EnableGraphicsEntry).
+    kActionPortGraphics = 100,
 };
 enum EntryType : std::int8_t { kTypeString = 0, kTypeSlot1 = 1, kTypeSlot8 = 8, kTypeMpack = 9, kTypeMouseJoypad = 10,
                                kTypeEnter = 11, kTypeOption = 12 };
@@ -94,6 +96,31 @@ std::uint32_t FrontendMenu::GetNumberOfMenuOptions() {
     prevNumberScreen_ = currentScreen_;
     numberOfOptions_ = count;
     return count;
+}
+
+void FrontendMenu::EnableGraphicsEntry() {
+    // The Options page (FET_OPT): Controls, Audio, Display, Language, Back. The entry goes under
+    // Language, laid out like it (30 units under the row before, centred), and before Back,
+    // which keeps its own position. Not in the executable (docs/notes/graphics-settings.ru.md).
+    auto& items = screens_[kScreenOptions].items;
+    std::size_t back = 0;
+    while (back < items.size() && items[back].action && items[back].action != kActionBack) {
+        ++back;
+    }
+    if (back == 0 || back + 1 >= items.size() || items[back].action != kActionBack) {
+        return; // not the layout of the 1.0 US table: leave the page as it is
+    }
+    for (std::size_t i = items.size() - 1; i > back; --i) {
+        items[i] = items[i - 1];
+    }
+    MenuScreenItem entry{};
+    entry.action = kActionPortGraphics;
+    CopyKey(entry.name, "SA_GFX");
+    entry.type = kTypeOption;
+    entry.target = kScreenOptions;
+    entry.align = items[back - 1].align;
+    items[back] = entry;
+    prevNumberScreen_ = -1;
 }
 
 void FrontendMenu::SwitchToNewScreen(std::int8_t screen) {
@@ -940,6 +967,17 @@ void FrontendMenu::ProcessMenuOptions(std::int8_t leftRight, bool& back, bool ac
         return;
     case kActionUserTracksAutoScan: settings_.tracksAutoScan = !settings_.tracksAutoScan; SaveSettings(); return;
     case kActionStorePhotos: settings_.savePhotos = !settings_.savePhotos; SaveSettings(); return;
+    case kActionPortGraphics:
+        // Not in the executable (docs/notes/graphics-settings.ru.md): left or right switches
+        // Original and Modern; Enter on Modern opens the port's graphics screen, on Original
+        // switches to Modern.
+        if (accept && graphicsModern_) {
+            graphicsScreenRequested_ = true;
+        } else {
+            graphicsModern_ = !graphicsModern_;
+            graphicsModeChanged_ = true;
+        }
+        return;
     // ProcessMenuOptions (0x576FE0).
     case kActionBack: back = true; return;
     case kActionYes:
@@ -1558,11 +1596,16 @@ void FrontendMenu::DrawStandardMenus(DrawList& list, Font& font, const GxtText& 
         }
         const bool slot = IsSlot(item.type);
         float xOffset = 0.0f;
+        std::vector<GxtChar> portText;
         std::vector<GxtChar> slotKey;
         if (item.type == kTypeMpack) {
             item.action = kActionSkip; // no mission packs
             item.y = page.items[i - 1].y;
             display = nullptr;
+        } else if (item.action == kActionPortGraphics) {
+            // The port's entry has no GXT key: its own text in the menu font.
+            portText = AsciiToGxt(graphicsModern_ ? "GRAPHICS: MODERN" : "GRAPHICS: ORIGINAL");
+            display = portText.data();
         } else if (item.type == kTypeMouseJoypad) {
             display = text.Get(settings_.controlMethod == 1 ? "FEJ_TIT" : "FEC_MOU");
         } else if (slot) {
