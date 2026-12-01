@@ -20,8 +20,12 @@ param(
     [string]$Flags = '',
     [string]$Extra = '',
     [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT),
+    [string]$GameDir = (& "$PSScriptRoot\sa_path.ps1" SA_GAME_DIR -Optional),
     [double]$Seconds = 8
 )
+# The gta_sa.exe whose tables the port reads (sounds, animation groups, menus): the converted
+# content need not sit inside the game folder (docs/visual-checks.md).
+$gameDirArg = if ($GameDir) { "`"-SaGameDir=$GameDir`"" } else { '' }
 $root = Split-Path -Parent $PSScriptRoot
 $outDir = if ([IO.Path]::IsPathRooted($Out)) { $Out } else { Join-Path $root $Out }
 New-Item -ItemType Directory -Force $outDir | Out-Null
@@ -43,7 +47,7 @@ if ($Port) {
     $count = @(Get-Content $shotFile | Where-Object { $_ }).Count
     $arguments = "/Game/Maps/WorldStream -d3d11 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 -nosound -unattended " +
         "-SaNoScripts -SaNoPopulation `"-SaSurvey=$shotFile`" -SaSurveySeconds=$Seconds -SaSurveyPrefix=$prefix $Extra " +
-        "`"-SaContentRoot=$Content`" `"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
+        "`"-SaContentRoot=$Content`" $gameDirArg `"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
         "`"-abslog=$log`""
     . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
     $process = Start-Process -FilePath $game -ArgumentList $arguments -WindowStyle Hidden -PassThru

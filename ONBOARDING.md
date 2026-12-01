@@ -145,6 +145,9 @@ Do the quick path first; then:
 4. Verified when the human starts the package and it draws the world:
    `build\package-play\Play.cmd "<Out>\content" "-SaGameDir=<game folder>"`. Details:
    [`docs/bootstrap.md`](docs/bootstrap.md), "Step 0".
+5. To look at the game yourself (off-screen frames of the port at a chosen place, time and
+   weather, scenarios, frames of the original and comparing them), follow
+   [`docs/visual-checks.md`](docs/visual-checks.md).
 
 ## 3. Pick a task
 

@@ -18,6 +18,8 @@
 # The original keeps its settings and saves in <game>\userfiles (FrameCapture.asi), and the
 # user's Documents\...\gta_sa.set is backed up and restored around the run (original_userfiles.ps1,
 # bug 276); -NoGuard leaves that to a caller that runs the guard around several calls.
+# The GPU lock (gpu_lock.ps1) is taken unless -Reuse. -Game must be a copy of its own with an ASI
+# loader, never SA_GAME_DIR (Assert-OriginalCopy; docs/visual-checks.md).
 param(
     [string[]]$Shots = @(),
     [string]$ShotFile = '',
@@ -33,6 +35,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'original_userfiles.ps1')
+Assert-OriginalCopy $Game
 $asi = Join-Path $root 'build\frame-capture\FrameCapture.asi'
 # Rebuilt when missing or older than its source: a stale asi from before 694ea86 read the
 # 10-bit back buffer as 8-bit and wrote colour noise.
@@ -46,6 +49,10 @@ if ($running -and -not $Reuse) {
     Write-Output "another gta_sa.exe is running: waiting for it to exit"
     $running | Wait-Process
 }
+# One game on the GPU at a time (an off-screen port run measuring, another session's frames).
+# With -Reuse the running game is this script's own from an earlier call, which the lock would
+# wait for; the caller took the lock then (capture_bug_frames.ps1 runs every call in one process).
+if (-not $Reuse) { . (Join-Path $PSScriptRoot 'gpu_lock.ps1') }
 $running = Get-OriginalProcess $Game
 if ($running.Count -eq 0) { $running = $null }
 $stale = -not (Test-Path $installed) -or ((Get-FileHash $asi).Hash -ne (Get-FileHash $installed).Hash)

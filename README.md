@@ -54,7 +54,8 @@ There are two paths; the measured times are in [`docs/setup-times.md`](docs/setu
   31 GB; a slower CPU or a hard disk can take several times longer than the measured run.
 
 Core and oracle work is the quick path; the host in `Source/SaUnreal`, rendering, scenarios and
-anything you must see in game need the full path.
+anything you must see in game need the full path. How to take frames of the port off screen and
+compare them with the original: [`docs/visual-checks.md`](docs/visual-checks.md).
 
 1. Pick an open issue labelled `free` and comment `/claim` on it ([`docs/backlog.md`](docs/backlog.md)).
 2. Work by [`AGENTS.md`](AGENTS.md); every commit names the model in a trailer.
