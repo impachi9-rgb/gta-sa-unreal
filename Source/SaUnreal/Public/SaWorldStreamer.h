@@ -181,6 +181,9 @@ private:
     void CreateDeferred(bool bAll);
     // The alpha-blended material a fading instance draws a world material with.
     UMaterialInterface* FadeMaterial(UMaterialInterface* Source);
+    // -SaFadeDither: the model's own materials can dither the fade (no alpha-tested slot, whose
+    // test would cut the faded alpha off instead); such a model keeps its fading instances drawn.
+    bool ModelDithersFade(int32 Key);
     // Component keys: a model id, or LayerKey(entity) for an entity drawn with its own layer alpha.
     static int32 LayerKey(int32 Entity) { return -2 - Entity; }
     int32 KeyModel(int32 Key) const;
@@ -215,6 +218,7 @@ private:
     TMap<int32, float> EntityLayerAlpha;                // entity -> slot 1 alpha (own component)
     TMap<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInterface>> FadeMaterials; // world -> blended
     TObjectPtr<UMaterialInterface> BlendedParent;      // M_GtaWorld_Alpha
+    TMap<int32, bool> DitherModels;                     // model -> ModelDithersFade's answer
     TMap<FString, int32> ColModelByName;                // upper-case model name -> collision model
     TMap<int32, int32> ColModelOfModel;                 // model -> ColModelByName's answer, -1 none (bug 280)
     TArray<sa::ColModel> ColModels;

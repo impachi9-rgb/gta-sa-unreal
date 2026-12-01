@@ -132,6 +132,7 @@ flowchart LR
 | [0051](0051-plants-immediate-mesh.ru.md) | Трава через меш «немедленного режима» вместо пересоздания | принято | `-SaPlantsProceduralMesh` |
 | [0052](0052-ped-shadow-captures.ru.md) | Захваты теней педов в основном рендере | принято | `-SaShadowCaptureSeparate` |
 | [0054](0054-pch-plugins.ru.md) | Сборка: общий PCH движка, лишние плагины только для редактора | принято | — |
+| [0152](0152-lod-fade-dither-measure.ru.md) | Затухание LOD дизерингом вместо смешивания: по умолчанию смешивание, как в exe; `-SaFadeDither` оставляет альфа-тест смешанным; замер — `tools/fade_dither_bench.ps1` | предложено | `-SaFadeDither` |
 
 ## Инструменты и процесс
 
