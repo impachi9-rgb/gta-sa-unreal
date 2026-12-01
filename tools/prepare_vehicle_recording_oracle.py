@@ -181,14 +181,19 @@ def main():
         parser.error('--query-only does not take a content directory')
     if not args.query_only and args.content is None:
         parser.error('the playback fixture needs a content directory')
-    oracle = RecordingOracle(args.exe)
     if args.query_only:
-        write_query_fixture(oracle, args.output)
+        write_query_fixture(RecordingOracle(args.exe), args.output)
         return
+    # The playback fixture: an empty one would pass every comparison, so it needs recordings.
+    recordings = args.content / 'recordings'
+    numbers = [n for n in RECORDINGS if (recordings / f'carrec{n:03d}.rrr').is_file()]
+    if not numbers:
+        parser.error(f'no supported recordings in {recordings} (expected carrecNNN.rrr)')
+
+    oracle = RecordingOracle(args.exe)
     rng = random.Random(args.seed)
     oracle.write(REPLAY_MODE, '<B', 0)
     lines, data = [], {}
-    numbers = [n for n in RECORDINGS if (args.content / 'recordings' / f'carrec{n:03d}.rrr').exists()]
     ids = {n: oracle.register(n) for n in numbers}
     lines.append('files %d' % oracle.read(NUM_FILES, '<i')[0])
     for number in numbers:
