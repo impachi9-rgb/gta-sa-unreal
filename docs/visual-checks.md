@@ -376,6 +376,11 @@ tools/frame_pairs.py` then puts each original frame beside the port's frame of t
   Off-screen port frames are not bit-stable (anti-aliasing, streaming), so first diff **two runs
   of the same port binary** at the same shot: that is the noise floor. A change is real only well
   above it.
+- **Brightness in one area**: add `--region x0,y0,x1,y1` to `frame_diff.py` (right and bottom
+  edges excluded). Compare the original first and the port second. The output adds the signed mean
+  RGB and Rec.601 luma changes on the 0–255 scale. For a sun halo, sample a patch outside the bright
+  core and a sky patch away from the sun in a separate run. A positive luma change means the port
+  is brighter there.
 - **A/B of a switch in the port**: `tools\port_ab_frames.ps1 … -Off '<switch>'`, then
   `frame_diff.py <name>-on.png <name>-off.png`. `-Burst N` with `-Region x0,y0,x1,y1` measures
   flicker over N frames (`tools/frame_flicker.py`).
