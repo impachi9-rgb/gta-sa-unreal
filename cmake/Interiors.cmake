@@ -7,6 +7,15 @@ target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/AudioScript.cpp
 add_executable(entry_exit_behavior tests/entry_exit_behavior.cpp)
 target_link_libraries(entry_exit_behavior PRIVATE SaGameCore)
 add_test(NAME entry_exit_behavior COMMAND entry_exit_behavior)
+set(SA_ENTRY_EXIT_INIT_EXE "" CACHE FILEPATH "Reviewed local gta_sa.exe for the entry-exit initialization comparison")
+if(SA_ENTRY_EXIT_INIT_EXE)
+    set(entry_exit_init_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_init_oracle/fixture.txt")
+    sa_add_oracle(entry_exit_init SCRIPT tools/prepare_entry_exit_init_oracle.py
+        OUTPUT "${entry_exit_init_fixture}"
+        ARGS "${SA_ENTRY_EXIT_INIT_EXE}" "${entry_exit_init_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_INIT_EXE}" FOR entry_exit_behavior)
+    add_test(NAME entry_exit_init_executable_comparison COMMAND entry_exit_behavior "${entry_exit_init_fixture}")
+endif()
 add_executable(mission_audio_behavior tests/mission_audio_behavior.cpp)
 target_link_libraries(mission_audio_behavior PRIVATE SaGameCore)
 add_test(NAME mission_audio_behavior COMMAND mission_audio_behavior)

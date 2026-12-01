@@ -38,6 +38,7 @@ bool TimeInRange(std::uint8_t hours, std::uint8_t on, std::uint8_t off) {
 }
 
 void EntryExitManager::Init(std::function<bool()> randomHalf) {
+    // 0x43F880: compared with the executable's empty pool and reset state.
     pool_.clear();
     stack_.fill(-1);
     stackPosn_ = 0;
