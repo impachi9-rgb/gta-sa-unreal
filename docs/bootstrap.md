@@ -1462,7 +1462,15 @@ The nightly run: `tools\nightly_regression.ps1` runs every scenario one at a tim
 checkout's `build\package-play` at Normal priority and writes `build\scenarios\nightly-<date>.txt`
 (logs in `build\scenarios\nightly\`). `tools\register_nightly.ps1` registers it as the scheduled task
 `SA-Unreal nightly scenarios` (daily at 04:00, the current user while logged on, no window through
-`conhost --headless`, priority Normal, a missed run starts later); `-Remove` deletes the task.
+`conhost --headless`, priority Normal, a missed run starts later, a 12 h time limit as a backstop
+only); `-Remove` deletes the task, `-Export` prints its definition and last result. The run keeps
+its own budget (`-Hours 10`): no scenario starts after it and no wait for the GPU lock or the
+user's game goes past it, and the summary then says `STOPPED: ...` and names what did not run.
+The summary is rewritten after every scenario (`IN PROGRESS` in its header until the end), each
+phase is logged with its time to `build\scenarios\nightly-<date>.log`, and a second run while one
+is going exits with code 3. `-DryRun` checks paths, package, plan and locks without starting a
+game. `tools\run_scenarios.ps1` has the same `-Deadline <time>` and `-DryRun`. How to read the
+result: `docs/notes/testing-flow.ru.md`.
 
 ## Pieces of broken objects
 
