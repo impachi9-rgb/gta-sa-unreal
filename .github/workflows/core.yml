@@ -5,8 +5,9 @@
 name: Core
 
 on:
+  # Every pull request builds the core: the check is required on main, and a skipped one would
+  # block a docs-only PR for good.
   pull_request:
-    paths-ignore: ["docs/**", "site/**", "**.md"]
   push:
     branches: [main]
     paths-ignore: ["docs/**", "site/**", "**.md"]
