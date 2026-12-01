@@ -168,11 +168,12 @@ def compare(args) -> int:
 
     only_left = sorted(set(left["assets"]) - set(right["assets"]))
     only_right = sorted(set(right["assets"]) - set(left["assets"]))
-    for title, names in (("only in " + args.left, only_left), ("only in " + args.right, only_right)):
+    for path, assets, names in ((args.left, left["assets"], only_left),
+                                (args.right, right["assets"], only_right)):
         if names:
-            say(f"{len(names)} assets {title}:")
+            say(f"{len(names)} assets only in {path}:")
             for name in names[:args.limit]:
-                say(f"  {name} ({(left if title.endswith(args.left) else right)['assets'][name]['class']})")
+                say(f"  {name} ({assets[name]['class']})")
     kinds = {}
     for name in sorted(set(left["assets"]) & set(right["assets"])):
         a, b = left["assets"][name], right["assets"][name]
