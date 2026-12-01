@@ -47,7 +47,9 @@ private:
     };
 
     void Apply();
-    void ApplyConsoleVariable(const TCHAR* Name, bool bSet, float Value, float& Original, bool& bCaptured);
+    void ApplyConsoleVariable(const TCHAR* Name, bool bSet, float Value);
+    // False for a vendor upscaler or frame generation whose plugin is not loaded.
+    bool IsAvailable(int32 Option, int32 Value) const;
     void Load();
     void Save() const;
     bool ParseCommandLine();
@@ -60,19 +62,13 @@ private:
     bool bOpen = false;
     int32 Selected = 0;
     // The console variables' values before an option changed them, restored when it is off.
-    float OriginalAntiAliasing = 0.f;
-    bool bCapturedAntiAliasing = false;
-    float OriginalSharpen = 0.f;
-    bool bCapturedSharpen = false;
-    float OriginalMaxFps = 0.f;
-    bool bCapturedMaxFps = false;
-    float OriginalVSync = 0.f;
-    bool bCapturedVSync = false;
+    TMap<FString, float> Originals;
     // The live frame and GPU times shown in the menu's title, averaged over half a second.
     double WindowSeconds = 0.0;
     int32 WindowFrames = 0;
     double WindowGpuMs = 0.0;
     FString LiveText;
+    float LoggedAutoFraction = -1.f;
     // -SaGfxBench.
     struct FBenchState
     {
