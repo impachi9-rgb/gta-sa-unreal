@@ -19,6 +19,8 @@
 | `CShotInfo::Initialise` | 0x739B60 | `ShotInfos::Initialise` (тип 22, радиус 1; таблица разброса от −0.05 шагом 0.005, каждая сумма во float) |
 | `CShotInfo::AddShot` | 0x739C30 | `ShotInfos::AddShot` |
 | `CShotInfo::Update` | 0x739E60 | `ShotInfos::Update` |
+| `CShotInfo::GetFlameThrowerShotPosn` | 0x739DE0 | `ShotInfos::GetFlameThrowerShotPosn` (оракул — `pickup_shot`, см. `pickups.ru.md`) |
+| `CShotInfo::Shutdown`, `CBulletInfo::Shutdown`, `CWeaponInfo::Shutdown` | 0x739C20, 0x736000, 0x743C50 | нечего переносить: в exe это один `RET` |
 | `CWeapon::FireAreaEffect` | 0x73E800 | `FireAreaEffect`, `AreaEffectLine`, `AreaEffectCreepingFire` |
 | `CFireManager::ExtinguishPointWithWater` | 0x5394C0 | `FireManager::ExtinguishPointWithWater` (объявлен в `Fire.h`, тело в `ShotInfo.cpp`) |
 

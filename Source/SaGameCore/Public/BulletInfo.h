@@ -113,7 +113,7 @@ public:
     static constexpr std::int32_t kCount = 8;
     std::array<BulletInfo, kCount> bullets{};
 
-    // CBulletInfo::Initialise (0x735FD0): every slot empty.
+    // CBulletInfo::Initialise (0x735FD0): every slot empty. Shutdown (0x736000) is a bare RET.
     void Initialise();
     // AddBullet (0x736010): the first empty slot; false when all eight fly.
     bool AddBullet(std::int32_t creator, std::int32_t weaponType, std::int16_t damage, const Vector3& position,

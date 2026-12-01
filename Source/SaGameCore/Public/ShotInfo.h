@@ -89,6 +89,9 @@ public:
                  const Vector3& end, AreaShotWorld& world);
     // Update (0x739E60): moves every shot and lets it act on peds, vehicles, fires and tags.
     void Update(const WeaponInfoTable& weapons, AreaShotWorld& world);
+    // GetFlameThrowerShotPosn (0x739DE0): the start position of shot index when it exists and
+    // is a flamethrower's (type 37), else false and a zero position.
+    bool GetFlameThrowerShotPosn(std::uint8_t index, Vector3& position) const;
 };
 
 // What FireAreaEffect reads of the firing entity and its target arguments.

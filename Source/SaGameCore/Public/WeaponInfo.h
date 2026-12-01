@@ -95,7 +95,7 @@ public:
     static constexpr int kAimOffsetCount = 21;   // ANIM_GROUP_PYTHON (11) .. ANIM_GROUP_SPRAYCAN (31)
     static constexpr std::int32_t kFirstAimGroup = 11;
 
-    // CWeaponInfo::Initialise without the file.
+    // CWeaponInfo::Initialise without the file. CWeaponInfo::Shutdown (0x743C50) is a bare RET.
     WeaponInfoTable();
 
     // CWeaponInfo::LoadWeaponData on data/weapon.dat (opened "rb"). Anim group names resolve

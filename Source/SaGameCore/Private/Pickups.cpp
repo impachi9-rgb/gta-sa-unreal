@@ -3,6 +3,8 @@
 // the places where the executable keeps an exact integer on the stack are computed exactly.
 #include "Pickups.h"
 
+#include "CollisionTests.h"
+
 #include <cmath>
 #include <cstring>
 
@@ -81,6 +83,14 @@ const char* ControlLabel(const char* label, std::uint16_t padMode) {
 Vector3 Pickup::Position() const {
     return {static_cast<float>(pos[0]) * 0.125f, static_cast<float>(pos[1]) * 0.125f,
             static_cast<float>(pos[2]) * 0.125f};
+}
+
+// 0x454960: FLD the argument, FMUL 8.0 (0x859000), _ftol, and the word of EAX into the
+// CompressedVector. Times 8 is exact on the x87, so the float product loses nothing.
+void Pickup::SetPosn(float x, float y, float z) {
+    pos[0] = static_cast<std::int16_t>(Ftol(static_cast<double>(x) * 8.0));
+    pos[1] = static_cast<std::int16_t>(Ftol(static_cast<double>(y) * 8.0));
+    pos[2] = static_cast<std::int16_t>(Ftol(static_cast<double>(z) * 8.0));
 }
 
 std::uint16_t Pickups::AmmoForWeaponOnStreet(std::int32_t weaponType) {
@@ -209,6 +219,31 @@ void Pickups::RemovePickupObjects() {
             pickups[i].flags &= static_cast<std::uint8_t>(~pickup_flag::Visible);
         }
     }
+}
+
+// 0x454CF0: with an object, CWorld::Remove (0x563280), its deleting destructor and a null
+// pointer; unlike RemovePickupObjects the pickup's Visible flag is left as it was.
+bool Pickups::GetRidOfObjects(int index) {
+    if (!objects[index].present) { return false; }
+    objects[index].present = false;
+    return true;
+}
+
+// 0x4588B0, a JMP to its body at 0x1562550: CColLine(start, end) (0x40EF50) against a 4 m
+// CColSphere at the object's position (TestLineSphere 0x417470); on a hit the mine explosion of
+// CPickup::Update and CPickup::Remove (0x4556C0). The explosion's last two arguments come out of
+// the copy protection: camera shake -1.0 from the ADC at 0x15625E8, "not invisible" from its
+// helper called at 0x15625DC.
+bool Pickups::ProcessGunShot(int index, const Vector3& start, const Vector3& end,
+                             std::vector<PickupEvent>& events) {
+    if (!objects[index].present) { return false; }
+    ColSphere sphere{};
+    sphere.centre = objects[index].position;
+    sphere.radius = 4.0f;
+    if (!TestLineSphere({start, end}, sphere)) { return false; }
+    Push(events, PickupEventKind::Explosion, 0, 0, nullptr, objects[index].position);
+    Remove(index, events);
+    return true;
 }
 
 bool Pickups::TestForPickupsInBubble(const Vector3& centre, float radius) const {
@@ -419,9 +454,7 @@ std::int32_t Pickups::GenerateNewOne(const WeaponInfoTable& table, const PickupF
     pickup.model = static_cast<std::int16_t>(model);
     pickup.flags = static_cast<std::uint8_t>((pickup.flags & ~pickup_flag::TextIndexMask) |
         ((FindTextIndexForString(message) << pickup_flag::TextIndexShift) & pickup_flag::TextIndexMask));
-    pickup.pos[0] = static_cast<std::int16_t>(Ftol(coors.x * 8.0f));
-    pickup.pos[1] = static_cast<std::int16_t>(Ftol(coors.y * 8.0f));
-    pickup.pos[2] = static_cast<std::int16_t>(Ftol(coors.z * 8.0f));
+    pickup.SetPosn(coors.x, coors.y, coors.z);
     const bool visible = IsVisible(pickup, frame);
     pickup.flags = static_cast<std::uint8_t>((pickup.flags & ~pickup_flag::Visible) | (visible ? pickup_flag::Visible : 0));
     objects[slot].present = false;
