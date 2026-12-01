@@ -151,6 +151,10 @@ What a contributor checks, and what it does not:
   guessing from data what could be measured), say so in the report and name the tool that would do
   it properly. The owner wants the tool built rather than the workaround repeated.
 
+- Stay up to date with the project the careful way: fetch and read what changed, merge
+  `upstream/main` into your branch only on a clean tree, never rebase or force-push an open
+  PR's branch, stop on a conflict, and rerun your checks afterwards (ONBOARDING.md, section 6).
+
 Finishing a piece of work:
 
 - Commit everything to the branch, each commit with the model trailer (step 8 above).

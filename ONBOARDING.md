@@ -235,3 +235,31 @@ suggest splitting the issue.
    ```
 
    Only now does `Closes #<issue>` move the issue to `in review`, and the maintainers review it.
+
+## 6. Stay up to date
+
+The project moves every day: new code, and sometimes new rules in `AGENTS.md` or this file. Check
+for updates, carefully, so nothing of the human's is lost:
+
+- **When.** At the start of every new conversation in this clone, before you pick the next task,
+  and right before you open or update a pull request. Not in the middle of a build or a test run.
+- **Look first, change nothing.** `git fetch upstream`, then
+  `git log --oneline HEAD..upstream/main` (what is new) and
+  `git diff --stat HEAD...upstream/main -- AGENTS.md ONBOARDING.md` (did the rules change). If
+  `AGENTS.md` or this file changed, read the new version before you go on.
+- **Only on a clean tree.** If `git status --porcelain` lists anything, stop and ask the human:
+  commit it to the task branch, or leave the update for later. Never stash, reset, checkout over or
+  delete their changes yourself.
+- **Bring the update in by merging, never by rewriting history.** On your task branch:
+  `git merge upstream/main`. Do not rebase or force-push a branch that already has an open pull
+  request. On a conflict, run `git merge --abort` and tell the human which files conflict. Resolve
+  only with their agreement, and only in files your task touched.
+- **Keep `main` of the fork plain.** `git switch main; git merge --ff-only upstream/main;
+  git push origin main`. If `--ff-only` refuses, someone committed on `main`: stop and ask.
+- **After an update, check again.** Rebuild the core (`cmake --build build/headless --config
+  Release`) and rerun your oracle and tests. If the update changed `tools/configure_oracles.ps1`
+  or `cmake/`, rerun `tools\configure_oracles.ps1` first. On the full path, step 0
+  (`tools\setup_content.ps1`) notices by itself when its output is out of date. Run it again only
+  when it says so, since it takes an hour.
+- **Report it.** Tell the human in one line what came in (`N commits`, and whether the rules
+  changed) and that the checks still pass.
