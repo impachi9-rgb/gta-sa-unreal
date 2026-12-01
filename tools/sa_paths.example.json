@@ -1,5 +1,5 @@
 {
-  "SA_GAME_DIR": "<converted 1.0 US installation: gta_sa.exe and content/>",
+  "SA_GAME_DIR": "<1.0 US installation with gta_sa.exe (and content/ once converted)>",
   "SA_CONTENT_ROOT": "<optional, defaults to SA_GAME_DIR/content>",
   "SA_ORIGINAL_DIR": "<clean original installation>",
   "SA_REFERENCE_DIR": "<modded reference installation>",

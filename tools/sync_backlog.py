@@ -354,10 +354,11 @@ def body_for(p: Part, repo: str, oracles: dict[str, Counter], places: dict[str, 
     else:
         lines.append("- Suggested oracle: a new pair `tools/prepare_<feature>_oracle.py` + "
                      "`tests/<feature>_comparison.cpp`, registered with `sa_add_oracle` "
-                     "(`cmake/Oracles.cmake`); follow `use_gun`, `fight` or `pickups`.")
+                     "(`cmake/Oracles.cmake`); follow `money` (`cmake/Money.cmake`).")
     first = unported[0] if unported else p.funcs[0]
-    lines += [f"- Read each function in your own `gta_sa.exe` (Ghidra, IDA), starting at "
-              f"`0x{first.address:X}`; with the maintainer's Ghidra set-up, "
+    lines += [f"- Read each function in your own `gta_sa.exe`, starting at `0x{first.address:X}`: "
+              f"`python tools/exe_disasm.py <gta_sa.exe> 0x{first.address:X}` (Capstone only), or "
+              f"with the `sa-exe` Ghidra set-up, "
               f"`python tools/exe_mcp.py --call decompile 0x{first.address:X}`.",
               "",
               "### Done when",

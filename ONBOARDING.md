@@ -3,7 +3,8 @@
 This file is written for you, the AI agent (Claude Code, Codex or another agent with a terminal
 and file access). A human has asked you something like "Read ONBOARDING.md and help me
 contribute". Walk them through the steps below in order. Talk to the human in their language;
-everything you write into the repository (code, comments, commits, the PR) is in English.
+everything you write into the repository (code, comments, commits, the PR) is in English,
+except the notes under `docs/`, which are in Russian (`AGENTS.md`; an English note is accepted).
 
 Ground rules while you do it:
 
@@ -159,7 +160,10 @@ labels and how issues are sized.
    the full path. For a first task prefer `size:S`.
 3. Show the human two or three candidates with a line each and let them choose.
 4. Claim it by commenting `/claim` on the issue:
-   `gh issue comment <number> --repo sonochiwa/gta-sa-unreal --body "/claim"`. The bot assigns
+   `gh issue comment <number> --repo sonochiwa/gta-sa-unreal --body "/claim"` from PowerShell.
+   From Git Bash prefix it with `MSYS_NO_PATHCONV=1`: otherwise Git Bash rewrites `/claim` into a
+   Windows path (`C:/Program Files/Git/claim`), the bot ignores the comment, and the issue stays
+   `free`. Check that the bot answered before you start. The bot assigns
    the human and moves the label from `free` to `claimed`. The claim lasts 7 days and is renewed
    by comments on the issue or a linked PR; `/unclaim` releases it. If the claim is refused
    (already taken, or the human has one open), pick another.
@@ -172,11 +176,20 @@ Follow [`AGENTS.md`](AGENTS.md): the executable is the source of truth, the core
 proves it, then the host (full path only). In short, for a core port:
 
 1. Read the function in the executable (MCP or `tools/exe_disasm.py`); gta-reversed is a name map,
-   never behaviour.
+   never behaviour. Some functions are only a `jmp` into the copy-protected section at
+   0x156xxxx; follow the jump. Code there may call a protection helper that runs `push ss` /
+   `pop ss`, which Unicorn cannot execute: step over that pair in the oracle (the trap flag is
+   clear in a normal run) and say so in the note.
 2. Port it into `Source/SaGameCore` with the address next to it; integer and float widths, the
    order of operations and the rounding as in the executable.
-3. Write `tools/prepare_<feature>_oracle.py` and `tests/<feature>_comparison.cpp` after an existing
-   pair (`use_gun`, `fight`, `pickups`); register the script with `sa_add_oracle`.
+3. Write `tools/prepare_<feature>_oracle.py`, `tests/<feature>_comparison.cpp` and
+   `cmake/<Feature>.cmake` (included from `CMakeLists.txt`) after an existing set that needs only
+   `gta_sa.exe`, such as `money` (`tools/prepare_money_oracle.py`, `tests/money_comparison.cpp`,
+   `cmake/Money.cmake`); register the script with `sa_add_oracle`. Set the x87 control word to
+   `0x7F` before each call (`uc.reg_write(UC_X86_REG_FPCW, 0x7F)`): the game runs at 24-bit
+   precision, and Unicorn's default 64-bit precision gives different floats. An oracle whose CMake
+   block also needs a `*_DATA` or `*_CONTENT` option is not built on the quick path. After adding
+   a new `SA_<FEATURE>_EXE` option, run `tools\configure_oracles.ps1` again so it is filled.
 4. Build, run your own tests (`ctest --test-dir build/headless -C Release -R <feature>`), then
    break the port on purpose in a few places and confirm the oracle notices each break. Undo the
    breaks.

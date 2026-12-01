@@ -27,6 +27,9 @@ TEXT_START, TEXT_END = 0x401000, 0x858000
 
 
 def load():
+    if not (TOOLS / "exe-names.json").exists():
+        sys.exit(f"{TOOLS / 'exe-names.json'} not found: port_coverage needs SA_TOOLS_DIR with the sa-exe "
+                 "Ghidra analysis (tools/exe_mcp.py). Without it, read functions with tools/exe_disasm.py.")
     names = {int(a): e for a, e in json.loads((TOOLS / "exe-names.json").read_text(encoding="utf-8")).items()}
     ranges_file = TOOLS / "exe-functions.json"
     ranges = sorted(json.loads(ranges_file.read_text(encoding="utf-8"))) if ranges_file.exists() else []
