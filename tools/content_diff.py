@@ -11,8 +11,9 @@ metadata tags). Files in Content/ that are not packages (Content/World/WorldRegi
 are compared by SHA-256. The editor saves nothing; the dump is a gzip JSON of a few hundred MB.
 
 compare lists assets only in one tree, then per asset what differs: class, dependencies, tags, the
-T3D lines only in one of them (as multisets: subobjects come in load order), mesh counts and hashes, plus the other files. Exit 0 when the trees
-are identical, 1 otherwise.
+T3D lines only in one of them (as multisets: subobjects come in load order), mesh counts and hashes,
+plus the other files. Exit 0 for an identical comparison, 1 for differences, or 2 if either dump
+has assets it could not describe.
 """
 from __future__ import annotations
 
@@ -167,11 +168,12 @@ def compare(args) -> int:
 
     only_left = sorted(set(left["assets"]) - set(right["assets"]))
     only_right = sorted(set(right["assets"]) - set(left["assets"]))
-    for title, names in (("only in " + args.left, only_left), ("only in " + args.right, only_right)):
+    for path, assets, names in ((args.left, left["assets"], only_left),
+                                (args.right, right["assets"], only_right)):
         if names:
-            say(f"{len(names)} assets {title}:")
+            say(f"{len(names)} assets only in {path}:")
             for name in names[:args.limit]:
-                say(f"  {name} ({(left if title.endswith(args.left) else right)['assets'][name]['class']})")
+                say(f"  {name} ({assets[name]['class']})")
     kinds = {}
     for name in sorted(set(left["assets"]) & set(right["assets"])):
         a, b = left["assets"][name], right["assets"][name]
@@ -204,20 +206,33 @@ def compare(args) -> int:
                         if left["files"].get(k) != right["files"].get(k))
     for name in file_diffs[:args.limit]:
         say(f"file {name}: {left['files'].get(name, 'missing')[:16]} / {right['files'].get(name, 'missing')[:16]}")
-    errors = [sum("error" in r for r in d["assets"].values()) for d in (left, right)]
+    unreadable = [
+        sorted(name for name, record in dump["assets"].items() if "error" in record)
+        for dump in (left, right)
+    ]
     say()
     say(f"{len(left['assets'])} / {len(right['assets'])} assets; {len(only_left)} only left, {len(only_right)} only "
         f"right, {differing} differ; {len(file_diffs)} of {len(set(left['files']) | set(right['files']))} other "
-        f"files differ; dump errors {errors[0]} / {errors[1]}.")
+        f"files differ; dump errors {len(unreadable[0])} / {len(unreadable[1])}.")
     for (cls, problems), names in sorted(kinds.items(), key=lambda kv: -len(kv[1])):
         say(f"  {len(names):6} {cls}: {', '.join(problems)} (e.g. {names[0]})")
-    identical = not (only_left or only_right or differing or file_diffs)
-    say("IDENTICAL" if identical else "DIFFERENT")
+    if any(unreadable):
+        for side, names in zip(("left", "right"), unreadable):
+            if names:
+                say(f"{side} dump could not describe {len(names)} assets:")
+                for name in names[:args.limit]:
+                    say(f"  {name}")
+        say("INCOMPLETE: at least one asset could not be described.")
+        status = 2
+    else:
+        identical = not (only_left or only_right or differing or file_diffs)
+        say("IDENTICAL" if identical else "DIFFERENT")
+        status = 0 if identical else 1
     text = "\n".join(report)
     print(text)
     if args.report:
         Path(args.report).write_text(text + "\n", encoding="utf-8")
-    return 0 if identical else 1
+    return status
 
 
 def main() -> int:

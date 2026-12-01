@@ -124,6 +124,8 @@ if(Python3_FOUND)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/backlog_sync_behavior.py")
     add_test(NAME select_scenarios_behavior COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_scenarios_behavior.py")
+    add_test(NAME content_diff_behavior COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/content_diff_behavior.py")
 endif()
 
 include(cmake/Oracles.cmake)
