@@ -27,9 +27,6 @@ const std::set<int> kSkip = {0x0002, 0x004D, 0x004E, 0x0050, 0x0051, 0x0871, 0x0
 }
 
 int main(int argc, char** argv) {
-    if (!sa_test::LoadExeTablesOrSkip()) {
-        return 0;
-    }
     if (argc < 2) {
         std::cerr << "usage: script_vm_layouts <commands.tsv> | --list\n";
         return 2;
@@ -41,6 +38,9 @@ int main(int argc, char** argv) {
                 std::printf("%04X\n", command);
             }
         }
+        return 0;
+    }
+    if (!sa_test::LoadExeTablesOrSkip()) {
         return 0;
     }
     std::ifstream in(argv[1]);

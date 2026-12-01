@@ -126,6 +126,8 @@ if(Python3_FOUND)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/select_scenarios_behavior.py")
     add_test(NAME content_diff_behavior COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/content_diff_behavior.py")
+    add_test(NAME story_run_report_behavior COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/story_run_report_behavior.py")
 endif()
 
 include(cmake/Oracles.cmake)
@@ -1265,6 +1267,10 @@ if(SA_SCRIPT_CONTENT)
 endif()
 add_executable(script_vm_layouts tests/script_vm_layouts.cpp)
 target_link_libraries(script_vm_layouts PRIVATE SaGameCore)
+add_test(NAME script_vm_list_without_exe COMMAND "${CMAKE_COMMAND}" -E env --unset=SA_GAME_EXE
+    $<TARGET_FILE:script_vm_layouts> --list)
+set_tests_properties(script_vm_list_without_exe PROPERTIES PASS_REGULAR_EXPRESSION "^0000[
+]")
 add_executable(script_vm_comparison tests/script_vm_comparison.cpp)
 target_link_libraries(script_vm_comparison PRIVATE SaGameCore)
 

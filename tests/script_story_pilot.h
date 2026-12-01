@@ -153,6 +153,9 @@ struct State {
     Ask wantedArea;
     void LoadEntryExits(const std::string& content) {
         std::ifstream dat(content + "/maps/gta.dat");
+        if (!dat) {
+            dat.open(content + "/data/gta.dat");
+        }
         std::string line;
         enex.Init([] { return false; });
         while (std::getline(dat, line)) {
