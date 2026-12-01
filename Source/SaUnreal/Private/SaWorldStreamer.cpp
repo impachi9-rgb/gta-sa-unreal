@@ -695,12 +695,48 @@ UInstancedStaticMeshComponent* FSaWorldStreamer::ComponentFor(int32 Model, int32
         // starts to fade (Draw's Moves, not budgeted), it was hundreds of creations in one frame
         // after a teleport (254 in 21 ms). An empty instanced component has no scene proxy.
         // -SaNoFadingPrecreate makes it on the first fade, as before.
-        if (SetIndex == SetDrawn && Model >= 0 && !SaRunParam(TEXT("SaFadeDither")) && !SaRunParam(TEXT("SaNoFadingPrecreate")))
+        if (SetIndex == SetDrawn && Model >= 0 && !SaRunParam(TEXT("SaNoFadingPrecreate")) &&
+            !(SaRunParam(TEXT("SaFadeDither")) && ModelDithersFade(Model)))
         {
             ComponentFor(Model, SetFading, bUnderwater);
         }
     }
     return Components[Model].Sets[SetIndex].Component;
+}
+
+bool FSaWorldStreamer::ModelDithersFade(int32 Key)
+{
+    // M_GtaWorld's mask dithers the fade (ue_world_import.py, FAR_CLIP_DITHER_SHADER);
+    // M_GtaWorld_Alpha and M_GtaWorld_Additive blend it. The alpha-tested parents
+    // (ue_world_blend_modes.py) multiply the fade into the alpha they test against 100/255 or
+    // 140/255: a fading fence or tree would lose its coverage and vanish below that fade instead
+    // of dithering, so such a model fades blended in either mode.
+    const int32 Model = KeyModel(Key);
+    if (const bool* Known = DitherModels.Find(Model))
+    {
+        return *Known;
+    }
+    const TObjectPtr<UStaticMesh>* Mesh = Meshes.Find(Model);
+    if (!Mesh || !*Mesh)
+    {
+        return true; // nothing drawn yet; asked again once the mesh is there
+    }
+    bool bDithers = true;
+    {
+        for (int32 Slot = 0; Slot < (*Mesh)->GetStaticMaterials().Num(); ++Slot)
+        {
+            const UMaterialInterface* Source = (*Mesh)->GetMaterial(Slot);
+            const UMaterial* Base = Source ? Source->GetMaterial() : nullptr;
+            const FString BaseName = Base ? Base->GetName() : FString();
+            if (BaseName != TEXT("M_GtaWorld") && BaseName != TEXT("M_GtaWorld_Alpha") && BaseName != TEXT("M_GtaWorld_Additive"))
+            {
+                bDithers = false;
+                break;
+            }
+        }
+    }
+    DitherModels.Add(Model, bDithers);
+    return bDithers;
 }
 
 UMaterialInterface* FSaWorldStreamer::FadeMaterial(UMaterialInterface* Source)
@@ -1473,8 +1509,9 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     DrawnLodCount = 0;
     ChangedFades = 0;
     ChangedFadeSample.Reset();
-    // -SaFadeDither (diagnostic): every fading instance keeps its world material, whose opaque
-    // variant dithers the fade, as before the blended fade set (docs/bugs.ru.md, 39).
+    // -SaFadeDither (diagnostic): a fading instance keeps its world material, whose opaque
+    // variant dithers the fade, as before the blended fade set (docs/bugs.ru.md, 39); models with
+    // alpha-tested materials still fade blended (ModelDithersFade).
     const bool bDitherFade = SaRunParam(TEXT("SaFadeDither"));
     TArray<TPair<int32, int32>>& Moves = DrawMoves; // entity -> set
     Moves.Reset();
@@ -1533,7 +1570,9 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
                     Entities[Entity].numLodChildren > 0 ? TEXT("(lod)") : TEXT(""), EntityFade[Entity], Value);
             }
             // A fading entity draws alpha-blended (set 1), the rest with their own materials.
-            const int32 WantedSet = !bDitherFade && Value > 0.f && Value < 1.f ? SetFading : SetDrawn;
+            // -SaFadeDither: a model whose materials dither the fade keeps it drawn (ModelDithersFade).
+            const int32 WantedSet = Value > 0.f && Value < 1.f && !(bDitherFade && ModelDithersFade(Instance.Model))
+                ? SetFading : SetDrawn;
             if (WantedSet != Instance.Set)
             {
                 Moves.Add({Entity, WantedSet});
