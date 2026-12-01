@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   headless:
-    runs-on: windows-latest
+    # The compiler the docs require (VS 2022, MSVC 14.4x); windows-latest moved to VS 2026.
+    runs-on: windows-2022
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
