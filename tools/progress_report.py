@@ -7,15 +7,19 @@ Every number is counted from the repository, not estimated:
   - scenarios in tools/scenarios.json and the latest nightly summary under build/scenarios/;
   - bugs in docs/bugs.ru.md by status, decision records in docs/adr/;
   - story missions from docs/notes/story-coverage.ru.md (tools/story_coverage.py writes it);
-  - merges and commits per day from git.
+  - merges and commits per day from git;
+  - the setup times of both contributor paths, as measured in docs/setup-times.md.
 
 Usage:
   python tools/progress_report.py                 writes build/progress/index.html with the data
                                                   embedded (the claude.ai Artifact) and progress.json
   python tools/progress_report.py --out DIR
-  python tools/progress_report.py --site          writes site/index.html (fetches progress.json) and
-                                                  site/progress.json for GitHub Pages
+  python tools/progress_report.py --site          writes site/index.html and site/progress.json for
+                                                  GitHub Pages (the page has the data embedded too,
+                                                  so it renders without waiting for a fetch)
   python tools/progress_report.py --site --site-dir DIR --build ../sa-unreal/build
+  python tools/progress_report.py --site --render-only   redraws site/index.html from the committed
+                                                  site/progress.json (after a template change)
 
 --build is where the headless core build (ctest -N) and the nightly summaries are; a worktree has
 none of its own, so point it at the main checkout's build folder.
@@ -168,6 +172,29 @@ def activity(days: int = 42) -> dict:
             "started": first[0] if first else None}
 
 
+def setup_times() -> dict:
+    """The headline numbers of docs/setup-times.md; a figure the text no longer states is left out."""
+    text = (ROOT / "docs" / "setup-times.md").read_text(encoding="utf-8")
+    found = {}
+    patterns = {
+        "quick_min": r"\*\*Total\*\*\s*\|\s*\*\*about ([\d.]+) min",
+        "full_hours": r"about \*\*([\d.]+) hours?\*\* for the default",
+        "full_disk_gb": r"Disk: about (\d+) GB for the project",
+        "quick_tests": r"Result: (\d+) tests",
+        "quick_compares": r"(\d+) executable comparisons ran",
+        "measured": r"Measured (\d{4}-\d{2}-\d{2})",
+    }
+    for key, pattern in patterns.items():
+        match = re.search(pattern, text)
+        if match:
+            value = match.group(1)
+            found[key] = value if key == "measured" else float(value) if "." in value else int(value)
+    match = re.search(r"about (\d+)\D(\d+) minutes once", text)
+    if match:
+        found["installs_min"] = [int(match.group(1)), int(match.group(2))]
+    return found
+
+
 def load_history(path: pathlib.Path, from_report: bool) -> list:
     if not path.exists():
         return []
@@ -179,14 +206,22 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "build" / "progress"))
     ap.add_argument("--site", action="store_true",
-                    help="write the GitHub Pages site (index.html fetches progress.json) instead")
+                    help="write the GitHub Pages site into --site-dir instead")
     ap.add_argument("--site-dir", default=str(ROOT / "site"))
     ap.add_argument("--build", default=str(ROOT / "build"),
                     help="build folder with headless/ (ctest -N) and scenarios/nightly-*.txt")
+    ap.add_argument("--render-only", action="store_true",
+                    help="redraw index.html from the progress.json already in the output folder (after a "
+                         "change of the template) without recounting; only the setup times are re-read")
     args = ap.parse_args()
     out = pathlib.Path(args.site_dir if args.site else args.out)
     out.mkdir(parents=True, exist_ok=True)
     build = pathlib.Path(args.build)
+    if args.render_only:
+        report = json.loads((out / "progress.json").read_text(encoding="utf-8"))
+        report["setup"] = setup_times()
+        write_pages(out, report)
+        return
 
     report = {
         "generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
@@ -198,6 +233,7 @@ def main() -> None:
         "adrs": len(list((ROOT / "docs" / "adr").glob("[0-9][0-9][0-9][0-9]-*.ru.md"))) - 1,  # minus the template
         "story": story(),
         "activity": activity(),
+        "setup": setup_times(),
     }
     # The site keeps its history inside progress.json, which is committed; the first site run starts
     # from <build>/progress/history.json if there is one.
@@ -214,11 +250,16 @@ def main() -> None:
         (out / "history.json").write_text(json.dumps(history, indent=1), encoding="utf-8")
     report["history"] = history
 
+    write_pages(out, report)
+
+
+def write_pages(out: pathlib.Path, report: dict) -> None:
     (out / "progress.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n",
                                        encoding="utf-8", newline="\n")
     template = (ROOT / "tools" / "progress" / "page.html").read_text(encoding="utf-8")
-    # The site fetches progress.json next to the page; the Artifact has the data embedded.
-    page = template if args.site else template.replace("/*PROGRESS_DATA*/null", json.dumps(report, ensure_ascii=False))
+    # Both the site and the Artifact embed the data, so the page draws its numbers at once; "</" is
+    # escaped so no string in the data can close the script element.
+    page = template.replace("/*PROGRESS_DATA*/null", json.dumps(report, ensure_ascii=False).replace("</", "<\\/"))
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
     c = report["coverage"]
     print(f"{out / 'index.html'}: {c['cited']} of {c['total']} functions cited "

@@ -1,9 +1,9 @@
 {
- "generated": "2026-12-01 00:39",
- "commit": "023b4b0f",
+ "generated": "2026-12-02 00:03",
+ "commit": "2edc0b8a",
  "coverage": {
   "total": 9218,
-  "cited": 3007,
+  "cited": 3075,
   "areas": [
    {
     "name": "Ped tasks (AI)",
@@ -18,7 +18,7 @@
    {
     "name": "Audio",
     "total": 770,
-    "cited": 312
+    "cited": 354
    },
    {
     "name": "Other game systems",
@@ -38,7 +38,7 @@
    {
     "name": "Streaming and loading",
     "total": 396,
-    "cited": 103
+    "cited": 104
    },
    {
     "name": "Traffic and vehicles",
@@ -48,12 +48,12 @@
    {
     "name": "World rendering",
     "total": 334,
-    "cited": 154
+    "cited": 161
    },
    {
     "name": "HUD and menus",
     "total": 288,
-    "cited": 145
+    "cited": 153
    },
    {
     "name": "Missions, saves, replays",
@@ -68,7 +68,7 @@
    {
     "name": "World and game loop",
     "total": 218,
-    "cited": 78
+    "cited": 86
    },
    {
     "name": "Input and cheats",
@@ -93,7 +93,7 @@
    {
     "name": "Collision",
     "total": 130,
-    "cited": 53
+    "cited": 54
    },
    {
     "name": "Animation",
@@ -113,7 +113,7 @@
    {
     "name": "Math and core",
     "total": 100,
-    "cited": 24
+    "cited": 25
    },
    {
     "name": "Other",
@@ -193,24 +193,24 @@
     "cited": 18
    },
    {
+    "name": "AERadioTrackManager",
+    "total": 43,
+    "cited": 36
+   },
+   {
     "name": "Shopping",
     "total": 30,
     "cited": 25
    },
    {
+    "name": "AESound",
+    "total": 17,
+    "cited": 14
+   },
+   {
     "name": "Pad",
     "total": 83,
     "cited": 67
-   },
-   {
-    "name": "Pickups",
-    "total": 38,
-    "cited": 30
-   },
-   {
-    "name": "Garages",
-    "total": 33,
-    "cited": 26
    }
   ],
   "skipped_areas": [
@@ -222,8 +222,8 @@
   ]
  },
  "checks": {
-  "oracles": 155,
-  "tests": 361
+  "oracles": 167,
+  "tests": 371
  },
  "scenarios": {
   "count": 206,
@@ -240,11 +240,11 @@
  },
  "bugs": {
   "fixed": 240,
-  "partial": 4,
+  "partial": 5,
   "open": 64,
   "closed": 5
  },
- "adrs": 113,
+ "adrs": 125,
  "story": {
   "missions": [
    {
@@ -1177,11 +1177,6 @@
  "activity": {
   "days": [
    {
-    "date": "2026-10-21",
-    "merges": 0,
-    "commits": 0
-   },
-   {
     "date": "2026-10-22",
     "merges": 0,
     "commits": 0
@@ -1383,13 +1378,30 @@
    },
    {
     "date": "2026-12-01",
-    "merges": 3,
-    "commits": 3
+    "merges": 23,
+    "commits": 107
+   },
+   {
+    "date": "2026-12-02",
+    "merges": 1,
+    "commits": 2
    }
   ],
-  "total_commits": 1679,
-  "total_merges": 435,
+  "total_commits": 1806,
+  "total_merges": 456,
   "started": "2026-11-08"
+ },
+ "setup": {
+  "quick_min": 5.5,
+  "full_hours": 1,
+  "full_disk_gb": 31,
+  "quick_tests": 282,
+  "quick_compares": 105,
+  "measured": "2026-12-01",
+  "installs_min": [
+   30,
+   60
+  ]
  },
  "history": [
   {
@@ -1402,6 +1414,12 @@
    "date": "2026-12-01",
    "cited": 3007,
    "oracles": 155,
+   "scenarios": 206
+  },
+  {
+   "date": "2026-12-02",
+   "cited": 3075,
+   "oracles": 167,
    "scenarios": 206
   }
  ]
