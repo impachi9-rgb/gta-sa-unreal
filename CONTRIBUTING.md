@@ -30,7 +30,8 @@ Questions: [Discussions](https://github.com/sonochiwa/gta-sa-unreal/discussions)
    matches the executable bit for bit; the agent breaks the port on purpose and shows that the
    oracle catches it.
 7. The executable is the source of truth. gta-reversed and other projects are a name map only:
-   look there for names, never copy their code (gta-reversed has no license).
+   look there for names, never copy their code (gta-reversed has no license). Projects whose code
+   may be used, with attribution: [`docs/sources.md`](docs/sources.md).
 8. No silent fixes of the original: any difference from the executable sits behind a launch
    option, with a decision record (`docs/adr/`).
 9. Name the model: the pull request template has a required **Model** line (for example

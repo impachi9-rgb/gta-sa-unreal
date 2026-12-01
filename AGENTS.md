@@ -52,6 +52,8 @@ Where things are:
   the executable). Write each function from the executable's own instructions; `python
   tools/upstream_similarity.py <file>` shows long runs shared with upstream, and a port must have
   none. Oracles that pin an upstream revision read the pinned checkout (`SA_GTA_REVERSED_ROOT`).
+  Which other projects' code may be used, and how to attribute it: [`docs/sources.md`](docs/sources.md)
+  (MTA:SA, plugin-sdk, SilentPatch and others with GPL-compatible licenses; re3/reVC never).
   `docs/references.ru.md` lists the other reference repositories and when each is worth opening.
 - Reading the executable: the MCP server `sa-exe` (`tools/exe_mcp.py`, a Ghidra analysis)
   decompiles a function by address or name, lists references to it, disassembles and reads
