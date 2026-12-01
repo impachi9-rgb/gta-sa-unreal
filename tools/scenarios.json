@@ -2461,6 +2461,22 @@
       ]
     },
     {
+      "name": "world-fade-dither",
+      "kind": "visual",
+      "seconds": 45,
+      "args": "-SaNoScripts -SaFadeDither -SaFlythrough=30 \"-SaFlyRoute=2250,-1620,45;1900,-1500,45\" -SaCaptureName=world-fade-dither -SaCaptureEvery=5",
+      "expect": [
+        "World fade: -SaFadeDither, model .* dithers its fade \\(its own materials\\)\\.",
+        "World fade: -SaFadeDither, model .* fades blended \\(alpha-tested material, base M_GtaWorld_AlphaTest(Opaque)?\\)\\."
+      ],
+      "forbid": [
+        "has no blended fade; it fades as its material does"
+      ],
+      "covers": [
+        "Source/*WorldStreamer*"
+      ]
+    },
+    {
       "name": "shop-ammu-menu",
       "kind": "logic",
       "smoke": true,

@@ -731,9 +731,25 @@ bool FSaWorldStreamer::ModelDithersFade(int32 Key)
             if (BaseName != TEXT("M_GtaWorld") && BaseName != TEXT("M_GtaWorld_Alpha") && BaseName != TEXT("M_GtaWorld_Additive"))
             {
                 bDithers = false;
+                if (SaRunParam(TEXT("SaFadeDither")))
+                {
+                    static TSaPerRun<bool> bLoggedBlended;
+                    const sa::IdeModel* Ide = Core.Model(Model);
+                    UE_CLOG(!bLoggedBlended, LogSaStreaming, Log, TEXT("World fade: -SaFadeDither, model %hs fades blended "
+                        "(alpha-tested material, base %s)."), Ide ? Ide->name.c_str() : "?", *BaseName);
+                    bLoggedBlended = true;
+                }
                 break;
             }
         }
+    }
+    if (bDithers && SaRunParam(TEXT("SaFadeDither")))
+    {
+        static TSaPerRun<bool> bLoggedDithered;
+        const sa::IdeModel* Ide = Core.Model(Model);
+        UE_CLOG(!bLoggedDithered, LogSaStreaming, Log, TEXT("World fade: -SaFadeDither, model %hs dithers its fade "
+            "(its own materials)."), Ide ? Ide->name.c_str() : "?");
+        bLoggedDithered = true;
     }
     DitherModels.Add(Model, bDithers);
     return bDithers;
