@@ -23,3 +23,7 @@ Config/Custom/
 
 # Machine-specific paths live in ~/.sa-unreal/paths.json (tools/sa_paths.py); never in the tree.
 *.local.json
+
+# Vendor upscaler / frame generation plugins (DLSS, FSR, XeSS): local only, never committed
+# (docs/notes/upscalers.ru.md).
+Plugins/Vendor/

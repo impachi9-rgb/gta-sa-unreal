@@ -44,6 +44,8 @@ enum : int32
     Fringe,
     // Render below the output resolution and upscale (docs/adr/0151-render-scale.ru.md).
     RenderScale,
+    Upscaler,
+    FrameGeneration,
     // Bug 280: frame pacing, the player's choice only (off: the frame rate is not limited).
     FrameLimit,
     VSync,
@@ -51,6 +53,43 @@ enum : int32
 };
 // The first "Auto" value of the render scale option (dynamic resolution).
 constexpr int32 FirstAutoScale = 6;
+// The upscaler's values; the vendor ones follow VendorPlugins' order.
+enum : int32
+{
+    UpscalerAuto,
+    UpscalerSpatial,
+    UpscalerTsr,
+    UpscalerDlss,
+};
+// Frame generation's values, in VendorPlugins' order after "Off".
+enum : int32
+{
+    FrameGenerationOff,
+    FrameGenerationDlss,
+};
+// "Auto" below 100 %: TSR instead of MSAA with the spatial upscale (docs/adr/0151-render-scale.ru.md).
+constexpr bool bAutoUpscalerIsTsr = true;
+
+// A vendor upscaler and frame generation plugin a developer installs locally
+// (docs/notes/upscalers.ru.md): none may be in the repository or the package, their licences are
+// not GPL-compatible. The port only sets their console variables, which exist while the plugin
+// is loaded, so nothing is compiled against them.
+struct FVendorPlugin
+{
+    const TCHAR* UpscalerVariable;
+    const TCHAR* FrameGenerationVariable;
+    const TCHAR* LatencyVariable; // the latency reduction its frame generation requires
+};
+constexpr FVendorPlugin VendorPlugins[] = {
+    {TEXT("r.NGX.DLSS.Enable"), TEXT("r.Streamline.DLSSG.Enable"), TEXT("r.Streamline.Reflex.Enable")},
+    {TEXT("r.FidelityFX.FSR4.Enabled"), TEXT("r.FidelityFX.FI.Enabled"), nullptr},
+    {TEXT("r.XeSS.Enabled"), TEXT("r.XeFG.Enabled"), TEXT("r.XeLL.Enabled")},
+};
+
+bool HasConsoleVariable(const TCHAR* Name)
+{
+    return Name && IConsoleManager::Get().FindConsoleVariable(Name) != nullptr;
+}
 
 double GpuFrameMs()
 {
@@ -175,6 +214,15 @@ void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
     Options[RenderScale] = {TEXT("scale"), TEXT("Render scale"),
         {TEXT("100 %"), TEXT("85 %"), TEXT("77 %"), TEXT("67 %"), TEXT("58 %"), TEXT("50 %"), TEXT("Auto 60 FPS"), TEXT("Auto 120 FPS")},
         {TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT("")}};
+    // How the scene reaches the output resolution below 100 % (and which anti-aliasing pass at
+    // 100 %): "Auto" is the measured choice, "Spatial" keeps the anti-aliasing option (MSAA) and
+    // upscales after it, "TSR" turns on Unreal's temporal upscaler in place of MSAA. The vendor
+    // values work only with their plugin installed and are skipped in the menu otherwise.
+    Options[Upscaler] = {TEXT("upscaler"), TEXT("Upscaler"), {TEXT("Auto"), TEXT("Spatial"), TEXT("TSR"), TEXT("DLSS"), TEXT("FSR"), TEXT("XeSS")},
+        {TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT("")}};
+    // Vendor frame generation, with the plugin installed only (Direct3D 12).
+    Options[FrameGeneration] = {TEXT("framegen"), TEXT("Frame generation"), {TEXT("Off"), TEXT("DLSS"), TEXT("FSR"), TEXT("XeSS")},
+        {TEXT(""), TEXT(""), TEXT(""), TEXT("")}};
     // t.MaxFPS and r.VSync (docs/notes/frame-evenness.ru.md): not effects, so not benchmarked.
     Options[FrameLimit] = {TEXT("framelimit"), TEXT("Frame limit"),
         {TEXT("Off"), TEXT("60"), TEXT("120"), TEXT("144"), TEXT("165"), TEXT("240")}, {TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT("")}};
@@ -236,7 +284,7 @@ void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
     }
 }
 
-void FSaGraphicsOptions::ApplyConsoleVariable(const TCHAR* Name, bool bSet, float Value, float& Original, bool& bCaptured)
+void FSaGraphicsOptions::ApplyConsoleVariable(const TCHAR* Name, bool bSet, float Value)
 {
     IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name);
     if (!Variable)
@@ -244,46 +292,105 @@ void FSaGraphicsOptions::ApplyConsoleVariable(const TCHAR* Name, bool bSet, floa
         UE_LOG(LogSaGraphics, Warning, TEXT("Unreal graphics: no console variable %s."), Name);
         return;
     }
-    if (!bCaptured)
+    const float* Original = Originals.Find(Name);
+    if (!Original)
     {
         if (!bSet)
         {
             return; // never changed: nothing to restore
         }
-        Original = Variable->GetFloat();
-        bCaptured = true;
+        Original = &Originals.Add(Name, Variable->GetFloat());
     }
     // At the game's override level, like the menu's MSAA count; a command line still wins.
     SaNoteConsoleVariable(Variable);
-    Variable->Set(bSet ? Value : Original, ECVF_SetByGameOverride);
+    Variable->Set(bSet ? Value : *Original, ECVF_SetByGameOverride);
+}
+
+bool FSaGraphicsOptions::IsAvailable(int32 Option, int32 Value) const
+{
+    if (Option == Upscaler && Value >= UpscalerDlss)
+    {
+        return HasConsoleVariable(VendorPlugins[Value - UpscalerDlss].UpscalerVariable);
+    }
+    if (Option == FrameGeneration && Value > FrameGenerationOff)
+    {
+        return HasConsoleVariable(VendorPlugins[Value - FrameGenerationDlss].FrameGenerationVariable);
+    }
+    return true;
 }
 
 void FSaGraphicsOptions::Apply()
 {
-    // r.AntiAliasingMethod: 3 is the project's MSAA (its count from the game menu's level,
-    // ASaBootstrapGameMode::ApplyAntialiasing); the others resolve without multisampling.
-    static constexpr float AntiAliasingMethods[] = {3.f, 1.f, 2.f, 4.f};
-    const int32 Aa = Options[AntiAliasing].Value;
-    ApplyConsoleVariable(TEXT("r.AntiAliasingMethod"), Aa != 0, AntiAliasingMethods[Aa], OriginalAntiAliasing, bCapturedAntiAliasing);
-    ApplyConsoleVariable(TEXT("r.Tonemapper.Sharpen"), Options[Sharpen].Value != 0, 1.f, OriginalSharpen, bCapturedSharpen);
-    static constexpr float FrameLimits[] = {0.f, 60.f, 120.f, 144.f, 165.f, 240.f};
-    ApplyConsoleVariable(TEXT("t.MaxFPS"), Options[FrameLimit].Value != 0, FrameLimits[Options[FrameLimit].Value], OriginalMaxFps,
-        bCapturedMaxFps);
-    ApplyConsoleVariable(TEXT("r.VSync"), Options[VSync].Value != 0, 1.f, OriginalVSync, bCapturedVSync);
     // Render scale: a fixed share sets r.ScreenPercentage; "Auto" lets dynamic resolution
     // choose it every frame from the GPU time against the budget (r.DynamicRes.OperationMode 2:
     // regardless of the game user settings), between 50 and 100 %.
     static constexpr float ScreenPercentages[] = {100.f, 85.f, 77.f, 67.f, 58.f, 50.f, 100.f, 100.f};
     static constexpr float FrameBudgets[] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 1000.f / 60.f, 1000.f / 120.f};
     const int32 Scale = Options[RenderScale].Value;
-    const bool bAutoScale = FrameBudgets[Scale] > 0.f;
-    ApplyConsoleVariable(TEXT("r.ScreenPercentage"), Scale != 0 && !bAutoScale, ScreenPercentages[Scale], OriginalScreenPercentage,
-        bCapturedScreenPercentage);
-    ApplyConsoleVariable(TEXT("r.DynamicRes.OperationMode"), bAutoScale, 2.f, OriginalDynamicResMode, bCapturedDynamicResMode);
-    ApplyConsoleVariable(TEXT("r.DynamicRes.FrameTimeBudget"), bAutoScale, FrameBudgets[Scale], OriginalDynamicResBudget,
-        bCapturedDynamicResBudget);
-    ApplyConsoleVariable(TEXT("r.DynamicRes.MinScreenPercentage"), bAutoScale, 50.f, OriginalDynamicResMin, bCapturedDynamicResMin);
-    ApplyConsoleVariable(TEXT("r.DynamicRes.MaxScreenPercentage"), bAutoScale, 100.f, OriginalDynamicResMax, bCapturedDynamicResMax);
+    const bool bAutoScale = Scale >= FirstAutoScale;
+    ApplyConsoleVariable(TEXT("r.ScreenPercentage"), Scale != 0 && !bAutoScale, ScreenPercentages[Scale]);
+    ApplyConsoleVariable(TEXT("r.DynamicRes.OperationMode"), bAutoScale, 2.f);
+    ApplyConsoleVariable(TEXT("r.DynamicRes.FrameTimeBudget"), bAutoScale, FrameBudgets[Scale]);
+    ApplyConsoleVariable(TEXT("r.DynamicRes.MinScreenPercentage"), bAutoScale, 50.f);
+    ApplyConsoleVariable(TEXT("r.DynamicRes.MaxScreenPercentage"), bAutoScale, 100.f);
+
+    // r.AntiAliasingMethod: 3 is the project's MSAA (its count from the game menu's level,
+    // ASaBootstrapGameMode::ApplyAntialiasing); the others resolve without multisampling. The
+    // engine upscales temporally only after a temporal method (TAA 2, TSR 4) and spatially
+    // otherwise (SceneRendering.cpp, "Automatic screen percentage fallback"); a vendor plugin's
+    // upscaler replaces the temporal pass, so it needs one too.
+    static constexpr float AntiAliasingMethods[] = {3.f, 1.f, 2.f, 4.f};
+    const int32 Aa = Options[AntiAliasing].Value;
+    float AaMethod = AntiAliasingMethods[Aa];
+    int32 Upscale = Options[Upscaler].Value;
+    if (!IsAvailable(Upscaler, Upscale))
+    {
+        UE_LOG(LogSaGraphics, Warning, TEXT("Unreal graphics: upscaler %s is not installed (docs/notes/upscalers.ru.md); Auto instead."),
+            Options[Upscaler].Values[Upscale]);
+        Upscale = UpscalerAuto;
+    }
+    const bool bScaled = Scale != 0;
+    if (Upscale == UpscalerTsr || Upscale >= UpscalerDlss || (Upscale == UpscalerAuto && bScaled && bAutoUpscalerIsTsr))
+    {
+        AaMethod = 4.f;
+    }
+    ApplyConsoleVariable(TEXT("r.AntiAliasingMethod"), AaMethod != 3.f, AaMethod);
+    int32 Generation = Options[FrameGeneration].Value;
+    if (!IsAvailable(FrameGeneration, Generation))
+    {
+        UE_LOG(LogSaGraphics, Warning, TEXT("Unreal graphics: frame generation %s is not installed (docs/notes/upscalers.ru.md); off."),
+            Options[FrameGeneration].Values[Generation]);
+        Generation = FrameGenerationOff;
+    }
+    // Vendor plugins (never in the repository, docs/adr/0151-render-scale.ru.md): each is
+    // switched by its own console variables, which exist only while it is installed. They are
+    // set off explicitly when not chosen: a plugin may turn itself on by default.
+    for (int32 Vendor = 0; Vendor < UE_ARRAY_COUNT(VendorPlugins); ++Vendor)
+    {
+        const FVendorPlugin& Plugin = VendorPlugins[Vendor];
+        if (HasConsoleVariable(Plugin.UpscalerVariable))
+        {
+            ApplyConsoleVariable(Plugin.UpscalerVariable, true, Upscale == UpscalerDlss + Vendor ? 1.f : 0.f);
+        }
+        const bool bGeneration = Generation == FrameGenerationDlss + Vendor;
+        if (HasConsoleVariable(Plugin.FrameGenerationVariable))
+        {
+            ApplyConsoleVariable(Plugin.FrameGenerationVariable, true, bGeneration ? 1.f : 0.f);
+        }
+        if (HasConsoleVariable(Plugin.LatencyVariable))
+        {
+            // The vendor's latency reduction, which its frame generation requires.
+            ApplyConsoleVariable(Plugin.LatencyVariable, true, bGeneration ? 1.f : 0.f);
+        }
+    }
+    if (Generation != FrameGenerationOff && GDynamicRHI && FCString::Strcmp(GDynamicRHI->GetName(), TEXT("D3D12")) != 0)
+    {
+        UE_LOG(LogSaGraphics, Warning, TEXT("Unreal graphics: frame generation needs Direct3D 12; this run uses %s."), GDynamicRHI->GetName());
+    }
+    ApplyConsoleVariable(TEXT("r.Tonemapper.Sharpen"), Options[Sharpen].Value != 0, 1.f);
+    static constexpr float FrameLimits[] = {0.f, 60.f, 120.f, 144.f, 165.f, 240.f};
+    ApplyConsoleVariable(TEXT("t.MaxFPS"), Options[FrameLimit].Value != 0, FrameLimits[Options[FrameLimit].Value]);
+    ApplyConsoleVariable(TEXT("r.VSync"), Options[VSync].Value != 0, 1.f);
 
     for (const FVolume& Entry : Volumes)
     {
@@ -527,7 +634,11 @@ void FSaGraphicsOptions::Frame(APlayerController* Player, float DeltaSeconds)
     if (Step != 0)
     {
         FOption& Option = Options[Selected];
-        Option.Value = (Option.Value + Option.Values.Num() + Step) % Option.Values.Num();
+        // Values of plugins that are not installed are skipped; value 0 always is.
+        do
+        {
+            Option.Value = (Option.Value + Option.Values.Num() + Step) % Option.Values.Num();
+        } while (!IsAvailable(Selected, Option.Value));
         Apply();
         Save();
     }
