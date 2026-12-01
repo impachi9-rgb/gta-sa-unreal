@@ -44,9 +44,14 @@ Where things are:
 - The executable: `gta_sa.exe` 1.0 US (SHA-256 `237dcd1b…e0e059`), the contributor's own copy,
   `%SA_GAME_DIR%\gta_sa.exe`. A virtual address in `.text` is at file offset `VA - 0x400C00`.
   The game folder and the converted content are read-only.
-- Name map only, never a source of behaviour: gta-reversed (`%SA_REFS_DIR%\gta-reversed`, a
-  public repository). Oracles that pin an upstream revision read the pinned checkout
-  (`SA_GTA_REVERSED_ROOT`); move that pin only together with a review of the code adapted from it.
+- gta-reversed (https://github.com/gta-reversed/gta-reversed; a local clone is
+  `%SA_REFS_DIR%\gta-reversed`) is worth a look for **names**: what a function or class is called,
+  roughly what it does, where to start reading in the executable. It is a name map only, never a
+  source of behaviour, and **never copy its code, structure or expressions**: it has no license, so
+  nothing derived from it may enter this repository (ADR 0136–0144 rewrote every adapted file from
+  the executable). Write each function from the executable's own instructions; `python
+  tools/upstream_similarity.py <file>` shows long runs shared with upstream, and a port must have
+  none. Oracles that pin an upstream revision read the pinned checkout (`SA_GTA_REVERSED_ROOT`).
   `docs/references.ru.md` lists the other reference repositories and when each is worth opening.
 - Reading the executable: the MCP server `sa-exe` (`tools/exe_mcp.py`, a Ghidra analysis)
   decompiles a function by address or name, lists references to it, disassembles and reads

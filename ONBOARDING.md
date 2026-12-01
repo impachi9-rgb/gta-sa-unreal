@@ -178,8 +178,9 @@ labels and how issues are sized.
 Follow [`AGENTS.md`](AGENTS.md): the executable is the source of truth, the core first, an oracle
 proves it, then the host (full path only). In short, for a core port:
 
-1. Read the function in the executable (MCP or `tools/exe_disasm.py`); gta-reversed is a name map,
-   never behaviour. Some functions are only a `jmp` into the copy-protected section at
+1. Read the function in the executable (MCP or `tools/exe_disasm.py`). gta-reversed
+   (https://github.com/gta-reversed/gta-reversed) helps with names and where to look, but never copy
+   its code or translate it: it has no license. Write from the exe's instructions. Some functions are only a `jmp` into the copy-protected section at
    0x156xxxx; follow the jump. Code there may call a protection helper that runs `push ss` /
    `pop ss`, which Unicorn cannot execute: step over that pair in the oracle (the trap flag is
    clear in a normal run) and say so in the note.
