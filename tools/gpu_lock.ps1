@@ -17,6 +17,18 @@
 # with the other mode releases the lock and takes it again in that mode. A script that starts
 # games over a long time calls Wait-SaUserGame before each start, so that it pauses while the
 # user plays.
+# A deadline for the waits: $global:SaGpuLockDeadline = <[datetime]> makes Wait-SaUserGame and
+# Enter-SaGpuLock give up once it passes and set $global:SaGpuLockTimedOut (Enter-SaGpuLock then
+# holds no lock). Unset, they wait as long as it takes. The nightly run sets it so that a game
+# the user plays all morning cannot keep it from writing its summary.
+function Test-SaGpuLockDeadline {
+    if ($global:SaGpuLockDeadline -and (Get-Date) -gt $global:SaGpuLockDeadline) {
+        $global:SaGpuLockTimedOut = $true
+        return $true
+    }
+    return $false
+}
+
 function Get-SaUserGames {
     # The original, or the port without -RenderOffscreen. The packaged SaUnreal.exe is a launcher
     # of an inner SaUnreal.exe with the same command line. A process that is exiting has no
@@ -39,12 +51,14 @@ $global:SaMinFreeRamGB = if ($env:SA_MIN_FREE_RAM_GB) { [double]$env:SA_MIN_FREE
 function Wait-SaUserGame {
     $said = $false
     while (@(Get-SaUserGames).Count -gt 0) {
+        if (Test-SaGpuLockDeadline) { Write-Host 'gpu_lock: the deadline passed while waiting for the user''s game'; return }
         if (-not $said) { Write-Host 'gpu_lock: a game the user started is running; waiting'; $said = $true }
         Start-Sleep -Seconds 10
         $global:SaGpuLockWaited += 10   # seconds spent waiting, for the caller's timing
     }
     $said = $false
     while ((Get-SaFreeMemoryGB) -lt $global:SaMinFreeRamGB) {
+        if (Test-SaGpuLockDeadline) { Write-Host 'gpu_lock: the deadline passed while waiting for free RAM'; return }
         if (-not $said) { Write-Host ("gpu_lock: less than {0} GB of RAM free; waiting" -f $global:SaMinFreeRamGB); $said = $true }
         Start-Sleep -Seconds 10
         $global:SaGpuLockWaited += 10
@@ -80,6 +94,7 @@ function Enter-SaGpuLock([ValidateSet('Exclusive', 'Shared')][string]$Mode = 'Ex
             if ($others.Count -eq 0) { break }
             $global:SaGpuLockHandle.Close(); $global:SaGpuLockHandle = $null
         }
+        if (Test-SaGpuLockDeadline) { Write-Host "gpu_lock: the deadline passed while waiting for the lock ($Mode)"; return }
         if (-not $said) { Write-Host "gpu_lock: waiting for another game run to finish ($Mode)"; $said = $true }
         Start-Sleep -Seconds 10
         $global:SaGpuLockWaited += 10

@@ -36,6 +36,15 @@
 #                                           its 'nogpu' says (to find which pass without the GPU)
 #   tools\run_scenarios.ps1 -Summary <file> the summary there instead of <logs>\summary.txt
 #   tools\run_scenarios.ps1 -Logs build\scenarios\nightly   logs and run folders there
+#   tools\run_scenarios.ps1 -Deadline 10:30 no game starts after that time (nor does a wait for the
+#                                           GPU lock or the user's game go past it): the summary
+#                                           lists what ran and names the scenarios left out
+#   tools\run_scenarios.ps1 -DryRun         selects and plans, prints the launches and their
+#                                           nominal minutes and the state of the GPU lock, and
+#                                           starts no game (no lock is taken, no file written)
+#
+# The summary is rewritten after every scenario with an "in progress" header, so a run that is
+# killed (a scheduled task's time limit, a reboot) still leaves what it finished.
 #
 # GPU lock (tools\gpu_lock.ps1): a serial run and the perf phase hold it exclusively; the parallel
 # phase holds it shared, so another parallel run may overlap it but measurements and serial runs
@@ -59,7 +68,9 @@ param(
     [string]$Logs = 'build\scenarios',
     [switch]$Sequence,
     [switch]$NoSequence,
-    [int]$SequenceSize = 12
+    [int]$SequenceSize = 12,
+    [Nullable[datetime]]$Deadline = $null,
+    [switch]$DryRun
 )
 # The gta_sa.exe whose tables the port reads (sounds, animation groups, menus): the converted
 # content need not sit inside the game folder (docs/visual-checks.md).
@@ -80,7 +91,7 @@ $runDir = Join-Path $out 'run'
 New-Item -ItemType Directory -Force $out, $runDir | Out-Null
 $config = Get-Content (Join-Path $PSScriptRoot 'scenarios.json') -Raw | ConvertFrom-Json
 if (-not $Summary) { $Summary = Join-Path $out 'summary.txt' }
-if (Test-Path $Summary) { Copy-Item $Summary ([IO.Path]::ChangeExtension($Summary, $null).TrimEnd('.') + '-previous.txt') -Force }
+if (-not $DryRun -and (Test-Path $Summary)) { Copy-Item $Summary ([IO.Path]::ChangeExtension($Summary, $null).TrimEnd('.') + '-previous.txt') -Force }
 $playerSettings = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SA-Unreal User Files\sa_unreal.set'
 
 # Which scenarios.
@@ -293,27 +304,88 @@ $results = [Collections.Generic.List[object]]::new()
 $done = @{}
 $began = Get-Date
 $global:SaGpuLockWaited = 0
+$global:SaGpuLockTimedOut = $false
+if ($Deadline) { $global:SaGpuLockDeadline = $Deadline }
+$script:stopReason = ''
+
+if ($DryRun) {
+    # What a run would do, without starting a game or taking the lock.
+    $launches = @($perf | ForEach-Object { New-RunJob $_ }) + @($jobs)
+    $nominal = ($launches | Measure-Object -Property Seconds -Sum).Sum / 60
+    Write-Output ("dry run: {0} scenarios in {1} launches, {2:0} min of scenario time ({3}), package {4} of {5}" -f
+        $scenarios.Count, $launches.Count, $nominal, $(if ($Parallel -gt 0) { "parallel $Parallel" } else { 'serial' }),
+        $game, (Get-Item $game).LastWriteTime.ToString('yyyy-MM-dd HH:mm'))
+    $common = (git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir).Trim()
+    $lockPath = if ($env:SA_GPU_LOCK_FILE) { $env:SA_GPU_LOCK_FILE } else { Join-Path $common 'sa-gpu-run.lock' }
+    $lockFree = try { [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None').Close(); $true } catch { $false }
+    Write-Output ("dry run: GPU lock {0}; user games running: {1}; free RAM {2:0.0} GB (needs {3})" -f
+        $(if ($lockFree) { 'free' } else { 'held by another run' }), @(Get-SaUserGames).Count, (Get-SaFreeMemoryGB), $global:SaMinFreeRamGB)
+    if ($Deadline) { Write-Output "dry run: deadline $($Deadline.ToString('yyyy-MM-dd HH:mm'))" }
+    Write-Output "dry run: summary would go to $Summary, logs to $out"
+    foreach ($job in $launches) { Write-Output ("  {0,5} s  {1}" -f $job.Seconds, ($job.Names -join ', ')) }
+    exit 0
+}
+
+# The summary: rewritten after every scenario while the run goes on (its header says so and how
+# far it got), so that a run killed from outside leaves what it finished; the last write is the
+# final one. A run stopped by -Deadline names the scenarios it did not start.
+function Write-ScenarioSummary([bool]$final) {
+    $failedSoFar = @($results | Where-Object { $_.Failed }).Count
+    $waited = $global:SaGpuLockWaited / 60
+    $minutes = ((Get-Date) - $began).TotalMinutes - $waited
+    $state = if ($final) { '' } else { ("IN PROGRESS ({0} of {1} done; if this line stays, the run was killed)  " -f $results.Count, $scenarios.Count) }
+    $header = "{0}{1}  package {2}  {3} scenarios, {4} failed, {5:0.0} min (+{6:0.0} min waiting), {7}{8}" -f $state,
+        (Get-Date -Format 'yyyy-MM-dd HH:mm'), (Get-Item $game).LastWriteTime.ToString('yyyy-MM-dd HH:mm'), $results.Count,
+        $failedSoFar, $minutes, $waited,
+        $(if ($Parallel -gt 0) { "parallel $Parallel nogpu + $Gpu gpu" } else { 'serial' }),
+        $(if ($useSequences) { ", $script:sequenceCount sequences" } else { '' })
+    $lines = @($header)
+    if ($script:stopReason) {
+        $left = @($scenarios | Where-Object { -not $done[$_.name] } | ForEach-Object { $_.name })
+        $lines += "STOPPED: $script:stopReason; $($left.Count) scenarios not run: $($left -join ', ')"
+    }
+    # The summary lists the scenarios in the order of scenarios.json, whatever order they ran in.
+    $lines += @($results | Sort-Object { $order[$_.Name] } | ForEach-Object { $_.Line })
+    $lines | Set-Content $Summary -Encoding utf8
+    return $header
+}
+$order = @{}; $i = 0; foreach ($scenario in $config.scenarios) { $order[$scenario.name] = $i++ }
+
+# True when no further game may start: the deadline passed (or a wait for the lock or the user's
+# game gave up at it). Sets the reason the summary gives.
+function Test-RunDeadline {
+    if ($script:stopReason) { return $true }
+    if ($global:SaGpuLockTimedOut) { $script:stopReason = "the deadline $($Deadline.ToString('HH:mm')) passed while waiting for the GPU lock, the user's game or free RAM"; return $true }
+    if ($Deadline -and (Get-Date) -gt $Deadline) { $script:stopReason = "the deadline $($Deadline.ToString('HH:mm')) passed"; return $true }
+    return $false
+}
 
 if ($Parallel -le 0) {
     # Serial: the reference run, one game at a time on an otherwise idle GPU, perf first.
+    Write-ScenarioSummary $false | Out-Null
     Enter-SaGpuLock Exclusive
     $queue = [Collections.Generic.Queue[object]]::new()
     foreach ($scenario in $perf) { $queue.Enqueue((New-RunJob $scenario)) }
     foreach ($job in $jobs) { $queue.Enqueue($job) }
     while ($queue.Count) {
+        if (Test-RunDeadline) { break }
         Wait-SaUserGame
+        if (Test-RunDeadline) { break }
         $run = Start-RunJob $queue.Dequeue()
         $finished = $run.Process.WaitForExit([int][Math]::Max(0, ($run.Deadline - (Get-Date)).TotalMilliseconds))
         foreach ($again in @(Complete-RunJob $run $finished)) { $queue.Enqueue($again) }
+        Write-ScenarioSummary $false | Out-Null
     }
 } else {
     # Perf scenarios measure timing: alone, before the rest, with the lock held exclusively.
     if ($perf) {
         Enter-SaGpuLock Exclusive
         foreach ($scenario in $perf) {
+            if (Test-RunDeadline) { break }
             $run = Start-RunJob (New-RunJob $scenario)
             $finished = $run.Process.WaitForExit([int][Math]::Max(0, ($run.Deadline - (Get-Date)).TotalMilliseconds))
             Complete-RunJob $run $finished | Out-Null
+            Write-ScenarioSummary $false | Out-Null
         }
     }
     # The rest together, longest first so that the short ones fill in at the end. A scenario
@@ -330,8 +402,11 @@ if ($Parallel -le 0) {
                 $running.Remove($run) | Out-Null
                 # What a sequence left goes first: the run waits for it anyway.
                 foreach ($again in @(Complete-RunJob $run $exited)) { $queue.Insert(0, $again) }
+                Write-ScenarioSummary $false | Out-Null
             }
         }
+        # Past the deadline nothing new starts; the games already running finish.
+        if ($queue.Count -and (Test-RunDeadline)) { $queue.Clear() }
         $gpuBusy = @($running | Where-Object { -not $_.Job.NoGpu }).Count
         $cpuBusy = @($running | Where-Object { $_.Job.NoGpu }).Count
         $next = $null
@@ -345,6 +420,7 @@ if ($Parallel -le 0) {
         # sessions' runs overlap, so keep $SaMinFreeRamGB (gpu_lock.ps1, 6 GB) free machine-wide.
         if ($next -and (Get-SaFreeMemoryGB) -gt $global:SaMinFreeRamGB) {
             Wait-SaUserGame
+            if (Test-RunDeadline) { $queue.Clear(); continue }   # the wait gave up: the user still plays
             $queue.Remove($next) | Out-Null
             $running.Add((Start-RunJob $next))
             Start-Sleep -Seconds 2   # staggered starts: the map loads read the same files
@@ -354,18 +430,15 @@ if ($Parallel -le 0) {
     }
 }
 Exit-SaGpuLock
+# The caller may run more scripts in this process (the nightly run): leave it no deadline.
+$global:SaGpuLockDeadline = $null
 
 $failed = @($results | Where-Object { $_.Failed }).Count
-# The time the run took, without the time it waited for the GPU lock or for the user's game.
-$waited = $global:SaGpuLockWaited / 60
-$minutes = ((Get-Date) - $began).TotalMinutes - $waited
-$header = "{0}  package {1}  {2} scenarios, {3} failed, {4:0.0} min (+{5:0.0} min waiting), {6}{7}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm'),
-    (Get-Item $game).LastWriteTime.ToString('yyyy-MM-dd HH:mm'), $results.Count, $failed, $minutes, $waited,
-    $(if ($Parallel -gt 0) { "parallel $Parallel nogpu + $Gpu gpu" } else { 'serial' }),
-    $(if ($useSequences) { ", $script:sequenceCount sequences" } else { '' })
-# The summary lists the scenarios in the order of scenarios.json, whatever order they ran in.
-$order = @{}; $i = 0; foreach ($scenario in $config.scenarios) { $order[$scenario.name] = $i++ }
-@($header) + @($results | Sort-Object { $order[$_.Name] } | ForEach-Object { $_.Line }) | Set-Content $Summary -Encoding utf8
+# The header gives the time the run took without the time it waited for the lock or the user's game.
+$header = Write-ScenarioSummary $true
 Write-Output $header
+if ($script:stopReason) { Write-Output "STOPPED: $script:stopReason" }
 Write-Output "summary: $Summary"
+# A run cut short by the deadline counts its scenarios not run as failures in the exit code.
+if ($script:stopReason) { $failed += @($scenarios | Where-Object { -not $done[$_.name] }).Count }
 exit $failed

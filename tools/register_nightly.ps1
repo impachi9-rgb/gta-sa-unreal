@@ -6,14 +6,20 @@
 #
 #   tools\register_nightly.ps1            register or update
 #   tools\register_nightly.ps1 -Remove    delete the task
+#   tools\register_nightly.ps1 -Export    print the registered definition (XML) and its last result
 #   Get-ScheduledTaskInfo 'SA-Unreal nightly scenarios'   last and next run
-param([switch]$Remove, [string]$At = '04:00')
+param([switch]$Remove, [string]$At = '04:00', [int]$LimitHours = 12, [switch]$Export)
 $name = 'SA-Unreal nightly scenarios'
 if ($Remove) {
     if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) {
         Unregister-ScheduledTask -TaskName $name -Confirm:$false
         Write-Output "removed the task '$name'"
     } else { Write-Output "no task '$name'" }
+    exit 0
+}
+if ($Export) {
+    Export-ScheduledTask -TaskName $name
+    Get-ScheduledTaskInfo -TaskName $name | Format-List LastRunTime, LastTaskResult, NextRunTime, NumberOfMissedRuns
     exit 0
 }
 $common = (git -C $PSScriptRoot rev-parse --path-format=absolute --git-common-dir).Trim()
@@ -26,11 +32,14 @@ $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\conhost.exe
 $trigger = New-ScheduledTaskTrigger -Daily -At $At
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-# Priority 4 is Normal (the default 7 is BelowNormal). Three hours cover the serial run twice.
+# Priority 4 is Normal (the default 7 is BelowNormal). The time limit is only a backstop for a hung
+# script: the run keeps to its own budget (nightly_regression.ps1 -Hours, 10 h) and writes its
+# summary when the budget ends. A limit the run can reach kills it without a summary and leaves its
+# game running: three hours did that once the serial run outgrew them (2026-12-01, 206 scenarios).
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -Priority 4 -MultipleInstances IgnoreNew `
-    -ExecutionTimeLimit (New-TimeSpan -Hours 3) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    -ExecutionTimeLimit (New-TimeSpan -Hours $LimitHours) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
     -Description 'tools\nightly_regression.ps1: every scenario of tools/scenarios.json on build\package-play; result in build\scenarios\nightly-<date>.txt' `
     -Force | Out-Null
 $info = Get-ScheduledTaskInfo -TaskName $name
-Write-Output "registered '$name': $script daily at $At as $user; next run $($info.NextRunTime)"
+Write-Output "registered '$name': $script daily at $At as $user, time limit $LimitHours h; next run $($info.NextRunTime)"
