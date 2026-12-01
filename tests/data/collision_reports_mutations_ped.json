@@ -1,0 +1,25 @@
+{
+  "file": "Source/SaGameCore/Private/PedPhysicsObjects.cpp",
+  "mutations": [
+    {
+      "name": "0x5496A1: no ped report",
+      "old": "    objphys::ReportCollisionAudio(world, self, e, point.surfaceA, point.surfaceB, point, thisIntensity / thisMass);\n",
+      "new": ""
+    },
+    {
+      "name": "0x5496D5: no entity report",
+      "old": "    objphys::ReportCollisionAudio(world, e, self, point.surfaceB, point.surfaceA, point, entityIntensity / entityMass);\n",
+      "new": ""
+    },
+    {
+      "name": "0x5496D5: surfaces not swapped",
+      "old": "world, e, self, point.surfaceB, point.surfaceA,",
+      "new": "world, e, self, point.surfaceA, point.surfaceB,"
+    },
+    {
+      "name": "0x5496A1: impulse sign",
+      "old": "point, thisIntensity / thisMass);",
+      "new": "point, -thisIntensity / thisMass);"
+    }
+  ]
+}

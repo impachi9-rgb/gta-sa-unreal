@@ -1,0 +1,14 @@
+# Route B recorded in the original game (build/grove-original-30b.csv, tools/vehicle_route.py):
+# the pad changes by game time; start 2475, -1658.75, heading 90 degrees.
+# Times are one 30 FPS frame later than recorded: the original applies a read pad on its next frame.
+0 -
+1200 W
+4200 -
+4233 A
+4367 -
+4400 W
+5900 D
+6067 -
+6100 W
+7600 S
+9600 -

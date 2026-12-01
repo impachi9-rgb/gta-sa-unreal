@@ -1,0 +1,75 @@
+{
+  "file": "Source/SaGameCore/Private/PlayerGoToPoint.cpp",
+  "mutations": [
+    {
+      "name": "circled: height check always passes",
+      "old": "if (!ped.ignoreHeightCheck && !(std::fabs(p.z - task.target.z) < 2.0f)) { // 0x667A4E, 0x858CA0",
+      "new": "if (!ped.ignoreHeightCheck && !(std::fabs(p.z - task.target.z) < 20.0f)) { // 0x667A4E, 0x858CA0"
+    },
+    {
+      "name": "circled: east side bit swapped",
+      "old": "        task.ikFlags |= 2;",
+      "new": "        task.ikFlags |= 1;"
+    },
+    {
+      "name": "blend ratio: not doubled",
+      "old": "s.moveBlendRatio = std::sqrt(dy * dy + dx * dx) * 2.0f;",
+      "new": "s.moveBlendRatio = std::sqrt(dy * dy + dx * dx) * 1.0f;"
+    },
+    {
+      "name": "blend ratio: no cap at 2",
+      "old": "            s.moveBlendRatio = 2.0f;\n        }",
+      "new": "            s.moveBlendRatio = 3.0f;\n        }"
+    },
+    {
+      "name": "blend ratio: run is 1.5",
+      "old": "case PedMoveState::Run: s.moveBlendRatio = 1.8f; break;",
+      "new": "case PedMoveState::Run: s.moveBlendRatio = 1.5f; break;"
+    },
+    {
+      "name": "move state: sprint kept without the button",
+      "old": "        } else if (s.moveState == PedMoveState::Sprint) {\n            s.moveState = PedMoveState::Run;",
+      "new": "        } else if (s.moveState == PedMoveState::Jog) {\n            s.moveState = PedMoveState::Run;"
+    },
+    {
+      "name": "move state: second SetRealMoveAnim dropped",
+      "old": "        SetPlayerMoveBlendRatio(player, (task.flags & 1) ? &task.target : nullptr, p, pad, in, anims, out);\n        player.SetRealMoveAnim(pad, in, anims, out);",
+      "new": "        SetPlayerMoveBlendRatio(player, (task.flags & 1) ? &task.target : nullptr, p, pad, in, anims, out);"
+    },
+    {
+      "name": "reach: radius not squared",
+      "old": "const bool inside = distanceSquared < task.radius * task.radius;",
+      "new": "const bool inside = distanceSquared < task.radius;"
+    },
+    {
+      "name": "reach: height ignored",
+      "old": "(ped.ignoreHeightCheck || dz < 2.0f)",
+      "new": "(ped.ignoreHeightCheck || dz < 200.0f)"
+    },
+    {
+      "name": "reach: next step not predicted",
+      "old": "const float nextX = in.timeStep * ped.moveSpeedX + p.x;",
+      "new": "const float nextX = p.x;"
+    },
+    {
+      "name": "reach: equal counts as ahead",
+      "old": "if (ahead <= 0.0f && (flags & 0x10) == 0) {",
+      "new": "if (ahead < 0.0f && (flags & 0x10) == 0) {"
+    },
+    {
+      "name": "heading: from the target to the ped",
+      "old": "GetRadianAngleBetweenPoints(nx, ny, 0.0f, 0.0f)",
+      "new": "GetRadianAngleBetweenPoints(0.0f, 0.0f, nx, ny)"
+    },
+    {
+      "name": "flags: don't-complete bit kept",
+      "old": "    task.flags &= static_cast<std::uint8_t>(~0x10);\n    return false;",
+      "new": "    return false;"
+    },
+    {
+      "name": "last position not stored",
+      "old": "    task.lastPosition = p;\n",
+      "new": "\n"
+    }
+  ]
+}

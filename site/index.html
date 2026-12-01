@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SA-Unreal Progress</title>
+<meta name="description" content="GTA San Andreas on Unreal Engine 5: how much of gta_sa.exe is ported, counted from the repository.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a measurement sheet. One headline meter (functions of gta_sa.exe), a row of counters,
+   then per-area and per-mission bars on one shared 0-100 % scale. */
+:root {
+  --bg: #f3f4f1; --surface: #ffffff; --ink: #1b2420; --muted: #5d6a63; --rule: #d9ddd7;
+  --accent: #1d7a55; --accent-soft: #d5ebe0; --amber: #b9770e; --amber-soft: #f6e7c8;
+  --bad: #b3412e; --track: #e6e9e4;
+  --display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121815; --surface: #1a221e; --ink: #e5ebe7; --muted: #9aa8a0; --rule: #2c3732;
+  --accent: #4cc28d; --accent-soft: #1f3a2e; --amber: #e3a640; --amber-soft: #3b2f17;
+  --bad: #e07a66; --track: #26302b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121815; --surface: #1a221e; --ink: #e5ebe7; --muted: #9aa8a0; --rule: #2c3732;
+  --accent: #4cc28d; --accent-soft: #1f3a2e; --amber: #e3a640; --amber-soft: #3b2f17;
+  --bad: #e07a66; --track: #26302b; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--body); margin: 0; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 36px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 24px; }
+h1 { font: 800 clamp(30px, 5vw, 44px)/1.05 var(--display); letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+h2 { font: 700 20px/1.2 var(--display); margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); margin: 6px 0 0; max-width: 62ch; }
+.meta { font: 12px/1.5 var(--mono); color: var(--muted); text-align: right; }
+.lang { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; margin-bottom: 6px; }
+.lang button { font: 500 12px var(--mono); background: none; color: var(--muted); border: 0; padding: 4px 10px; cursor: pointer; }
+.lang button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.lang button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+
+.hero { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 24px; display: grid; gap: 14px; }
+.hero .big { font: 800 clamp(44px, 9vw, 76px)/1 var(--display); font-variant-numeric: tabular-nums; }
+.hero .big small { font: 500 18px var(--body); color: var(--muted); margin-left: 10px; }
+.meter { height: 14px; background: var(--track); border-radius: 7px; overflow: hidden; }
+.meter > i { display: block; height: 100%; background: var(--accent); border-radius: 7px; }
+.note { font-size: 13px; color: var(--muted); max-width: 72ch; }
+code, .addr { font: 13px var(--mono); }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.tile { padding: 14px 16px; border-top: 3px solid var(--rule); display: grid; gap: 2px; align-content: start; }
+.tile b { font: 700 30px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.tile span { font-size: 13px; color: var(--muted); }
+.tile.good { border-top-color: var(--accent); } .tile.warn { border-top-color: var(--amber); }
+
+section { display: grid; gap: 14px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 32px; }
+.cols > * { min-width: 0; }
+.bars { display: grid; gap: 8px; }
+.bar { display: grid; grid-template-columns: minmax(0, 11rem) 1fr 5.5rem; align-items: center; gap: 10px; font-size: 14px; }
+.bar .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .track { height: 10px; background: var(--track); border-radius: 5px; overflow: hidden; }
+.bar .track i { display: block; height: 100%; background: var(--accent); }
+.bar .track i.mid { background: var(--amber); }
+.bar .num { font: 12px var(--mono); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.pill { display: inline-block; font: 500 11px var(--mono); padding: 1px 7px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.pill.warn { background: var(--amber-soft); color: var(--amber); }
+
+.chart { overflow-x: auto; }
+.chart svg { display: block; min-width: 560px; width: 100%; height: auto; }
+.chart text { fill: var(--muted); font: 10px var(--mono); }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+ol.method { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; max-width: 75ch; color: var(--muted); font-size: 14px; }
+ul.merges { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+ul.merges li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; gap: 10px; align-items: baseline; }
+ul.merges .when, ul.merges .who { font: 12px var(--mono); color: var(--muted); }
+ul.merges .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#liveTiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.status { font-size: 14px; color: var(--muted); margin: 0; }
+@media (max-width: 520px) { ul.merges li { grid-template-columns: minmax(0, 1fr) auto; } ul.merges .when { display: none; } }
+footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 16px; }
+@media (max-width: 520px) { .bar { grid-template-columns: minmax(0, 7.5rem) 1fr 4.6rem; font-size: 13px; } .meta { text-align: left; } }
+@media (prefers-reduced-motion: no-preference) { .meter > i, .bar .track i { transition: width .6s ease-out; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>SA-Unreal</h1>
+      <p class="sub" data-t="lead"></p>
+    </div>
+    <div class="meta">
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" id="lang-ru" data-lang="ru">RU</button><button type="button" id="lang-en" data-lang="en">EN</button>
+      </div>
+      <div id="stamp"></div>
+    </div>
+  </header>
+
+  <p class="status" id="loadStatus" hidden></p>
+
+  <div class="hero">
+    <div class="note" data-t="heroLabel"></div>
+    <div class="big" id="pct"></div>
+    <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+    <div class="note" data-t="heroNote"></div>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="cols">
+    <section>
+      <h2 data-t="areasTitle"></h2>
+      <div class="bars" id="areas"></div>
+      <p class="note" data-t="areasNote"></p>
+    </section>
+    <section>
+      <h2 data-t="storyTitle"></h2>
+      <div class="bars" id="story"></div>
+      <p class="note" id="storyNote"></p>
+    </section>
+  </div>
+
+  <section>
+    <h2 data-t="classesTitle"></h2>
+    <div class="bars" id="classes"></div>
+  </section>
+
+  <section>
+    <h2 data-t="activityTitle"></h2>
+    <div class="legend"><span><i style="background:var(--accent)"></i><span data-t="merges"></span></span><span><i style="background:var(--rule)"></i><span data-t="commits"></span></span></div>
+    <div class="chart" id="activity"></div>
+  </section>
+
+  <section id="live">
+    <h2 data-t="liveTitle"></h2>
+    <div class="tiles" id="liveTiles"></div>
+    <h2 data-t="mergesTitle" style="font-size:16px"></h2>
+    <ul class="merges" id="liveMerges"></ul>
+    <p class="note" id="liveNote"></p>
+  </section>
+
+  <section>
+    <h2 data-t="methodTitle"></h2>
+    <ol class="method" id="method"></ol>
+  </section>
+
+  <footer data-t="footer"></footer>
+</div>
+
+<script>
+// The public repository the live numbers come from (GitHub REST API, unauthenticated).
+const REPO = "sonochiwa/gta-sa-unreal";
+// Embedded by tools/progress_report.py for the Artifact; null on the site, which fetches progress.json.
+let DATA = /*PROGRESS_DATA*/null;
+const T = {
+  ru: {
+    lead: "Порт GTA San Andreas 1.0 US на Unreal Engine 5. Логика переносится из самого gta_sa.exe и сверяется с ним бит в бит. Все числа ниже посчитаны из репозитория, а не оценены.",
+    heroLabel: "Функции gta_sa.exe, перенесённые в порт",
+    heroNote: "Функция считается перенесённой, когда её адрес написан рядом с кодом порта. Не считаются RenderWare, пулы памяти и плагины: их заменяет Unreal.",
+    of: "из", functions: "функций",
+    tOracles: "систем сверено с exe бит в бит", tTests: "тестов ядра",
+    tScen: "сценариев в игре", tBugs: "багов исправлено", tOpen: "открыто", tAdr: "записей решений (ADR)",
+    tCommits: "коммитов", tNightly: "ночной прогон", tNoNightly: "ночного прогона нет",
+    failed: "упало",
+    areasTitle: "Покрытие по системам",
+    areasNote: "Доля функций каждой системы exe, на которые ссылается порт. Названия систем — по папкам gta-reversed (это только карта имён).",
+    storyTitle: "Сюжетные миссии",
+    storyNoteA: "Доля команд скрипта миссии, которые порт выполняет полностью (интерпретатор + мир). Пересчитано",
+    classesTitle: "Самые полные классы",
+    activityTitle: "Работа за 6 недель",
+    merges: "слитые ветки", commits: "коммиты",
+    methodTitle: "Как считается",
+    method: [
+      "Функции: tools/port_coverage.py ищет адреса exe в исходниках и относит каждый к функции по анализу Ghidra. Адрес в комментарии — почти, но не совсем «перенесено».",
+      "Сверка с exe: оракул запускает функции оригинала в эмуляторе Unicorn на тех же входах; порт обязан совпасть бит в бит.",
+      "Сценарии: прогоны игры вне экрана с проверкой по логу; ночной прогон — все сценарии подряд.",
+      "Миссии: tools/story_coverage.py разбирает main.scm и классифицирует каждую команду миссии.",
+    ],
+    liveTitle: "Сейчас на GitHub",
+    lOpenPr: "открытых PR", lMergedPr: "влитых PR", lFree: "свободных задач", lClaimed: "задач в работе", lReview: "задач на ревью",
+    mergesTitle: "Последние слияния",
+    liveNote: "Живые числа из GitHub API, запрашиваются при открытии страницы (кэш 10 минут).",
+    livePrivate: "Репозиторий ещё не открыт: живые числа появятся, когда он станет публичным.",
+    liveLimited: "GitHub временно ограничил запросы с этого адреса; живые числа появятся позже.",
+    liveSnapshot: "GitHub ограничил запросы с этого адреса; показаны числа на момент последней публикации сайта,"
+    liveError: "Не удалось получить данные GitHub",
+    noMerges: "Влитых PR пока нет.",
+    loading: "Загружаю данные…", loadError: "Не удалось загрузить progress.json",
+    footer: "Генерируется tools/progress_report.py. Код: github.com/{repo}. Оригинальные ресурсы игры не распространяются.",
+  },
+  en: {
+    lead: "A port of GTA San Andreas 1.0 US to Unreal Engine 5. Gameplay is ported from gta_sa.exe itself and checked against it bit for bit. Every number below is counted from the repository, not estimated.",
+    heroLabel: "Functions of gta_sa.exe ported",
+    heroNote: "A function counts as ported when its address is written next to the port's code. RenderWare, memory pools and plugins are not counted: Unreal replaces them.",
+    of: "of", functions: "functions",
+    tOracles: "systems proven bit-exact against the exe", tTests: "core tests",
+    tScen: "in-game scenarios", tBugs: "bugs fixed", tOpen: "open", tAdr: "decision records (ADR)",
+    tCommits: "commits", tNightly: "nightly run", tNoNightly: "no nightly run",
+    failed: "failed",
+    areasTitle: "Coverage by system",
+    areasNote: "Share of each exe system's functions the port cites. System names follow gta-reversed's folders (a name map only).",
+    storyTitle: "Story missions",
+    storyNoteA: "Share of a mission script's commands the port runs fully (interpreter and world). Recounted",
+    classesTitle: "Most complete classes",
+    activityTitle: "Last 6 weeks",
+    merges: "merged branches", commits: "commits",
+    methodTitle: "How it is counted",
+    method: [
+      "Functions: tools/port_coverage.py finds exe addresses in the sources and maps each to its function from the Ghidra analysis. An address in a comment is nearly, not exactly, \"ported\".",
+      "Exe checks: an oracle runs the original's functions in the Unicorn emulator on the same inputs; the port must match bit for bit.",
+      "Scenarios: off-screen game runs checked against the log; the nightly run plays all of them.",
+      "Missions: tools/story_coverage.py decodes main.scm and classifies every command a mission uses.",
+    ],
+    liveTitle: "On GitHub now",
+    lOpenPr: "open PRs", lMergedPr: "merged PRs", lFree: "free tasks", lClaimed: "claimed tasks", lReview: "tasks in review",
+    mergesTitle: "Latest merges",
+    liveNote: "Live numbers from the GitHub API, fetched when the page opens (cached for 10 minutes).",
+    livePrivate: "The repository is not public yet: live numbers appear once it is.",
+    liveLimited: "GitHub is rate-limiting this address for now; live numbers will appear later.",
+    liveSnapshot: "GitHub is rate-limiting this address; showing the numbers as of the site's last deploy,"
+    liveError: "Could not read GitHub",
+    noMerges: "No pull requests merged yet.",
+    loading: "Loading data…", loadError: "Could not load progress.json",
+    footer: "Generated by tools/progress_report.py. Code: github.com/{repo}. No original game assets are distributed.",
+  },
+};
+const AREA_RU = {
+  "Ped tasks (AI)": "Задачи педов (ИИ)", "Peds, vehicles, objects": "Педы, машины, объекты", "Audio": "Звук",
+  "Ped events": "События педов", "Effects": "Эффекты", "Model info": "Модели", "Collision": "Столкновения",
+  "Animation": "Анимация", "Interiors": "Интерьеры", "Script commands": "Команды скриптов", "Math and core": "Математика",
+  "Ped attractors": "Аттракторы", "Plants and grass": "Растения и трава", "Menus": "Меню", "Text": "Текст",
+  "Conversations": "Разговоры", "Decision makers": "Решения педов", "Other": "Прочее",
+  "Camera": "Камера", "Streaming and loading": "Стриминг и загрузка", "Traffic and vehicles": "Трафик и машины",
+  "Peds and population": "Педы и население", "Input and cheats": "Ввод и читы", "HUD and menus": "HUD и меню",
+  "Weapons and damage": "Оружие и урон", "World rendering": "Отрисовка мира", "World and game loop": "Мир и игровой цикл",
+  "Missions, saves, replays": "Миссии, сохранения, повторы", "Other game systems": "Другие системы игры",
+};
+
+const el = id => document.getElementById(id);
+const pct = (d, t) => t ? 100 * d / t : 0;
+const fmt = (n, lang) => n.toLocaleString(lang === "ru" ? "ru-RU" : "en-US");
+function bar(label, done, total, numText) {
+  const p = pct(done, total);
+  return `<div class="bar"><span class="label" title="${label}">${label}</span>` +
+    `<span class="track"><i class="${p < 50 ? "mid" : ""}" style="width:${p.toFixed(1)}%"></i></span>` +
+    `<span class="num">${numText ?? p.toFixed(0) + " %"}</span></div>`;
+}
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+function render(lang) {
+  const t = T[lang], d = DATA;
+  document.documentElement.lang = lang;
+  for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+  for (const n of document.querySelectorAll("[data-t]")) n.textContent = t[n.dataset.t].replace("{repo}", REPO);
+  renderLive(lang);
+  if (!d) return;
+  el("stamp").textContent = `${d.generated} · ${d.commit}`;
+  const c = d.coverage, p = pct(c.cited, c.total);
+  el("pct").innerHTML = `${p.toFixed(1)} %<small>${fmt(c.cited, lang)} ${t.of} ${fmt(c.total, lang)} ${t.functions}</small>`;
+  el("meter").style.width = p.toFixed(1) + "%";
+
+  const b = d.bugs, s = d.scenarios, n = s.nightly;
+  const tiles = [
+    [fmt(d.checks.oracles, lang), t.tOracles, "good"],
+    d.checks.tests ? [fmt(d.checks.tests, lang), t.tTests, ""] : null,
+    [fmt(s.count, lang), n ? `${t.tScen} · ${t.tNightly} ${n.date}: ${n.run - n.failed}/${n.run}` : `${t.tScen} · ${t.tNoNightly}`, n && n.failed ? "warn" : ""],
+    [fmt(b.fixed || 0, lang), `${t.tBugs} · ${t.tOpen}: ${(b.open || 0) + (b.partial || 0)}`, ""],
+    [fmt(d.adrs, lang), t.tAdr, ""],
+    [fmt(d.activity.total_commits, lang), t.tCommits, ""],
+  ].filter(Boolean);
+  el("tiles").innerHTML = tiles.map(([v, l, k]) => `<div class="tile ${k}"><b>${v}</b><span>${l}</span></div>`).join("");
+
+  el("areas").innerHTML = c.areas.filter(a => a.total >= 10)
+    .map(a => bar(lang === "ru" ? (AREA_RU[a.name] || a.name) : a.name, a.cited, a.total, `${a.cited}/${a.total}`)).join("");
+  el("classes").innerHTML = c.complete_classes.map(a => bar(a.name, a.cited, a.total, `${a.cited}/${a.total}`)).join("");
+
+  const m = d.story.missions;
+  el("story").innerHTML = m.slice(0, 18).map(r => bar(r.title ? `${r.mission} · ${r.title}` : r.mission, r.ready, 100)).join("");
+  el("storyNote").textContent = `${t.storyNoteA} ${d.story.updated}.`;
+
+  el("method").innerHTML = t.method.map(x => `<li>${x}</li>`).join("");
+  drawActivity(d.activity.days, lang);
+}
+
+function drawActivity(days, lang) {
+  const W = 1000, H = 170, L = 28, B = 22, top = 8;
+  const max = Math.max(1, ...days.map(x => x.commits + x.merges));
+  const step = Math.ceil(max / 4 / 5) * 5 || 1, yMax = step * 4;
+  const bw = (W - L) / days.length, y = v => top + (H - top - B) * (1 - v / yMax);
+  let g = "";
+  for (let v = 0; v <= yMax; v += step) g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)" stroke-width="1"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
+  days.forEach((x, i) => {
+    const x0 = L + i * bw + 2, w = Math.max(2, bw - 4);
+    g += `<rect x="${x0}" y="${y(x.commits + x.merges)}" width="${w}" height="${y(0) - y(x.commits)}" fill="var(--rule)"><title>${x.date}: ${x.commits}</title></rect>`;
+    g += `<rect x="${x0}" y="${y(x.merges)}" width="${w}" height="${y(0) - y(x.merges)}" fill="var(--accent)"><title>${x.date}: ${x.merges}</title></rect>`;
+    if (i % 7 === 0 || i === days.length - 1) g += `<text x="${x0 + w / 2}" y="${H - 6}" text-anchor="middle">${x.date.slice(5)}</text>`;
+  });
+  el("activity").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${T[lang].activityTitle}">${g}</svg>`;
+}
+
+// Live numbers: the GitHub REST API without a token (60 requests an hour and 10 searches a minute per
+// address), cached in sessionStorage so reloads do not spend the limit.
+const LIVE_TTL = 10 * 60 * 1000;
+let LIVE = { state: "loading" };
+async function gh(path) {
+  const r = await fetch("https://api.github.com" + path, { headers: { Accept: "application/vnd.github+json" } });
+  if (r.ok) return r.json();
+  const err = new Error(`HTTP ${r.status}`);
+  const limited = r.status === 429 || (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0");
+  // A private or missing repository: 404 from /repos, 422 from search ("cannot be searched").
+  err.kind = limited ? "limited" : (r.status === 404 || r.status === 422) ? "private" : "error";
+  throw err;
+}
+async function loadLive() {
+  const key = "sa-progress-live:" + REPO;
+  try {
+    const hit = JSON.parse(sessionStorage.getItem(key) || "null");
+    if (hit && Date.now() - hit.at < LIVE_TTL) return { state: "ok", ...hit.data };
+  } catch (e) {}
+  try {
+    const count = q => gh(`/search/issues?per_page=1&q=${encodeURIComponent(`repo:${REPO} ${q}`)}`).then(x => x.total_count);
+    const [openPr, mergedPr, free, claimed, review, closed] = await Promise.all([
+      count("is:pr is:open"), count("is:pr is:merged"),
+      count("is:issue is:open label:free"), count("is:issue is:open label:claimed"),
+      count('is:issue is:open label:"in review"'),
+      gh(`/repos/${REPO}/pulls?state=closed&sort=updated&direction=desc&per_page=50`),
+    ]);
+    const merges = closed.filter(p => p.merged_at).sort((a, b) => b.merged_at.localeCompare(a.merged_at)).slice(0, 10)
+      .map(p => ({ n: p.number, title: p.title, url: p.html_url, who: p.user ? p.user.login : "", at: p.merged_at }));
+    const data = { openPr, mergedPr, free, claimed, review, merges };
+    try { sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), data })); } catch (e) {}
+    return { state: "ok", ...data };
+  } catch (e) {
+    // Rate-limited or offline: the numbers Pages counted at its last deploy (daily; live.json is
+    // written by tools/progress/live_snapshot.py in .github/workflows/pages.yml).
+    try {
+      const r = await fetch("live.json", { cache: "no-cache" });
+      if (r.ok && e.kind !== "private") return { state: "ok", ...(await r.json()) };
+    } catch (e2) {}
+    return { state: e.kind || "error", message: e.message };
+  }
+}
+function renderLive(lang) {
+  const t = T[lang], L = LIVE;
+  el("liveTiles").innerHTML = L.state !== "ok" ? "" : [
+    [L.openPr, t.lOpenPr, ""], [L.mergedPr, t.lMergedPr, "good"],
+    [L.free, t.lFree, ""], [L.claimed, t.lClaimed, ""], [L.review, t.lReview, "warn"],
+  ].map(([v, l, k]) => `<div class="tile ${k}"><b>${fmt(v, lang)}</b><span>${l}</span></div>`).join("");
+  el("liveMerges").innerHTML = L.state !== "ok" ? "" : L.merges.length ? L.merges.map(m =>
+    `<li><span class="when">${esc(m.at.slice(0, 10))}</span><a class="title" href="${esc(m.url)}" title="${esc(m.title)}">#${m.n} ${esc(m.title)}</a><span class="who">${esc(m.who)}</span></li>`).join("")
+    : `<li class="note">${t.noMerges}</li>`;
+  el("liveNote").textContent = L.state === "ok" && L.at ? `${t.liveSnapshot} ${L.at.slice(0, 16).replace("T", " ")} UTC.` : { ok: t.liveNote, loading: t.loading, private: t.livePrivate, limited: t.liveLimited }[L.state]
+    || `${t.liveError} (${L.message}).`;
+}
+
+let lang = "ru";
+try { lang = localStorage.getItem("sa-progress-lang") || (navigator.language || "").startsWith("ru") ? (localStorage.getItem("sa-progress-lang") || "ru") : "en"; } catch (e) {}
+for (const b of document.querySelectorAll(".lang button")) b.addEventListener("click", () => {
+  lang = b.dataset.lang; try { localStorage.setItem("sa-progress-lang", lang); } catch (e) {}
+  render(lang);
+});
+render(lang);
+loadLive().then(x => { LIVE = x; renderLive(lang); });
+if (!DATA) {
+  const status = el("loadStatus");
+  status.hidden = false;
+  status.textContent = T[lang].loading;
+  fetch("progress.json", { cache: "no-cache" })
+    .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    .then(x => { DATA = x; status.hidden = true; render(lang); })
+    .catch(e => { status.textContent = `${T[lang].loadError}: ${e.message}`; });
+}
+</script>
+</body>
+</html>

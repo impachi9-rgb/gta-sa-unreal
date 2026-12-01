@@ -1,0 +1,90 @@
+{
+  "file": "Source/SaGameCore/Private/CameraZoom.cpp",
+  "mutations": [
+    {
+      "name": "the skipped zoom 4 goes the wrong way",
+      "old": "        zoom = up ? 3 : 5;",
+      "new": "        zoom = up ? 5 : 3;"
+    },
+    {
+      "name": "the disabled first-person view is not skipped",
+      "old": "    } else if (zoom == 0 && c.disableFirstPersonInCar) {",
+      "new": "    } else if (false) {"
+    },
+    {
+      "name": "the car zoom wraps from 0 to 3",
+      "old": "    } else if (zoom < 0) {\n        zoom = 5;\n    }\n    if (zoom == 4)",
+      "new": "    } else if (zoom < 0) {\n        zoom = 3;\n    }\n    if (zoom == 4)"
+    },
+    {
+      "name": "widescreen does not block the cycle",
+      "old": "    return !c.replayPlayback && !c.wideScreenOn && ",
+      "new": "    return !c.replayPlayback && "
+    },
+    {
+      "name": "the wrong camera controller may cycle",
+      "old": "c.whoIsInControlOfTheCamera == 2)",
+      "new": "c.whoIsInControlOfTheCamera == 1)"
+    },
+    {
+      "name": "the ped cycles in first person",
+      "old": "    if (!MayCycle(c) || c.firstPersonBeingUsed) {",
+      "new": "    if (!MayCycle(c)) {"
+    },
+    {
+      "name": "a bike's zoom 2 distance one ulp off",
+      "old": "Bits(0x3FB33333), Bits(0x3F266666)",
+      "new": "Bits(0x3FB33334), Bits(0x3F266666)"
+    },
+    {
+      "name": "the car close-in zoom is -0.5",
+      "old": "kCarCloseInZoom = Bits(0xBF266666)",
+      "new": "kCarCloseInZoom = Bits(0xBF000000)"
+    },
+    {
+      "name": "the zoom rate one ulp off",
+      "old": "kZoomRate = Bits(0x3DF5C28F)",
+      "new": "kZoomRate = Bits(0x3DF5C290)"
+    },
+    {
+      "name": "zoom 4 sets its base in a garage",
+      "old": "    if (zoom == 4 && !playerIsInGarage) {",
+      "new": "    if (zoom == 4) {"
+    },
+    {
+      "name": "first person in a garage",
+      "old": "    if (zoom == 0 && !playerIsInGarage) {",
+      "new": "    if (zoom == 0) {"
+    },
+    {
+      "name": "the total is taken when not positive",
+      "old": "    if (s.carZoomTotal == 0.f) {",
+      "new": "    if (s.carZoomTotal <= 0.f) {"
+    },
+    {
+      "name": "the cull counter compares unsigned",
+      "old": "static_cast<std::int32_t>(zoneCullFrameNumWereAt) > static_cast<std::int32_t>(checkCullZoneThisNumFrames)",
+      "new": "zoneCullFrameNumWereAt > checkCullZoneThisNumFrames"
+    },
+    {
+      "name": "boats take the planes' column",
+      "old": "    case vehicle_appearance::Boat: arrPos = 4; return true;",
+      "new": "    case vehicle_appearance::Boat: arrPos = 3; return true;"
+    },
+    {
+      "name": "the ped close-in zoom is 0.6",
+      "old": "kPedCloseInZoom = Bits(0x3F000000)",
+      "new": "kPedCloseInZoom = Bits(0x3F19999A)"
+    },
+    {
+      "name": "the smoothing passes its aim going down",
+      "old": "        return lowered < aim ? aim : lowered;",
+      "new": "        return lowered;"
+    },
+    {
+      "name": "the cull flag is sampled every frame",
+      "old": "    if (cullZoneChecksOn) {\n        failedCullZoneTestPreviously",
+      "new": "    if (true) {\n        failedCullZoneTestPreviously"
+    }
+  ]
+}

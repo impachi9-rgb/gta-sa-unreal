@@ -1,0 +1,90 @@
+{
+ "file": "Source/SaGameCore/Private/EntityLights.cpp",
+ "mutations": [
+  {
+   "name": "random flash period",
+   "old": "if (((time >> 11) ^ (seed & 0xFFFF)) & 3) {\n                    applyLight = true;\n                }\n                break;\n            case kFlashAnimSpeed4x:",
+   "new": "if (((time >> 12) ^ (seed & 0xFFFF)) & 3) {\n                    applyLight = true;\n                }\n                break;\n            case kFlashAnimSpeed4x:"
+  },
+  {
+   "name": "night fade",
+   "old": "lightFade = balance;",
+   "new": "lightFade = 1.0f;"
+  },
+  {
+   "name": "tilted lamp limit",
+   "old": "entity.matrix.up.z < std::bit_cast<float>(0x3F75C28Fu)",
+   "new": "entity.matrix.up.z < 0.9f"
+  },
+  {
+   "name": "sprite brightness scale",
+   "old": "timeFade = in.spriteBrightness * brightness * std::bit_cast<float>(0x3DCCCCCDu);",
+   "new": "timeFade = in.spriteBrightness * brightness * 0.11f;"
+  },
+  {
+   "name": "on corona pull",
+   "old": "r.pullTowardsCamera = 1.5f;",
+   "new": "r.pullTowardsCamera = 0.8f;"
+  },
+  {
+   "name": "train crossing lights",
+   "old": "if (3 < static_cast<std::int32_t>(c)) {",
+   "new": "if (4 < static_cast<std::int32_t>(c)) {"
+  },
+  {
+   "name": "5on5off integer add",
+   "old": "offset = Ftol(static_cast<float>(static_cast<double>(entity.matrix.position.x * 20.0f) + offset));",
+   "new": "offset = Ftol(entity.matrix.position.x * 20.0f + static_cast<float>(offset));"
+  },
+  {
+   "name": "direction test sign",
+   "old": "< 0.0f);",
+   "new": "<= -1.0f);"
+  },
+  {
+   "name": "white core flag",
+   "old": "r.whiteCore = (e.flags & kLightUpdateHeightAboveGround) != 0;",
+   "new": "r.whiteCore = false;"
+  },
+  {
+   "name": "shadow colour scale 1/255",
+   "old": "constexpr float kByte = 0.00390625f;\n        const float multiplier",
+   "new": "constexpr float kByte = 1.0f / 255.0f;\n        const float multiplier"
+  },
+  {
+   "name": "shadow corona fade clamped to 1",
+   "old": "static_cast<float>(c) * multiplier * timeFade * kByte",
+   "new": "static_cast<float>(c) * multiplier * (timeFade < 1.0f ? timeFade : 1.0f) * kByte"
+  },
+  {
+   "name": "shadow colour saturates",
+   "old": "return static_cast<std::uint8_t>(Ftol(static_cast<float>(c) * multiplier * timeFade * kByte));",
+   "new": "const std::int32_t v = Ftol(static_cast<float>(c) * multiplier * timeFade * kByte);\n            return static_cast<std::uint8_t>(v > 255 ? 255 : v);"
+  },
+  {
+   "name": "shadow z distance default",
+   "old": "static_cast<float>(e.shadowZDistance) : 15.0f;",
+   "new": "static_cast<float>(e.shadowZDistance) : 6.0f;"
+  },
+  {
+   "name": "shadow side sign",
+   "old": "s.sideY = -e.shadowSize;",
+   "new": "s.sideY = e.shadowSize;"
+  },
+  {
+   "name": "shadow draw distance",
+   "old": "s.drawDistance = 40.0f;",
+   "new": "s.drawDistance = 50.0f;"
+  },
+  {
+   "name": "off light keeps no shadow",
+   "old": "    } else if (applyOn) {\n        s.intensity = 0;",
+   "new": "    } else if (applyOn && e.shadowSize < 0.0f) {\n        s.intensity = 0;"
+  },
+  {
+   "name": "shadow red and blue swapped",
+   "old": "s.blue = channel(e.blue);",
+   "new": "s.blue = channel(e.red);"
+  }
+ ]
+}

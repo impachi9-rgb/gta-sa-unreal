@@ -1,0 +1,17 @@
+{"file": "Source/SaGameCore/Private/Wanted.cpp",
+ "mutations": [
+  {"name": "displace distance order", "old": "return (dz * dz + dy * dy) + dx * dx;", "new": "return (dx * dx + dy * dy) + dz * dz;"},
+  {"name": "closest distance order", "old": "return (dz * dz + dx * dx) + dy * dy;", "new": "return (dx * dx + dy * dy) + dz * dz;"},
+  {"name": "displace minimum 1.0", "old": "if (best < 1.0f)  // FCOMP", "new": "if (best < 0.5f)  // FCOMP"},
+  {"name": "displace keeps equal", "old": "if (d > best) {", "new": "if (d >= best) {"},
+  {"name": "dead cop first", "old": "        if (!ped.alive)\n            return list[i];\n", "new": ""},
+  {"name": "join with count below max", "old": "while (count >= maxCops) {", "new": "while (count > maxCops) {"},
+  {"name": "null slot removal", "old": "        if (wanted.copsInPursuit[i] == displaced) {\n            wanted.copsInPursuit[i] = 0;\n            --wanted.numCopsInPursuit;\n            return true;", "new": "        if (displaced != 0 && wanted.copsInPursuit[i] == displaced) {\n            wanted.copsInPursuit[i] = 0;\n            --wanted.numCopsInPursuit;\n            return true;"},
+  {"name": "presence vehicle wrecked", "old": "v.status != 4 && v.status != 5", "new": "v.status != 5"},
+  {"name": "presence police maverick", "old": "v.modelIndex == 497", "new": "v.modelIndex == 596"},
+  {"name": "detection range destroy vehicle", "old": "case 20: return 30.0f;", "new": "case 20: return 14.0f;"},
+  {"name": "good citizen dying check", "old": "if (victim.pedState == 0x36 || victim.pedState == 0x37)", "new": "if (victim.pedState == 0x37)"},
+  {"name": "cop car damage two stars", "old": "else if (type == 5 || type == 19)", "new": "else if (type == 19)"},
+  {"name": "german crimes", "old": "(type == 4 || type == 5 || type == 13 || type == 14) && report.germanGame", "new": "false"},
+  {"name": "parole stat", "old": "events.starsEvaded += wanted.wantedLevel;", "new": "events.starsEvaded += wanted.wantedLevel - 1;"}
+ ]}

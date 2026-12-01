@@ -1,0 +1,150 @@
+{
+  "file": "Source/SaGameCore/Private/AudioBicycle.cpp",
+  "mutations": [
+    {
+      "name": "pedal limit 4.9",
+      "old": "constexpr float kPedalHard = 5.0f;",
+      "new": "constexpr float kPedalHard = 4.9f;"
+    },
+    {
+      "name": "crank sign change ignored",
+      "old": "!(shared.prevCrankAngle * in.crankAngle >= 0.0f) &&",
+      "new": "true &&"
+    },
+    {
+      "name": "timer restarted while running",
+      "old": "            shared.chainTimer == 0.0f) {",
+      "new": "            shared.chainTimer <= 1.0f) {"
+    },
+    {
+      "name": "timer step 0.5",
+      "old": "constexpr float kChainTimerStep = std::bit_cast<float>(0x3F333333u); // 0x858CB0, 0.7",
+      "new": "constexpr float kChainTimerStep = 0.5f;"
+    },
+    {
+      "name": "ratio not clamped",
+      "old": "    if (static_cast<double>(std::fabs(r)) >= 1.0) {",
+      "new": "    if (static_cast<double>(std::fabs(r)) >= 2.0) {"
+    },
+    {
+      "name": "negative speed kept negative",
+      "old": "        ratio = r < 0.0f ? -r : r;",
+      "new": "        ratio = r;"
+    },
+    {
+      "name": "wheels factor 0.5",
+      "old": "constexpr float kWheelsFactor = 0.25f;",
+      "new": "constexpr float kWheelsFactor = 0.5f;"
+    },
+    {
+      "name": "roll offset -6",
+      "old": "constexpr float kRollVolumeOffset = -8.0f;",
+      "new": "constexpr float kRollVolumeOffset = -6.0f;"
+    },
+    {
+      "name": "tick offset -12",
+      "old": "constexpr float kTickVolumeOffset = -15.0f;",
+      "new": "constexpr float kTickVolumeOffset = -12.0f;"
+    },
+    {
+      "name": "general volume left out",
+      "old": "    const float v = db + general;",
+      "new": "    const float v = db + 0.0f * general;"
+    },
+    {
+      "name": "lean pitch 0.25",
+      "old": "constexpr float kLeanPitch = std::bit_cast<float>(0x3E4CCCCDu);    // 0x8CBD60, 0.2",
+      "new": "constexpr float kLeanPitch = 0.25f;"
+    },
+    {
+      "name": "lean sine rounded to float first",
+      "old": "    const double lean = std::fabs(std::sin(static_cast<double>(in.leanAngle)));",
+      "new": "    const double lean = std::fabs(std::sin(in.leanAngle));"
+    },
+    {
+      "name": "wheels pitch 0.25",
+      "old": "constexpr float kWheelsPitch = 0.125f;",
+      "new": "constexpr float kWheelsPitch = 0.25f;"
+    },
+    {
+      "name": "tick range 0.8",
+      "old": "const float kTickPitchRange = std::bit_cast<float>(0x3F8CCCCDu) - kTickPitchBase;  // 0xB6BA70",
+      "new": "const float kTickPitchRange = 0.8f;"
+    },
+    {
+      "name": "tyre volume while pedalling",
+      "old": "    const float tyre = in.freewheeling ? AudioBicycleTyreVolume(ratio) : 0.0f;",
+      "new": "    const float tyre = AudioBicycleTyreVolume(ratio);"
+    },
+    {
+      "name": "clang on starting to freewheel",
+      "old": "    if (!in.freewheeling && wasFreewheeling) {",
+      "new": "    if (in.freewheeling && !wasFreewheeling) {"
+    },
+    {
+      "name": "dummy shares the player's flag",
+      "old": "    bool& wasFreewheeling = player ? shared.playerFreewheeling : shared.dummyFreewheeling;",
+      "new": "    bool& wasFreewheeling = shared.playerFreewheeling;"
+    },
+    {
+      "name": "prev crank kept for the dummy too",
+      "old": "    if (player) {\n        shared.prevCrankAngle = in.crankAngle;",
+      "new": "    if (true) {\n        shared.prevCrankAngle = in.crankAngle;"
+    },
+    {
+      "name": "log floor 1e-4",
+      "old": "constexpr float kLogFloor = std::bit_cast<float>(0x3727C5ACu);     // 0x858C14, 1e-5",
+      "new": "constexpr float kLogFloor = 1e-4f;"
+    },
+    {
+      "name": "tyre point 0.5 -> 0.8",
+      "old": "                                     {0.5f, std::bit_cast<float>(0x3F59999Au)},",
+      "new": "                                     {0.5f, 0.8f},"
+    },
+    {
+      "name": "type 2 gate on dummy bank",
+      "old": "        if (!sink.IsSoundBankLoaded(banks.playerBank, 0x28)) { // SND_BANK_SLOT_PLAYER_ENGINE_P",
+      "new": "        if (!sink.IsSoundBankLoaded(banks.dummyBank, banks.dummySlot)) {"
+    },
+    {
+      "name": "clang gate missing",
+      "old": "        if (!sink.IsSoundBankLoaded(0x27, 2)) { // the collision bank",
+      "new": "        if (false) {"
+    },
+    {
+      "name": "clang replays while playing",
+      "old": "        if (sink.HasEngineSound(3)) {\n            return;\n        }\n        const std::int32_t pick",
+      "new": "        if (false) {\n            return;\n        }\n        const std::int32_t pick"
+    },
+    {
+      "name": "clang start percent of the next row",
+      "old": "        p.playTime = kChainClangs[pick][1];",
+      "new": "        p.playTime = kChainClangs[(pick + 1) & 3][1];"
+    },
+    {
+      "name": "clang flags without start percentage",
+      "old": "        p.flags = kSoundRequestUpdates | kSoundStartPercentage; // 0x24",
+      "new": "        p.flags = kSoundRequestUpdates;"
+    },
+    {
+      "name": "roll-offs swapped",
+      "old": "    p.rollOff = c.type == 1 ? 2.5f : 1.5f;",
+      "new": "    p.rollOff = c.type == 1 ? 1.5f : 2.5f;"
+    },
+    {
+      "name": "dummy slot -1 plays",
+      "old": "    if (banks.dummySlot == -1) {\n        return;\n    }\n    if (c.type == 1) {",
+      "new": "    if (false) {\n        return;\n    }\n    if (c.type == 1) {"
+    },
+    {
+      "name": "lost slot keeps the engine state",
+      "old": "    banks.dummySlot = slots.RequestBankSlot(banks.dummyBank);\n    engineState = 0;",
+      "new": "    banks.dummySlot = slots.RequestBankSlot(banks.dummyBank);\n    engineState = 1;"
+    },
+    {
+      "name": "still loading not waited for",
+      "old": "    if (index >= 0 && index < 10 && slots.DummySlotBank(index) == banks.dummyBank) {",
+      "new": "    if (index >= 0 && index < 0 && slots.DummySlotBank(index) == banks.dummyBank) {"
+    }
+  ]
+}

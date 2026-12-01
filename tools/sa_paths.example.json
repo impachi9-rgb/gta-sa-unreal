@@ -1,0 +1,9 @@
+{
+  "SA_GAME_DIR": "<converted 1.0 US installation: gta_sa.exe and content/>",
+  "SA_CONTENT_ROOT": "<optional, defaults to SA_GAME_DIR/content>",
+  "SA_ORIGINAL_DIR": "<clean original installation>",
+  "SA_REFERENCE_DIR": "<modded reference installation>",
+  "SA_TOOLS_DIR": "<Ghidra, JDK, exe-mcp-venv>",
+  "SA_REFS_DIR": "<reference repositories>",
+  "SA_ASPECT_FIXES_DIR": "<aspect-ratio fixes release>"
+}

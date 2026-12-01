@@ -1,0 +1,19 @@
+{"file": "Source/SaGameCore/Private/DamageEvent.cpp",
+ "mutations": [
+  {"name": "kick threshold strict", "old": "if (host.Health() <= 0.0f && host.Blood()", "new": "if (host.Health() < 0.0f && host.Blood()"},
+  {"name": "kick without the kicking option", "old": "host.Blood() && host.KickingWhenDown() &&", "new": "host.Blood() &&"},
+  {"name": "kick clips swapped", "old": "kAnimFront) ? kAnimFloorHitF : kAnimFloorHit", "new": "kAnimFront) ? kAnimFloorHit : kAnimFloorHitF"},
+  {"name": "dead ped not skipped", "old": "    if (!host.IsAlive()) {\n        return result;\n    }\n", "new": ""},
+  {"name": "AffectsPed false returns true", "old": "        result.returned = false;\n        return result;", "new": "        return result;"},
+  {"name": "crime for any source", "old": "    if (in.sourceIsFocusPlayer) {\n        host.ReportCrime();", "new": "    if (in.source >= 0) {\n        host.ReportCrime();"},
+  {"name": "fall onto an object ignored", "old": "(in.weaponFireMelee || (in.weapon == weapon_type::Fall && in.sourceType == DamageSource::Object))", "new": "in.weaponFireMelee"},
+  {"name": "clip in a vehicle", "old": " &&\n        !in.victimInVehicle) {", "new": ") {"},
+  {"name": "death clip at health < 1", "old": "host.ComputeAnim(event, host.Health() <= 0.0f);", "new": "host.ComputeAnim(event, host.Health() < 1.0f);"},
+  {"name": "partial range one short", "old": "id <= kAnimShotPartialLast", "new": "id < kAnimShotPartialLast"},
+  {"name": "clip 192 keeps the result", "old": "            result.returned = false; // 0x73A7E8", "new": "            // 0x73A7E8"},
+  {"name": "clip 192 skips the event", "old": "            result.returned = false; // 0x73A7E8: the event is still added", "new": "            result.returned = false; return result;"},
+  {"name": "stealth bit without the silenced pistol", "old": "task == kTaskStealthKill || in.weapon == kSilencedPistol", "new": "task == kTaskStealthKill"},
+  {"name": "stealth for any creator", "old": "if (in.source >= 0 && SourceIsPed(in.sourceType)) {", "new": "if (in.source >= 0) {"},
+  {"name": "in-vehicle task ignored for dead", "old": "in.victimInVehicle && host.Health() > 0.0f &&", "new": "in.victimInVehicle &&"},
+  {"name": "event time not set", "old": "    event.startTime = in.timeInMilliseconds;\n", "new": ""}
+ ]}

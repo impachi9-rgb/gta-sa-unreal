@@ -1,0 +1,9 @@
+{"file": "Source/SaGameCore/Private/ThrowProjectile.cpp",
+ "mutations": [
+  {"name": "muzzle limit 0.6", "old": "        if (ahead < 0.3f) {\n            const float k = 0.3f - ahead;", "new": "        if (ahead < 0.6f) {\n            const float k = 0.6f - ahead;"},
+  {"name": "line end not pushed forward", "old": "    if (origin.z - p.z > 0.0f) {", "new": "    if (false) {"},
+  {"name": "line start not projected", "old": "    Vector3 from{origin.x - along * f.x, origin.y - along * f.y, origin.z - along * f.z};", "new": "    Vector3 from{origin.x - along * f.x, origin.y - along * f.y, origin.z};"},
+  {"name": "drop not lowered", "old": "const Vector3 drop{p.x - f.x, p.y - f.y, (p.z - f.z) - 0.4f};", "new": "const Vector3 drop{p.x - f.x, p.y - f.y, p.z - f.z};"},
+  {"name": "molotov dropped too", "old": "    if (type == kGrenade || type == kSatchel) {\n        // Dropped", "new": "    if (type == kGrenade || type == kSatchel || type == kMolotov) {\n        // Dropped"},
+  {"name": "dropped grenade keeps its force", "old": "            r.force = 0.0f;", "new": "            r.force = force;"}
+ ]}

@@ -1,0 +1,120 @@
+{
+  "file": "Source/SaGameCore/Private/AudioJackExplosion.cpp",
+  "mutations": [
+    {
+      "name": "drag: group 17 has no dozer sound",
+      "old": "3, 3, 2, 0, 0, 3, 3, 0, 0, 3, 3, 3, 3, 0};",
+      "new": "3, 3, 3, 0, 0, 3, 3, 0, 0, 3, 3, 3, 3, 0};"
+    },
+    {
+      "name": "drag: doors swapped",
+      "old": "return door == 10 ? audio_event::kPedJackedCarPunch : door == 8 ? audio_event::kPedJackedCarHeadBang : 0;",
+      "new": "return door == 8 ? audio_event::kPedJackedCarPunch : door == 10 ? audio_event::kPedJackedCarHeadBang : 0;"
+    },
+    {
+      "name": "jack: loading tune ignored",
+      "old": "        if (!loadingTuneActive) {\n            plan.loads",
+      "new": "        if (!loadingTuneActive || true) {\n            plan.loads"
+    },
+    {
+      "name": "jack: head bang delay",
+      "old": "        hitDelay = 933;",
+      "new": "        hitDelay = 930;"
+    },
+    {
+      "name": "jack: fall delay of the punch",
+      "old": "        fallDelay = 2133;",
+      "new": "        fallDelay = 2100;"
+    },
+    {
+      "name": "jack: start speed 1",
+      "old": "        p.speed = 0.0f; // silent",
+      "new": "        p.speed = 1.0f; // silent"
+    },
+    {
+      "name": "jack: hit range",
+      "old": "        hit = random(36, 39);\n        hitDelay = 933;",
+      "new": "        hit = random(36, 40);\n        hitDelay = 933;"
+    },
+    {
+      "name": "jack: time as signed",
+      "old": "return static_cast<float>(timeMs + static_cast<std::uint32_t>(delay));",
+      "new": "return static_cast<float>(static_cast<std::int32_t>(timeMs + static_cast<std::uint32_t>(delay)));"
+    },
+    {
+      "name": "jack: fall sound without its bank",
+      "old": "    if (!loaded(kBankFeetGeneric, kSlotFootstepsGeneric)) {\n        plan.loads.push_back({kBankFeetGeneric, kSlotFootstepsGeneric});\n        return plan;\n    }",
+      "new": "    if (!loaded(kBankFeetGeneric, kSlotFootstepsGeneric)) {\n        plan.loads.push_back({kBankFeetGeneric, kSlotFootstepsGeneric});\n    }"
+    },
+    {
+      "name": "pedupd: started before its time",
+      "old": "    if (timeMs < start) {",
+      "new": "    if (timeMs + 1 < start) {"
+    },
+    {
+      "name": "pedupd: rounded start",
+      "old": "static_cast<std::int64_t>(sound.clientVariable)",
+      "new": "static_cast<std::int64_t>(sound.clientVariable + 0.5f)"
+    },
+    {
+      "name": "pedupd: event 0x49 left out",
+      "old": "sound.event > audio_event::kPedJackedDozer",
+      "new": "sound.event >= audio_event::kPedJackedDozer"
+    },
+    {
+      "name": "door: bullet hit bank not checked",
+      "old": " ||\n        !loaded(kBankBulletHits, kSlotBulletHits)) {",
+      "new": ") {"
+    },
+    {
+      "name": "door: open sounds of types 3 and 4 swapped",
+      "old": "kOpen{0x27, 0x29, 0x28, 0x2B, 0x2A}",
+      "new": "kOpen{0x27, 0x29, 0x28, 0x2A, 0x2B}"
+    },
+    {
+      "name": "door: volume of the event row",
+      "old": "p.volume = eventVolume(opening ? audio_event::kCarBonnetOpen : audio_event::kCarBonnetClose);",
+      "new": "p.volume = eventVolume(event);"
+    },
+    {
+      "name": "door: no variance",
+      "old": "    p.speedVariance = 0.02f; // written",
+      "new": "    p.speedVariance = 0.0f; // written"
+    },
+    {
+      "name": "explosion: index not advanced",
+      "old": "(static_cast<std::int32_t>(speedIndex) + 1) % 3",
+      "new": "(static_cast<std::int32_t>(speedIndex) + 0) % 3"
+    },
+    {
+      "name": "explosion: distance in tenths",
+      "old": "r.x * r.x) * std::bit_cast<float>(0x3DAAAAABu)",
+      "new": "r.x * r.x) * 0.1f"
+    },
+    {
+      "name": "explosion: front sounds not lowered",
+      "old": "const float front = attenuated - 3.0f;",
+      "new": "const float front = attenuated;"
+    },
+    {
+      "name": "explosion: raised pitch on the other side",
+      "old": "higher ? raised : speed, flags, 0.0f);\n    add(1, {1.0f",
+      "new": "higher ? speed : raised, flags, 0.0f);\n    add(1, {1.0f"
+    },
+    {
+      "name": "explosion: middle roll-off",
+      "old": "add(3, position, base, 4.0f,",
+      "new": "add(3, position, base, 5.0f,"
+    },
+    {
+      "name": "explupd: lowered at position 0",
+      "old": "if (position <= 0 || !(sound.volume > 0.0f)) {",
+      "new": "if (position < 0 || !(sound.volume > 0.0f)) {"
+    },
+    {
+      "name": "explupd: no floor",
+      "old": "sound.volume = lowered > 0.0f ? lowered : 0.0f;",
+      "new": "sound.volume = lowered;"
+    }
+  ]
+}

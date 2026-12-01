@@ -1,0 +1,30 @@
+# One off-screen frame of the streamed world from a fixed place, for before/after comparisons
+# of drawing (draw distance, LODs): WorldStream at 12:00, clear weather, no scripts, 1920x1080,
+# a 25 s smoke run, then the capture (Saved\Screenshots\<Name>.png inside the package) and the
+# smoke line with the renderer's drawn / LOD counts. The default place is a hill over Los Santos
+# looking south-west over Market and Verona (the bug 151 frames, docs/notes/streaming.ru.md).
+#
+#   tools\capture_view.ps1 -Package <folder with Windows\> -Name <capture name>
+#       [-Camera 'x,y,z'] [-LookAt 'x,y,z'] [-Clock 'hh:mm'] [-Extra '-SaHdDistance=300 ...']
+param(
+    [Parameter(Mandatory)] [string]$Package,
+    [Parameter(Mandatory)] [string]$Name,
+    [string]$Camera = '1380,-830,120',
+    [string]$LookAt = '1000,-1700,20',
+    [string]$Clock = '12:00',
+    [string]$Extra = '',
+    [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT)
+)
+$game = Join-Path $Package 'Windows\SaUnreal\Binaries\Win64\SaUnreal.exe'
+$log = Join-Path $Package "$Name.log"
+$arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=1920 -ResY=1080 " +
+    "-nosound -unattended `"-SaContentRoot=$Content`" " +
+    "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
+    "-SaBootstrapSmokeSeconds=25 -SaBootstrapCapture -SaCaptureName=$Name `"-SaCamera=$Camera`" `"-SaLookAt=$LookAt`" " +
+    "-SaNoScripts `"-abslog=$log`" $Extra"
+. (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
+$process = Start-Process -FilePath $game -ArgumentList $arguments -WindowStyle Hidden -PassThru
+try { $process.PriorityClass = 'Normal' } catch {}
+if (-not $process.WaitForExit(240000)) { Stop-Process -Id $process.Id -Force -Confirm:$false; Write-Output 'stopped after 240 s' }
+Select-String -Path $log -Pattern 'drawn=\d+ lods=\d+' | ForEach-Object { "$Name`: $($_.Matches[0].Value)" }
+Write-Output (Join-Path $Package "Windows\SaUnreal\Saved\Screenshots\$Name.png")

@@ -1,0 +1,25 @@
+# Windows is case-insensitive: build/ is also the project's Build/ (Build/Windows/Application.ico is tracked).
+/build/*
+!/build/Windows/
+/build/Windows/*
+!/build/Windows/Application.ico
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Content/
+references/
+.vs/
+*.sln
+*.user
+__pycache__/
+*.log
+
+Config/Custom/
+
+# PGO profiles where UnrealBuildTool reads them (tools/pgo.ps1 copies them from Build/Windows/PGO,
+# itself ignored with build/): derived from runs over the user's content.
+/Platforms/
+
+# Machine-specific paths live in ~/.sa-unreal/paths.json (tools/sa_paths.py); never in the tree.
+*.local.json

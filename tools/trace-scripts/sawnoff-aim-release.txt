@@ -1,0 +1,14 @@
+slot 0
+at 2488 -1666 13.4 0
+stat 73 999
+weapon 26 350 500
+settle 2000
+length 19000
+press 1000 5000 pad_r1 255
+press 1500 4500 pad_lx 128
+press 2000 4000 pad_circle 255
+press 7000 11000 pad_lx 128
+press 7500 10000 pad_r1 255
+press 8000 9500 pad_circle 255
+press 13000 16000 pad_lx -128
+press 13500 15500 pad_circle 255

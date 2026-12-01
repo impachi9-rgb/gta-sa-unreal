@@ -1,0 +1,115 @@
+{
+ "file": "Source/SaGameCore/Private/Coronas.cpp",
+ "mutations": [
+  {
+   "name": "range test 3D",
+   "old": "if (r.range * r.range < dx * dx + dy * dy) {\n        return;\n    }\n    std::uint8_t intensity",
+   "new": "if (r.range * r.range < dx * dx + dy * dy + 1.0f) {\n        return;\n    }\n    std::uint8_t intensity"
+  },
+  {
+   "name": "neon fade near limit",
+   "old": "if (distance < 35.0f) {",
+   "new": "if (distance < 30.0f) {"
+  },
+  {
+   "name": "new corona starts bright",
+   "old": "corona->fadedIntensity = r.fullBrightAtStart ? 255 : 0;",
+   "new": "corona->fadedIntensity = 255;"
+  },
+  {
+   "name": "free on zero intensity only",
+   "old": "} else if (corona->fadedIntensity == 0 && intensity == 0) {",
+   "new": "} else if (intensity == 0) {"
+  },
+  {
+   "name": "lights mult recovery",
+   "old": "lightsMult = in.timeStep * 0.03f + lightsMult;",
+   "new": "lightsMult = in.timeStep * 0.04f + lightsMult;"
+  },
+  {
+   "name": "immediate brightness frames",
+   "old": "changeBrightnessImmediately = 3;",
+   "new": "changeBrightnessImmediately = 2;"
+  },
+  {
+   "name": "fade in rounding",
+   "old": "const float value = step + static_cast<float>(faded);",
+   "new": "const float value = step + static_cast<float>(faded) + 0.5f;"
+  },
+  {
+   "name": "only from below sign",
+   "old": "c.position.z < in.cameraPosition.z)",
+   "new": "c.position.z > in.cameraPosition.z)"
+  },
+  {
+   "name": "sun dims lights floor",
+   "old": "lightsMult = 0.6f < value ? value : std::bit_cast<float>(0x3F19999Au);",
+   "new": "lightsMult = 0.5f < value ? value : 0.5f;"
+  },
+  {
+   "name": "intensity fade from half far clip",
+   "old": "const float half = c.farClip * 0.5f;",
+   "new": "const float half = c.farClip * 0.6f;"
+  },
+  {
+   "name": "fog stretch",
+   "old": "const float scale = depth * in.foggyness * 0.025f + 1.0f;",
+   "new": "const float scale = depth * in.foggyness * 0.02f + 1.0f;"
+  },
+  {
+   "name": "near fade start",
+   "old": "if (spriteZ < 2.3f) {",
+   "new": "if (spriteZ < 2.0f) {"
+  },
+  {
+   "name": "height order",
+   "old": "const float halfHeight = scale * c.size * p.h;",
+   "new": "const float halfHeight = p.h * c.size * scale;"
+  },
+  {
+   "name": "flares from the first point",
+   "old": "            screen.x = p.x;\n            screen.y = p.y;",
+   "new": "            (void)p.x;\n            (void)p.y;"
+  },
+  {
+   "name": "sun corona size",
+   "old": "corona.size = in.sunSize * 6.0f;",
+   "new": "corona.size = in.sunSize * 5.0f;"
+  },
+  {
+   "name": "sun below horizon",
+   "old": "if (-0.1f < in.vectorToSun.z) {",
+   "new": "if (0.0f < in.vectorToSun.z) {"
+  },
+  {
+   "name": "sun distance",
+   "old": "const float distance = farClip * 0.95f;",
+   "new": "const float distance = farClip * 0.9f;"
+  },
+  {
+   "name": "flares leave the depth test off",
+   "old": "        zTestState = true;\n        // 0x6FB319",
+   "new": "        // 0x6FB319"
+  },
+  {
+   "name": "SunSizeHack limit",
+   "old": "std::min(in.farClip, 600.0f)",
+   "new": "std::min(in.farClip, 650.0f)"
+  },
+  {
+   "name": "depth test copy ignored",
+   "old": "        } else if (zTestCopy) {",
+   "new": "        } else {"
+  },
+  {
+   "name": "depth test from the flag alone",
+   "old": "sprite.zTest = zTestState;",
+   "new": "sprite.zTest = !(in.silentPatchCoronaZTest && c.checkObstacles);"
+  },
+  {
+   "name": "SilentPatch nop ignored",
+   "old": "            if (!in.silentPatchCoronaZTest) {",
+   "new": "            if (true) {"
+  }
+ ]
+}

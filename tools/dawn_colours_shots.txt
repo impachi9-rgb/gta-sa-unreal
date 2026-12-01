@@ -1,0 +1,36 @@
+# Bugs 15 (no warm light at dawn, blue sky), 149 (world colours), 150 (roads): the shots of
+# tools/scenarios.json "dawn-colours" and of tools\capture_original.ps1 (absolute GTA metres:
+# name x y z lookX lookY lookZ hour minute weather). Heights are the ground the original's
+# FrameCapture.asi resolved for the colour survey plus the eye height (docs/notes/dawn-colours.ru.md).
+# filterlight= is the colour filter lighting the original logged for the frame; the original skips it.
+# Compare the timecycle inputs with tools/timecycle_log_compare.py, the frames with
+# tools/colour_survey.py compare.
+wait 6000
+# Dawn on Grove Street, looking east into the sunrise (the sun rises in +x) and west away from it.
+# Weather 0 is what Play.cmd forces (-SaWeather=0); 14 is what the intro forces at 06:30.
+dawn-grove-e-0500-w0 2470 -1660 15.5 2560 -1672 16 5 0 0 filterlight=0.350000
+dawn-grove-e-0530-w0 2470 -1660 15.5 2560 -1672 16 5 30 0 filterlight=0.350000
+dawn-grove-e-0600-w0 2470 -1660 15.5 2560 -1672 16 6 0 0 filterlight=0.350000
+dawn-grove-e-0630-w0 2470 -1660 15.5 2560 -1672 16 6 30 0 filterlight=0.350000
+dawn-grove-e-0639-w0 2470 -1660 15.5 2560 -1672 16 6 39 0 filterlight=0.350000
+dawn-grove-e-0700-w0 2470 -1660 15.5 2560 -1672 16 7 0 0 filterlight=0.350000
+dawn-grove-e-0600-w14 2470 -1660 15.5 2560 -1672 16 6 0 14 filterlight=0.350000
+dawn-grove-e-0630-w14 2470 -1660 15.5 2560 -1672 16 6 30 14 filterlight=0.350000
+dawn-grove-e-0639-w14 2470 -1660 15.5 2560 -1672 16 6 39 14 filterlight=0.350000
+dawn-grove-w-0630-w0 2500 -1665 15.5 2420 -1655 16 6 30 0 filterlight=0.350000
+dawn-grove-w-0630-w14 2500 -1665 15.5 2420 -1655 16 6 30 14 filterlight=0.350000
+# The house of bug 149 (Santa Maria, 527.9 -1697.7) at the user's times and at dawn.
+sm-house-0630-w0 527.9 -1697.7 16.65 540 -1640 24.45 6 30 0 filterlight=0.350000
+sm-house-0840-w0 527.9 -1697.7 16.65 540 -1640 24.45 8 40 0 filterlight=0.350000
+sm-house-2200-w0 527.9 -1697.7 16.65 540 -1640 24.45 22 0 0 filterlight=0.350000
+# Roads of bug 150 at the user's morning time: along the street and down onto the asphalt.
+road-idlewood-0840 1950 -1750 14.38 1950 -1820 13.55 8 40 0 filterlight=0.350000
+road-idlewood-down-0840 1950 -1750 14.38 1950 -1762 12.4 8 40 0 filterlight=0.350000
+road-grove-down-0840 2470 -1660 15.5 2482 -1662 13.3 8 40 0 filterlight=0.350000
+road-sf-doherty-0840 -2026 140 29.84 -2026 220 31.33 8 40 6 filterlight=0.350000
+road-lv-strip-0840 2040 1500 11.67 2040 1650 12.67 8 40 11 filterlight=0.350000
+road-dillimore-0840 650 -560 17.28 700 -560 21.34 8 40 14 filterlight=0.350000
+# Bug 230: the user's side-by-side at 06:35 by the intro bike (CJ 2244.9 -1261.1 24.0 facing
+# heading 242, camera 2241.8 -1259.5 24.7, heading 242, pitch -2), weather 14 as the intro forces.
+bug230-0635-w14 2241.8 -1259.5 24.7 2285.9 -1283.0 23.0 6 35 14 player=2244.9,-1261.1,24.0,242
+bug230-0635-w0 2241.8 -1259.5 24.7 2285.9 -1283.0 23.0 6 35 0 player=2244.9,-1261.1,24.0,242

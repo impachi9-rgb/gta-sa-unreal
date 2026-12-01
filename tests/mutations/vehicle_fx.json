@@ -1,0 +1,155 @@
+{
+ "file": "Source/SaGameCore/Private/VehicleFx.cpp",
+ "mutations": [
+  {
+   "name": "skid fade adds instead of assigning",
+   "old": "                    mark.fadeBegin = time + 2500u;",
+   "new": "                    mark.fadeBegin += time + 2500u;"
+  },
+  {
+   "name": "new part after 100 ms",
+   "old": "if (time - mark.lastUpdate < 101u) {",
+   "new": "if (time - mark.lastUpdate < 100u) {"
+  },
+  {
+   "name": "mark ends one part later",
+   "old": "if (mark.numParts > 14) {",
+   "new": "if (mark.numParts > 15) {"
+  },
+  {
+   "name": "blood ends after 9 parts",
+   "old": "if (mark.numParts > 8) {",
+   "new": "if (mark.numParts > 9) {"
+  },
+  {
+   "name": "skid width without the dot",
+   "old": "const float dot = std::fabs(acrossX * dirX + acrossY * dirY) + kOne;",
+   "new": "const float dot = kOne;"
+  },
+  {
+   "name": "reuse a visible mark",
+   "old": "if (!(sphereVisible && sphereVisible(centre, radius))) {",
+   "new": "if (sphereVisible && sphereVisible(centre, radius)) {"
+  },
+  {
+   "name": "skid alpha not halved",
+   "old": "std::int32_t half = 0x80;",
+   "new": "std::int32_t half = 0x100;"
+  },
+  {
+   "name": "skid colour balance 0.5",
+   "old": "const float balance = (kOne - dnBalance) * B(0x3F19999Au) + B(0x3ECCCCCDu); // 0.6, 0.4",
+   "new": "const float balance = (kOne - dnBalance) * kHalf + B(0x3ECCCCCDu); // 0.6, 0.4"
+  },
+  {
+   "name": "skid distance 30 m",
+   "old": "if (d2 > B(0x441C4000u) && (car.vehicleLowerFlags & 0x100u) == 0) {",
+   "new": "if (d2 > 900.0f && (car.vehicleLowerFlags & 0x100u) == 0) {"
+  },
+  {
+   "name": "skidding front wheels smoke",
+   "old": "        if (flags & 4u) {\n            return;\n        }",
+   "new": "        if (flags & 8u) {\n            return;\n        }"
+  },
+  {
+   "name": "smoke count factor 2 for bikes",
+   "old": "? B(0x40400000u) : B(0x40000000u);",
+   "new": "? B(0x40000000u) : B(0x40000000u);"
+  },
+  {
+   "name": "skid on burst wheel",
+   "old": "    if (wheelStatus == 1) {\n        return;\n    }\n    Vector3 skid",
+   "new": "    if (wheelStatus == 9) {\n        return;\n    }\n    Vector3 skid"
+  },
+  {
+   "name": "gravel smoke refused",
+   "old": "AddWheelClods(v, colPoint.point, brightness, 0x3E800000u, 0x3E800000u, 0x3E800000u, world);\n        return true;",
+   "new": "AddWheelClods(v, colPoint.point, brightness, 0x3E800000u, 0x3E800000u, 0x3E800000u, world);\n        return false;"
+  },
+  {
+   "name": "wet dust threshold",
+   "old": "RandomRange(world, world.wetRoads, B(0x3F8147AEu)) > kHalf",
+   "new": "RandomRange(world, world.wetRoads, B(0x3F8147AEu)) > 0.6f"
+  },
+  {
+   "name": "exhaust rate threshold",
+   "old": "* (car.gasPedal + B(0x3F8CCCCDu)) > B(0x40200000u))) { // 1.1, 2.5",
+   "new": "* (car.gasPedal + B(0x3F8CCCCDu)) > 2.0f)) { // 1.1, 2.5"
+  },
+  {
+   "name": "exhaust velocity z",
+   "old": "        velocity.y = speed.y * B(0x41F00000u);\n    }",
+   "new": "        velocity.y = speed.y * B(0x41F00000u);\n        velocity.z = speed.z * B(0x41F00000u);\n    }"
+  },
+  {
+   "name": "exhaust extra puff in gear 3",
+   "old": "car.currentGear < 3) {",
+   "new": "car.currentGear < 4) {"
+  },
+  {
+   "name": "smoke from 600 health",
+   "old": "if (!(health < B(0x44228000u)) || health < B(0x437A0000u) ||",
+   "new": "if (!(health < 600.0f) || health < B(0x437A0000u) ||"
+  },
+  {
+   "name": "smoke const time divides by 400",
+   "old": "kOne - (health - B(0x437A0000u)) * B(0x3B23D70Au)",
+   "new": "kOne - (health - B(0x437A0000u)) / 400.0f"
+  },
+  {
+   "name": "electric engine name",
+   "old": "car.handling.transmission.engineType == 'E'",
+   "new": "car.handling.transmission.engineType == 'D'"
+  },
+  {
+   "name": "exhaust up to 140 km/h",
+   "old": "kmh < B(0x43020000u) && (car.vehicleFlags",
+   "new": "kmh < 140.0f && (car.vehicleFlags"
+  },
+  {
+   "name": "sand rise uses k",
+   "old": "const float rise = (f + B(0x3F4CCCCDu)) - B(0x3E4CCCCDu);",
+   "new": "const float rise = (k + B(0x3F4CCCCDu)) - B(0x3E4CCCCDu);"
+  },
+  {
+   "name": "rain drops rounded instead of truncated",
+   "old": "const std::int32_t drops = 1 - Ftol(world.rain * B(0xC0000000u));",
+   "new": "const std::int32_t drops = 1 - static_cast<std::int32_t>(std::lround(world.rain * B(0xC0000000u)));"
+  },
+  {
+   "name": "rain splash within 11 m",
+   "old": "if (d2 > B(0x42C80000u)) {\n        return;\n    }\n    const ColModel& col",
+   "new": "if (d2 > B(0x42F20000u)) {\n        return;\n    }\n    const ColModel& col"
+  },
+  {
+   "name": "rain drop second weight not scaled by the first",
+   "old": "const float w = RandUnit(world) * u;",
+   "new": "const float w = RandUnit(world);"
+  },
+  {
+   "name": "rain drop brightness 1",
+   "old": "mult, B(0x3F99999Au), kLightMult); // 1.2",
+   "new": "mult, kOne, kLightMult); // 1.2"
+  },
+  {
+   "name": "bike wheel width as a car's",
+   "old": "    if (v.model.subClass == 9) {\n        return B(0x3E19999Au);",
+   "new": "    if (v.model.subClass == 99) {\n        return B(0x3E19999Au);"
+  },
+  {
+   "name": "bike rear wheel takes line 2 first",
+   "old": "                line = 3;\n                if (!(bike.wheelsSuspensionCompression[3] < kOne) && bike.wheelsSuspensionCompression[2] < kOne) {\n                    line = 2;",
+   "new": "                line = 2;\n                if (!(bike.wheelsSuspensionCompression[2] < kOne) && bike.wheelsSuspensionCompression[3] < kOne) {\n                    line = 3;"
+  },
+  {
+   "name": "bike lean offset without 0.8",
+   "old": "static_cast<double>(bike.collision.boxMin.z)) * B(0x3F4CCCCDu);",
+   "new": "static_cast<double>(bike.collision.boxMin.z));"
+  },
+  {
+   "name": "bike no-smoke flag on the rear wheel",
+   "old": "std::uint32_t flags = (wheel == 0 && !rearSkidding) ? 4u : 0u;",
+   "new": "std::uint32_t flags = (wheel == 1 && !rearSkidding) ? 4u : 0u;"
+  }
+ ]
+}

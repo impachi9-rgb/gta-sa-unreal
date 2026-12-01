@@ -1,0 +1,110 @@
+{
+ "file": "Source/SaGameCore/Private/PedAttractors.cpp",
+ "mutations": [
+  {
+   "name": "day attractors from 8 h",
+   "old": "(inputs.hour <= 8 || inputs.hour >= 20)",
+   "new": "(inputs.hour < 8 || inputs.hour >= 20)"
+  },
+  {
+   "name": "park is not a day attractor",
+   "old": "fx.attractorType == 2 || fx.attractorType == 8)",
+   "new": "fx.attractorType == 2)"
+  },
+  {
+   "name": "on-screen and off-screen ranges swapped",
+   "old": "if (steps.isSphereVisible(position, 2.0f)) {",
+   "new": "if (!steps.isSphereVisible(position, 2.0f)) {"
+  },
+  {
+   "name": "distance in 2D",
+   "old": "const float distance = std::sqrt(dz * dz + dy * dy + dx * dx);",
+   "new": "const float distance = std::sqrt(0.0f * dz + dy * dy + dx * dx);"
+  },
+  {
+   "name": "distance sum order",
+   "old": "const float distance = std::sqrt(dz * dz + dy * dy + dx * dx);",
+   "new": "const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);"
+  },
+  {
+   "name": "11 passes",
+   "old": "while (pass < 12) {",
+   "new": "while (pass < 11) {"
+  },
+  {
+   "name": "passes not reset after a ped",
+   "old": "            --numPeds;\n            pass = 0;",
+   "new": "            --numPeds;"
+  },
+  {
+   "name": "model 7 accepted",
+   "old": "if (model <= 0 || model == 7) {",
+   "new": "if (model <= 0) {"
+  },
+  {
+   "name": "flag 1 ignores the object type",
+   "old": "!(entity.isObject && entity.enableDisabledAttractors)",
+   "new": "!entity.enableDisabledAttractors"
+  },
+  {
+   "name": "entity area not checked",
+   "old": "if (!entity.hasRwObject || entity.areaCode != inputs.currArea) {",
+   "new": "if (!entity.hasRwObject) {"
+  },
+  {
+   "name": "random effect scale 1/32767",
+   "old": "* 3.0517578125e-05f;\n    const float product",
+   "new": "* 3.0518509447574615e-05f;\n    const float product"
+  },
+  {
+   "name": "cop chance below 70",
+   "old": "RandomInt(random, 0, 100) <= 70",
+   "new": "RandomInt(random, 0, 100) < 70"
+  },
+  {
+   "name": "cop does not set the decision maker",
+   "old": "decisionMaker = 1;",
+   "new": "decisionMaker = inputs.decisionMaker;"
+  },
+  {
+   "name": "forward offset 0.025",
+   "old": "Vector3 at{position.x + forward.x * 0.02f, position.y + forward.y * 0.02f, position.z + offsetZ};",
+   "new": "Vector3 at{position.x + forward.x * 0.025f, position.y + forward.y * 0.025f, position.z + offsetZ};"
+  },
+  {
+   "name": "heading of the forward direction",
+   "old": "GetRadianAngleBetweenPoints(use.x, use.y, 0.0f, 0.0f)",
+   "new": "GetRadianAngleBetweenPoints(forward.x, forward.y, 0.0f, 0.0f)"
+  },
+  {
+   "name": "nearest ped radius 0.36",
+   "old": "if (nearest <= 0.12249999493360519f) {",
+   "new": "if (nearest <= 0.1296f) {"
+  },
+  {
+   "name": "nearest ped limit 0.1225f",
+   "old": "if (nearest <= 0.12249999493360519f) {",
+   "new": "if (nearest <= 0.1225f) {"
+  },
+  {
+   "name": "nearest ped strict",
+   "old": "if (nearest <= 0.12249999493360519f) {",
+   "new": "if (nearest < 0.12249999493360519f) {"
+  },
+  {
+   "name": "decision maker -1 kept",
+   "old": "placed.decisionMakerType = decisionMaker == -1 ? 2 : decisionMaker;",
+   "new": "placed.decisionMakerType = decisionMaker;"
+  },
+  {
+   "name": "STRIPM refuses men",
+   "old": "        return pedType != 5;",
+   "new": "        return pedType != 4;"
+  },
+  {
+   "name": "BROWSE not a cop attractor",
+   "old": "EqualsNoCase(script, \"COPLOOK\") || EqualsNoCase(script, \"BROWSE\")",
+   "new": "EqualsNoCase(script, \"COPLOOK\")"
+  }
+ ]
+}

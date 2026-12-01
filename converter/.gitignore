@@ -1,0 +1,11 @@
+*.log
+.vs/
+*.user
+.agents/
+.claude/
+.codex/
+
+build/
+references/
+
+__pycache__/

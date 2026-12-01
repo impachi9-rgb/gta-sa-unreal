@@ -1,0 +1,17 @@
+{"file": "Source/SaGameCore/Private/FirstPersonCamera.cpp",
+ "mutations": [
+  {"name": "wheel zoom 6 per notch value", "old": "fp.targetFov = (std::fabs(z) * 7.0f + 10000.0f) * fp.targetFov * Bits(0x38D1B717);", "new": "fp.targetFov = (std::fabs(z) * 6.0f + 10000.0f) * fp.targetFov * Bits(0x38D1B717);"},
+  {"name": "key zoom not scaled by step", "old": "s.fov = (step * 255.0f + 10000.0f) * s.fov * Bits(0x38D1B717);", "new": "s.fov = (255.0f + 10000.0f) * s.fov * Bits(0x38D1B717);"},
+  {"name": "sniper limit 10", "old": "const float least = in.mode == cam_mode::Camera ? 3.0f : 15.0f;", "new": "const float least = in.mode == cam_mode::Camera ? 3.0f : 10.0f;"},
+  {"name": "no smoothing window", "old": "} else if (!(std::fabs(fp.targetFov - s.fov) <= 0.5f)) {", "new": "} else if (!(std::fabs(fp.targetFov - s.fov) <= 0.0f)) {"},
+  {"name": "WellBufferMe without the 10 step cap", "old": "const float used = timeStep > 10.0f ? 10.0f : timeStep;", "new": "const float used = timeStep;"},
+  {"name": "mouse look ignores disabled pad", "old": "        if (in.padDisabled || !(step > 0.0f)) {", "new": "        if (!(step > 0.0f)) {"},
+  {"name": "stick smoothing base 0.5 always", "old": "const float base = (std::fabs(x) < 2.0f && std::fabs(y) < 2.0f) ? 0.5f : 0.8f;", "new": "const float base = 0.5f;"},
+  {"name": "duck offset like standing", "old": "    if (ped.ducking) {\n        s.source.x = s.source.x - 0.5f * ped.forward.x;", "new": "    if (false) {\n        s.source.x = s.source.x - 0.5f * ped.forward.x;"},
+  {"name": "pitch clamp 1.2 removed", "old": "    if (-kClampPitch > s.alpha) {", "new": "    if (false) {"},
+  {"name": "side rays not lowered", "old": "const float a = s.alpha - Bits(0x3EB2B8C3);", "new": "const float a = s.alpha;"},
+  {"name": "rocket vertical mouse x3", "old": "const float y = in.mouseY * 4.0f;", "new": "const float y = in.mouseY * 3.0f;"},
+  {"name": "rocket pitch limit like the sniper", "old": "    } else if (s.alpha < kMinPitchRocket) {\n        s.alpha = kMinPitchRocket;", "new": "    } else if (s.alpha < kMinPitchM16) {\n        s.alpha = kMinPitchM16;"},
+  {"name": "look-around dead zone 30", "old": "if (!(std::fabs(v) > 35.0f)) {", "new": "if (!(std::fabs(v) > 30.0f)) {"},
+  {"name": "zoom-out key on square", "old": "case 0: case 1: case 3: return pad.newState.rightShoulder2 != 0 || pad.newState.buttonCross != 0;", "new": "case 0: case 1: case 3: return pad.newState.rightShoulder2 != 0 || pad.newState.buttonSquare != 0;"}
+ ]}

@@ -1,0 +1,720 @@
+// The player's gang in the bootstrap game mode (sa PlayerGroup.h, docs/notes/player-group.ru.md):
+// CPlayerPed::ProcessGroupBehaviour on the group keys, MakeThisPedJoinOurGroup for the ambient
+// ped under the mouse aim, the follow / wait orders, each follower's CTaskComplexGangFollower,
+// the seats in the player's car (CGroupEventHandler::ComputeResponseLeaderEnteredCar) and the
+// attack order (PlayerWantsToAttack). The membership is the scripts' CPedGroups
+// (ScriptMissionSystems): an ambient follower is the handle -2 - its population id. What is not
+// ported is logged once and listed in the note.
+#include "SaBootstrapGameMode.h"
+#include "SaScenarioSequence.h"
+#include "SaScriptWorld.h"
+#include "SaVehicle.h"
+
+#include "Cheat.h"
+#include "PedDecision.h"
+#include "ScriptWorldMission.h"
+#include "TrafficOccupants.h"
+
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+#include <cmath>
+
+DEFINE_LOG_CATEGORY_STATIC(LogSaPlayerGroup, Log, All);
+
+namespace
+{
+
+constexpr std::int32_t kMoveStill = 1, kMoveWalk = 4, kMoveRun = 6, kMoveSprint = 7;
+
+void LogOnce(const TCHAR* What)
+{
+    static TSaPerRun<TSet<FString>> Logged;
+    if (!Logged.Get().Contains(What))
+    {
+        Logged.Get().Add(What);
+        UE_LOG(LogSaPlayerGroup, Warning, TEXT("Player group: not ported: %s"), What);
+    }
+}
+
+// The seat's place in the car's frame, as SaScriptPeds.cpp and SaBootstrapTrafficOccupants.cpp
+// draw their occupants.
+FTransform FollowerSeatTransform(const ASaVehicle& Car, int32 Seat)
+{
+    const FSaVehicleModel& Model = Car.Model();
+    const sa::Matrix Local = sa::PedPositionInCar(sa::Matrix{}, Model.FrontSeat, Model.BackSeat, Seat, Model.AnimGroup);
+    const FMatrix U(FVector(Local.right.x, -Local.right.y, Local.right.z),
+        FVector(-Local.forward.x, Local.forward.y, -Local.forward.z), FVector(Local.up.x, -Local.up.y, Local.up.z),
+        FVector(Local.position.x * 100., -Local.position.y * 100., Local.position.z * 100.));
+    return FTransform(U);
+}
+
+float Distance2D(const sa::Vector3& A, const sa::Vector3& B)
+{
+    const float Dx = A.x - B.x, Dy = A.y - B.y;
+    return std::sqrt(Dx * Dx + Dy * Dy);
+}
+
+const TCHAR* TaskName(sa::GangFollowerTask Task)
+{
+    switch (Task)
+    {
+    case sa::GangFollowerTask::None: return TEXT("none");
+    case sa::GangFollowerTask::StandStill: return TEXT("stand still");
+    case sa::GangFollowerTask::Pause: return TEXT("pause");
+    case sa::GangFollowerTask::TurnToFaceMember: return TEXT("turn to a member");
+    case sa::GangFollowerTask::SeekLeader: return TEXT("seek the leader");
+    case sa::GangFollowerTask::LeaveCar: return TEXT("leave the car");
+    case sa::GangFollowerTask::CarDrive: return TEXT("sit in the car");
+    case sa::GangFollowerTask::Wander: return TEXT("wander");
+    }
+    return TEXT("?");
+}
+
+} // namespace
+
+void ASaBootstrapGameMode::ForgetPlayerGroupFollower(int32 PopulationId)
+{
+    FPlayerGroupFollower* Follower = PlayerGroupFollowers.Find(PopulationId);
+    if (!Follower)
+    {
+        return;
+    }
+    if (Streamed)
+    {
+        if (TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(PopulationId); Found && *Found)
+        {
+            FStreamedState::FAmbientPed& Ambient = **Found;
+            if (Ambient.InCarVehicle.Get() == Follower->Car.Get() && Follower->Seat != -1)
+            {
+                Ambient.InCarVehicle = nullptr;
+            }
+            if (Ambient.Physics)
+            {
+                Ambient.Physics->State.entityFlags |= sa::PedEntityFlag::kUsesCollision;
+            }
+        }
+    }
+    PlayerGroupFollowers.Remove(PopulationId);
+    UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: ambient ped %d leaves the group."), PopulationId);
+}
+
+void ASaBootstrapGameMode::RecruitAmbientPed(int32 WorldId)
+{
+    sa::scm::ScriptMissionSystems* Missions = ScriptWorld ? ScriptWorld->MissionSystems() : nullptr;
+    const int32* Population = Streamed ? Streamed->AmbientPedWorldIds.Find(WorldId) : nullptr;
+    TUniquePtr<FStreamedState::FAmbientPed>* Found = Population ? Streamed->AmbientPeds.Find(*Population) : nullptr;
+    if (!Missions || Missions->playerGroup < 0 || !Found || !*Found || !(*Found)->Physics)
+    {
+        return;
+    }
+    FAmbientPedPhysics& Physics = *(*Found)->Physics;
+    sa::PedGroups& Groups = Missions->groups;
+    const int Group = Missions->playerGroup;
+    const std::int32_t Handle = AmbientGroupHandle(*Population);
+    sa::JoinGroupInputs In;
+    In.druggedUp = false; // CPed::bDruggedUp: no ambient ped is drugged in the port
+    In.killingOnFoot = Physics.Intelligence.ActiveTaskType() == sa::ped_task::KillPedOnFoot;
+    In.pedType = Physics.State.pedType;
+    In.recruitCheat = CheatActive(sa::cheat::WannaBeInMyGang) || CheatActive(sa::cheat::NoOneCanStopUs) ||
+                      CheatActive(sa::cheat::RocketMayhem);
+    In.alreadyMember = Groups.IsMember(Group, Handle);
+    In.maxFromRespect = PlayerStats.FindMaxNumberOfGroupMembers();
+    In.scriptLimit = Missions->scriptLimitToGangSize;
+    In.cityUnlocked = PlayerStats.GetStatValue(sa::kStatCityUnlocked);
+    In.followers = Groups.CountMembersExcludingLeader(Group);
+    const sa::JoinGroupResult Result = sa::MakeThisPedJoinOurGroup(In);
+    UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: recruit ambient ped %d (type %d): outcome %d, limit %d, followers %d."),
+        *Population, In.pedType, static_cast<int32>(Result.outcome), Result.limit, In.followers);
+    switch (Result.outcome)
+    {
+    case sa::JoinGroupOutcome::None:
+        return;
+    case sa::JoinGroupOutcome::Drugged:
+        if (Audio)
+        {
+            Audio->PlayerSay(sa::group_speech::kDrugsRefused);
+        }
+        return;
+    case sa::JoinGroupOutcome::Refused:
+        // CAEPedSpeechAudioEntity::SetCJMood(-1, 10000, 1, -1, -1) is not ported.
+        if (Audio)
+        {
+            Audio->PlayerSay(sa::group_speech::kGangRecruit);
+            Audio->PedSay(*Population, sa::group_speech::kGangJoinRefuse, 2500);
+        }
+        LogOnce(TEXT("CEventDontJoinPlayerGroup (the refusing ped's response)"));
+        return;
+    case sa::JoinGroupOutcome::Joined:
+        break;
+    }
+    if (Audio)
+    {
+        Audio->PlayerSay(sa::group_speech::kGangRecruit);
+    }
+    // 0x60C9E0: out of its old group, CTaskComplexBeInGroup, AddFollower, CPedGroup::Process.
+    if (const int Old = Groups.GroupOf(Handle); Old >= 0)
+    {
+        Groups.RemoveMember(Old, Handle);
+    }
+    Groups.AddFollower(Group, Handle);
+    int Slot = -1;
+    for (int I = 0; I < sa::PedGroups::kLeader; ++I)
+    {
+        if (Groups.groups[Group].members[I] == Handle)
+        {
+            Slot = I;
+        }
+    }
+    if (Slot < 0)
+    {
+        return;
+    }
+    // CPed::GiveWeaponWhenJoiningGang: GiveDelayedWeapon's model wait is not ported, the weapon is
+    // given at once.
+    const sa::JoinWeapon Weapon = sa::GiveWeaponWhenJoiningGang(Physics.Weapons.Active().type == 0, false,
+        CheatActive(sa::cheat::NoOneCanStopUs), CheatActive(sa::cheat::RocketMayhem));
+    if (Weapon.type != 0 && WeaponsLoaded)
+    {
+        sa::WeaponOwner GiverInfo;
+        GiverInfo.present = true;
+        GiverInfo.pedType = Physics.State.pedType;
+        Physics.Weapons.GiveWeapon(WeaponTable, Weapon.type, static_cast<std::uint32_t>(Weapon.ammo), GiverInfo, false);
+        Physics.Weapons.SetCurrentWeapon(WeaponTable, Weapon.type);
+        Physics.CombatProfile.activeWeapon = Weapon.type;
+    }
+    // bDrownsInWater = false, the stats and their message.
+    Physics.State.pedFlags[1] &= ~0x100000u;
+    IncrementPlayerStat(sa::kStatGangMembersRecruited, 1.f);
+    PlayerStats.DisplayScriptStatUpdateMessage(true, 0x150, 1.f);
+    LogOnce(TEXT("the friendly entity blip of a recruit (CRadar::SetEntityBlip, scale 2, cleared on death)"));
+    LogOnce(TEXT("CEventNewGangMember to the group (its response, the members greeting the recruit)"));
+    if (Audio)
+    {
+        Audio->PedSay(*Population, sa::group_speech::kGangJoinAccept, 2500);
+    }
+    sa::GangLeaderView Leader;
+    Leader.position = PedPhysics.matrix.position;
+    Leader.matrix = PedPhysics.matrix;
+    Leader.moveState = PedPhysics.moveState;
+    Leader.isPlayer = true;
+    FPlayerGroupFollower Follower;
+    Follower.Follow = sa::MakeGangFollower(static_cast<std::uint8_t>(Slot), Leader, bPlayerGroupMembersFollow);
+    Follower.LastPosition = Physics.State.matrix.position;
+    Follower.Task = sa::GangFollowerFirstTask(Follower.Follow, true, Leader, {});
+    PlayerGroupFollowers.Add(*Population, Follower);
+    UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: ambient ped %d joins in slot %d (weapon %d), %d followers."),
+        *Population, Slot, Weapon.type, Groups.CountMembersExcludingLeader(Group));
+}
+
+void ASaBootstrapGameMode::StepPlayerGroup()
+{
+    sa::scm::ScriptMissionSystems* Missions = ScriptWorld ? ScriptWorld->MissionSystems() : nullptr;
+    if (!Missions || Missions->playerGroup < 0 || !Streamed)
+    {
+        return;
+    }
+    sa::PedGroups& Groups = Missions->groups;
+    const int Group = Missions->playerGroup;
+    // Followers whose ped is gone, dead or no longer in the group (REMOVE_CHAR_FROM_GROUP).
+    TArray<int32> Gone;
+    for (const TPair<int32, FPlayerGroupFollower>& Pair : PlayerGroupFollowers)
+    {
+        const TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(Pair.Key);
+        const bool Alive = Found && *Found && (*Found)->Physics && !(*Found)->Physics->bDead &&
+                           !(*Found)->Physics->Intelligence.Dying();
+        if (!Alive || !Groups.IsMember(Group, AmbientGroupHandle(Pair.Key)))
+        {
+            Gone.Add(Pair.Key);
+        }
+    }
+    for (const int32 Id : Gone)
+    {
+        Groups.RemoveMember(Group, AmbientGroupHandle(Id));
+        ForgetPlayerGroupFollower(Id);
+    }
+    // CPed::CanBeDeleted: CPopulation keeps the followers.
+    for (sa::PopulationPed& Ped : Streamed->PedPopulation.Peds())
+    {
+        Ped.playerGroupFollower = PlayerGroupFollowers.Contains(Ped.id);
+    }
+
+    // -SaPlayerGroupRecruit (checks): the nearest ambient ped in 10 m is the mouse target, as
+    // if the player aimed at it, until it is in the group; then the aim is let go
+    // (Clear3rdPersonMouseTarget), so the next taps are orders.
+    const bool bTestRecruit = FParse::Param(SaCommandLine(), TEXT("SaPlayerGroupRecruit"));
+    if (bTestRecruit && PlayerGroupFollowers.Num() > 0)
+    {
+        PedMouseTarget.ped = -1;
+    }
+    if (bTestRecruit && PedMouseTarget.ped == -1 && PlayerGroupFollowers.Num() == 0)
+    {
+        float Best = 10.f;
+        for (const TPair<int32, int32>& Pair : Streamed->AmbientPedWorldIds)
+        {
+            const TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(Pair.Value);
+            if (Found && *Found && (*Found)->Physics && !(*Found)->Physics->bDead)
+            {
+                const float D = Distance2D((*Found)->Physics->State.matrix.position, PedPhysics.matrix.position);
+                if (D < Best)
+                {
+                    Best = D;
+                    PedMouseTarget.ped = Pair.Key;
+                    PedMouseTarget.keepUntil = Timer.State().timeInMilliseconds + 1000u;
+                }
+            }
+        }
+    }
+
+    // CPlayerPed::ProcessGroupBehaviour.
+    sa::GroupBehaviourInputs In;
+    In.inVehicle = PlayerInVehicle;
+    In.forwardDown = PedPad.GetGroupControlForward();
+    In.backDown = PedPad.GetGroupControlBack();
+    // -SaPlayerGroupKey=<forward|back>@<seconds>[:<held seconds>][,...]: that key held at that game
+    // time, 0.1 s by default (a tap), for checks without a window.
+    FString Keys;
+    if (FParse::Value(SaCommandLine(), TEXT("SaPlayerGroupKey="), Keys, false))
+    {
+        TArray<FString> Entries;
+        Keys.ParseIntoArray(Entries, TEXT(","));
+        const uint32 Now = Timer.State().timeInMilliseconds;
+        for (const FString& Entry : Entries)
+        {
+            FString Name, When, At, Held;
+            if (!Entry.Split(TEXT("@"), &Name, &When))
+            {
+                continue;
+            }
+            if (!When.Split(TEXT(":"), &At, &Held))
+            {
+                At = When;
+                Held = TEXT("0.1");
+            }
+            const uint32 Ms = static_cast<uint32>(FCString::Atof(*At) * 1000.f);
+            const uint32 For = static_cast<uint32>(FCString::Atof(*Held) * 1000.f);
+            if (Now >= Ms && Now < Ms + For)
+            {
+                In.forwardDown = In.forwardDown || Name == TEXT("forward");
+                In.backDown = In.backDown || Name == TEXT("back");
+            }
+        }
+    }
+    In.timeStep = Timer.State().timeStep;
+    // CPed::m_pTargetedObject (the weapon lock-on, FindWeaponLockOnTarget 0x60DC50) is not
+    // ported: the target is the mouse target, which TheCamera.m_bUseMouse3rdPerson allows.
+    In.target = PedMouseTarget.ped;
+    if (const int32* Population = In.target != -1 ? Streamed->AmbientPedWorldIds.Find(In.target) : nullptr)
+    {
+        const TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(*Population);
+        if (Found && *Found && (*Found)->Physics)
+        {
+            In.targetIsPed = true;
+            In.targetPedType = (*Found)->Physics->State.pedType;
+        }
+    }
+    In.recruitCheat = CheatActive(sa::cheat::WannaBeInMyGang) || CheatActive(sa::cheat::NoOneCanStopUs) ||
+                      CheatActive(sa::cheat::RocketMayhem);
+    In.frameCounter = StepFrameCounter();
+    In.wantedLevel = PlayerWantedLevel();
+    const sa::GroupBehaviourActions Actions = sa::ProcessGroupBehaviour(PlayerGroupControl, In);
+
+    const auto Disband = [&] {
+        const std::int32_t Followers = Groups.CountMembersExcludingLeader(Group);
+        if (const std::int16_t Line = sa::DisbandSpeech(Followers); Line != 0 && Audio)
+        {
+            Audio->PlayerSay(Line);
+        }
+        // RemoveAllFollowers(true): the mission peds stay.
+        for (int Slot = 0; Slot < sa::PedGroups::kLeader; ++Slot)
+        {
+            const std::int32_t Member = Groups.groups[Group].members[Slot];
+            if (Member != -1 && !Missions->CreatedByMission(Member))
+            {
+                Groups.RemoveMemberAt(Group, Slot);
+                ForgetPlayerGroupFollower(PopulationOfGroupHandle(Member));
+            }
+        }
+        UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: disbanded (%d followers)."), Followers);
+    };
+    const auto Order = [&](bool Follow) {
+        sa::FollowOrderInputs O;
+        O.follow = Follow;
+        O.say = true;
+        O.followers = Groups.CountMembersExcludingLeader(Group);
+        TArray<sa::Vector3> Positions;
+        for (const TPair<int32, FPlayerGroupFollower>& Pair : PlayerGroupFollowers)
+        {
+            const TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(Pair.Key);
+            if (Found && *Found && (*Found)->Physics)
+            {
+                Positions.Add((*Found)->Physics->State.matrix.position);
+            }
+        }
+        O.furthestMember = sa::FindDistanceToFurthestMember(PedPhysics.matrix.position,
+            std::span<const sa::Vector3>(Positions.GetData(), Positions.Num()));
+        const sa::FollowOrderResult R = sa::TellGroupToStartFollowingPlayer(PlayerGroupControl, O);
+        if (!R.applied)
+        {
+            return;
+        }
+        bPlayerGroupMembersFollow = Follow;
+        // SetDefaultTaskAllocatorType(RANDOM): each member gets a new CTaskComplexGangFollower.
+        sa::GangLeaderView Leader;
+        Leader.position = PedPhysics.matrix.position;
+        Leader.matrix = PedPhysics.matrix;
+        Leader.moveState = PedPhysics.moveState;
+        Leader.isPlayer = true;
+        for (TPair<int32, FPlayerGroupFollower>& Pair : PlayerGroupFollowers)
+        {
+            Pair.Value.Follow = sa::MakeGangFollower(Pair.Value.Follow.slot, Leader, Follow);
+            Pair.Value.Task = sa::GangFollowerFirstTask(Pair.Value.Follow, true, Leader, {});
+            Pair.Value.bGather = R.gather;
+            Pair.Value.AttackTarget = -1;
+        }
+        if (R.speech != 0 && Audio)
+        {
+            Audio->PlayerSay(R.speech);
+        }
+        UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: %s (%d followers, furthest %.1f m, line 0x%X)."),
+            Follow ? TEXT("follow me") : TEXT("wait here"), O.followers, O.furthestMember, R.speech);
+    };
+    if (Actions.disbandOnForward)
+    {
+        Disband();
+    }
+    if (Actions.forwardOrder == 1)
+    {
+        Order(true);
+    }
+    if (Actions.forwardRecruit != -1)
+    {
+        RecruitAmbientPed(Actions.forwardRecruit);
+    }
+    if (Actions.disbandOnBack)
+    {
+        Disband();
+    }
+    if (Actions.backOrder == 0)
+    {
+        Order(false);
+    }
+    if (Actions.backRecruit != -1)
+    {
+        RecruitAmbientPed(Actions.backRecruit);
+    }
+    if (Actions.groveHateCops != -1)
+    {
+        LogOnce(TEXT("the Grove peds' hate of the cops while the player is wanted (CAcquaintance per ped)"));
+    }
+
+    // CTaskSimplePlayerOnFoot::ProcessPlayerWeapon (0x685A52): the fire button with a target
+    // calls PlayerHasJustAttackedSomeone -> PlayerWantsToAttack.
+    if (!PlayerInVehicle && PedMouseTarget.ped != -1 && PedPad.WeaponJustDown(PlayerWeaponPed()))
+    {
+        sa::WantsToAttackInputs W;
+        W.followers = Groups.CountMembersExcludingLeader(Group);
+        W.membersFollow = bPlayerGroupMembersFollow;
+        W.target = PedMouseTarget.ped;
+        W.targetIsPed = In.targetIsPed;
+        const std::int32_t Target = sa::PlayerWantsToAttack(W, -1);
+        const int32* Population = Target != -1 ? Streamed->AmbientPedWorldIds.Find(Target) : nullptr;
+        if (Population && !PlayerGroupFollowers.Contains(*Population))
+        {
+            for (TPair<int32, FPlayerGroupFollower>& Pair : PlayerGroupFollowers)
+            {
+                Pair.Value.AttackTarget = *Population;
+            }
+            if (const std::int16_t Line = sa::AttackOrderSpeech(In.targetPedType); Line != 0 && Audio)
+            {
+                Audio->PlayerSay(Line);
+            }
+            UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: attack ambient ped %d."), *Population);
+            LogOnce(TEXT("CTaskComplexKillPedOnFoot of the followers against a ped (the group attack): they run to the "
+                         "target and the fight against a ped is not ported"));
+        }
+    }
+
+    // The leader got in as the driver: CEventLeaderEnteredCarAsDriver.
+    const bool Driving = PlayerInVehicle && Vehicle;
+    if (Driving && !bPlayerGroupWasDriving)
+    {
+        TArray<sa::GangFollowerPed> Members;
+        TArray<bool> Leaving;
+        for (const TPair<int32, FPlayerGroupFollower>& Pair : PlayerGroupFollowers)
+        {
+            sa::GangFollowerPed M;
+            M.inVehicle = Pair.Value.Seat != -1;
+            M.vehicle = M.inVehicle && Pair.Value.Car.Get() == Vehicle ? 1 : 2;
+            Members.Add(M);
+            Leaving.Add(false);
+        }
+        if (sa::LeaderEnteredCarAffectsGroup(bPlayerGroupMembersFollow,
+                std::span<const sa::GangFollowerPed>(Members.GetData(), Members.Num()), 1,
+                std::span<const bool>(Leaving.GetData(), Leaving.Num())))
+        {
+            const FSaVehicleModel& Model = Vehicle->Model();
+            int32 Doors = 0;
+            for (const FSaVehicleFrame& Frame : Model.Frames)
+            {
+                Doors += Frame.Kind == ESaVehicleFrameKind::Door ? 1 : 0;
+            }
+            sa::LeaderCarInputs Car;
+            Car.leader = -1;
+            // CVehicleModelInfo's passenger count: the model id is not at hand here (0).
+            Car.maxPassengers = static_cast<std::uint8_t>(sa::MaximumPassengers(0, 0, Doors,
+                (Vehicle->Handling().modelFlags & 0x200) != 0, Model.BackSeat));
+            Car.vehicleSubClass = Model.IsBike ? 9 : 0;
+            for (int Slot = 0; Slot < sa::PedGroups::kLeader; ++Slot)
+            {
+                const std::int32_t Member = Groups.groups[Group].members[Slot];
+                Car.followers[Slot] = {Member < -1 && PlayerGroupFollowers.Contains(PopulationOfGroupHandle(Member)) ? PopulationOfGroupHandle(Member) : -1, false};
+            }
+            const auto Orders = sa::ComputeResponseLeaderEnteredCar(Car);
+            int32 NextSeat = 0;
+            for (const sa::LeaderCarOrder& O : Orders)
+            {
+                FPlayerGroupFollower* F = O.ped != -1 ? PlayerGroupFollowers.Find(O.ped) : nullptr;
+                if (!F)
+                {
+                    continue;
+                }
+                F->bBoarding = O.enter;
+                F->WaitFor = O.waitFor;
+                F->Seat = -1;
+                F->Car = O.enter ? Vehicle : nullptr;
+                // ComputeTargetDoorToEnterAsPassenger: the front seat when forced, else the next one.
+                F->bLoggedTask = false;
+                if (O.enter)
+                {
+                    F->TaskEndsMs = static_cast<uint32>(O.forceFrontSeat ? 0 : NextSeat++);
+                }
+                UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: ambient ped %d %s the player's car (after %d, front %d)."),
+                    O.ped, O.enter ? TEXT("gets in") : TEXT("stays out of"), O.waitFor, O.forceFrontSeat ? 1 : 0);
+            }
+            LogOnce(TEXT("CTaskComplexEnterCarAsPassengerWait's door, opening and getting in: the follower is set in "
+                         "its seat once it reaches the car (as the script peds)"));
+        }
+    }
+    else if (!Driving && bPlayerGroupWasDriving)
+    {
+        // CEventLeaderExitedCarAsDriver -> ComputeResponseLeaderExitedCar: the passengers get out.
+        for (TPair<int32, FPlayerGroupFollower>& Pair : PlayerGroupFollowers)
+        {
+            FPlayerGroupFollower& F = Pair.Value;
+            F.bBoarding = false;
+            if (F.Seat == -1)
+            {
+                continue;
+            }
+            TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(Pair.Key);
+            if (Found && *Found && (*Found)->Physics)
+            {
+                FStreamedState::FAmbientPed& Ambient = **Found;
+                sa::PedPhysicsState& State = Ambient.Physics->State;
+                if (const ASaVehicle* Car = F.Car.Get())
+                {
+                    // The getting out is not ported: beside its door, 1.5 m to the car's side.
+                    const sa::Matrix& M = Car->Physics().matrix;
+                    const float Side = (F.Seat == 0 || F.Seat == 2) ? 1.5f : -1.5f;
+                    State.matrix.position = {M.position.x + M.right.x * Side, M.position.y + M.right.y * Side,
+                        M.position.z};
+                }
+                State.entityFlags |= sa::PedEntityFlag::kUsesCollision;
+                Ambient.InCarVehicle = nullptr;
+            }
+            F.Seat = -1;
+            F.Car = nullptr;
+            F.Task = sa::GangFollowerTask::StandStill;
+            F.TaskEndsMs = Timer.State().timeInMilliseconds + 500u;
+            LogOnce(TEXT("CTaskComplexLeaveCar of the passengers (the door, the getting out, the 500 ms stagger)"));
+        }
+    }
+    bPlayerGroupWasDriving = Driving;
+}
+
+bool ASaBootstrapGameMode::StepSeatedFollower(FAmbientPedPhysics& Physics, sa::PopulationPed& Ped)
+{
+    FPlayerGroupFollower* F = PlayerGroupFollowers.Find(Ped.id);
+    const ASaVehicle* Car = F ? F->Car.Get() : nullptr;
+    if (!F || F->Seat == -1 || !Car)
+    {
+        return false;
+    }
+    // CTaskSimpleCarDrive as a passenger: the ped rides at its seat (drawn there by InCarLocal).
+    Physics.State.matrix.position = Car->Physics().matrix.position;
+    Physics.State.moveSpeed = {};
+    Ped.position = Physics.State.matrix.position;
+    SnapshotAmbientPed(Ped);
+    return true;
+}
+
+bool ASaBootstrapGameMode::StepPlayerGroupFollower(FAmbientPedPhysics& Physics, sa::PopulationPed& Ped, bool& bMoving)
+{
+    bMoving = false;
+    FPlayerGroupFollower* F = PlayerGroupFollowers.Find(Ped.id);
+    TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed ? Streamed->AmbientPeds.Find(Ped.id) : nullptr;
+    if (!F || !Found || !*Found)
+    {
+        return false;
+    }
+    FStreamedState::FAmbientPed& Ambient = **Found;
+    sa::PedPhysicsState& State = Physics.State;
+    const uint32 Now = Timer.State().timeInMilliseconds;
+    sa::GangLeaderView Leader;
+    Leader.position = PedPhysics.matrix.position;
+    Leader.matrix = PedPhysics.matrix;
+    Leader.moveState = PedPhysics.moveState;
+    Leader.isPlayer = true;
+    Leader.inVehicle = PlayerInVehicle;
+    Leader.vehicle = PlayerInVehicle && Vehicle ? 1 : -1;
+    // CPedIntelligence +0x274: frames the ped has not moved while it means to.
+    const float Moved = Distance2D(State.matrix.position, F->LastPosition);
+    F->LastPosition = State.matrix.position;
+    F->StaticCounter = F->MoveState >= kMoveWalk && Moved < 0.01f * Timer.State().timeStep ? F->StaticCounter + 1 : 0;
+    sa::GangFollowerPed Me;
+    Me.staticCounter = F->StaticCounter;
+
+    sa::Vector3 Point{};
+    int32 MoveState = kMoveStill;
+    if (F->bBoarding && F->Car.IsValid())
+    {
+        // CTaskComplexEnterCarAsPassengerWait: the ped before it first, then to the car (run).
+        const ASaVehicle* Car = F->Car.Get();
+        const FPlayerGroupFollower* Before = F->WaitFor != -1 ? PlayerGroupFollowers.Find(F->WaitFor) : nullptr;
+        if (Before && Before->bBoarding && Before->Seat == -1)
+        {
+            MoveState = kMoveStill; // CTaskSimpleWaitUntilPedIsInCar
+        }
+        else if (Distance2D(State.matrix.position, Car->Physics().matrix.position) <= 2.5f)
+        {
+            // Set in at the seat (see the log line in StepPlayerGroup).
+            const int32 Seat = static_cast<int32>(F->TaskEndsMs);
+            F->Seat = Seat;
+            F->bBoarding = false;
+            State.entityFlags &= ~sa::PedEntityFlag::kUsesCollision;
+            Ambient.InCarVehicle = F->Car;
+            Ambient.InCarLocal = FollowerSeatTransform(*Car, Seat);
+            const sa::InCarAnimation Sit = sa::AddInCarAnimation(false, (Car->Handling().modelFlags & 4) != 0);
+            if (!PedAnims.BlendAnimation(Ambient.Clump, Sit.group, Sit.id, 1000.f))
+            {
+                PedAnims.BlendAnimation(Ambient.Clump, 0, Sit.id, 1000.f);
+            }
+            F->MoveState = kMoveStill;
+            UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: ambient ped %d sits in seat %d."), Ped.id, Seat);
+            return true;
+        }
+        else
+        {
+            Point = Car->Physics().matrix.position;
+            MoveState = kMoveRun;
+        }
+    }
+    else if (F->AttackTarget != -1)
+    {
+        const TUniquePtr<FStreamedState::FAmbientPed>* Target = Streamed->AmbientPeds.Find(F->AttackTarget);
+        if (!Target || !*Target || !(*Target)->Physics || (*Target)->Physics->bDead)
+        {
+            F->AttackTarget = -1;
+        }
+        else
+        {
+            Point = (*Target)->Physics->State.matrix.position;
+            MoveState = Distance2D(State.matrix.position, Point) > 1.5f ? kMoveRun : kMoveStill;
+        }
+    }
+    else if (F->bGather)
+    {
+        // CGroupEventHandler::ComputeResponseGather (0x5F99F0): CTaskComplexSeekEntity(player,
+        // 50000, 1000, 7.5, 2, 2): within 7.5 m it is done; run beyond 2 m (radius 2, 0x668250).
+        const float D = Distance2D(State.matrix.position, PedPhysics.matrix.position);
+        if (D <= 7.5f)
+        {
+            F->bGather = false;
+        }
+        else
+        {
+            Point = PedPhysics.matrix.position;
+            MoveState = kMoveRun;
+        }
+    }
+    if (MoveState == kMoveStill && !F->bBoarding && F->AttackTarget == -1 && !F->bGather)
+    {
+        // CTaskComplexGangFollower.
+        if (F->Task == sa::GangFollowerTask::SeekLeader)
+        {
+            const sa::GangFollowerSeek Seek = sa::GangFollowerSeekStep(F->Follow, Leader, State.matrix.position, Me);
+            // The seek is achieved within 0.5 m of leader + offset (m_maxEntityDist2D 1 * 0.5).
+            const bool Achieved = Distance2D(State.matrix.position, Seek.point) <= 0.5f;
+            if (Seek.standStill)
+            {
+                F->Task = sa::GangFollowerTask::StandStill;
+                F->TaskEndsMs = Now + 500u;
+            }
+            else if (Achieved)
+            {
+                std::int16_t Say = 0;
+                F->Task = sa::GangFollowerNextTask(F->Follow, true, Leader, Me, sa::GangFollowerTask::SeekLeader,
+                    static_cast<std::int32_t>(Random.Next() % 31), Say);
+                F->TaskEndsMs = Now + (F->Task == sa::GangFollowerTask::Pause ? 50u : 500u);
+                if (Say != 0)
+                {
+                    AmbientPedSay(Ped.id, Say, 0.3f);
+                }
+            }
+            else
+            {
+                Point = Seek.point;
+                MoveState = Seek.moveState;
+            }
+        }
+        else if (Now >= F->TaskEndsMs)
+        {
+            std::int16_t Say = 0;
+            const sa::GangFollowerTask Finished = F->Task;
+            F->Task = sa::GangFollowerNextTask(F->Follow, true, Leader, Me, Finished,
+                static_cast<std::int32_t>(Random.Next() % 31), Say);
+            F->TaskEndsMs = Now + (F->Task == sa::GangFollowerTask::Pause ? 50u : 500u);
+            if (Say != 0)
+            {
+                AmbientPedSay(Ped.id, Say, 0.3f);
+            }
+            if (F->Task == sa::GangFollowerTask::TurnToFaceMember || F->Task == sa::GangFollowerTask::LeaveCar ||
+                F->Task == sa::GangFollowerTask::CarDrive)
+            {
+                LogOnce(TEXT("the gang follower's turn to a member, hand signals, held objects and the gangs block anims"));
+            }
+        }
+    }
+    if (!F->bLoggedTask)
+    {
+        F->bLoggedTask = true;
+        UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: ambient ped %d: %s."), Ped.id, TaskName(F->Task));
+    }
+    // CTaskSimpleGoToPoint: the heading towards the point at the stats' rate, the move clip.
+    if (MoveState >= kMoveWalk)
+    {
+        const float Dx = Point.x - State.matrix.position.x, Dy = Point.y - State.matrix.position.y;
+        State.aimingRotation = std::atan2(-Dx, Dy);
+        const float Step = FMath::DegreesToRadians(Physics.HeadingChangeRate * Physics.Context->headingRateMultiplier) *
+                           Timer.State().timeStep;
+        const float Delta = sa::LimitRadianAngle(State.aimingRotation - State.currentRotation);
+        State.currentRotation = sa::LimitRadianAngle(State.currentRotation + FMath::Clamp(Delta, -Step, Step));
+        Physics.Player.currentRotation = State.currentRotation;
+        bMoving = true;
+    }
+    State.moveState = MoveState;
+    if (MoveState != F->MoveState)
+    {
+        F->MoveState = MoveState;
+        const int32 AnimGroup = Streamed->PedModelAnimGroups.FindRef(Ped.model);
+        const std::int32_t Anim = MoveState == kMoveSprint ? sa::move_anim::Sprint
+            : MoveState == kMoveRun ? sa::move_anim::Run
+            : MoveState == kMoveWalk ? sa::move_anim::Walk : sa::move_anim::Idle;
+        if (!PedAnims.BlendAnimation(Ambient.Clump, AnimGroup, Anim, 4.f))
+        {
+            PedAnims.BlendAnimation(Ambient.Clump, sa::move_anim::GroupDefault, Anim, 4.f);
+        }
+    }
+    return true;
+}

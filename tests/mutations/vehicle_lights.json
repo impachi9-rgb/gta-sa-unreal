@@ -1,0 +1,65 @@
+{
+ "file": "Source/SaGameCore/Private/VehicleLights.cpp",
+ "mutations": [
+  {
+   "name": "evening hour",
+   "old": "(19 < hours && late < minutes)",
+   "new": "(19 < hours && late <= minutes)"
+  },
+  {
+   "name": "tunnel brightness",
+   "old": "v.contactSurfaceBrightness < 0.05f",
+   "new": "v.contactSurfaceBrightness < 0.1f"
+  },
+  {
+   "name": "headlight forward shift",
+   "old": "Vector3 local{v.matrix.forward.x * 0.05f + dummy.x,",
+   "new": "Vector3 local{v.matrix.forward.x * 0.04f + dummy.x,"
+  },
+  {
+   "name": "headlight size order",
+   "old": ": (1.0f - distance * kOneOver150) * std::bit_cast<float>(0x3ECCCCCDu) * angle;",
+   "new": ": (1.0f - distance * kOneOver150) * angle * std::bit_cast<float>(0x3ECCCCCDu);"
+  },
+  {
+   "name": "halogen blue",
+   "old": "blue = static_cast<std::uint8_t>(Ftol(intensity * 255.0f));",
+   "new": "blue = static_cast<std::uint8_t>(Ftol(intensity * 250.0f));"
+  },
+  {
+   "name": "tail static red",
+   "old": "red = static_cast<std::uint8_t>(Ftol(intensity * 96.0f));",
+   "new": "red = static_cast<std::uint8_t>(Ftol(intensity * 100.0f));"
+  },
+  {
+   "name": "rear lights read light 3",
+   "old": "bool okLeftRear = twin && (ignoreDamage || intact(3));",
+   "new": "bool okLeftRear = twin && (ignoreDamage || intact(2));"
+  },
+  {
+   "name": "abandoned 100 m",
+   "old": "if (100.0f < dy + dx) {",
+   "new": "if (90.0f < dy + dx) {"
+  },
+  {
+   "name": "normalise order",
+   "old": "const float dot = v.x * v.x + v.y * v.y + v.z * v.z;\n    if (0.0f < dot) {",
+   "new": "const float dot = v.z * v.z + v.y * v.y + v.x * v.x;\n    if (0.0f < dot) {"
+  },
+  {
+   "name": "beam alpha",
+   "old": "Ftol((1.0f - std::fabs(dot)) * 32.0f)",
+   "new": "Ftol((1.0f - std::fabs(dot)) * 30.0f)"
+  },
+  {
+   "name": "beam length",
+   "old": "const Vector3 far{normal.x * 3.0f, normal.y * 3.0f, normal.z * 3.0f};",
+   "new": "const Vector3 far{normal.x * 3.5f, normal.y * 3.5f, normal.z * 3.5f};"
+  },
+  {
+   "name": "alarm flash phase",
+   "old": "forceOff = (in.timeInMs & 0x100) == 0;",
+   "new": "forceOff = (in.timeInMs & 0x200) == 0;"
+  }
+ ]
+}

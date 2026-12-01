@@ -1,0 +1,13 @@
+{"file": "Source/SaGameCore/Private/Wanted.cpp",
+ "mutations": [
+  {"name": "police-dont-care divides by 3", "old": "mul = mul * 0.333f;", "new": "mul = mul / 3.0f;"},
+  {"name": "stab cop factor", "old": "case 19: return 100.0f;", "new": "case 19: return 99.0f;"},
+  {"name": "three-star threshold", "old": "{550, 3, 12, 4, 2}", "new": "{551, 3, 12, 4, 2}"},
+  {"name": "decay outside the region", "old": "(region ? 2 : 1)", "new": "(region ? 1 : 1)"},
+  {"name": "gta-reversed elusive rule", "old": "if (wanted.wantedLevel > 1 && !(region && world.currentArea == 0)) {", "new": "if (false) {"},
+  {"name": "queue report delay", "old": "crime.startTime + 500u", "new": "crime.startTime + 499u"},
+  {"name": "parole not kept", "old": "wanted.chaosLevel = wanted.chaosLevelBeforeParole;", "new": "(void)0;"},
+  {"name": "set level 3 chaos", "old": "{0, 70, 200, 570, 1220, 2420, 4620}", "new": "{0, 70, 200, 571, 1220, 2420, 4620}"},
+  {"name": "max chaos for 4 stars", "old": "{0, 115, 365, 875, 1800, 3500, 6900}", "new": "{0, 115, 365, 875, 1801, 3500, 6900}"},
+  {"name": "back-off ignored", "old": "if (WantedPoliceBackOff(wanted)) {\n        wanted.maxCopCarsInPursuit", "new": "if (false) {\n        wanted.maxCopCarsInPursuit"}
+ ]}

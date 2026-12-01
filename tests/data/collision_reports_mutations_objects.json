@@ -1,0 +1,35 @@
+{
+  "file": "Source/SaGameCore/Private/ObjectPhysicsCollision.cpp",
+  "mutations": [
+    {
+      "name": "0x548E80: no report on the breaking hit",
+      "old": "                    ReportCollisionAudio(world, b, e, point.surfaceA, point.surfaceB, point, impulse + impulse);",
+      "new": "                    (void)impulse;"
+    },
+    {
+      "name": "0x548E80: the soft response reports too / not gated",
+      "old": "                if (!soft) {\n                    // 0x548E80",
+      "new": "                if (soft) {\n                    // 0x548E80"
+    },
+    {
+      "name": "0x548E80: impulse not doubled, negative",
+      "old": "point, impulse + impulse);",
+      "new": "point, -impulse);"
+    },
+    {
+      "name": "0x543676: no report of the one-body hit",
+      "old": "        ReportCollisionAudio(world, b, *entity, point.surfaceA, point.surfaceB, point, intensity / mass);",
+      "new": "        (void)entity;"
+    },
+    {
+      "name": "0x543676: the static object response passes no entity",
+      "old": "        return ApplyCollisionOne(world, b, point, thisIntensity, &e) ? 1 : 2;",
+      "new": "        return ApplyCollisionOne(world, b, point, thisIntensity, nullptr) ? 1 : 2;"
+    },
+    {
+      "name": "0x543676: surfaces swapped",
+      "old": "        ReportCollisionAudio(world, b, *entity, point.surfaceA, point.surfaceB, point, intensity / mass);",
+      "new": "        ReportCollisionAudio(world, b, *entity, point.surfaceB, point.surfaceA, point, intensity / mass);"
+    }
+  ]
+}

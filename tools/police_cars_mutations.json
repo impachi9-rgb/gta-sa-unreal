@@ -1,0 +1,16 @@
+{"file": "Source/SaGameCore/Private/PoliceCars.cpp",
+ "mutations": [
+  {"name": "mission level 3 threshold", "old": "case 3: below = 2; break;", "new": "case 3: below = 3; break;"},
+  {"name": "speed level 4 factor", "old": "maxVelocity * 72.0f", "new": "maxVelocity * 72.5f"},
+  {"name": "random speed range", "old": "RandomFloat(random, 12.0f, 16.0f)", "new": "RandomFloat(random, 12.0f, 17.0f)"},
+  {"name": "mellow foot 40 m", "old": "else if (d < 40.0f)", "new": "else if (d <= 40.0f)"},
+  {"name": "mellow two stars far", "old": "cruiseSpeed = two ? 34 : 25;\n        } else {", "new": "cruiseSpeed = two ? 33 : 25;\n        } else {"},
+  {"name": "standing player threshold", "old": "speed < 0.07f", "new": "speed < 0.08f"},
+  {"name": "standing cap", "old": "if (cruiseSpeed > 9)", "new": "if (cruiseSpeed > 8)"},
+  {"name": "siren flag", "old": "siren = !sirenDisabled;", "new": "siren = sirenDisabled;"},
+  {"name": "chase minimum speed", "old": "if (pilot.cruiseSpeed < 7)", "new": "if (pilot.cruiseSpeed < 8)"},
+  {"name": "shotgun chance", "old": "if (RandomFloat(random, 0.0f, 1.0f) < 0.25f)       // 0x858C84", "new": "if (RandomFloat(random, 0.0f, 1.0f) < 0.3f)"},
+  {"name": "passenger chance", "old": "RandomInt(random, 0, 100) < 50", "new": "RandomInt(random, 0, 100) < 49"},
+  {"name": "boat speeds", "old": "{8, 10, 15, 20, 25, 30, 40}", "new": "{8, 10, 15, 20, 25, 30, 41}"},
+  {"name": "random float order", "old": "return unit * (b - a) + a;", "new": "return static_cast<float>(random.Next()) * (b - a) * 3.0518509447574615e-05f + a; (void)unit;"}
+ ]}

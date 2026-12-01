@@ -1,0 +1,8 @@
+{"file": "Source/SaGameCore/Private/AudioUserTracks.cpp",
+ "mutations": [
+  {"name": "sequential steps by two", "old": "(static_cast<std::uint32_t>(trackIndex_) + 1u) % count_", "new": "(static_cast<std::uint32_t>(trackIndex_) + 2u) % count_"},
+  {"name": "random may repeat the last track", "old": "} while (index == trackIndex_);", "new": "} while (false);"},
+  {"name": "two tracks also reroll", "old": "if (count_ < 2) {", "new": "if (count_ < 3) {"},
+  {"name": "negative mode picks", "old": "if (count_ == 0 || playMode_ < 0) {", "new": "if (count_ == 0) {"},
+  {"name": "sequential index signed", "old": "trackIndex_ = static_cast<std::int32_t>((static_cast<std::uint32_t>(trackIndex_) + 1u) % count_);", "new": "trackIndex_ = (trackIndex_ + 1) % count_;"}
+ ]}

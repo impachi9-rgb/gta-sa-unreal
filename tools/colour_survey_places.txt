@@ -1,0 +1,36 @@
+# Places of the colour survey (tools/colour_survey.py, docs/notes/colour-survey.ru.md).
+# name  eyeX eyeY eyeHeight  lookX lookY lookHeight  weather  what
+# Heights are metres above CWorld::FindGroundZForCoord at that x, y (resolved by FrameCapture.asi
+# in the original, "ground" flag); the weather is a clear one of the region
+# (0 EXTRASUNNY_LA, 6 EXTRASUNNY_SF, 11 EXTRASUNNY_VEGAS, 14 EXTRASUNNY_COUNTRYSIDE, 17 EXTRASUNNY_DESERT).
+sm-apts       527.9 -1697.7 2.0    540 -1640 8      0  buildings,road,sand (user report 149)
+sm-beach      380 -1830 6.0        400 -1950 0      0  sand,water
+grove         2441 -1662 2.0       2520 -1668 1     0  road
+pershing      1480 -1700 3.0       1480 -1780 2     0  road,grass,buildings
+ls-airport    1700 -2450 3.0       1900 -2450 0     0  tarmac
+rodeo         420 -1450 2.0        480 -1450 2      0  road,buildings
+glen-park     1970 -1200 3.0       1900 -1200 0     0  grass
+docks         2560 -2080 6.0       2590 -2180 0     0  concrete,water
+downtown-ls   1550 -1400 2.0       1500 -1330 4     0  road,buildings
+idlewood      1950 -1750 2.0       1950 -1820 1     0  road
+sf-doherty    -2026 140 2.0        -2026 220 1      6  road
+sf-queens     -2200 450 2.0        -2150 450 2      6  road,buildings
+sf-downtown   -1900 850 3.0        -1900 950 3      6  road,buildings
+sf-airport    -1400 -300 3.0       -1300 -350 0     6  tarmac,grass
+gant-bridge   -2680 1300 3.0       -2680 1600 3     6  bridge,water
+esplanade     -1700 1400 5.0       -1700 1500 0     6  water
+lv-strip      2040 1500 2.0        2040 1650 3      11 road,buildings
+lv-airport    1500 1400 3.0        1600 1500 0     11 tarmac
+redsands      1700 2100 2.0        1800 2100 1      11 road
+lv-golf       1400 2780 2.0        1300 2780 0      11 grass
+lv-east       2850 1300 2.0        2850 1400 1      11 road,desert
+fort-carson   -150 1150 2.0        -50 1150 1       17 road,desert
+barrancas     -820 1500 2.0        -820 1600 1      17 desert
+dillimore     650 -560 2.0         700 -560 1       14 road,buildings
+palomino      2290 -30 2.0         2340 -30 1       14 road,buildings
+montgomery    1300 250 2.0         1350 250 1       14 road,grass
+blueberry     230 -150 2.0         280 -150 1       14 road,buildings
+angel-pine    -2150 -2400 2.0      -2100 -2450 1    14 road,trees
+back-o-beyond -1000 -2200 2.0      -1050 -2300 1    14 forest
+chiliad       -2320 -1640 3.0      -2200 -1700 -20  14 rock,view
+flint-farm    -400 -400 2.0        -350 -450 1      14 grass,dirt

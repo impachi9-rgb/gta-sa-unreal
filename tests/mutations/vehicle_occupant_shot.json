@@ -1,0 +1,110 @@
+{
+ "file": "Source/SaGameCore/Private/VehicleOccupantShot.cpp",
+ "mutations": [
+  {
+   "name": "head sphere at the bone",
+   "old": "o.head.z + B(0x3DCCCCCDu)}",
+   "new": "o.head.z}"
+  },
+  {
+   "name": "head sphere radius",
+   "old": "sphere.radius = B(0x3E4CCCCDu);",
+   "new": "sphere.radius = 0.25f;"
+  },
+  {
+   "name": "piece 3",
+   "old": "sphere.surface.flag = 9;",
+   "new": "sphere.surface.flag = 3;"
+  },
+  {
+   "name": "lighting 0",
+   "old": "sphere.surface.brightness = 0xFF;",
+   "new": "sphere.surface.brightness = 0;"
+  },
+  {
+   "name": "ignores bCanBeShotInVehicle",
+   "old": "if (!o.present || !o.canBeShotInVehicle) {",
+   "new": "if (!o.present) {"
+  },
+  {
+   "name": "each head against the whole line",
+   "old": "if (ProcessLineSphere(line, sphere, point, depth)) { // 0x73F5C1",
+   "new": "float whole = 1.0f; (void)depth; if (ProcessLineSphere(line, sphere, point, whole)) {"
+  },
+  {
+   "name": "upright limit",
+   "old": "!(upZ <= B(0x3DCCCCCDu))",
+   "new": "!(upZ <= 0.2f)"
+  },
+  {
+   "name": "boat on its side",
+   "old": "        if (v.boat) { // 0x6D1FD8",
+   "new": "        if (false) { // 0x6D1FD8"
+  },
+  {
+   "name": "ground speed limit",
+   "old": "if (GroundSpeed(v.moveSpeed) > B(0x3C23D70Au)) { // 0x6D1FFF",
+   "new": "if (GroundSpeed(v.moveSpeed) > 0.02f) { // 0x6D1FFF"
+  },
+  {
+   "name": "vertical speed limit",
+   "old": "if (std::fabs(v.moveSpeed.z) > B(0x3D4CCCCDu)) { // 0x6D2011",
+   "new": "if (std::fabs(v.moveSpeed.z) > 0.1f) { // 0x6D2011"
+  },
+  {
+   "name": "turn speed limit",
+   "old": "> B(0x39D1B717u)); }",
+   "new": ">= B(0x39D1B717u)); }"
+  },
+  {
+   "name": "ignore speed flag",
+   "old": "        if (!ignoreSpeedUpright) {",
+   "new": "        if (!ignoreSpeedUpright || true) {"
+  },
+  {
+   "name": "cruise kept",
+   "old": "    pilot.cruiseSpeed = 0;                         // +0x3D0",
+   "new": ""
+  },
+  {
+   "name": "temp action 1",
+   "old": "pilot.tempAction = 6;",
+   "new": "pilot.tempAction = 1;"
+  },
+  {
+   "name": "handbrake 3 s",
+   "old": "pilot.tempActionTime = timeInMilliseconds + 2000u;",
+   "new": "pilot.tempActionTime = timeInMilliseconds + 3000u;"
+  },
+  {
+   "name": "explosion leaves the car",
+   "old": "task.weapon != kWeaponExplosion && ",
+   "new": ""
+  },
+  {
+   "name": "passenger drives",
+   "old": "} else if (vehicle.automobileAppearance && who.isDriver) {",
+   "new": "} else if (vehicle.automobileAppearance) {"
+  },
+  {
+   "name": "control waits one more ms",
+   "old": "if (task.offset + task.time > timeInMilliseconds) {",
+   "new": "if (task.offset + task.time >= timeInMilliseconds) {"
+  },
+  {
+   "name": "mission ped dies in the seat",
+   "old": "if (!who.createdByMission && !CanPedStepOutCar",
+   "new": "if (!(who.createdByMission && false) && !CanPedStepOutCar"
+  },
+  {
+   "name": "update time ignored",
+   "old": "    if (task.updateTime) {",
+   "new": "    if (false) {"
+  },
+  {
+   "name": "leave car always finishes",
+   "old": "next = who.inVehicle ? die_in_car_task::DieInCar : die_in_car_task::Finished;",
+   "new": "next = (who.inVehicle && false) ? die_in_car_task::DieInCar : die_in_car_task::Finished;"
+  }
+ ]
+}

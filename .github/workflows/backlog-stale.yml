@@ -1,0 +1,65 @@
+# Releases claims nobody worked on for 7 days (docs/backlog.md). A claim stays alive while the
+# assignee comments on the issue, or an open pull request by the assignee mentions it (a PR with
+# "Closes #N" does). Issues labelled `in review` are left alone.
+name: Backlog stale claims
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only log what would be released"
+        type: boolean
+        default: false
+
+permissions:
+  issues: write
+  pull-requests: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        with:
+          script: |
+            const DAYS = 7;
+            const dry = process.env.DRY_RUN === 'true';
+            const { owner, repo } = context.repo;
+            const cutoff = Date.now() - DAYS * 864e5;
+            const issues = await github.paginate(github.rest.issues.listForRepo,
+              { owner, repo, state: 'open', labels: 'claimed', per_page: 100 });
+            for (const issue of issues) {
+              if (issue.pull_request) continue;
+              const labels = issue.labels.map(l => typeof l === 'string' ? l : l.name);
+              if (labels.includes('in review') || !issue.assignees.length) continue;
+              const who = issue.assignees.map(a => a.login);
+              const timeline = await github.paginate(github.rest.issues.listEventsForTimeline,
+                { owner, repo, issue_number: issue.number, per_page: 100 });
+              let last = 0;
+              let openPr = false;
+              for (const event of timeline) {
+                const at = Date.parse(event.created_at || event.updated_at || event.submitted_at || 0) || 0;
+                if (event.event === 'assigned' && who.includes(event.assignee?.login)) last = Math.max(last, at);
+                if (event.event === 'commented' && who.includes(event.actor?.login || event.user?.login)) last = Math.max(last, at);
+                if (event.event === 'cross-referenced' && event.source?.issue?.pull_request) {
+                  const pr = event.source.issue;
+                  if (who.includes(pr.user?.login)) {
+                    last = Math.max(last, Date.parse(pr.updated_at) || at);
+                    if (pr.state === 'open') openPr = true;
+                  }
+                }
+              }
+              if (openPr || last >= cutoff) continue;
+              core.info(`#${issue.number}: releasing ${who.join(', ')} (last activity ${last ? new Date(last).toISOString() : 'unknown'})`);
+              if (dry) continue;
+              await github.rest.issues.removeAssignees({ owner, repo, issue_number: issue.number, assignees: who });
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name: 'claimed' }).catch(() => {});
+              await github.rest.issues.addLabels({ owner, repo, issue_number: issue.number, labels: ['free'] });
+              await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body:
+                `@${who.join(', @')} no comment or pull request here for ${DAYS} days, so the claim is released and the issue is \`free\` again. ` +
+                'Comment `/claim` to take it back if you are still on it.' });
+            }

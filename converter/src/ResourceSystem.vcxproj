@@ -1,0 +1,698 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Profile|Win32">
+      <Configuration>Profile</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{209E1CBF-39EE-456B-BE92-F1D8EA29AB35}</ProjectGuid>
+    <RootNamespace>ResourceSystem</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='Profile'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+
+  <PropertyGroup>
+    <OutDir>$(SolutionDir)build\</OutDir>
+    <IntDir>$(SolutionDir)build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+    <TargetName>ResourceSystem</TargetName>
+    <TargetExt>.asi</TargetExt>
+    <VcpkgEnabled>false</VcpkgEnabled>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)'=='Profile'">
+    <OutDir>$(SolutionDir)build\profile\</OutDir>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <SDLCheck>false</SDLCheck>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;_USRDLL;_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalIncludeDirectories>$(SolutionDir)src;$(SolutionDir)vendor\minhook\include;$(SolutionDir)vendor\cgltf\include;$(SolutionDir)vendor\stb\include;$(SolutionDir)vendor\miniz\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <FxCompile>
+      <ShaderModel>3.0</ShaderModel>
+      <EntryPointName>main</EntryPointName>
+      <ObjectFileOutput>$(IntDir)%(Filename).cso</ObjectFileOutput>
+      <TreatWarningAsError>true</TreatWarningAsError>
+    </FxCompile>
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>$(IntDir.TrimEnd('\'));%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Link>
+      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='Profile'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>false</SDLCheck>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USRDLL;_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalIncludeDirectories>$(SolutionDir)src;$(SolutionDir)vendor\minhook\include;$(SolutionDir)vendor\cgltf\include;$(SolutionDir)vendor\stb\include;$(SolutionDir)vendor\miniz\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <FxCompile>
+      <ShaderModel>3.0</ShaderModel>
+      <EntryPointName>main</EntryPointName>
+      <ObjectFileOutput>$(IntDir)%(Filename).cso</ObjectFileOutput>
+      <TreatWarningAsError>true</TreatWarningAsError>
+    </FxCompile>
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>$(IntDir.TrimEnd('\'));%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Link>
+      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <SubSystem>Windows</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Profile'">
+    <ClCompile>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <PreprocessorDefinitions>RESOURCESYSTEM_PROFILE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ProgramDatabaseFile>$(OutDir)$(TargetName).pdb</ProgramDatabaseFile>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <ClCompile Include="autotest\jetpack_role_test.cpp" />
+    <ClCompile Include="autotest\weapon_role_test.cpp" />
+    <ClCompile Include="registry\level_path.cpp" />
+    <ClCompile Include="autotest\object_role_test.cpp" />
+    <ClCompile Include="autotest\plain_file_test.cpp" />
+    <ClCompile Include="ResourceSystem.cpp" />
+    <ClCompile Include="anim\anim_blocks.cpp" />
+    <ClCompile Include="anim\anp3_writer.cpp" />
+    <ClCompile Include="anim\anpk_writer.cpp" />
+    <ClCompile Include="anim\channel_keys.cpp" />
+    <ClCompile Include="anim\key_rules.cpp" />
+    <ClCompile Include="anim\library.cpp" />
+    <ClCompile Include="anim\load_hook.cpp" />
+    <ClCompile Include="anim\ped_package.cpp" />
+    <ClCompile Include="autotest\anim_dump.cpp" />
+    <ClCompile Include="autotest\anim_test.cpp" />
+    <ClCompile Include="autotest\pose_test.cpp" />
+    <ClCompile Include="autotest\edited_clip_test.cpp" />
+    <ClCompile Include="autotest\audit_car.cpp" />
+    <ClCompile Include="autotest\audit_cutscenes.cpp" />
+    <ClCompile Include="autotest\audit_state.cpp" />
+    <ClCompile Include="autotest\interactive_test.cpp" />
+    <ClCompile Include="autotest\interactive_vehicle.cpp" />
+    <ClCompile Include="autotest\physical_drive_test.cpp" />
+    <ClCompile Include="autotest\aircraft_stage.cpp" />
+    <ClCompile Include="autotest\crash_capture.cpp" />
+    <ClCompile Include="autotest\test_messages.cpp" />
+    <ClCompile Include="autotest\physical_flight_test.cpp" />
+    <ClCompile Include="autotest\trailer_test.cpp" />
+    <ClCompile Include="autotest\rail_test.cpp" />
+    <ClCompile Include="autotest\shop_ui_test.cpp" />
+    <ClCompile Include="autotest\shop_menu_test.cpp" />
+    <ClCompile Include="autotest\audit_tour.cpp" />
+    <ClCompile Include="autotest\autotest.cpp" />
+    <ClCompile Include="autotest\clothes_test.cpp" />
+    <ClCompile Include="autotest\clump_dump.cpp" />
+    <ClCompile Include="autotest\collision_dump.cpp" />
+    <ClCompile Include="autotest\content_test.cpp" />
+    <ClCompile Include="autotest\content_scene.cpp" />
+    <ClCompile Include="autotest\cutscene_dump.cpp" />
+    <ClCompile Include="autotest\cutscene_test.cpp" />
+    <ClCompile Include="autotest\dump_text.cpp" />
+    <ClCompile Include="autotest\file_audit.cpp" />
+    <ClCompile Include="autotest\geometry_sets.cpp" />
+    <ClCompile Include="autotest\legacy_files.cpp" />
+    <ClCompile Include="autotest\model_test.cpp" />
+    <ClCompile Include="autotest\new_object_test.cpp" />
+    <ClCompile Include="autotest\object_fx_test.cpp" />
+    <ClCompile Include="autotest\new_upgrade_test.cpp" />
+    <ClCompile Include="autotest\vehicle_damage_test.cpp" />
+    <ClCompile Include="autotest\new_vehicle_test.cpp" />
+    <ClCompile Include="autotest\object_dump.cpp" />
+    <ClCompile Include="autotest\ped_dump.cpp" />
+    <ClCompile Include="autotest\perf_stats.cpp" />
+    <ClCompile Include="autotest\perf_test.cpp" />
+    <ClCompile Include="autotest\profile_ground.cpp" />
+    <ClCompile Include="autotest\profile_scenes.cpp" />
+    <ClCompile Include="autotest\profile_test.cpp" />
+    <ClCompile Include="autotest\reload_pass.cpp" />
+    <ClCompile Include="autotest\save_start.cpp" />
+    <ClCompile Include="autotest\render_test.cpp" />
+    <ClCompile Include="autotest\screenshot.cpp" />
+    <ClCompile Include="autotest\siren_test.cpp" />
+    <ClCompile Include="autotest\txd_dump.cpp" />
+    <ClCompile Include="autotest\upgrade_test.cpp" />
+    <ClCompile Include="autotest\texture_set_dump.cpp" />
+    <ClCompile Include="autotest\test_object.cpp" />
+    <ClCompile Include="autotest\vehicle_dump.cpp" />
+    <ClCompile Include="autotest\watchdog.cpp" />
+    <ClCompile Include="clothes\clothes_clump.cpp" />
+    <ClCompile Include="clothes\clothes_index.cpp" />
+    <ClCompile Include="clothes\clothes_keys.cpp" />
+    <ClCompile Include="clothes\clothes_loader.cpp" />
+    <ClCompile Include="clothes\clothes_mesh.cpp" />
+    <ClCompile Include="clothes\clothes_texture_sizes.cpp" />
+    <ClCompile Include="clothes\clothes_skeleton.cpp" />
+    <ClCompile Include="clothes\clothes_texture.cpp" />
+    <ClCompile Include="collision\col_entry.cpp" />
+    <ClCompile Include="collision\collision_cache.cpp" />
+    <ClCompile Include="collision\face_groups.cpp" />
+    <ClCompile Include="collision\glb_collision.cpp" />
+    <ClCompile Include="collision\glb_faces.cpp" />
+    <ClCompile Include="collision\new_objects.cpp" />
+    <ClCompile Include="collision\shape_placement.cpp" />
+    <ClCompile Include="core\byte_stream.cpp" />
+    <ClCompile Include="core\call_redirect.cpp" />
+    <ClCompile Include="core\code_patch.cpp" />
+    <ClCompile Include="core\file.cpp" />
+    <ClCompile Include="core\hook.cpp" />
+    <ClCompile Include="core\json.cpp" />
+    <ClCompile Include="core\log.cpp" />
+    <ClCompile Include="core\module.cpp" />
+    <ClCompile Include="core\patch.cpp" />
+    <ClCompile Include="core\pattern_hook.cpp" />
+    <ClCompile Include="core\thread_freeze.cpp" />
+    <ClCompile Include="game\executable_check.cpp" />
+    <ClCompile Include="game\frontend.cpp" />
+    <ClCompile Include="game\game_api.cpp" />
+    <ClCompile Include="game\object_api.cpp" />
+    <ClCompile Include="game\render_api.cpp" />
+    <ClCompile Include="game\rw_api.cpp" />
+    <ClCompile Include="limits\handling_table.cpp" />
+    <ClCompile Include="limits\handling_values.cpp" />
+    <ClCompile Include="limits\kill_counter.cpp" />
+    <ClCompile Include="limits\model_infos.cpp" />
+    <ClCompile Include="limits\new_handling.cpp" />
+    <ClCompile Include="limits\vehicle_tables.cpp" />
+    <ClCompile Include="model\cgltf_impl.cpp">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <PreprocessorDefinitions>CGLTF_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)cgltf_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="model\clump_builder.cpp" />
+    <ClCompile Include="model\clump_record.cpp" />
+    <ClCompile Include="model\colour_space.cpp" />
+    <ClCompile Include="model\effect_values.cpp" />
+    <ClCompile Include="model\extras.cpp" />
+    <ClCompile Include="model\geometry_builder.cpp" />
+    <ClCompile Include="model\gltf_document.cpp" />
+    <ClCompile Include="model\material_builder.cpp" />
+    <ClCompile Include="model\mesh_data.cpp" />
+    <ClCompile Include="model\pbr_spec.cpp" />
+    <ClCompile Include="model\record_clump.cpp" />
+    <ClCompile Include="model\rigid_frames.cpp" />
+    <ClCompile Include="model\tangents.cpp" />
+    <ClCompile Include="model\transform.cpp" />
+    <ClCompile Include="model\uv_animations.cpp" />
+    <ClCompile Include="model\uv_animation_stream.cpp" />
+    <ClCompile Include="object\object_breakable.cpp" />
+    <ClCompile Include="object\object_effects.cpp" />
+    <ClCompile Include="object\object_geometry.cpp" />
+    <ClCompile Include="object\object_hooks.cpp" />
+    <ClCompile Include="object\object_loader.cpp" />
+    <ClCompile Include="object\object_tree.cpp" />
+    <ClCompile Include="object\object_txd.cpp" />
+    <ClCompile Include="object\plant_models.cpp" />
+    <ClCompile Include="ped\ped_bones.cpp" />
+    <ClCompile Include="ped\ped_loader.cpp" />
+    <ClCompile Include="ped\ped_skeleton.cpp" />
+    <ClCompile Include="ped\skin_stream.cpp" />
+    <ClCompile Include="profile\default_pool.cpp" />
+    <ClCompile Include="profile\device_counters.cpp" />
+    <ClCompile Include="profile\frame_recorder.cpp" />
+    <ClCompile Include="profile\stage_hooks.cpp" />
+    <ClCompile Include="registry\asset_registry.cpp" />
+    <ClCompile Include="registry\asset.cpp" />
+    <ClCompile Include="registry\content_scan.cpp" />
+    <ClCompile Include="registry\glb_facts.cpp" />
+    <ClCompile Include="registry\handling_plan.cpp" />
+    <ClCompile Include="registry\id_table.cpp" />
+    <ClCompile Include="registry\ide_columns.cpp" />
+    <ClCompile Include="registry\ide_lines.cpp" />
+    <ClCompile Include="registry\level_file.cpp" />
+    <ClCompile Include="registry\level_hooks.cpp" />
+    <ClCompile Include="registry\asset_reader.cpp" />
+    <ClCompile Include="registry\model_feed.cpp" />
+    <ClCompile Include="registry\ped_ide_line.cpp" />
+    <ClCompile Include="registry\vehicle_ide_line.cpp" />
+    <ClCompile Include="registry\upgrade_tables.cpp" />
+    <ClCompile Include="render\geometry_table.cpp" />
+    <ClCompile Include="render\material_table.cpp" />
+    <ClCompile Include="render\mesh_draw.cpp" />
+    <ClCompile Include="render\pipelines.cpp" />
+    <ClCompile Include="render\scene_lighting.cpp" />
+    <ClCompile Include="render\shader_set.cpp" />
+    <ClCompile Include="render\skin_draw.cpp" />
+    <ClCompile Include="streaming\convert_hook.cpp" />
+    <ClCompile Include="streaming\request_guard.cpp" />
+    <ClCompile Include="streaming\streaming_hooks.cpp" />
+    <ClCompile Include="texture\bcn_encoder.cpp" />
+    <ClCompile Include="texture\cache_key.cpp" />
+    <ClCompile Include="texture\dds_file.cpp" />
+    <ClCompile Include="texture\image.cpp" />
+    <ClCompile Include="texture\image_uses.cpp" />
+    <ClCompile Include="texture\native_txd.cpp" />
+    <ClCompile Include="texture\stb_image_impl.cpp">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <PreprocessorDefinitions>STB_IMAGE_IMPLEMENTATION;STBI_ONLY_PNG;STBI_ONLY_JPEG;STBI_NO_STDIO;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)stb_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="texture\texture_cache.cpp" />
+    <ClCompile Include="texture\texture_settings.cpp" />
+    <ClCompile Include="texture\txd_builder.cpp" />
+    <ClCompile Include="ui\dictionary_hooks.cpp" />
+    <ClCompile Include="ui\set_dictionary.cpp" />
+    <ClCompile Include="ui\texture_sets.cpp" />
+    <ClCompile Include="vehicle\frame_names.cpp" />
+    <ClCompile Include="vehicle\hierarchy_plan.cpp" />
+    <ClCompile Include="vehicle\paintjobs.cpp" />
+    <ClCompile Include="vehicle\parent_behaviour.cpp" />
+    <ClCompile Include="vehicle\upgrade_hooks.cpp" />
+    <ClCompile Include="vehicle\upgrade_shop.cpp" />
+    <ClCompile Include="vehicle\parent_switches.cpp" />
+    <ClCompile Include="vehicle\surface_names.cpp" />
+    <ClCompile Include="vehicle\vehicle_classes.cpp" />
+    <ClCompile Include="vehicle\vehicle_collision.cpp" />
+    <ClCompile Include="vehicle\vehicle_effects.cpp" />
+    <ClCompile Include="vehicle\vehicle_loader.cpp" />
+    <ClCompile Include="vehicle\vehicle_materials.cpp" />
+    <ClCompile Include="vehicle\vehicle_record.cpp" />
+    <ClCompile Include="vehicle\vehicle_tree.cpp" />
+    <ClCompile Include="vfs\asset_paths.cpp" />
+    <ClCompile Include="vfs\effects_file.cpp" />
+    <ClCompile Include="vfs\content_index.cpp" />
+    <ClCompile Include="vfs\data_binding.cpp" />
+    <ClCompile Include="vfs\dictionary_owner.cpp" />
+    <ClCompile Include="vfs\file_index.cpp" />
+    <ClCompile Include="vfs\image_list.cpp" />
+    <ClCompile Include="vfs\index_cache.cpp" />
+    <ClCompile Include="vfs\layers.cpp" />
+    <ClCompile Include="vfs\logical_path.cpp" />
+    <ClCompile Include="vfs\model_binding.cpp" />
+    <ClCompile Include="vfs\stream_probe.cpp" />
+    <ClCompile Include="vfs\stream_reader.cpp" />
+    <ClCompile Include="vfs\streaming_binding.cpp" />
+    <ClCompile Include="vfs\streaming_order.cpp" />
+    <ClCompile Include="vfs\version_stamp.cpp" />
+    <ClCompile Include="vfs\virtual_image.cpp" />
+    <ClCompile Include="vfs\zip_extract.cpp" />
+    <ClCompile Include="..\vendor\minhook\src\buffer.c">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ObjectFileName>$(IntDir)minhook_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\vendor\minhook\src\hook.c">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ObjectFileName>$(IntDir)minhook_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\vendor\minhook\src\trampoline.c">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ObjectFileName>$(IntDir)minhook_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\vendor\minhook\src\hde\hde32.c">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ObjectFileName>$(IntDir)minhook_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\vendor\miniz\src\miniz.c">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ObjectFileName>$(IntDir)miniz_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="cutscene\clump_loader.cpp" />
+    <ClCompile Include="cutscene\clump_plan.cpp" />
+    <ClCompile Include="cutscene\cutscene_files.cpp" />
+    <ClCompile Include="cutscene\named_models.cpp" />
+    <ClCompile Include="cutscene\named_record.cpp" />
+    <ClCompile Include="native\asset_stamps.cpp" />
+    <ClCompile Include="native\background_build.cpp" />
+    <ClCompile Include="native\native_store.cpp" />
+    <ClCompile Include="native\image_identity.cpp" />
+    <ClCompile Include="native\native_file.cpp" />
+    <ClCompile Include="native\cache_claim.cpp" />
+    <ClCompile Include="native\store_files.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="game\weapon_role_test_addresses.h" />
+    <ClInclude Include="autotest\jetpack_role_test.h" />
+    <ClInclude Include="autotest\weapon_role_test.h" />
+    <ClInclude Include="registry\level_path.h" />
+    <ClInclude Include="game\object_role_test_addresses.h" />
+    <ClInclude Include="autotest\object_role_test.h" />
+    <ClInclude Include="autotest\plain_file_test.h" />
+    <ClInclude Include="game\plain_file_test_addresses.h" />
+    <ClInclude Include="autotest\cutscene_dump.h" />
+    <ClInclude Include="autotest\cutscene_test.h" />
+    <ClInclude Include="autotest\geometry_sets.h" />
+    <ClInclude Include="autotest\model_test.h" />
+    <ClInclude Include="autotest\new_vehicle_test.h" />
+    <ClInclude Include="autotest\object_dump.h" />
+    <ClInclude Include="autotest\ped_dump.h" />
+    <ClInclude Include="autotest\perf_stats.h" />
+    <ClInclude Include="autotest\perf_test.h" />
+    <ClInclude Include="autotest\profile_ground.h" />
+    <ClInclude Include="autotest\profile_scenes.h" />
+    <ClInclude Include="autotest\profile_test.h" />
+    <ClInclude Include="autotest\reload_pass.h" />
+    <ClInclude Include="autotest\save_start.h" />
+    <ClInclude Include="autotest\render_test.h" />
+    <ClInclude Include="autotest\screenshot.h" />
+    <ClInclude Include="autotest\siren_test.h" />
+    <ClInclude Include="collision\col_entry.h" />
+    <ClInclude Include="collision\collision_cache.h" />
+    <ClInclude Include="collision\face_groups.h" />
+    <ClInclude Include="collision\glb_collision.h" />
+    <ClInclude Include="collision\glb_faces.h" />
+    <ClInclude Include="collision\new_objects.h" />
+    <ClInclude Include="collision\shape_placement.h" />
+    <ClInclude Include="core\call_redirect.h" />
+    <ClInclude Include="game\object_api.h" />
+    <ClInclude Include="model\clump_record.h" />
+    <ClInclude Include="model\record_clump.h" />
+    <ClInclude Include="model\uv_animations.h" />
+    <ClInclude Include="model\uv_animation_stream.h" />
+    <ClInclude Include="object\object_breakable.h" />
+    <ClInclude Include="object\object_effects.h" />
+    <ClInclude Include="object\object_geometry.h" />
+    <ClInclude Include="object\object_hooks.h" />
+    <ClInclude Include="object\object_loader.h" />
+    <ClInclude Include="object\object_tree.h" />
+    <ClInclude Include="object\object_txd.h" />
+    <ClInclude Include="object\plant_models.h" />
+    <ClInclude Include="ped\ped_bones.h" />
+    <ClInclude Include="ped\ped_loader.h" />
+    <ClInclude Include="ped\ped_skeleton.h" />
+    <ClInclude Include="ped\skin_stream.h" />
+    <ClInclude Include="resource.h" />
+    <ClInclude Include="streaming\convert_hook.h" />
+    <ClInclude Include="streaming\request_guard.h" />
+    <ClInclude Include="streaming\streaming_hooks.h" />
+    <ClInclude Include="version.h" />
+    <ClInclude Include="anim\anim_blocks.h" />
+    <ClInclude Include="anim\anp3_writer.h" />
+    <ClInclude Include="anim\anpk_writer.h" />
+    <ClInclude Include="anim\channel_keys.h" />
+    <ClInclude Include="anim\key_rules.h" />
+    <ClInclude Include="anim\library.h" />
+    <ClInclude Include="anim\load_hook.h" />
+    <ClInclude Include="anim\ped_package.h" />
+    <ClInclude Include="autotest\anim_dump.h" />
+    <ClInclude Include="autotest\anim_test.h" />
+    <ClInclude Include="autotest\pose_test.h" />
+    <ClInclude Include="autotest\edited_clip_test.h" />
+    <ClInclude Include="autotest\audit_car.h" />
+    <ClInclude Include="autotest\audit_cutscenes.h" />
+    <ClInclude Include="autotest\audit_state.h" />
+    <ClInclude Include="autotest\interactive_test.h" />
+    <ClInclude Include="autotest\interactive_vehicle.h" />
+    <ClInclude Include="autotest\physical_drive_test.h" />
+    <ClInclude Include="autotest\aircraft_stage.h" />
+    <ClInclude Include="autotest\crash_capture.h" />
+    <ClInclude Include="autotest\test_messages.h" />
+    <ClInclude Include="autotest\physical_flight_test.h" />
+    <ClInclude Include="autotest\trailer_test.h" />
+    <ClInclude Include="autotest\rail_test.h" />
+    <ClInclude Include="autotest\shop_ui_test.h" />
+    <ClInclude Include="autotest\shop_menu_test.h" />
+    <ClInclude Include="autotest\audit_tour.h" />
+    <ClInclude Include="autotest\autotest.h" />
+    <ClInclude Include="autotest\clothes_test.h" />
+    <ClInclude Include="autotest\clump_dump.h" />
+    <ClInclude Include="autotest\collision_dump.h" />
+    <ClInclude Include="autotest\content_test.h" />
+    <ClInclude Include="autotest\content_scene.h" />
+    <ClInclude Include="autotest\dump_text.h" />
+    <ClInclude Include="autotest\file_audit.h" />
+    <ClInclude Include="autotest\legacy_files.h" />
+    <ClInclude Include="autotest\new_object_test.h" />
+    <ClInclude Include="autotest\object_fx_test.h" />
+    <ClInclude Include="autotest\new_upgrade_test.h" />
+    <ClInclude Include="autotest\vehicle_damage_test.h" />
+    <ClInclude Include="game\vehicle_damage_addresses.h" />
+    <ClInclude Include="game\edited_clip_addresses.h" />
+    <ClInclude Include="game\object_fx_test_addresses.h" />
+    <ClInclude Include="autotest\txd_dump.h" />
+    <ClInclude Include="autotest\upgrade_test.h" />
+    <ClInclude Include="autotest\texture_set_dump.h" />
+    <ClInclude Include="autotest\test_object.h" />
+    <ClInclude Include="autotest\vehicle_dump.h" />
+    <ClInclude Include="autotest\watchdog.h" />
+    <ClInclude Include="clothes\clothes_clump.h" />
+    <ClInclude Include="clothes\clothes_index.h" />
+    <ClInclude Include="clothes\clothes_keys.h" />
+    <ClInclude Include="clothes\clothes_loader.h" />
+    <ClInclude Include="clothes\clothes_plan.h" />
+    <ClInclude Include="clothes\clothes_texture.h" />
+    <ClInclude Include="core\byte_stream.h" />
+    <ClInclude Include="core\call_redirect.h" />
+    <ClInclude Include="core\code_patch.h" />
+    <ClInclude Include="core\file.h" />
+    <ClInclude Include="core\hook.h" />
+    <ClInclude Include="core\json.h" />
+    <ClInclude Include="core\log.h" />
+    <ClInclude Include="core\module.h" />
+    <ClInclude Include="core\patch.h" />
+    <ClInclude Include="core\pattern_hook.h" />
+    <ClInclude Include="core\thread_freeze.h" />
+    <ClInclude Include="game\addresses.h" />
+    <ClInclude Include="game\anim_addresses.h" />
+    <ClInclude Include="game\audit_addresses.h" />
+    <ClInclude Include="game\clothes_addresses.h" />
+    <ClInclude Include="game\cutscene_addresses.h" />
+    <ClInclude Include="game\debug_addresses.h" />
+    <ClInclude Include="game\executable_check.h" />
+    <ClInclude Include="game\frontend.h" />
+    <ClInclude Include="game\game_api.h" />
+    <ClInclude Include="game\handling_addresses.h" />
+    <ClInclude Include="game\handling_types.h" />
+    <ClInclude Include="game\limit_addresses.h" />
+    <ClInclude Include="game\loader_addresses.h" />
+    <ClInclude Include="game\render_addresses.h" />
+    <ClInclude Include="game\render_api.h" />
+    <ClInclude Include="game\render_test_addresses.h" />
+    <ClInclude Include="game\render_types.h" />
+    <ClInclude Include="game\parent_addresses.h" />
+    <ClInclude Include="game\upgrade_addresses.h" />
+    <ClInclude Include="game\upgrade_test_addresses.h" />
+    <ClInclude Include="game\plant_addresses.h" />
+    <ClInclude Include="game\plugin_types.h" />
+    <ClInclude Include="game\profile_addresses.h" />
+    <ClInclude Include="game\rw_api.h" />
+    <ClInclude Include="game\rw_types.h" />
+    <ClInclude Include="game\texture_types.h" />
+    <ClInclude Include="game\test_addresses.h" />
+    <ClInclude Include="game\pose_addresses.h" />
+    <ClInclude Include="game\ui_addresses.h" />
+    <ClInclude Include="game\effects_addresses.h" />
+    <ClInclude Include="game\vehicle_test_addresses.h" />
+    <ClInclude Include="game\trailer_test_addresses.h" />
+    <ClInclude Include="game\rail_test_addresses.h" />
+    <ClInclude Include="game\shop_ui_test_addresses.h" />
+    <ClInclude Include="game\shop_menu_test_addresses.h" />
+    <ClInclude Include="limits\handling_table.h" />
+    <ClInclude Include="limits\handling_values.h" />
+    <ClInclude Include="limits\kill_counter.h" />
+    <ClInclude Include="limits\model_infos.h" />
+    <ClInclude Include="limits\new_handling.h" />
+    <ClInclude Include="limits\vehicle_tables.h" />
+    <ClInclude Include="model\clump_builder.h" />
+    <ClInclude Include="model\colour_space.h" />
+    <ClInclude Include="model\effect_values.h" />
+    <ClInclude Include="model\extras.h" />
+    <ClInclude Include="model\geometry_builder.h" />
+    <ClInclude Include="model\gltf_document.h" />
+    <ClInclude Include="model\material_builder.h" />
+    <ClInclude Include="model\mesh_data.h" />
+    <ClInclude Include="model\pbr_spec.h" />
+    <ClInclude Include="model\rigid_frames.h" />
+    <ClInclude Include="model\tangents.h" />
+    <ClInclude Include="model\transform.h" />
+    <ClInclude Include="profile\default_pool.h" />
+    <ClInclude Include="profile\device_counters.h" />
+    <ClInclude Include="profile\frame_recorder.h" />
+    <ClInclude Include="profile\stage_hooks.h" />
+    <ClInclude Include="registry\asset_registry.h" />
+    <ClInclude Include="registry\asset.h" />
+    <ClInclude Include="registry\content_scan.h" />
+    <ClInclude Include="registry\glb_facts.h" />
+    <ClInclude Include="registry\handling_plan.h" />
+    <ClInclude Include="registry\id_table.h" />
+    <ClInclude Include="registry\ide_columns.h" />
+    <ClInclude Include="registry\ide_lines.h" />
+    <ClInclude Include="registry\level_file.h" />
+    <ClInclude Include="registry\level_hooks.h" />
+    <ClInclude Include="registry\asset_reader.h" />
+    <ClInclude Include="registry\model_feed.h" />
+    <ClInclude Include="registry\ped_ide_line.h" />
+    <ClInclude Include="registry\vehicle_ide_line.h" />
+    <ClInclude Include="registry\upgrade_tables.h" />
+    <ClInclude Include="render\geometry_table.h" />
+    <ClInclude Include="render\material_table.h" />
+    <ClInclude Include="render\mesh_draw.h" />
+    <ClInclude Include="render\pipelines.h" />
+    <ClInclude Include="render\scene_lighting.h" />
+    <ClInclude Include="render\shader_set.h" />
+    <ClInclude Include="render\skin_draw.h" />
+    <ClInclude Include="texture\bcn_encoder.h" />
+    <ClInclude Include="texture\cache_key.h" />
+    <ClInclude Include="texture\dds_file.h" />
+    <ClInclude Include="texture\image.h" />
+    <ClInclude Include="texture\image_uses.h" />
+    <ClInclude Include="texture\native_txd.h" />
+    <ClInclude Include="texture\texture_cache.h" />
+    <ClInclude Include="texture\texture_settings.h" />
+    <ClInclude Include="texture\txd_builder.h" />
+    <ClInclude Include="ui\dictionary_hooks.h" />
+    <ClInclude Include="ui\set_dictionary.h" />
+    <ClInclude Include="ui\texture_sets.h" />
+    <ClInclude Include="vehicle\frame_names.h" />
+    <ClInclude Include="vehicle\hierarchy_plan.h" />
+    <ClInclude Include="vehicle\paintjobs.h" />
+    <ClInclude Include="vehicle\parent_behaviour.h" />
+    <ClInclude Include="vehicle\upgrade_hooks.h" />
+    <ClInclude Include="vehicle\upgrade_shop.h" />
+    <ClInclude Include="vehicle\parent_switches.h" />
+    <ClInclude Include="vehicle\surface_names.h" />
+    <ClInclude Include="vehicle\vehicle_classes.h" />
+    <ClInclude Include="vehicle\vehicle_collision.h" />
+    <ClInclude Include="vehicle\vehicle_effects.h" />
+    <ClInclude Include="vehicle\vehicle_loader.h" />
+    <ClInclude Include="vehicle\vehicle_materials.h" />
+    <ClInclude Include="vehicle\vehicle_record.h" />
+    <ClInclude Include="vehicle\vehicle_tree.h" />
+    <ClInclude Include="vfs\asset_paths.h" />
+    <ClInclude Include="vfs\content_index.h" />
+    <ClInclude Include="vfs\data_binding.h" />
+    <ClInclude Include="vfs\dictionary_owner.h" />
+    <ClInclude Include="vfs\file_index.h" />
+    <ClInclude Include="vfs\image_list.h" />
+    <ClInclude Include="vfs\index_cache.h" />
+    <ClInclude Include="vfs\layers.h" />
+    <ClInclude Include="vfs\logical_path.h" />
+    <ClInclude Include="vfs\model_binding.h" />
+    <ClInclude Include="vfs\stream_probe.h" />
+    <ClInclude Include="vfs\effects_file.h" />
+    <ClInclude Include="vfs\stream_reader.h" />
+    <ClInclude Include="vfs\streaming_binding.h" />
+    <ClInclude Include="vfs\streaming_order.h" />
+    <ClInclude Include="vfs\version_stamp.h" />
+    <ClInclude Include="vfs\virtual_image.h" />
+    <ClInclude Include="vfs\zip_extract.h" />
+    <ClInclude Include="cutscene\clump_loader.h" />
+    <ClInclude Include="cutscene\clump_plan.h" />
+    <ClInclude Include="cutscene\cutscene_files.h" />
+    <ClInclude Include="cutscene\named_models.h" />
+    <ClInclude Include="cutscene\named_record.h" />
+    <ClInclude Include="native\asset_stamps.h" />
+    <ClInclude Include="native\background_build.h" />
+    <ClInclude Include="native\native_store.h" />
+    <ClInclude Include="native\image_identity.h" />
+    <ClInclude Include="native\native_file.h" />
+    <ClInclude Include="native\cache_claim.h" />
+    <ClInclude Include="native\store_files.h" />
+    <ClInclude Include="clothes\clothes_texture_sizes.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <FxCompile Include="render\shaders\pbr.ps.hlsl">
+      <ShaderType>Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="render\shaders\pbr.vs.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="render\shaders\pbr_skin.vs.hlsl">
+      <ShaderType>Vertex</ShaderType>
+    </FxCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="ResourceSystem.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\.github\workflows\build.yml" />
+    <None Include="..\.github\workflows\release.yml" />
+    <None Include="..\CHANGELOG.md" />
+    <None Include="..\LICENSE" />
+    <None Include="..\README.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClCompile Include="vfs\native_data.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="vfs\native_data_path.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="vfs\native_data.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="vfs\native_data_path.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="game\data_addresses.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="vfs\native_requirements.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="vfs\native_failure.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="vfs\native_requirements.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="vfs\native_failure.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

@@ -1,0 +1,107 @@
+#include "converter/convert/vehicle_converter.h"
+
+#include "converter/ascii_text.h"
+#include "converter/convert/asset_glb.h"
+#include "converter/convert/dff_model.h"
+#include "converter/convert/handling_definition.h"
+#include "converter/convert/material_builder.h"
+#include "converter/convert/paintjob_builder.h"
+#include "converter/convert/texture_binder.h"
+#include "converter/convert/texture_dds.h"
+#include "converter/convert/unused_textures.h"
+#include "converter/convert/vehicle_data.h"
+#include "converter/convert/vehicle_definition.h"
+#include "converter/convert/vehicle_scene.h"
+#include "converter/file_io.h"
+#include "vehicle/vehicle_classes.h"
+
+namespace convert {
+
+namespace {
+
+constexpr const char* kSharedVehicleTxd = "models/generic/vehicle.txd";
+constexpr const char* kGenerator = "ResourceConverter";
+
+bool LoadModelTextures(GameFiles& files, LibrwSession& session, const std::string& txd,
+                       TextureDictionary& dictionary, std::string& error) {
+    std::vector<uint8_t> bytes;
+    if (!files.ReadImgEntry(txd + ".txd", bytes, error)) {
+        return false;
+    }
+    return LoadTextureDictionary(session, bytes, txd, dictionary, error);
+}
+
+void NoteSource(const SourceModel& source, std::vector<std::string>& notes) {
+    notes.insert(notes.end(), source.unsupported.begin(), source.unsupported.end());
+    if (source.hasUvAnimations) {
+        notes.push_back("UV animation dictionary is not converted");
+    }
+    NoteClumpLights(source, notes);
+}
+
+}
+
+bool LoadSharedVehicleTextures(GameFiles& files, LibrwSession& session,
+                               TextureDictionary& shared, std::string& error) {
+    std::vector<uint8_t> bytes;
+    return files.ReadLooseFile(kSharedVehicleTxd, bytes, error) &&
+           LoadTextureDictionary(session, bytes, "vehicle", shared, error);
+}
+
+bool WriteSharedVehicleTextures(const TextureDictionary& shared,
+                                const std::filesystem::path& outDir, std::string& error) {
+    const std::filesystem::path directory = outDir / std::filesystem::u8path(kBaseContentDir) /
+                                            std::filesystem::u8path(kSharedVehicleTexturesDir);
+    if (!MakeDirectories(directory, error)) {
+        return false;
+    }
+    for (const TextureImage& texture : shared.textures) {
+        if (!WriteTextureFiles(texture, directory, texture.name, error)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ConvertVehicle(GameFiles& files, LibrwSession& session, const TextureDictionary& shared,
+                    const std::string& model, const std::filesystem::path& outDir,
+                    VehicleConversion& result, std::string& error) {
+    VehicleDefinition definition;
+    HandlingDefinition handling;
+    vehicle::VehicleClass vehicleClass = vehicle::VehicleClass::kAutomobile;
+    if (!LoadVehicleDefinition(files, model, definition, error) ||
+        !LoadHandlingDefinition(files, definition.handlingId, handling, error)) {
+        return false;
+    }
+    if (!vehicle::ClassFromIdeType(definition.ideType, vehicleClass)) {
+        error = "unknown vehicle type " + definition.ideType;
+        return false;
+    }
+    const std::string name = ToLowerAscii(definition.model);
+    std::vector<uint8_t> dff;
+    SourceModel source;
+    TextureDictionary modelTextures;
+    if (!files.ReadImgEntry(name + ".dff", dff, error) ||
+        !LoadSourceModel(session, dff, source, error) ||
+        !LoadModelTextures(files, session, ToLowerAscii(definition.txd), modelTextures, error)) {
+        return false;
+    }
+    NoteSource(source, result.notes);
+    gltf::Document document;
+    document.generator = kGenerator;
+    TextureBinder binder(document, shared, modelTextures, kSharedVehicleTextureUri);
+    MaterialBuilder materials(document, binder, result.notes);
+    if (!BuildVehicleScene(source, vehicleClass, name, materials, document, result.notes, error) ||
+        !BuildPaintjobs(files, session, name, materials, binder, document, result.notes, error)) {
+        return false;
+    }
+    const std::vector<const TextureImage*> unused = binder.UnusedModelTextures();
+    std::string data;
+    result.glb = AssetGlbPath(outDir, std::string(kVehiclesDir) + "/" + name);
+    return BuildVehicleData(definition, handling, vehicleClass, unused, data, result.notes,
+                            error) &&
+           EmbedUnusedTextures(binder, unused, error) && AddAssetData(document, data, error) &&
+           WriteAssetGlb(document, result.glb, error);
+}
+
+}

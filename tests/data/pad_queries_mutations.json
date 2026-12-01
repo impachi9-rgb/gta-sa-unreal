@@ -1,0 +1,21 @@
+{
+  "file": "Source/SaGameCore/Private/PadQueries.cpp",
+  "mutations": [
+    {"name": "cycle weapon left ignores its disable flag", "old": "    if (disablePlayerControls != 0 || disablePlayerCycleWeapon) {\n        return false;\n    }\n    return JustDown(newState.leftShoulder2, oldState.leftShoulder2);", "new": "    if (disablePlayerControls != 0) {\n        return false;\n    }\n    return JustDown(newState.leftShoulder2, oldState.leftShoulder2);"},
+    {"name": "cycle weapon right held, not its edge", "old": "    return JustDown(newState.rightShoulder2, oldState.rightShoulder2);\n}\n\nbool PadInput::GetExitVehicle", "new": "    return newState.rightShoulder2 != 0;\n}\n\nbool PadInput::GetExitVehicle"},
+    {"name": "exit vehicle: mode 2 on triangle", "old": "    case 2: return newState.leftShoulder1 != 0;\n    default: return false;\n    }\n}\n\nstd::int8_t PadInput::GetMeleeAttack", "new": "    case 2: return newState.buttonTriangle != 0;\n    default: return false;\n    }\n}\n\nstd::int8_t PadInput::GetMeleeAttack"},
+    {"name": "melee just down: jump needs its edge", "old": "        if (newState.buttonSquare != 0) {\n            return 3; // held, not its edge", "new": "        if (JustDown(newState.buttonSquare, oldState.buttonSquare)) {\n            return 3; // held, not its edge"},
+    {"name": "melee just down: kick without the flag", "old": "    if (checkAllButtons) {\n        if (JustDown(newState.buttonCross, oldState.buttonCross)) {", "new": "    if (checkAllButtons || true) {\n        if (JustDown(newState.buttonCross, oldState.buttonCross)) {"},
+    {"name": "enter targeting: mode 3 on R1", "old": "    return m == 3 && JustDown(newState.leftShoulder1, oldState.leftShoulder1);", "new": "    return m == 3 && JustDown(newState.rightShoulder1, oldState.rightShoulder1);"},
+    {"name": "vital stats: wrong disable flag", "old": "if (disablePlayerControls != 0 || disablePlayerDisplayVitalStats) {", "new": "if (disablePlayerControls != 0 || disableStatsDisplay) {"},
+    {"name": "sniper zoom in: square not read", "old": "return newState.leftShoulder2 != 0 || newState.buttonSquare != 0;", "new": "return newState.leftShoulder2 != 0;"},
+    {"name": "conversation yes on d-pad left", "old": "return disablePlayerControls == 0 && JustDown(newState.dPadRight, oldState.dPadRight);", "new": "return disablePlayerControls == 0 && JustDown(newState.dPadLeft, oldState.dPadLeft);"},
+    {"name": "change camera tests the disable flag", "old": "bool PadInput::CycleCameraModeJustDown() const {\n    switch", "new": "bool PadInput::CycleCameraModeJustDown() const {\n    if (disablePlayerControls != 0) {\n        return false;\n    }\n    switch"},
+    {"name": "change camera: mode 1 misses d-pad down", "old": "        return JustDown(newState.dPadUp, oldState.dPadUp) || JustDown(newState.dPadDown, oldState.dPadDown);", "new": "        return JustDown(newState.dPadUp, oldState.dPadUp);"},
+    {"name": "horn just down: mode 1 on the horn button", "old": "    case 1: return JustDown(newState.leftShoulder1, oldState.leftShoulder1);   // 0x53EDC0", "new": "    case 1: return JustDown(newState.shockButtonL, oldState.shockButtonL);   // 0x53EDC0"},
+    {"name": "turret: mode 3 not halved", "old": "static_cast<std::int32_t>(newState.dPadUp) - static_cast<std::int32_t>(newState.dPadDown)) / 2);", "new": "static_cast<std::int32_t>(newState.dPadUp) - static_cast<std::int32_t>(newState.dPadDown)));"},
+    {"name": "car gun: L1 fires despite its flag", "old": "        return !disablePlayerFireWeaponWithL1 && newState.leftShoulder1 != 0 ? 2 : 0;", "new": "        return newState.leftShoulder1 != 0 ? 2 : 0;"},
+    {"name": "car gun just down: mode 3 held", "old": "    return m == 3 && JustDown(newState.rightShoulder1, oldState.rightShoulder1) ? 1 : 0;", "new": "    return m == 3 && newState.rightShoulder1 != 0 ? 1 : 0;"},
+    {"name": "mode compared signed", "old": "    return static_cast<std::uint16_t>(pad.mode);", "new": "    return static_cast<std::uint16_t>(pad.mode < 0 ? 0 : pad.mode);"}
+  ]
+}

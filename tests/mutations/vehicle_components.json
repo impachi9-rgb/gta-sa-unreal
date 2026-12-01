@@ -1,0 +1,13 @@
+{"file": "Source/SaGameCore/Private/VehicleComponents.cpp",
+ "mutations": [
+  {"name": "rain weather 8 ignored in the new weather", "old": "weather.oldWeatherType == 8 ||\n        weather.newWeatherType == 8", "new": "weather.oldWeatherType == 8"},
+  {"name": "two in three becomes one in three", "old": "if (static_cast<std::int32_t>(r) >= 2) {", "new": "if (static_cast<std::int32_t>(r) >= 1) {"},
+  {"name": "maybe hide never hides", "old": "RandRange(random, -1, CountCompsInRule(comps))", "new": "RandRange(random, 0, CountCompsInRule(comps))"},
+  {"name": "full random over six", "old": "return RandRange(random, 0, 5);", "new": "return RandRange(random, 0, 6);"},
+  {"name": "rand not masked to 16 bits", "old": "static_cast<float>(random.Rand() & 0xFFFF) * kRandTo32768;", "new": "static_cast<float>(random.Rand()) * kRandTo32768 * 0.999f;"},
+  {"name": "F nibbles counted", "old": "if ((comps & 0xF) != 0xF) {", "new": "if ((comps & 0xF) != 0xE) {"},
+  {"name": "rule B extras left in the list", "old": "for (const std::uint32_t shift : {16u, 20u, 24u}) {", "new": "for (const std::uint32_t shift : {16u, 20u}) {"},
+  {"name": "second component without the one-in-three", "old": "if (RandRange(random, 0, 3) >= 2) {", "new": "if (RandRange(random, 0, 3) >= 3) {"},
+  {"name": "forced component kept", "old": "toUse.first = -2;\n        return forced;", "new": "return forced;"},
+  {"name": "rule 4 keeps its list", "old": "        if (ruleA == comp_rule::FullRandom) {\n            return 0;\n        }\n", "new": ""}
+ ]}

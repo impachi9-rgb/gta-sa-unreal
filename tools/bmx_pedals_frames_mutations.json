@@ -1,0 +1,7 @@
+{"file": "Source/SaGameCore/Private/BmxPedals.cpp",
+ "mutations": [
+  {"name": "chainset turns the other way", "old": "SetFrameRotation(out.chainset, bike.crankAngle, 0.0f, 0.0f);", "new": "SetFrameRotation(out.chainset, -bike.crankAngle, 0.0f, 0.0f);"},
+  {"name": "pedal_r turns with the crank", "old": "SetFrameRotation(out.pedalRight, bike.pedalAngleLeft, 0.0f, 0.0f);", "new": "SetFrameRotation(out.pedalRight, bike.crankAngle, 0.0f, 0.0f);"},
+  {"name": "pedal_l keeps its rest rotation", "old": "SetFrameRotation(out.pedalLeft, bike.pedalAngleRight, 0.0f, 0.0f);", "new": "(void)0;"},
+  {"name": "pedal_r about y", "old": "SetFrameRotation(out.pedalRight, bike.pedalAngleLeft, 0.0f, 0.0f);", "new": "SetFrameRotation(out.pedalRight, 0.0f, bike.pedalAngleLeft, 0.0f);"}
+ ]}

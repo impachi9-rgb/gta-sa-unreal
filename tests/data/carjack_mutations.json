@@ -1,0 +1,180 @@
+{
+  "file": "Source/SaGameCore/Private/CarJack.cpp",
+  "mutations": [
+    {
+      "name": "door place: left seat not mirrored",
+      "old": "        seat = v.frontSeat;\n        seat.x = -(seat.x + seatOffset);\n        offsetX = offset.x;\n        break;\n    case car_door::RightFront:",
+      "new": "        seat = v.frontSeat;\n        seat.x = seat.x + seatOffset;\n        offsetX = offset.x;\n        break;\n    case car_door::RightFront:"
+    },
+    {
+      "name": "door place: big vehicles keep their seat height",
+      "old": "if (v.vehicleSubType == 1 || ((v.modelFlags & 8) != 0 && v.vehicleSubType != 4)) {",
+      "new": "if (v.vehicleSubType == 1) {"
+    },
+    {
+      "name": "door place: tandem right doors not pushed out",
+      "old": "            seat.x = seat.x + v.seatOffsetDistance;\n        } else {",
+      "new": "            seat.x = seat.x - v.seatOffsetDistance;\n        } else {"
+    },
+    {
+      "name": "room: the line stops at the door",
+      "old": "const float scale = (0.35f + length) / length;",
+      "new": "const float scale = (0.0f + length) / length;"
+    },
+    {
+      "name": "room: upside down not lifted",
+      "old": "    if (v.matrix.up.z < 0.0f) { // 0x6506FF: upside down",
+      "new": "    if (v.matrix.up.z < -2.0f) { // 0x6506FF: upside down"
+    },
+    {
+      "name": "room: trains test buildings",
+      "old": "world.testSphere(door3, 0.35f, v.vehicleType != 6);",
+      "new": "world.testSphere(door3, 0.35f, true);"
+    },
+    {
+      "name": "room: ceiling limit 0.5",
+      "old": "door3.z + 0.6f > colZ",
+      "new": "door3.z + 0.5f > colZ"
+    },
+    {
+      "name": "room: the seaplanes look for ground below",
+      "old": "    if (v.vehicleType == 5 || v.modelIndex == 0x1CC ||",
+      "new": "    if (v.vehicleType == 5 || v.modelIndex == 0x1CD ||"
+    },
+    {
+      "name": "room: an empty ceiling height is not special",
+      "old": "    if (above == 0.0f) {\n        return true;\n    }",
+      "new": ""
+    },
+    {
+      "name": "nearest: towing tests the nearer door instead of the farther",
+      "old": "            if (world.pathToDoorBlocked(right)) {",
+      "new": "            if (world.pathToDoorBlocked(left)) {"
+    },
+    {
+      "name": "nearest: forced right door at its own place",
+      "old": "return pick(car_door::RightFront, left); // 0x652C5D: the left door's position",
+      "new": "return pick(car_door::RightFront, right);"
+    },
+    {
+      "name": "nearest: the right door tests the driver's offset",
+      "old": "        if (IsRoomForPedToLeaveCar(v, car_door::RightFront, passengerOffset, world)) {\n            return pick(car_door::RightFront, right);\n        }\n        return false;",
+      "new": "        if (IsRoomForPedToLeaveCar(v, car_door::RightFront, driverOffset, world)) {\n            return pick(car_door::RightFront, right);\n        }\n        return false;"
+    },
+    {
+      "name": "nearest: a mission car's passenger may be pulled out",
+      "old": "(front.inSameGroupAsPed || front.dontDragMeOutCar || v.createdBy == 2);",
+      "new": "(front.inSameGroupAsPed || front.dontDragMeOutCar);"
+    },
+    {
+      "name": "nearest: the getting-in flag of the right door ignored",
+      "old": "if ((v.gettingInFlags & 4) != 0 && IsRoomForPedToLeaveCar(v, car_door::LeftFront, driverOffset, world)) {",
+      "new": "if (false) {"
+    },
+    {
+      "name": "nearest: the driver's group not checked",
+      "old": "if (v.driver.present && (v.driver.inSameGroupAsPed || v.driver.dontDragMeOutCar)) {",
+      "new": "if (v.driver.present && v.driver.dontDragMeOutCar) {"
+    },
+    {
+      "name": "in use: the jump-on is not the driver's door",
+      "old": "case car_door::LeftFront: case car_door::JumpOn: bit = 1; break;",
+      "new": "case car_door::LeftFront: bit = 1; break;"
+    },
+    {
+      "name": "slow jack: groups 15 and 16 jack through every door",
+      "old": "    } else if (v.animGroup == 0x0F || v.animGroup == 0x10) {",
+      "new": "    } else if (v.animGroup == 0x0F) {"
+    },
+    {
+      "name": "jacked seat: right rear is passenger 1",
+      "old": "    case car_door::RightRear: return 2;\n    case car_door::LeftFront: return -1;",
+      "new": "    case car_door::RightRear: return 1;\n    case car_door::LeftFront: return -1;"
+    },
+    {
+      "name": "exit door: passenger 0 of a tandem car on the right",
+      "old": "return BikeOrTandem(v) ? car_door::LeftRear : car_door::RightFront;",
+      "new": "return car_door::RightFront;"
+    },
+    {
+      "name": "undragged: the jump-out flag ignored",
+      "old": "if (p.present && seat != draggedSeat && !p.getOutOfCarAnimFlag) {",
+      "new": "if (p.present && seat != draggedSeat) {"
+    },
+    {
+      "name": "anim group: pull-out reads the jacked flag",
+      "old": "5,  5,  6,  6,",
+      "new": "11, 5,  6,  6,"
+    },
+    {
+      "name": "anim group: ids from 32 read bit 31",
+      "old": "mask = animId >= 0 && animId < 32 ? (1u << animId) : 0u;",
+      "new": "mask = animId >= 0 && animId < 32 ? (1u << animId) : 0x80000000u;"
+    },
+    {
+      "name": "quit: 400 ms wait",
+      "old": "> 500u)) {",
+      "new": "> 400u)) {"
+    },
+    {
+      "name": "quit: car side flipped",
+      "old": "angle = side <= 0.0f ?",
+      "new": "angle = side > 0.0f ?"
+    },
+    {
+      "name": "quit: upside down not turned",
+      "old": "if (m.up.z < 0.0f) {",
+      "new": "if (m.up.z < -2.0f) {"
+    },
+    {
+      "name": "quit: stick threshold 0.5",
+      "old": "if (!(length > 0.75f)) {",
+      "new": "if (!(length > 0.5f)) {"
+    },
+    {
+      "name": "quit: stick not turned by the camera",
+      "old": "upDown) - in.cameraOrientation;",
+      "new": "upDown);"
+    },
+    {
+      "name": "quit: stick left-right not mirrored",
+      "old": "(0.0f, 0.0f, -leftRight, upDown)",
+      "new": "(0.0f, 0.0f, leftRight, upDown)"
+    },
+    {
+      "name": "quit: no wrap of the stick",
+      "old": "if (stick > angle + kPi) {",
+      "new": "if (stick > angle + kTwoPi) {"
+    },
+    {
+      "name": "quit: half-pi cone",
+      "old": "return std::fabs(stick - angle) > kQuarterPi;",
+      "new": "return std::fabs(stick - angle) > kQuarterPi * 2.0f;"
+    },
+    {
+      "name": "quit: fire ignored",
+      "old": "if (in.vehicleOnFire) {",
+      "new": "if (false) {"
+    },
+    {
+      "name": "quit: disabled controls ignored",
+      "old": "if (in.disablePlayerControls != 0) {",
+      "new": "if (false) {"
+    },
+    {
+      "name": "quit: close door from inside reads the ped heading",
+      "old": "(t >= 0x321 && t <= 0x325)",
+      "new": "(t >= 0x321 && t <= 0x324)"
+    },
+    {
+      "name": "quit: slow drag does not read melee",
+      "old": "type == 0x331 || type == 0x334;",
+      "new": "type == 0x331;"
+    },
+    {
+      "name": "quit: angle not wrapped below -pi",
+      "old": "} else if (angle < -kPi) {",
+      "new": "} else if (angle < -kTwoPi) {"
+    }
+  ]
+}

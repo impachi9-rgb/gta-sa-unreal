@@ -1,0 +1,4 @@
+# tools/scenarios.json "colour-survey": two frames of the colour survey (tools/colour_survey.py),
+# Grove Street at noon and at sunset with the original's colour filter lighting of that frame.
+grove-noon 2441.00 -1662.00 26.92 2520.00 -1668.00 14.63 12 0 0 filterlight=0.350000
+grove-sunset 2441.00 -1662.00 26.92 2520.00 -1668.00 14.63 20 0 0 filterlight=0.226004

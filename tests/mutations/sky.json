@@ -1,0 +1,22 @@
+{
+ "file": "Source/SaGameCore/Private/Sky.cpp",
+ "mutations": [
+  {"name": "moon mask offset 0.7 as float literal", "old": "mask.y = hs * 0.7000000476837158f + s.y;", "new": "mask.y = hs * 0.7f + s.y;"},
+  {"name": "moon colour from 221 minutes", "old": "static_cast<float>(220 - distance));", "new": "static_cast<float>(221 - distance));"},
+  {"name": "stars fade over 22:xx removed", "old": "        if (hours == 22 || hours == 5) {", "new": "        if (hours == 5) {"},
+  {"name": "low clouds over the camera height", "old": "kLowZ[i] * 60.0f + 40.0f};", "new": "kLowZ[i] * 60.0f + 40.0f + cam.z};"},
+  {"name": "low clouds ignore extra sunnyness", "old": "const float b2 = in.extraSunnyness > balance ? in.extraSunnyness : balance;", "new": "const float b2 = balance;"},
+  {"name": "streak needs only the new weather", "old": "StreakWeather(in.oldWeatherType) && StreakWeather(in.newWeatherType)", "new": "StreakWeather(in.newWeatherType)"},
+  {"name": "normalise in z y x order", "old": "const float lengthSquared = v.x * v.x + v.y * v.y + v.z * v.z;", "new": "const float lengthSquared = v.z * v.z + v.y * v.y + v.x * v.x;"},
+  {"name": "cloud layer grid snapped by 256", "old": "const float dx = x - static_cast<float>((Ftol(x) & static_cast<std::int32_t>(0xFFFFFE00)) + 0x100);", "new": "const float dx = x - static_cast<float>((Ftol(x) & static_cast<std::int32_t>(0xFFFFFF00)) + 0x100);"},
+  {"name": "puffs near fade from 0.1", "old": "        if (far < 0.1f) {", "new": "        if (far < 0.11f) {"},
+  {"name": "volumetric fader height 220 inclusive", "old": "        if (cam.z < 220.0f) {", "new": "        if (cam.z <= 219.0f) {"},
+  {"name": "volumetric wind applied before the distance", "old": "        const float dx0 = p.x - cam.x, dy0 = p.y - cam.y, dz0 = p.z - cam.z;\n        const float dist = std::sqrt(dz0 * dz0 + dy0 * dy0 + dx0 * dx0);\n        p.x = windMoveFactor * in.windDir.x + p.x;", "new": "        p.x = windMoveFactor * in.windDir.x + p.x;\n        const float dx0 = p.x - cam.x, dy0 = p.y - cam.y, dz0 = p.z - cam.z;\n        const float dist = std::sqrt(dz0 * dz0 + dy0 * dy0 + dx0 * dx0);"},
+  {"name": "medium quality density 1/3 (gta-reversed)", "old": "density = std::bit_cast<float>(0x3F28F5C3u);   // 0.66", "new": "density = 1.0f / 3.0f;"},
+  {"name": "birds spawn 05:00 .. 22:00 (gta-reversed)", "old": "in.hours < 22 && in.hours > 5 &&", "new": "in.hours < 23 && in.hours >= 5 &&"},
+  {"name": "desert flock limited by the birds alive", "old": "const std::int32_t left = 3 - static_cast<std::int32_t>(numberOfBirds);", "new": "const std::int32_t left = static_cast<std::int32_t>(numberOfBirds);"},
+  {"name": "bird update when the time equals", "old": "!(b.updateAfterMs < in.timeInMilliseconds)", "new": "b.updateAfterMs > in.timeInMilliseconds"},
+  {"name": "wing sine not stored before the division", "old": "const float q1 = static_cast<float>(-s1) / bigger;", "new": "const float q1 = static_cast<float>(-s1 / static_cast<double>(bigger));"},
+  {"name": "bird mirror colour 0.85", "old": "m.red = static_cast<std::uint8_t>(Ftol(static_cast<float>(r) * 0.8f));", "new": "m.red = static_cast<std::uint8_t>(Ftol(static_cast<float>(r) * 0.85f));"}
+ ]
+}

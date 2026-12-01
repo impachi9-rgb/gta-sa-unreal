@@ -1,0 +1,90 @@
+{
+ "file": "Source/SaGameCore/Private/KnockOffBike.cpp",
+ "mutations": [
+  {
+   "name": "force 800 -> 801",
+   "old": "float force = intensity / bike.mass * 800.0f;",
+   "new": "float force = intensity / bike.mass * 801.0f;"
+  },
+  {
+   "name": "player factor 0.75 -> 0.8",
+   "old": "        force = force * 0.75f;",
+   "new": "        force = force * 0.8f;"
+  },
+  {
+   "name": "back weight 1.5 -> 1.4",
+   "old": "    float backWeight = 1.5f;",
+   "new": "    float backWeight = 1.4f;"
+  },
+  {
+   "name": "right weight 0.45 -> 0.5",
+   "old": "right * std::bit_cast<float>(0x3EE66666u)",
+   "new": "right * 0.5f"
+  },
+  {
+   "name": "threshold 75 -> 70",
+   "old": "    if (!(force > 75.0f)) {",
+   "new": "    if (!(force > 70.0f)) {"
+  },
+  {
+   "name": "stairs check inverted",
+   "old": "    if (driver.player && playerOnStairs) {",
+   "new": "    if (driver.player && !playerOnStairs) {"
+  },
+  {
+   "name": "event damage 0.05 -> 0.06",
+   "old": "    e.damage = std::bit_cast<float>(0x3D4CCCCDu) * force; // 0x8712C0",
+   "new": "    e.damage = 0.06f * force;"
+  },
+  {
+   "name": "health 25 -> 24",
+   "old": "        float lost = (damage - 25.0f) * bike.handling.collisionDamageMultiplier;",
+   "new": "        float lost = (damage - 24.0f) * bike.handling.collisionDamageMultiplier;"
+  },
+  {
+   "name": "burning 250 -> 260",
+   "old": "    if (bike.health < 250.0f && (bike.bike.flags & kBikeBurning) == 0) {",
+   "new": "    if (bike.health < 260.0f && (bike.bike.flags & kBikeBurning) == 0) {"
+  },
+  {
+   "name": "side stand 20 -> 25",
+   "old": "damage > 20.0f) {\n        bike.bike.flags = static_cast<std::uint8_t>(bike.bike.flags & ~kBikeOnSideStand);",
+   "new": "damage > 25.0f) {\n        bike.bike.flags = static_cast<std::uint8_t>(bike.bike.flags & ~kBikeOnSideStand);"
+  },
+  {
+   "name": "lift 1/70 -> 1/60",
+   "old": "ped.moveSpeed.z = lift * std::bit_cast<float>(0x3C6A0EA1u) + ped.moveSpeed.z;",
+   "new": "ped.moveSpeed.z = lift * (1.0f / 60.0f) + ped.moveSpeed.z;"
+  },
+  {
+   "name": "skid anim back 0x6A -> 0x1A",
+   "old": "        case 2: anim = 0x6A; break;",
+   "new": "        case 2: anim = 0x1A; break;"
+  },
+  {
+   "name": "knocked flag with one wheel down",
+   "old": "        if (numContactWheels == 0) {",
+   "new": "        if (numContactWheels <= 1) {"
+  },
+  {
+   "name": "safe position z 0.6 -> 0.5",
+   "old": "        ped.matrix.position.z = ped.matrix.position.z + std::bit_cast<float>(0x3F19999Au); // 0.6",
+   "new": "        ped.matrix.position.z = ped.matrix.position.z + 0.5f;"
+  },
+  {
+   "name": "passenger step 0.8 -> 0.7",
+   "old": "std::bit_cast<float>(0x3F4CCCCDu); // 0x858C98",
+   "new": "0.7f;"
+  },
+  {
+   "name": "upside-down heading not turned",
+   "old": "    if (m.up.z < 0.0f) {\n        heading = static_cast<float>",
+   "new": "    if (m.up.z < -2.0f) {\n        heading = static_cast<float>"
+  },
+  {
+   "name": "direction offset pi/4 dropped",
+   "old": "    angle = angle + std::bit_cast<float>(0x3F490FDBu); // 0x859AB0",
+   "new": ""
+  }
+ ]
+}

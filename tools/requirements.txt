@@ -1,0 +1,7 @@
+# Python packages for the executable oracles and tools/exe_disasm.py:
+#   python -m pip install -r tools/requirements.txt
+# The versions the maintainer's fixtures are produced with. An oracle runs the executable's own
+# code in Unicorn, so a different Unicorn can change a fixture; report the version you used if
+# you move them.
+unicorn==2.1.4
+capstone==5.0.7

@@ -1,0 +1,100 @@
+{
+  "file": "Source/SaGameCore/Private/PedCombat.cpp",
+  "mutations": [
+    {
+      "name": "kill task: mission ped not always appropriate",
+      "old": "    if (pedCreatedByMission) {\n        return true;",
+      "new": "    if (pedCreatedByMission && sourceWeaponMelee) {\n        return true;"
+    },
+    {
+      "name": "kill task: armed source ignored",
+      "old": "return !(pedWeaponMelee && !sourceWeaponMelee);",
+      "new": "return !(pedWeaponMelee && sourceWeaponMelee);"
+    },
+    {
+      "name": "1000: cop check without wanted",
+      "old": "const bool copWantsPed = in.wantedByPolice && in.sourcePedType == 6;",
+      "new": "const bool copWantsPed = in.sourcePedType == 6;"
+    },
+    {
+      "name": "911: no cry",
+      "old": "    case ped_task::SmartFleeEntity: // 0x38F\n        said = 0xB2;",
+      "new": "    case ped_task::SmartFleeEntity: // 0x38F"
+    },
+    {
+      "name": "flee screams",
+      "old": "    out.scream = false;",
+      "new": "    out.scream = true;"
+    },
+    {
+      "name": "duck: no rand",
+      "old": "        RandomInt(random, 2000, 5000);\n",
+      "new": "        static_cast<void>(random);\n"
+    },
+    {
+      "name": "726: bInVehicle instead of m_pVehicle",
+      "old": "        if (in.hasVehicle && in.vehicleDriver) {\n            return NotPorted(ped_task::CarFleeScene);",
+      "new": "        if (in.inVehicle && in.vehicleDriver) {\n            return NotPorted(ped_task::CarFleeScene);"
+    },
+    {
+      "name": "move: angle limit 30 degrees",
+      "old": "if (std::fabs(angle) > 0.2617994f) {",
+      "new": "if (std::fabs(angle) > 0.5235988f) {"
+    },
+    {
+      "name": "move: timer not advanced off angle",
+      "old": "        attackTimer += TimeStepMs(timeStep);\n",
+      "new": "        attackTimer += TimeStepMs(timeStep) / 2;\n"
+    },
+    {
+      "name": "move: forward threshold 0.2",
+      "old": "        if (gap > 0.1f) {",
+      "new": "        if (gap > 0.2f) {"
+    },
+    {
+      "name": "move: 16-roll on second rand",
+      "old": "        const bool roll16 = (random.Next() & 0xF) == 0;",
+      "new": "        const bool roll16 = (random.Next() & 0x7) == 0;"
+    },
+    {
+      "name": "move: distance summed x first",
+      "old": "const float distance = std::sqrt((dz * dz + dx * dx) + dy * dy);",
+      "new": "const float distance = std::sqrt((dx * dx + dy * dy) + dz * dz);"
+    },
+    {
+      "name": "control: rate from stats always",
+      "old": "if (!in.createdByMission && !in.isCop && in.shootingRate == 40) {",
+      "new": "if (!in.createdByMission && in.shootingRate == 40) {"
+    },
+    {
+      "name": "control: block chance doubled",
+      "old": "block = (2.0f * rate) * 0.025f > roll;",
+      "new": "block = (4.0f * rate) * 0.025f > roll;"
+    },
+    {
+      "name": "control: block range 500..1000",
+      "old": "RandomInt(random, 500, 2000)",
+      "new": "RandomInt(random, 500, 1000)"
+    },
+    {
+      "name": "control: style attack for armed",
+      "old": "if (in.fightingStyle != 4 && in.activeWeapon == 0) {",
+      "new": "if (in.fightingStyle != 4) {"
+    },
+    {
+      "name": "control: attack delay offset 0.5",
+      "old": "* 3.0518509e-05f + 0.25f;",
+      "new": "* 3.0518509e-05f + 0.5f;"
+    },
+    {
+      "name": "control: move command for combo 2",
+      "old": "    if (in.comboSet <= 1) {",
+      "new": "    if (in.comboSet <= 2) {"
+    },
+    {
+      "name": "control: block timer not counted down",
+      "old": "s.blockTimer = s.blockTimer > step ? s.blockTimer - step : 0;",
+      "new": "s.blockTimer = s.blockTimer > step ? s.blockTimer : 0;"
+    }
+  ]
+}

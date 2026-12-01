@@ -1,0 +1,6 @@
+# A short check: accelerate, turn left, straight, brake.
+0 W
+2500 W A
+4000 W
+5000 S
+7000 -

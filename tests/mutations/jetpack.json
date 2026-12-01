@@ -1,0 +1,65 @@
+{
+  "file": "Source/SaGameCore/Private/JetPack.cpp",
+  "mutations": [
+    {
+      "name": "height cap of the summed z (gta-reversed caps the forward part)",
+      "old": "            if (dir.z > 0.75f) {\n                dir.z = 0.75f;\n            }",
+      "new": "            if (dir.z > 0.8f) {\n                dir.z = 0.8f;\n            }"
+    },
+    {
+      "name": "height fade over 100 units (gta-reversed)",
+      "old": "(m.position.z - ground) * 0.05f",
+      "new": "(m.position.z - ground) * 0.01f"
+    },
+    {
+      "name": "stop force without the mass (gta-reversed)",
+      "old": "stop * (negated.z * inverse) * ped.mass",
+      "new": "stop * (negated.z * inverse)"
+    },
+    {
+      "name": "walk up/down drives forward thrust off the mouse (gta-reversed)",
+      "old": "thrustFwd = pad.brake != 0 ? -1 : (pad.accelerate != 0 ? 1 : 0);",
+      "new": "thrustFwd = pad.brake != 0 ? -1 : (pad.accelerate != 0 || pad.walkUpDown != 0 ? 1 : 0);"
+    },
+    {
+      "name": "angle interpolation only while turning (gta-reversed)",
+      "old": "                ped.aimingRotation = turned;\n            }\n        }\n        thrustAngle = InterpolateThrustAngle(thrustAngle, upDownScaled, dt);",
+      "new": "                ped.aimingRotation = turned;\n            }\n            thrustAngle = InterpolateThrustAngle(thrustAngle, upDownScaled, dt);\n        }"
+    },
+    {
+      "name": "mouse heading minus pi instead of the negated front (gta-reversed)",
+      "old": "            a = a * -1.f;\n            b = b * -1.f;",
+      "new": "            a = a * 1.f;\n            b = b * 1.f;"
+    },
+    {
+      "name": "leg swing damping rounded to float first",
+      "old": "    const double damping = PowDouble(kLegSwingDamp, dt);",
+      "new": "    const double damping = static_cast<float>(PowDouble(kLegSwingDamp, dt));"
+    },
+    {
+      "name": "drag pow product rounded twice (rare: expected to slip through)",
+      "old": "    ped.moveSpeed = {MulPow(drag, v.x), MulPow(drag, v.y), MulPow(drag, v.z)};",
+      "new": "    ped.moveSpeed = {static_cast<float>(drag * v.x), MulPow(drag, v.y), MulPow(drag, v.z)};"
+    },
+    {
+      "name": "targeted object push without the 0.1 floor",
+      "old": "const float divisor = 0.1f > distance ? 0.1f : distance;",
+      "new": "const float divisor = distance;"
+    },
+    {
+      "name": "dying strafe clamp at 2",
+      "old": "        if (thrustStrafe > 3.f) {\n            thrustStrafe = 3.f;",
+      "new": "        if (thrustStrafe > 2.f) {\n            thrustStrafe = 2.f;"
+    },
+    {
+      "name": "audio speed with the stored sine",
+      "old": "MulPow(magnitude, kSpeedScale) + 1.f",
+      "new": "MulPow(magnitude * 0.0 + static_cast<double>(storedMagnitude), kSpeedScale) + 1.f"
+    },
+    {
+      "name": "blend ratio step 0.08",
+      "old": "const float delta = dt * kBlendRate;",
+      "new": "const float delta = dt * 0.08f;"
+    }
+  ]
+}

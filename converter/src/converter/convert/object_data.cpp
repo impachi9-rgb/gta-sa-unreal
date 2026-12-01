@@ -1,0 +1,189 @@
+#include "converter/convert/object_data.h"
+
+#include "converter/ascii_text.h"
+#include "converter/convert/unused_textures.h"
+#include "converter/json_writer.h"
+
+#include <string>
+
+namespace convert {
+
+namespace {
+
+// veh_mods.ide: its models that carmods.dat names are the vehicle upgrade
+// parts (format.md 7.4).
+constexpr const char* kUpgradeArea = "veh_mods";
+
+struct NamedFlag {
+    uint32_t bit;
+    const char* name;
+    // Read by SetBaseModelInfoFlags, so clump models read it too.
+    bool base;
+};
+
+// SetAtomicModelInfoFlags and SetBaseModelInfoFlags (gtasa-extras.schema.json objectFlag).
+constexpr NamedFlag kFlags[] = {
+    {0x1, "road", false},
+    {0x4, "drawLast", true},
+    {0x8, "additive", true},
+    {0x40, "noZBufferWrite", true},
+    {0x80, "dontReceiveShadows", true},
+    {0x200, "glassType1", false},
+    {0x400, "glassType2", false},
+    {0x800, "garageDoor", false},
+    {0x1000, "damageable", false},
+    {0x2000, "tree", false},
+    {0x4000, "palm", false},
+    {0x8000, "doesNotCollideWithFlyer", false},
+    {0x80000, "specialUnknown", false},
+    {0x100000, "tag", false},
+    {0x200000, "disableBackfaceCulling", true},
+    {0x400000, "breakableStatue", false},
+};
+
+bool HasAnimationFile(const std::string& file) {
+    return !file.empty() && ToLowerAscii(file) != "null";
+}
+
+void WriteAnimationBlock(JsonWriter& json, const ModelDefinition& definition) {
+    if (HasAnimationFile(definition.animFile)) {
+        json.StringField("animationBlock", definition.animFile);
+    } else {
+        json.NullField("animationBlock");
+    }
+}
+
+void WriteFlags(JsonWriter& json, const std::vector<std::string>& names) {
+    if (names.empty()) {
+        return;
+    }
+    json.BeginArrayField("flags");
+    for (const std::string& name : names) {
+        json.String(name);
+    }
+    json.EndArray();
+}
+
+// The upgrade keys (format.md 7.4): slot, the linked part, wheel sets and
+// the shop entry.
+void WriteUpgrade(JsonWriter& json, const UpgradeInfo& upgrade) {
+    json.StringField("slot", upgrade.slot);
+    if (!upgrade.linked.empty()) {
+        json.StringField("linkedUpgrade", "vehicles/upgrades/" + upgrade.linked);
+    }
+    if (!upgrade.wheelSets.empty()) {
+        json.BeginArrayField("wheelSets");
+        for (const auto& [set, position] : upgrade.wheelSets) {
+            json.BeginObject();
+            json.IntField("set", set);
+            json.IntField("position", position);
+            json.EndObject();
+        }
+        json.EndArray();
+    }
+    if (!upgrade.priced) {
+        return;
+    }
+    json.BeginObjectField("shop");
+    json.IntField("price", upgrade.price);
+    if (!upgrade.garages.empty()) {
+        json.BeginArrayField("garages");
+        for (const std::string& garage : upgrade.garages) {
+            json.String(garage);
+        }
+        json.EndArray();
+    }
+    json.StringField("nameTag", upgrade.nameTag);
+    json.EndObject();
+}
+
+}
+
+bool IsUpgradePart(const ModelDefinition& definition) {
+    return definition.area == kUpgradeArea && definition.kind == ObjectKind::Object &&
+           definition.vehicleUpgrade;
+}
+
+const char* ObjectAssetType(const ModelDefinition& definition) {
+    return IsUpgradePart(definition) ? "upgrade" : ObjectKindName(definition.kind);
+}
+
+std::string ObjectAssetPath(const ModelDefinition& definition) {
+    if (definition.kind == ObjectKind::Weapon) {
+        return "weapons/" + definition.name;
+    }
+    if (IsUpgradePart(definition)) {
+        return "vehicles/upgrades/" + definition.name;
+    }
+    return "objects/" + definition.area + "/" + definition.name;
+}
+
+std::vector<std::string> ObjectFlagNames(const ModelDefinition& definition, uint32_t flags,
+                                         uint32_t& unnamed) {
+    const bool atomic = definition.kind == ObjectKind::Object ||
+                        definition.kind == ObjectKind::TimedObject;
+    std::vector<std::string> names;
+    uint32_t known = 0;
+    for (const NamedFlag& flag : kFlags) {
+        if (!atomic && !flag.base) {
+            continue;
+        }
+        known |= flag.bit;
+        if ((flags & flag.bit) != 0) {
+            names.push_back(flag.name);
+        }
+    }
+    unnamed = flags & ~known;
+    return names;
+}
+
+std::string BuildObjectData(const ModelDefinition& definition, uint32_t flags,
+                            const std::string& timePair, const std::string& lodModel,
+                            const std::vector<const TextureImage*>& unusedTextures,
+                            const UpgradeInfo* upgrade, std::vector<std::string>& notes) {
+    JsonWriter json(true);
+    json.BeginObject();
+    json.IntField("legacyId", definition.id);
+    json.StringField("textureDictionary", definition.txd);
+    if (definition.kind != ObjectKind::Clump) {
+        json.FloatField("drawDistance", definition.drawDistance);
+    }
+    if (definition.legacyForm) {
+        notes.push_back("IDE line in the mesh-count form; its second and third draw distances "
+                        "are dropped: CFileLoader::LoadObject (0x5B3C60) and LoadTimeObject "
+                        "(0x5B3DE0) read them into unused locals");
+    }
+    const bool hasFlags = definition.kind == ObjectKind::Object ||
+                          definition.kind == ObjectKind::TimedObject ||
+                          definition.kind == ObjectKind::AnimatedObject;
+    if (hasFlags) {
+        uint32_t unnamed = 0;
+        WriteFlags(json, ObjectFlagNames(definition, flags, unnamed));
+        if (unnamed != 0) {
+            json.UIntField("legacyFlags", unnamed);
+        }
+    }
+    if (definition.kind == ObjectKind::TimedObject) {
+        json.IntField("timeOn", definition.timeOn);
+        json.IntField("timeOff", definition.timeOff);
+        if (!timePair.empty()) {
+            json.StringField("timePair", timePair);
+        }
+    }
+    if (definition.kind == ObjectKind::AnimatedObject || definition.kind == ObjectKind::Weapon) {
+        WriteAnimationBlock(json, definition);
+    }
+    if (!lodModel.empty()) {
+        json.StringField("lodModel", lodModel);
+    }
+    if (upgrade) {
+        WriteUpgrade(json, *upgrade);
+    }
+    if (!unusedTextures.empty()) {
+        WriteUnusedTextureSettings(json, unusedTextures);
+    }
+    json.EndObject();
+    return json.Text();
+}
+
+}

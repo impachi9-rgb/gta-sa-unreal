@@ -1,0 +1,16 @@
+# Bug 302: CJ on the jetpack with a pistol, a Tec-9 and an Uzi, hovering (held in the air) and
+# with forward thrust, aiming and firing, from behind (the aim scene's follow camera) and from the
+# side (a fixed camera, player= heading north). tools\capture_original.ps1 -ShotFile
+# tools\jetpack_302_shots.txt -Out build\original-frames\302 (FrameCapture flags jetpack, weapon=,
+# target=, fire=, fwd). The port's frames: scenarios jetpack-shoot, jetpack-shoot-side.
+wait 3000
+jp-pistol-aim-back 2495 -1665 18 2495 -1620 18 12 0 0 aim jetpack fx=1 weapon=22,346 target=900
+jp-pistol-fire-back 2495 -1665 18 2495 -1620 18 12 0 0 aim jetpack fx=1 weapon=22,346 target=900 fire=400 burst=4
+jp-pistol-fwd-fire-back 2495 -1665 18 2495 -1620 18 12 0 0 aim jetpack fx=1 weapon=22,346 target=900 fire=400 fwd burst=4
+jp-tec9-fire-back 2495 -1665 18 2495 -1620 18 12 0 0 aim jetpack fx=1 weapon=32,372 target=900 fire=400 burst=4
+jp-uzi-fire-back 2495 -1665 18 2495 -1620 18 12 0 0 aim jetpack fx=1 weapon=28,352 target=900 fire=400 burst=4
+jp-pistol-hover-side 2499 -1665 18.6 2495 -1665 18.2 12 0 0 player=2495,-1665,18,0 jetpack fx=1 weapon=22,346
+jp-pistol-aim-side 2499 -1665 18.6 2495 -1665 18.2 12 0 0 player=2495,-1665,18,0 jetpack fx=1 weapon=22,346 target=900
+jp-pistol-fire-side 2499 -1665 18.6 2495 -1665 18.2 12 0 0 player=2495,-1665,18,0 jetpack fx=1 weapon=22,346 target=900 fire=400 burst=4
+jp-pistol-fwd-fire-side 2499 -1665 18.6 2495 -1665 18.2 12 0 0 player=2495,-1665,18,0 jetpack fx=1 weapon=22,346 target=900 fire=400 fwd burst=4
+jp-tec9-fire-side 2499 -1665 18.6 2495 -1665 18.2 12 0 0 player=2495,-1665,18,0 jetpack fx=1 weapon=32,372 target=900 fire=400 burst=4

@@ -1,0 +1,85 @@
+{
+  "file": "Source/SaGameCore/Private/LeaveCar.cpp",
+  "mutations": [
+    {
+      "name": "jump: upper limit exclusive",
+      "old": "return !(ground < B(0x3DCCCCCDu)) && !(ground > 0.5f);",
+      "new": "return !(ground < B(0x3DCCCCCDu)) && ground < 0.5f;"
+    },
+    {
+      "name": "jump: lower limit 0.07 as for bikes",
+      "old": "return !(ground < B(0x3DCCCCCDu)) && !(ground > 0.5f);",
+      "new": "return !(ground < B(0x3D8F5C29u)) && !(ground > 0.5f);"
+    },
+    {
+      "name": "jump: bike threshold 0.1",
+      "old": "return !(GroundSpeedSquared(move) < B(0x3D8F5C29u)); // 0x6D2062: 0.07",
+      "new": "return !(GroundSpeedSquared(move) < B(0x3DCCCCCDu)); // 0x6D2062: 0.07"
+    },
+    {
+      "name": "jump: crash window signed",
+      "old": "v.lastCollisionTime > timeMs - 1000u);",
+      "new": "static_cast<std::int32_t>(v.lastCollisionTime) > static_cast<std::int32_t>(timeMs - 1000u));"
+    },
+    {
+      "name": "jump: crash up.z limit 0.1",
+      "old": "v.stepOut.upZ < B(0x3E99999Au)",
+      "new": "v.stepOut.upZ < B(0x3DCCCCCDu)"
+    },
+    {
+      "name": "jump: helis not crashed",
+      "old": "const bool crashed = v.vehicleSubType == 4 || v.vehicleSubType == 3 ||",
+      "new": "const bool crashed = v.vehicleSubType == 4 ||"
+    },
+    {
+      "name": "jump: turn not slowed",
+      "old": "    turn = {turn.x * slow, turn.y * slow, turn.z * slow}; // 0x6D2110\n",
+      "new": "    turn = {turn.x, turn.y, turn.z}; // 0x6D2110\n"
+    },
+    {
+      "name": "jump: 2D speed for the slowdown",
+      "old": "const float speed = move.x * move.x + move.y * move.y + move.z * move.z;",
+      "new": "const float speed = move.x * move.x + move.y * move.y;"
+    },
+    {
+      "name": "jump: slowdown compare flipped",
+      "old": "if (timeStep * timeStep * B(0x388637BEu) < B(0x3C23D70Au) * speed) {",
+      "new": "if (timeStep * timeStep * B(0x388637BEu) > B(0x3C23D70Au) * speed) {"
+    },
+    {
+      "name": "jump: slowdown factor 0.02",
+      "old": "float scale = 1.0f - timeStep / std::sqrt(speed) * B(0x3C83126Fu);",
+      "new": "float scale = 1.0f - timeStep / std::sqrt(speed) * 0.02f;"
+    },
+    {
+      "name": "jump: scale not clamped",
+      "old": "    if (0.0f > scale) {\n        scale = 0.0f;\n    }\n",
+      "new": "\n"
+    },
+    {
+      "name": "jump: step-out not asked when crashed",
+      "old": "    if (CanPedStepOutCar(v.stepOut, false)) { // 0x6D2102, through the vtable\n        return false;\n    }\n",
+      "new": "\n"
+    },
+    {
+      "name": "jump: bike passenger ignored",
+      "old": "        if (v.bikePassengerIsSomeoneElse) {\n            return false;\n        }\n",
+      "new": "\n"
+    },
+    {
+      "name": "wait: step-or-jump only steps",
+      "old": "return CanPedStepOutCar(v.stepOut, false) || CanPedJumpOutCar(v, timeMs, timeStep);",
+      "new": "return CanPedStepOutCar(v.stepOut, false) || ((void)timeMs, (void)timeStep, false);"
+    },
+    {
+      "name": "wait: step type also jumps",
+      "old": "    if (type == WaitToSlowDownType::Step) { // 0x646B26, CanPedStepOutCar(0) as a tail call\n        return CanPedStepOutCar(v.stepOut, false);",
+      "new": "    if (type == WaitToSlowDownType::Step) { // 0x646B26, CanPedStepOutCar(0) as a tail call\n        return CanPedStepOutCar(v.stepOut, false) || CanPedJumpOutCar(v, timeMs, timeStep);"
+    },
+    {
+      "name": "wait: step type ignores speed when upright",
+      "old": "    if (type == WaitToSlowDownType::Step) { // 0x646B26, CanPedStepOutCar(0) as a tail call\n        return CanPedStepOutCar(v.stepOut, false);",
+      "new": "    if (type == WaitToSlowDownType::Step) { // 0x646B26, CanPedStepOutCar(0) as a tail call\n        return CanPedStepOutCar(v.stepOut, true);"
+    }
+  ]
+}

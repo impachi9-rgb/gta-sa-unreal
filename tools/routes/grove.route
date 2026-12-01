@@ -1,0 +1,8 @@
+# Grove Street, westbound from the cul-de-sac (start 2475, -1658.75, heading 90 degrees):
+# accelerate, a lane change to the left and back, then brake to a stop.
+0 W
+3000 W A
+3400 W D
+3800 W
+6500 S
+8500 -

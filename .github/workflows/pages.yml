@@ -1,0 +1,45 @@
+# Publishes the progress site (site/) to GitHub Pages. site/progress.json is written on the
+# maintainer's machine by tools/publish_progress.ps1 (coverage needs the Ghidra analysis of the exe,
+# which CI does not have); the page reads PRs and issues from the GitHub API in the browser.
+# It redeploys on every push that changes site/ (tools/publish_progress.ps1 after a batch of
+# merges) and once a day, so the deployed page and its cache never go stale between batches.
+# One-time setting: Settings > Pages > Build and deployment > Source = "GitHub Actions".
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**"]
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Snapshot live GitHub numbers (the page's fallback when the browser is rate-limited)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/progress/live_snapshot.py "${{ github.repository }}" site/live.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

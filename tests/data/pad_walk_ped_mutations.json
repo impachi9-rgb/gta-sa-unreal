@@ -1,0 +1,20 @@
+{
+  "file": "Source/SaGameCore/Private/PlayerControl.cpp",
+  "mutations": [
+    {
+      "name": "ped walk left/right ignores the mouse gate",
+      "old": "std::int16_t PadInput::GetPedWalkLeftRight(bool pedAttached, bool mouseOrB73403) const {\n    if (disablePlayerControls != 0 || !mouseOrB73403 || pedAttached) {",
+      "new": "std::int16_t PadInput::GetPedWalkLeftRight(bool pedAttached, bool mouseOrB73403) const {\n    (void)mouseOrB73403;\n    if (disablePlayerControls != 0 || pedAttached) {"
+    },
+    {
+      "name": "ped walk up/down reads the right stick",
+      "old": "    if (disablePlayerControls != 0 || !mouseOrB73403 || pedAttached) {\n        return 0;\n    }\n    return newState.leftStickY;",
+      "new": "    if (disablePlayerControls != 0 || !mouseOrB73403 || pedAttached) {\n        return 0;\n    }\n    return newState.rightStickY;"
+    },
+    {
+      "name": "ped walk up/down checks Mode",
+      "old": "    if (disablePlayerControls != 0 || !mouseOrB73403 || pedAttached) {\n        return 0;\n    }\n    return newState.leftStickY;",
+      "new": "    if (disablePlayerControls != 0 || !mouseOrB73403 || pedAttached || static_cast<std::uint16_t>(mode) > 3) {\n        return 0;\n    }\n    return newState.leftStickY;"
+    }
+  ]
+}

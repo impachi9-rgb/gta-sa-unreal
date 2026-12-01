@@ -1,0 +1,25 @@
+{
+ "file": "Source/SaGameCore/Private/EntityLights.cpp",
+ "mutations": [
+  {
+   "name": "lamp colour scale",
+   "old": "const float scale = lightFade * timeFade * kByte;",
+   "new": "const float scale = lightFade * (timeFade > 0.0f ? 1.0f : 0.0f) * kByte;"
+  },
+  {
+   "name": "lamp fog type",
+   "old": "static_cast<std::uint8_t>((e.flags >> 1) & 3)});",
+   "new": "static_cast<std::uint8_t>((e.flags >> 1) & 1)});"
+  },
+  {
+   "name": "anti-light skips fog",
+   "old": "out.push_back({pointlights::kAntiLight, position, e.pointLightRange, 0.0f, 0.0f, 0.0f, 0});\n    }",
+   "new": "out.push_back({pointlights::kAntiLight, position, e.pointLightRange, 0.0f, 0.0f, 0.0f, 0});\n        return;\n    }"
+  },
+  {
+   "name": "linear fog needs no range test",
+   "old": "(e.flags & 2) && applyLight && e.pointLightRange == 0.0f",
+   "new": "(e.flags & 2) && applyLight"
+  }
+ ]
+}

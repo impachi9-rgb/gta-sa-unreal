@@ -1,0 +1,17 @@
+{
+ "file": "Source/SaGameCore/Private/WeatherFx.cpp",
+ "mutations": [
+  {"name": "rain term not truncated", "old": "const float rainTerm = static_cast<float>(Ftol(in.rain * 110.0f));", "new": "const float rainTerm = in.rain * 110.0f;"},
+  {"name": "odd streaks scale with rain", "old": "if ((i & 1) != 0) {\n            windX", "new": "if ((i & 1) == 0) {\n            windX"},
+  {"name": "streak fade range", "old": "RandomInt(random, 2, 5);", "new": "RandomInt(random, 2, 6);"},
+  {"name": "splash angle step as 2 pi / 256", "old": "angle = static_cast<float>(random.Next() & 0xFF) * B(0x3CC8F5C3u);", "new": "angle = static_cast<float>(random.Next() & 0xFF) * 0.0245436926f;"},
+  {"name": "splash line from camera height", "old": "in.verticalLine({spotX, spotY, 40.0f}, -40.0f, hitZ)", "new": "in.verticalLine({spotX, spotY, in.cameraPosition.z + 40.0f}, -40.0f, hitZ)"},
+  {"name": "haze alpha clamped instead of bouncing", "old": "    if (alpha > target) {\n        alpha = alpha - B(0x3B23D70Au);", "new": "    else if (alpha > target) {\n        alpha = alpha - B(0x3B23D70Au);"},
+  {"name": "fog distance 60 m", "old": "<= 60.0f) {\n            intensity[i]", "new": "<= 61.0f) {\n            intensity[i]"},
+  {"name": "fog uses the new position", "old": "        const float dx = position[i].x - cam.x;\n        const float dy = position[i].y - cam.y;", "new": "        const float dx = position[i].x + w.x * speed[i] - cam.x;\n        const float dy = position[i].y - cam.y;"},
+  {"name": "heat haze rise speed", "old": "hpY[i] -= Ftol(timeStep * 0.5f * static_cast<float>(hpS[i]));", "new": "hpY[i] -= Ftol(timeStep * static_cast<float>(hpS[i]) * 0.5f + 0.5f);"},
+  {"name": "heat haze reset y random", "old": "hpY[i] = height - scanSizeY;", "new": "hpY[i] = RandomInt(random, 0, height - scanSizeY);"},
+  {"name": "reflection range 55", "old": "if (55.0f < distance) {\n            distance = 55.0f;", "new": "if (50.0f < distance) {\n            distance = 50.0f;"},
+  {"name": "reflection height test every frame", "old": "} else if (((in.frameCounter + slot) & 0xF) == 0 && in.verticalLine &&", "new": "} else if (in.verticalLine &&"}
+ ]
+}

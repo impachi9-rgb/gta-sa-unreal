@@ -1,0 +1,13 @@
+{
+  "file": "Source/SaGameCore/Private/PlayerAnimGroups.cpp",
+  "mutations": [
+    {"name": "heading limits inclusive", "old": "in.fpsMoveHeading > kStrafeHeadingMin", "new": "in.fpsMoveHeading >= kStrafeHeadingMin"},
+    {"name": "kept group not shifted", "old": "return base + in.defaultPlayerMotionGroup - Player;\n        }\n    } else {", "new": "return base;\n        }\n    } else {"},
+    {"name": "jetpack before the rocket launcher", "old": "        if (type == 0x23 || type == 0x24) {\n            return Rocket + in.defaultPlayerMotionGroup - Player; // 0x609A13\n        }\n        if (in.jetPack) {\n            return JetPack; // 0x609998\n        }", "new": "        if (in.jetPack) {\n            return JetPack; // 0x609998\n        }\n        if (type == 0x23 || type == 0x24) {\n            return Rocket + in.defaultPlayerMotionGroup - Player; // 0x609A13\n        }"},
+    {"name": "sniper rifle not two-handed", "old": "type == 0x22 || type == 0x21", "new": "type == 0x21"},
+    {"name": "minigun not chainsaw group", "old": "type == 0x25 || type == 0x26", "new": "type == 0x25"},
+    {"name": "second player check for any ped type", "old": "in.pedType == 1 &&", "new": "in.pedType != 0 &&"},
+    {"name": "balaclava sneak shifted by body", "old": "return Sneak; // 0x6099F0", "new": "return Sneak + in.defaultPlayerMotionGroup - Player;"},
+    {"name": "jetpack shifted by body", "old": "return JetPack; // 0x609998", "new": "return JetPack + in.defaultPlayerMotionGroup - Player;"}
+  ]
+}

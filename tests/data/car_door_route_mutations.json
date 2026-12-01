@@ -1,0 +1,20 @@
+{
+  "file": "Source/SaGameCore/Private/CarJack.cpp",
+  "mutations": [
+    {
+      "name": "door route: door on the ped's side plane",
+      "old": "const Vector3 to = onto(door, toSide);",
+      "new": "const Vector3 to = onto(door, fromSide + 0 * toSide);"
+    },
+    {
+      "name": "door route: projection sign",
+      "old": "const float d = -(((n.z * p.z + n.y * p.y) + n.x * p.x) + planes.d[static_cast<std::size_t>(side)]);",
+      "new": "const float d = (((n.z * p.z + n.y * p.y) + n.x * p.x) + planes.d[static_cast<std::size_t>(side)]);"
+    },
+    {
+      "name": "door route: no end point",
+      "old": "    route.Add(to);\n    return route;",
+      "new": "    return route;"
+    }
+  ]
+}

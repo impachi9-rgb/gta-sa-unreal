@@ -1,0 +1,12 @@
+# Bugs 175 (downtown LS windows), 176 (shade on a downtown building), 181 (palms): the shots of
+# tools/scenarios.json "colour-bugs-175" and of tools\capture_original.ps1 (same lines, absolute
+# GTA metres: name x y z lookX lookY lookZ hour minute weather). filterlight= is the colour filter
+# lighting the original logged for the frame (FrameCapture.log, 2026-11-24); the original skips it.
+# palms-181 is the user's camera (CJ 1335.7, -1283.7, 12.9; heading 209, pitch 5) at 09:16.
+wait 6000
+palms-181 1332.1 -1277.9 13.0 1341.8 -1295.4 14.75 9 16 0 filterlight=0.261212
+palms-181-noon 1332.1 -1277.9 13.0 1341.8 -1295.4 14.75 12 0 0 filterlight=0.323260
+dt-175-up 1550 -1400 15.5 1500 -1330 60 13 49 0 filterlight=0.293040
+dt-175-far 1420 -1520 20 1540 -1330 70 13 49 0 filterlight=0.293040
+dt-176-street 1550 -1400 15.5 1500 -1330 17.5 14 7 0 filterlight=0.287916
+dt-176-west 1420 -1350 15 1500 -1330 30 14 7 0 filterlight=0.287916

@@ -1,0 +1,376 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{5B0E8A51-2F6C-4D0B-9A7E-3C1D2E4F6A81}</ProjectGuid>
+    <RootNamespace>ResourceSystemTests</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+
+  <PropertyGroup>
+    <OutDir>$(SolutionDir)build\</OutDir>
+    <IntDir>$(SolutionDir)build\obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+    <TargetName>ResourceSystemTests</TargetName>
+    <TargetExt>.exe</TargetExt>
+    <VcpkgEnabled>false</VcpkgEnabled>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <SDLCheck>false</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalIncludeDirectories>$(SolutionDir)src;$(SolutionDir)tests;$(SolutionDir)vendor\minhook\include;$(SolutionDir)vendor\miniz\include;$(SolutionDir)vendor\cgltf\include;$(SolutionDir)vendor\stb\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>RESOURCESYSTEM_TESTS;WIN32;_DEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <SDLCheck>false</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalIncludeDirectories>$(SolutionDir)src;$(SolutionDir)tests;$(SolutionDir)vendor\minhook\include;$(SolutionDir)vendor\miniz\include;$(SolutionDir)vendor\cgltf\include;$(SolutionDir)vendor\stb\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <PreprocessorDefinitions>RESOURCESYSTEM_TESTS;WIN32;NDEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemGroup>
+    <ClCompile Include="level_path_tests.cpp" />
+    <ClCompile Include="..\src\registry\level_path.cpp" />
+    <ClCompile Include="anim_tests.cpp" />
+    <ClCompile Include="audit_tests.cpp" />
+    <ClCompile Include="collision_tests.cpp" />
+    <ClCompile Include="native_tests.cpp" />
+    <ClCompile Include="data_tests.cpp" />
+    <ClCompile Include="file_io_tests.cpp" />
+    <ClCompile Include="effect_tests.cpp" />
+    <ClCompile Include="frame_rule_tests.cpp" />
+    <ClCompile Include="clothes_tests.cpp" />
+    <ClCompile Include="handling_tests.cpp" />
+    <ClCompile Include="hook_tests.cpp" />
+    <ClCompile Include="mesh_tests.cpp" />
+    <ClCompile Include="model_tests.cpp" />
+    <ClCompile Include="ResourceSystemTests.cpp" />
+    <ClCompile Include="ped_tests.cpp" />
+    <ClCompile Include="registry_tests.cpp" />
+    <ClCompile Include="record_tests.cpp" />
+    <ClCompile Include="uv_animation_tests.cpp" />
+    <ClCompile Include="..\src\model\uv_animation_stream.cpp" />
+    <ClCompile Include="render_tests.cpp" />
+    <ClCompile Include="test_support.cpp" />
+    <ClCompile Include="test_messages_tests.cpp" />
+    <ClCompile Include="..\src\autotest\test_messages.cpp" />
+    <ClCompile Include="texture_rule_tests.cpp" />
+    <ClCompile Include="texture_tests.cpp" />
+    <ClCompile Include="ui_tests.cpp" />
+    <ClCompile Include="upgrade_tests.cpp" />
+    <ClCompile Include="vfs_tests.cpp" />
+    <ClCompile Include="..\src\anim\anp3_writer.cpp" />
+    <ClCompile Include="..\src\anim\anpk_writer.cpp" />
+    <ClCompile Include="..\src\anim\channel_keys.cpp" />
+    <ClCompile Include="..\src\anim\key_rules.cpp" />
+    <ClCompile Include="..\src\anim\library.cpp" />
+    <ClCompile Include="..\src\autotest\legacy_files.cpp" />
+    <ClCompile Include="..\src\clothes\clothes_keys.cpp" />
+    <ClCompile Include="..\src\clothes\clothes_mesh.cpp" />
+    <ClCompile Include="..\src\clothes\clothes_texture_sizes.cpp" />
+    <ClCompile Include="..\src\clothes\clothes_skeleton.cpp" />
+    <ClCompile Include="..\src\model\cgltf_impl.cpp">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <PreprocessorDefinitions>CGLTF_IMPLEMENTATION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)cgltf_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\src\model\clump_record.cpp" />
+    <ClCompile Include="..\src\native\image_identity.cpp" />
+    <ClCompile Include="..\src\native\cache_claim.cpp" />
+    <ClCompile Include="..\src\native\store_files.cpp" />
+    <ClCompile Include="..\src\core\byte_stream.cpp" />
+    <ClCompile Include="..\src\limits\handling_values.cpp" />
+    <ClCompile Include="..\src\model\pbr_spec.cpp" />
+    <ClCompile Include="..\src\model\tangents.cpp" />
+    <ClCompile Include="schema_tests.cpp" />
+    <ClCompile Include="validate_model_tests.cpp" />
+    <ClCompile Include="validate_support.cpp" />
+    <ClCompile Include="validate_tests.cpp" />
+    <ClCompile Include="..\src\converter\validate\asset_checks.cpp" />
+    <ClCompile Include="..\src\converter\validate\dds_checks.cpp" />
+    <ClCompile Include="..\src\converter\validate\collision_checks.cpp" />
+    <ClCompile Include="..\src\converter\validate\cutscene_checks.cpp" />
+    <ClCompile Include="..\src\converter\validate\extras_checks.cpp" />
+    <ClCompile Include="..\src\converter\validate\glb_check.cpp" />
+    <ClCompile Include="..\src\converter\validate\glb_validation.cpp" />
+    <ClCompile Include="..\src\converter\validate\json_schema.cpp" />
+    <ClCompile Include="..\src\converter\validate\mesh_checks.cpp" />
+    <ClCompile Include="..\src\converter\validate\model_checks.cpp" />
+    <ClCompile Include="..\src\converter\validate\ped_checks.cpp" />
+    <ClCompile Include="..\src\converter\validate\report.cpp" />
+    <ClCompile Include="..\src\converter\validate\schema_text.cpp" />
+    <ClCompile Include="..\src\converter\validate\schemas.cpp" />
+    <ClCompile Include="..\src\converter\validate\texture_checks.cpp" />
+    <ClCompile Include="..\src\converter\validate\validate_input.cpp" />
+    <ClCompile Include="..\src\converter\validate\validation.cpp" />
+    <ClCompile Include="..\src\converter\validate\vehicle_checks.cpp" />
+    <ClCompile Include="..\src\converter\validate\vehicle_pipeline.cpp" />
+    <ClCompile Include="..\src\model\colour_space.cpp" />
+    <ClCompile Include="..\src\model\effect_values.cpp" />
+    <ClCompile Include="..\src\model\extras.cpp" />
+    <ClCompile Include="..\src\model\gltf_document.cpp" />
+    <ClCompile Include="..\src\ped\ped_bones.cpp" />
+    <ClCompile Include="..\src\ped\ped_skeleton.cpp" />
+    <ClCompile Include="..\src\ped\skin_stream.cpp" />
+    <ClCompile Include="..\src\ui\texture_sets.cpp" />
+    <ClCompile Include="..\src\model\mesh_data.cpp" />
+    <ClCompile Include="..\src\model\transform.cpp" />
+    <ClCompile Include="..\src\vehicle\frame_names.cpp" />
+    <ClCompile Include="..\src\vehicle\hierarchy_plan.cpp" />
+    <ClCompile Include="..\src\vehicle\surface_names.cpp" />
+    <ClCompile Include="..\src\vehicle\vehicle_classes.cpp" />
+    <ClCompile Include="..\src\vehicle\vehicle_collision.cpp" />
+    <ClCompile Include="..\src\vehicle\vehicle_effects.cpp" />
+    <ClCompile Include="..\src\vehicle\vehicle_tree.cpp" />
+    <ClCompile Include="..\src\vfs\asset_paths.cpp" />
+    <ClCompile Include="..\src\vfs\dictionary_owner.cpp" />
+    <ClCompile Include="..\src\vfs\file_index.cpp" />
+    <ClCompile Include="..\src\vfs\index_cache.cpp" />
+    <ClCompile Include="..\src\vfs\layers.cpp" />
+    <ClCompile Include="..\src\vfs\logical_path.cpp" />
+    <ClCompile Include="..\src\vfs\streaming_order.cpp" />
+    <ClCompile Include="..\src\vfs\zip_extract.cpp" />
+    <ClCompile Include="..\src\registry\asset.cpp" />
+    <ClCompile Include="..\src\registry\asset_registry.cpp" />
+    <ClCompile Include="..\src\registry\glb_facts.cpp" />
+    <ClCompile Include="..\src\registry\handling_plan.cpp" />
+    <ClCompile Include="..\src\registry\id_table.cpp" />
+    <ClCompile Include="..\src\registry\ide_columns.cpp" />
+    <ClCompile Include="..\src\registry\ide_lines.cpp" />
+    <ClCompile Include="..\src\registry\asset_reader.cpp" />
+    <ClCompile Include="..\src\registry\ped_ide_line.cpp" />
+    <ClCompile Include="..\src\registry\vehicle_ide_line.cpp" />
+    <ClCompile Include="..\src\registry\content_scan.cpp" />
+    <ClCompile Include="..\src\registry\upgrade_tables.cpp" />
+    <ClCompile Include="..\src\texture\cache_key.cpp" />
+    <ClCompile Include="..\src\texture\dds_file.cpp" />
+    <ClCompile Include="..\src\texture\image.cpp" />
+    <ClCompile Include="..\src\texture\bcn_encoder.cpp" />
+    <ClCompile Include="..\src\texture\image_uses.cpp" />
+    <ClCompile Include="..\src\texture\native_txd.cpp" />
+    <ClCompile Include="..\src\texture\texture_cache.cpp" />
+    <ClCompile Include="..\src\texture\txd_builder.cpp" />
+    <ClCompile Include="..\src\texture\texture_settings.cpp" />
+    <ClCompile Include="..\src\texture\stb_image_impl.cpp">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <PreprocessorDefinitions>STB_IMAGE_IMPLEMENTATION;STBI_ONLY_PNG;STBI_ONLY_JPEG;STBI_NO_STDIO;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)stb_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\src\core\patch.cpp" />
+    <ClCompile Include="..\src\core\code_patch.cpp" />
+    <ClCompile Include="..\src\collision\col_entry.cpp" />
+    <ClCompile Include="..\src\collision\face_groups.cpp" />
+    <ClCompile Include="..\src\collision\glb_collision.cpp" />
+    <ClCompile Include="..\src\collision\glb_faces.cpp" />
+    <ClCompile Include="..\src\converter\ascii_text.cpp" />
+    <ClCompile Include="..\src\converter\gltf\texture_array.cpp" />
+    <ClCompile Include="..\src\converter\json_writer.cpp" />
+    <ClCompile Include="..\src\converter\convert\carmods_file.cpp" />
+    <ClCompile Include="..\src\converter\convert\level_file.cpp" />
+    <ClCompile Include="..\src\converter\convert\object_catalog.cpp" />
+    <ClCompile Include="..\src\converter\convert\vehicle_wheel_reference.cpp" />
+    <ClCompile Include="..\src\converter\convert\vehicle_data.cpp" />
+    <ClCompile Include="..\src\converter\convert\vehicle_definition.cpp" />
+    <ClCompile Include="..\src\converter\convert\game_files.cpp" />
+    <ClCompile Include="..\src\converter\img_archive.cpp" />
+    <ClCompile Include="..\src\converter\convert\handling_data.cpp" />
+    <ClCompile Include="..\src\converter\convert\unused_texture_settings.cpp" />
+    <ClCompile Include="..\src\converter\convert\texture_hints.cpp" />
+    <ClCompile Include="..\src\converter\convert\upgrade_catalog.cpp" />
+    <ClCompile Include="..\src\converter\file_io.cpp" />
+    <ClCompile Include="..\src\core\file.cpp" />
+    <ClCompile Include="..\src\core\hook.cpp" />
+    <ClCompile Include="..\src\core\thread_freeze.cpp" />
+    <ClCompile Include="..\src\core\json.cpp" />
+    <ClCompile Include="..\src\core\log.cpp" />
+    <ClCompile Include="..\src\core\module.cpp" />
+    <ClCompile Include="..\vendor\minhook\src\buffer.c">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ObjectFileName>$(IntDir)minhook_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\vendor\minhook\src\hook.c">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ObjectFileName>$(IntDir)minhook_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\vendor\minhook\src\trampoline.c">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ObjectFileName>$(IntDir)minhook_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\vendor\minhook\src\hde\hde32.c">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ObjectFileName>$(IntDir)minhook_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\vendor\miniz\src\miniz.c">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <ObjectFileName>$(IntDir)miniz_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\src\cutscene\clump_plan.cpp" />
+    <ClCompile Include="..\src\object\object_tree.cpp" />
+    <ClCompile Include="frame_tests.cpp" />
+    <ClCompile Include="engine_tests.cpp" />
+    <ClCompile Include="..\src\converter\verify\engine_compare.cpp" />
+    <ClCompile Include="..\src\converter\verify\engine_geometry.cpp" />
+    <ClCompile Include="..\src\converter\verify\engine_state.cpp" />
+    <ClCompile Include="..\src\converter\verify\vehicle_setup.cpp" />
+    <ClCompile Include="..\src\converter\convert\skin_data.cpp" />
+    <ClCompile Include="..\src\converter\formats\skin_plugins.cpp" />
+    <ClCompile Include="..\src\collision\shape_placement.cpp" />
+    <ClCompile Include="..\src\model\rigid_frames.cpp" />
+    <ClCompile Include="..\src\converter\convert\transform.cpp">
+      <ObjectFileName>$(IntDir)convert_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\src\converter\gltf\gltf_document.cpp">
+      <ObjectFileName>$(IntDir)gltf_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\src\object\object_effects.cpp">
+      <ObjectFileName>$(IntDir)object_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\src\converter\convert\object_effects.cpp">
+      <ObjectFileName>$(IntDir)convert_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\src\converter\convert\clump_atomics.cpp" />
+    <ClCompile Include="..\src\converter\convert\effect_builder.cpp" />
+    <ClCompile Include="..\src\converter\convert\colour_space.cpp">
+      <ObjectFileName>$(IntDir)convert_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\src\converter\formats\byte_reader.cpp" />
+    <ClCompile Include="..\src\converter\rw_ids.cpp" />
+    <ClCompile Include="..\src\converter\formats\rw_chunk.cpp" />
+    <ClCompile Include="..\src\converter\formats\uv_anim_dictionary.cpp" />
+    <ClCompile Include="..\src\converter\formats\effect2d.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="level_path_tests.h" />
+    <ClInclude Include="..\src\registry\level_path.h" />
+    <ClInclude Include="..\src\autotest\legacy_files.h" />
+    <ClInclude Include="..\src\converter\ascii_text.h" />
+    <ClInclude Include="..\src\converter\convert\carmods_file.h" />
+    <ClInclude Include="..\src\converter\convert\level_file.h" />
+    <ClInclude Include="..\src\converter\convert\object_catalog.h" />
+    <ClInclude Include="..\src\converter\convert\vehicle_wheel_reference.h" />
+    <ClInclude Include="..\src\converter\convert\vehicle_data.h" />
+    <ClInclude Include="..\src\converter\convert\vehicle_definition.h" />
+    <ClInclude Include="..\src\converter\convert\game_files.h" />
+    <ClInclude Include="..\src\converter\img_archive.h" />
+    <ClInclude Include="..\src\converter\convert\handling_data.h" />
+    <ClInclude Include="..\src\converter\convert\unused_textures.h" />
+    <ClInclude Include="..\src\converter\convert\texture_hints.h" />
+    <ClInclude Include="..\src\converter\convert\upgrade_catalog.h" />
+    <ClInclude Include="..\src\converter\file_io.h" />
+    <ClInclude Include="..\src\vfs\streaming_order.h" />
+    <ClInclude Include="anim_tests.h" />
+    <ClInclude Include="audit_tests.h" />
+    <ClInclude Include="collision_tests.h" />
+    <ClInclude Include="native_tests.h" />
+    <ClInclude Include="data_tests.h" />
+    <ClInclude Include="file_io_tests.h" />
+    <ClInclude Include="effect_tests.h" />
+    <ClInclude Include="frame_rule_tests.h" />
+    <ClInclude Include="clothes_tests.h" />
+    <ClInclude Include="frame_tests.h" />
+    <ClInclude Include="engine_tests.h" />
+    <ClInclude Include="ped_tests.h" />
+    <ClInclude Include="handling_tests.h" />
+    <ClInclude Include="hook_tests.h" />
+    <ClInclude Include="..\src\core\thread_freeze.h" />
+    <ClInclude Include="mesh_tests.h" />
+    <ClInclude Include="model_tests.h" />
+    <ClInclude Include="registry_tests.h" />
+    <ClInclude Include="test_messages_tests.h" />
+    <ClInclude Include="..\src\autotest\test_messages.h" />
+    <ClInclude Include="record_tests.h" />
+    <ClInclude Include="uv_animation_tests.h" />
+    <ClInclude Include="..\src\model\uv_animation_stream.h" />
+    <ClInclude Include="render_tests.h" />
+    <ClInclude Include="test_support.h" />
+    <ClInclude Include="texture_rule_tests.h" />
+    <ClInclude Include="texture_tests.h" />
+    <ClInclude Include="ui_tests.h" />
+    <ClInclude Include="upgrade_tests.h" />
+    <ClInclude Include="resource.h" />
+    <ClInclude Include="validate_model_tests.h" />
+    <ClInclude Include="validate_support.h" />
+    <ClInclude Include="validate_tests.h" />
+    <ClInclude Include="vfs_tests.h" />
+    <ClInclude Include="..\src\clothes\clothes_texture_sizes.h" />
+    <ClInclude Include="..\src\clothes\clothes_texture.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="ResourceSystemTests.rc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClCompile Include="..\src\vfs\native_data_path.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\src\vfs\native_requirements.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

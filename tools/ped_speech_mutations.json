@@ -1,0 +1,13 @@
+{"file": "Source/SaGameCore/Private/AudioSpeech.cpp",
+ "mutations": [
+  {"name": "gen context bound 0x66", "old": "if (specific > 0x67 || voice < 0 || voice >= 0xD1) {", "new": "if (specific > 0x66 || voice < 0 || voice >= 0xD1) {"},
+  {"name": "gen 255 test on last", "old": "if (kGenSpeech[specific][voice][0] != 0xFF) {", "new": "if (kGenSpeech[specific][voice][1] != 0xFF) {"},
+  {"name": "pain voice gender swapped", "old": "(female ? 1 : 2)", "new": "(female ? 2 : 1)"},
+  {"name": "gang bank of the next voice", "old": "range.bank = kGangVoiceBanks[voice];", "new": "range.bank = kGangVoiceBanks[(voice + 1) % 0x34];"},
+  {"name": "19 tries", "old": "std::min(count, 20)", "new": "std::min(count, 19)"},
+  {"name": "memory ignores bank", "old": "if (phrase.soundId == sound && phrase.bankId == bank) {", "new": "if (phrase.soundId == sound) {"},
+  {"name": "slot start not moved", "old": "    shared.nextSpeechSlot = static_cast<std::int16_t>((slot + 1) % 5);\n    if (context >= 0", "new": "    if (context >= 0"},
+  {"name": "slot time <=", "old": "context < 0x168 && now < nextPlayTime", "new": "context < 0x168 && now <= nextPlayTime"},
+  {"name": "slot of any status 1", "old": "if (shared.slots[slot].status == AudioSpeechSlot::kFree) {", "new": "if (shared.slots[slot].status <= AudioSpeechSlot::kLoading) {"},
+  {"name": "voice wrap to max", "old": "    if (voice > voiceMax || voice < voiceMin) {\n        voice = voiceMin;", "new": "    if (voice > voiceMax || voice < voiceMin) {\n        voice = voiceMax;"}
+ ]}

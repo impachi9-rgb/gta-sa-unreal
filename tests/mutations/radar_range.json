@@ -1,0 +1,14 @@
+{"file": "Source/SaGameCore/Private/Radar.cpp",
+ "mutations": [
+  {"name": "remote mode ignored", "old": "if (!in.inVehicle || in.remoteMode) {", "new": "if (!in.inVehicle) {"},
+  {"name": "zoom value ignored", "old": "return in.radarZoomValue == 0 ? 180.0f", "new": "return true ? 180.0f"},
+  {"name": "Vortex treated as a plane", "old": "in.vehicleModel != 539", "new": "in.vehicleModel != 538"},
+  {"name": "plane branch removed", "old": "if (in.vehicleSubType == 4 &&", "new": "if (in.vehicleSubType == 99 &&"},
+  {"name": "altitude scale", "old": "in.vehicleZ * 0.005f", "new": "in.vehicleZ * 0.0051f"},
+  {"name": "plane low bound inclusive", "old": "if (height < 0.3f) {", "new": "if (height <= 0.3f) {"},
+  {"name": "plane slope", "old": "* 16.666668f + 340.0f", "new": "* 16.666666f + 340.0f"},
+  {"name": "speed z ignored", "old": "v[1] * v[1] + v[2] * v[2]", "new": "v[1] * v[1]"},
+  {"name": "speed in double", "old": "std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])", "new": "static_cast<float>(std::sqrt(static_cast<double>(v[0]) * v[0] + static_cast<double>(v[1]) * v[1] + static_cast<double>(v[2]) * v[2]))"},
+  {"name": "speed top bound inclusive", "old": "if (speed < 0.9f) {", "new": "if (speed <= 0.9f) {"},
+  {"name": "speed slope", "old": "* 283.33334f + 180.0f", "new": "* 283.3333f + 180.0f"}
+ ]}

@@ -1,0 +1,47 @@
+# Frames of the clean original for the colour and shadow bugs, one group per bug
+# (tools\capture_bug_frames.ps1 writes each group to build\original-frames\<bug>\ of the main
+# checkout). The lines are those of the port scenarios that take the same frames:
+# colour-bugs-175 (tools/colour_bugs_175_shots.txt), dawn-colours (tools/dawn_colours_shots.txt),
+# colour-survey (tools/colour_survey_scenario.txt) and ped-shadow-cj (tools/scenarios.json).
+# "bug N" starts a group; the other lines are capture_original.ps1 shot lines
+# (name x y z lookX lookY lookZ hour minute weather [flags]).
+wait 6000
+bug 175
+dt-175-up 1550 -1400 15.5 1500 -1330 60 13 49 0
+dt-175-far 1420 -1520 20 1540 -1330 70 13 49 0
+bug 176
+dt-176-street 1550 -1400 15.5 1500 -1330 17.5 14 7 0
+dt-176-west 1420 -1350 15 1500 -1330 30 14 7 0
+bug 104
+# ped-shadow-cj: -SaPedAt=1206.8,-1156.8,77.6 (heading 77.6), the follow camera ~4.2 m behind,
+# frame taken at 12:24 with effects quality 2 (High). The follow camera is approximated by a fixed
+# eye behind CJ looking 20 m ahead along his heading.
+ped-shadow-cj 1210.9 -1157.7 25.0 1187.3 -1152.5 23.6 12 24 0 player=1206.8,-1156.8,23.6,77.6 fx=2
+bug 149
+sm-house-0630-w0 527.9 -1697.7 16.65 540 -1640 24.45 6 30 0
+sm-house-0840-w0 527.9 -1697.7 16.65 540 -1640 24.45 8 40 0
+sm-house-2200-w0 527.9 -1697.7 16.65 540 -1640 24.45 22 0 0
+grove-noon 2441.00 -1662.00 26.92 2520.00 -1668.00 14.63 12 0 0
+grove-sunset 2441.00 -1662.00 26.92 2520.00 -1668.00 14.63 20 0 0
+bug 150
+road-idlewood-0840 1950 -1750 14.38 1950 -1820 13.55 8 40 0
+road-idlewood-down-0840 1950 -1750 14.38 1950 -1762 12.4 8 40 0
+road-grove-down-0840 2470 -1660 15.5 2482 -1662 13.3 8 40 0
+road-sf-doherty-0840 -2026 140 29.84 -2026 220 31.33 8 40 6
+road-lv-strip-0840 2040 1500 11.67 2040 1650 12.67 8 40 11
+road-dillimore-0840 650 -560 17.28 700 -560 21.34 8 40 14
+bug 300
+# The moon under water at 02:00: off the Santa Maria pier, eye 8 m under the surface, looking
+# south (the moon is drawn 100 m south of the camera, 15 m up).
+uw-sm-0200 310 -1960 -8 310 -2100 -3 2 0 0
+uw-sm-0200-up 310 -1960 -8 310 -2100 12 2 0 0
+# San Fierro bay: the Esplanade shore about 300 m south, at the under-water far clip.
+uw-sf-0200 -2000 1700 -8 -2000 1400 -3 2 0 0
+bug 301
+# The user's frame: CJ 876.8,-2788.7,349.9, camera 870.0,-2777.5,350.3 heading 213, 05:34.
+sunmoon-0534 870.0 -2777.5 350.3 938 -2889.5 350.3 5 34 0
+sunmoon-0534-moon 870.0 -2777.5 350.3 870 -2900 365 5 34 0
+bug 296
+# Antialiasing of car windows at night: a parked lit Admiral, the camera 8 m off its side.
+car-aa-2300 2486 -1672 15 2480 -1666 13.5 23 0 0 car=445,2480,-1666,-200,270
+car-aa-1200 2486 -1672 15 2480 -1666 13.5 12 0 0 car=445,2480,-1666,-200,270

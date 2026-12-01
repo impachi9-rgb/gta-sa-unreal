@@ -1,0 +1,25 @@
+{
+  "file": "Source/SaGameCore/Private/CarJack.cpp",
+  "mutations": [
+    {
+      "name": "path: the AT-400 is tested too",
+      "old": "    if (modelIndex == 577) { // 0x651233",
+      "new": "    if (modelIndex == 5770) { // 0x651233"
+    },
+    {
+      "name": "path: the door's own height",
+      "old": "    const LineSegment line{from, {to.x, to.y, from.z}};",
+      "new": "    const LineSegment line{from, {to.x, to.y, to.z}};"
+    },
+    {
+      "name": "path: spheres at their own height",
+      "old": "        flat.centre.z = from.z;\n",
+      "new": "\n"
+    },
+    {
+      "name": "path: the world matrix instead of its inverse",
+      "old": "    const Vector3 from = TransformPoint(inverse, pedPosition); // CVector::FromMultiply (0x59C670)",
+      "new": "    const Vector3 from = TransformPoint(vehicle, pedPosition); // CVector::FromMultiply (0x59C670)"
+    }
+  ]
+}

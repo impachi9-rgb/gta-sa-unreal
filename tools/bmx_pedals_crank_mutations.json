@@ -1,0 +1,11 @@
+{"file": "Source/SaGameCore/Private/BmxDrivingAnims.cpp",
+ "mutations": [
+  {"name": "crank decay rate", "old": "std::pow(0.97f, in.timeStepNonClipped) * b.crankAngle", "new": "std::pow(0.96f, in.timeStepNonClipped) * b.crankAngle"},
+  {"name": "hop crank target", "old": "1.5707963705062866f * hop->blendAmount", "new": "1.5707f * hop->blendAmount"},
+  {"name": "phase stored in radians", "old": "            b.crankAngle = phase;", "new": "            b.crankAngle = phase * 6.2831854820251465f;"},
+  {"name": "sprint leaves BMX_pedal's speed", "old": "if (pedal) { pedal->flags |= anim_flag::Playing; pedal->speed = rate; }", "new": "if (pedal) { pedal->flags |= anim_flag::Playing; }"},
+  {"name": "pedal angle sign", "old": "    b.pedalAngleLeft = -b.crankAngle;", "new": "    b.pedalAngleLeft = b.crankAngle;"},
+  {"name": "crank angle from time, not 0 - time", "old": "    else b.crankAngle = (0.f - pedal->currentTime / pedal->totalTime * 6.2831854820251465f);\n    for", "new": "    else b.crankAngle = -(pedal->currentTime / pedal->totalTime * 6.2831854820251465f);\n    for"},
+  {"name": "left lean crank target", "old": "std::pair{left, 3.1415927410125732f}", "new": "std::pair{left, 3.14159f}"},
+  {"name": "pedalling rate", "old": "float rate = speed * 3.f;", "new": "float rate = speed * 3.1f;"}
+ ]}

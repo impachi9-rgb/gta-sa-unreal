@@ -1,0 +1,105 @@
+{
+ "file": "Source/SaGameCore/Private/WeaponFx.cpp",
+ "mutations": [
+  {
+   "name": "matrix right without the minus one",
+   "old": "m.right.x = z0 - m.up.y * kMinusOne;",
+   "new": "m.right.x = z0 - m.up.y * kOne;"
+  },
+  {
+   "name": "matrix at.y operands swapped",
+   "old": "m.at.y = m.right.z * m.up.x - m.right.x * m.up.z;",
+   "new": "m.at.y = m.right.x * m.up.z - m.right.z * m.up.x;"
+  },
+  {
+   "name": "rifle flash on odd shots",
+   "old": "return (rifleCounter & 1u) == 0;",
+   "new": "return (rifleCounter & 1u) != 0;"
+  },
+  {
+   "name": "rifle loop threshold 49",
+   "old": ">= 50) { // 0x858978",
+   "new": ">= 49) { // 0x858978"
+  },
+  {
+   "name": "country rifle flashes",
+   "old": "case 28: case 29: case 32:",
+   "new": "case 28: case 29: case 32: case 33:"
+  },
+  {
+   "name": "gunshot range 30 m",
+   "old": "constexpr float kFlashRange2 = B(0x441C4000u);",
+   "new": "constexpr float kFlashRange2 = B(0x44610000u);"
+  },
+  {
+   "name": "gunshot local y uses right row",
+   "old": "g.point.y = (m.forward.y * d.y + m.forward.x * d.x) + m.forward.z * d.z;",
+   "new": "g.point.y = (m.right.y * d.y + m.forward.x * d.x) + m.forward.z * d.z;"
+  },
+  {
+   "name": "gunflash always",
+   "old": "g.gunflash = doGunflash;",
+   "new": "g.gunflash = doGunflash || true;"
+  },
+  {
+   "name": "entity without rw object still makes smoke",
+   "old": "        if (!hasRwObject) {",
+   "new": "        if (!hasRwObject && false) {"
+  },
+  {
+   "name": "wood red range",
+   "old": "Rand10000(world, B(0x3DF5C290u), B(0x3E051EB8u))",
+   "new": "Rand10000(world, B(0x3DF5C28Fu), B(0x3E051EB8u))"
+  },
+  {
+   "name": "wood velocity offset 1",
+   "old": "velocity.y = (static_cast<float>(world.rand() % 10000) * kRand10000 * B(0x40800000u) - B(0x40000000u)) + velocity.y;",
+   "new": "velocity.y = (static_cast<float>(world.rand() % 10000) * kRand10000 * B(0x40800000u) - B(0x3F800000u)) + velocity.y;"
+  },
+  {
+   "name": "impact sparks force 2",
+   "old": "vehfx::AddSparks(point, normal, B(0x40400000u)",
+   "new": "vehfx::AddSparks(point, normal, B(0x40000000u)"
+  },
+  {
+   "name": "metal smoke count stays 2",
+   "old": "            count = 1;\n",
+   "new": "            count = 2;\n"
+  },
+  {
+   "name": "dust grey 0.5",
+   "old": "mult.colour[0] = mult.colour[1] = mult.colour[2] = B(0x3F19999Au); // 0.6",
+   "new": "mult.colour[0] = mult.colour[1] = mult.colour[2] = B(0x3F000000u);"
+  },
+  {
+   "name": "dust velocity scale 0.4",
+   "old": "const Vector3 velocity{normal.x * B(0x3E99999Au), normal.y * B(0x3E99999Au)",
+   "new": "const Vector3 velocity{normal.x * B(0x3ECCCCCDu), normal.y * B(0x3E99999Au)"
+  },
+  {
+   "name": "dust into smoke system",
+   "old": "Add(world, vehfx::StaticSystem::Sand, point",
+   "new": "Add(world, vehfx::StaticSystem::Sand2, point"
+  },
+  {
+   "name": "impact range 160 m",
+   "old": "constexpr float kImpactRange2 = B(0x46AFC800u);",
+   "new": "constexpr float kImpactRange2 = B(0x46C80000u);"
+  },
+  {
+   "name": "wood amount not halved",
+   "old": "Ftol(static_cast<float>(amount) * B(0x3F000000u))",
+   "new": "amount"
+  },
+  {
+   "name": "particle step 0.1",
+   "old": "constexpr float kStep = B(0x3D4CCCCDu);",
+   "new": "constexpr float kStep = B(0x3DCCCCCDu);"
+  },
+  {
+   "name": "distance order changed",
+   "old": "return (dz * dz + dx * dx) + dy * dy;",
+   "new": "return (dx * dx + dy * dy) + dz * dz;"
+  }
+ ]
+}

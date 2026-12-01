@@ -1,0 +1,15 @@
+{
+  "file": "Source/SaGameCore/Private/ObjectPhysicsForces.cpp",
+  "mutations": [
+    {
+      "name": "carIdentity ignored",
+      "old": "    if (!b.car && !b.vehicle && b.carIdentity) {",
+      "new": "    if (false) {"
+    },
+    {
+      "name": "carIdentity keeps the physics id",
+      "old": "        id = b.carIdentity->worldEntity;",
+      "new": ""
+    }
+  ]
+}

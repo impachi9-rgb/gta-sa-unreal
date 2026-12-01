@@ -1,0 +1,13 @@
+{"file": "Source/SaGameCore/Private/Population.cpp",
+ "mutations": [
+  {"name": "fade-in step 15", "old": "        alpha += 16;", "new": "        alpha += 15;"},
+  {"name": "fade-out step 7", "old": "        alpha -= 8;", "new": "        alpha -= 7;"},
+  {"name": "fade-in limit 254", "old": "    if (alpha < 255) {", "new": "    if (alpha < 254) {"},
+  {"name": "keep distance 55", "old": "distance <= multiplier * inputs.generationDistMultiplier * 54.5f", "new": "distance <= multiplier * inputs.generationDistMultiplier * 55.0f"},
+  {"name": "near distance without multiplier", "old": "if (distance <= multiplier * 25.0f || ped.onScreen)", "new": "if (distance <= 25.0f || ped.onScreen)"},
+  {"name": "gang offset 25", "old": "        distance -= 30.0f;", "new": "        distance -= 25.0f;"},
+  {"name": "placement <=", "old": "if (std::sqrt(dx * dx + dy * dy) < entity.boundRadius + radius)", "new": "if (std::sqrt(dx * dx + dy * dy) <= entity.boundRadius + radius)"},
+  {"name": "placement 3D", "old": "        const float dy = point.y - entity.boundCentre.y;\n        if (std::sqrt(dx * dx + dy * dy)", "new": "        const float dy = point.y - entity.boundCentre.y;\n        const float dz = point.z - entity.boundCentre.z;\n        if (std::sqrt(dx * dx + dy * dy + dz * dz)"},
+  {"name": "faded-out ped kept", "old": "    if (ped.fadeOut && ped.alpha == 0) {\n        return false;", "new": "    if (ped.fadeOut && ped.alpha < 0) {\n        return false;"},
+  {"name": "cop wait 4000", "old": "ped.pedType == 6 ? 10000u : 4000u);\n        return true;\n    }\n    if (inputs.timeInMs", "new": "ped.pedType == 6 ? 4000u : 4000u);\n        return true;\n    }\n    if (inputs.timeInMs"}
+ ]}

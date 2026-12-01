@@ -1,0 +1,60 @@
+{
+ "file": "Source/SaGameCore/Private/StatsDisplay.cpp",
+ "mutations": [
+  {
+   "name": "the always-shown flag ignored",
+   "old": "        if (!entry.alwaysShow && !(StatExact(stats, uid) > 0.0)) {",
+   "new": "        if (entry.alwaysShow > 1 && !(StatExact(stats, uid) > 0.0)) {"
+  },
+  {
+   "name": "an int stat rounded to a float",
+   "old": "    return id >= 120 && id < 343 ? static_cast<double>(stats.ints[id - 120]) : 0.0;\n}",
+   "new": "    return id >= 120 && id < 343 ? static_cast<double>(static_cast<float>(stats.ints[id - 120])) : 0.0;\n}"
+  },
+  {
+   "name": "time seconds without the leading zero",
+   "old": "    return Format(second < 10 ? \"%d:0%d\" : \"%d:%d\", static_cast<int>(first), static_cast<int>(second));",
+   "new": "    return Format(\"%d:%d\", static_cast<int>(first), static_cast<int>(second));"
+  },
+  {
+   "name": "feet without the float rounding",
+   "old": "Format(\"%.2fft\", static_cast<double>(Single(v * static_cast<double>(3.33333325f))))",
+   "new": "Format(\"%.2fft\", v * 3.3333333333)"
+  },
+  {
+   "name": "weight in kilograms passed as an int",
+   "old": "Format(\"%dkgs\", static_cast<int>(LowHalf(kgs)))",
+   "new": "Format(\"%dkgs\", static_cast<int>(kgs))"
+  },
+  {
+   "name": "the label keeps its formatting tokens",
+   "old": "    out.label = Copy(text.Get(key.c_str()));\n    ui::StripFormattingTokens(out.label);",
+   "new": "    out.label = Copy(text.Get(key.c_str()));"
+  },
+  {
+   "name": "most killed gang by a signed comparison",
+   "old": "                    const std::uint32_t killed = static_cast<std::uint32_t>(stats.pedsKilled[t]);",
+   "new": "                    const std::uint32_t killed = stats.pedsKilled[t] > 0 ? static_cast<std::uint32_t>(stats.pedsKilled[t]) : 0u;"
+  },
+  {
+   "name": "respect rank by total minutes",
+   "old": "                    else if (h <= 1 && m < 30) rank = \"ST_PR05\";",
+   "new": "                    else if (h <= 1) rank = \"ST_PR05\";"
+  },
+  {
+   "name": "German table not applied",
+   "old": "            if (german <= 0x2A && !kGermanShown[german]) {",
+   "new": "            if (german <= 0x2A && false) {"
+  },
+  {
+   "name": "the Tec-9 shown as its own weapon",
+   "old": "                if (world.activeWeaponType == 32) index = 11;",
+   "new": ""
+  },
+  {
+   "name": "accented letters copied as they are",
+   "old": "        else if (c < 0x84) o = static_cast<std::uint8_t>(c + 0x40);",
+   "new": "        else if (c < 0x84) o = c;"
+  }
+ ]
+}

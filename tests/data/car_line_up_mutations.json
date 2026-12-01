@@ -1,0 +1,105 @@
+{
+  "file": "Source/SaGameCore/Private/CarLineUp.cpp",
+  "mutations": [
+    {
+      "name": "roof heading threshold strict",
+      "old": "if (car.up.z <= kUpsideDownZ) {",
+      "new": "if (car.up.z < kUpsideDownZ) {"
+    },
+    {
+      "name": "right doors not turned round on the roof",
+      "old": "task.door == 8 || task.door == 9 ? -static_cast<double>(kPi) : 0.0",
+      "new": "0.0"
+    },
+    {
+      "name": "align height: bias 10 instead of 11",
+      "old": "const float f = a - kCriticalBias;",
+      "new": "const float f = a - kCriticalTime;"
+    },
+    {
+      "name": "get-in height share inverted",
+      "old": "s.heightShare = !(p < a) ? 1.0f : p / a;",
+      "new": "s.heightShare = !(p < a) ? 1.0f : 1.0f - p / a;"
+    },
+    {
+      "name": "get-out height share not inverted",
+      "old": "s.heightShare = !(p < a) ? 0.0f : 1.0f - p / a;",
+      "new": "s.heightShare = !(p < a) ? 0.0f : p / a;"
+    },
+    {
+      "name": "AT-400 check dropped on opening",
+      "old": "        s.heightShare = std::fabs(CriticalBlendTime(vehicle.animGroup, id)) < kCriticalTime ? 0.0f : 1.0f;\n        if (at400) s.heightShare = 1.0f;",
+      "new": "        s.heightShare = std::fabs(CriticalBlendTime(vehicle.animGroup, id)) < kCriticalTime ? 0.0f : 1.0f;"
+    },
+    {
+      "name": "van rear doors keep the seat offset",
+      "old": "vehicle.isVan && (door == 11 || door == 9) ? 0.0f :",
+      "new": "false ? 0.0f :"
+    },
+    {
+      "name": "0x17A uses the door's offset",
+      "old": "if (anim && (anim->id == 0x17A || anim->id == 0x17B)) return 0;",
+      "new": "if (anim && anim->id == 0x7FFF) return 0;"
+    },
+    {
+      "name": "ground kept however low",
+      "old": "if (line - 0.5f > full.z) {",
+      "new": "if (line - 0.5f > full.z + 1000.0f) {"
+    },
+    {
+      "name": "ground line without the car's roll",
+      "old": "((c.z - vehicle.heightAboveRoad) + r.z * dot) + 1.0f;",
+      "new": "((c.z - vehicle.heightAboveRoad) + 0.0f * dot) + 1.0f;"
+    },
+    {
+      "name": "falling without gravity",
+      "old": "ped.moveSpeed.z - timeStep * kFallGravity;",
+      "new": "ped.moveSpeed.z - timeStep * 0.0f;"
+    },
+    {
+      "name": "height interpolated only above",
+      "old": "if (task.z > p.z || task.mode == 0) {",
+      "new": "if (task.z > p.z) {"
+    },
+    {
+      "name": "offset fade over 1000 ms",
+      "old": "share = share * kPerMs;",
+      "new": "share = share * 0.001f;"
+    },
+    {
+      "name": "rotation turns the full way",
+      "old": "ped.currentRotation = rotation - (rotation - limited) * (1.0f - share);",
+      "new": "ped.currentRotation = limited;"
+    },
+    {
+      "name": "no wrap of the heading",
+      "old": "if (rotation + kPi < limited) {",
+      "new": "if (false) {"
+    },
+    {
+      "name": "get-in slerp reversed",
+      "old": "MatrixOfQuat(SlerpOrEnds(qPed, qCar, Progress(*anim)), p);",
+      "new": "MatrixOfQuat(SlerpOrEnds(qCar, qPed, Progress(*anim)), p);"
+    },
+    {
+      "name": "seat matrix share 0.5",
+      "old": "shares.seatShare > kSeatShareOfMatrix ||",
+      "new": "shares.seatShare > 0.5f ||"
+    },
+    {
+      "name": "quat matrix: right.y sign",
+      "old": "m.right = {1.0f - (zz + yy), zw + xy, xz - yw};",
+      "new": "m.right = {1.0f - (zz + yy), xy - zw, xz - yw};"
+    },
+    {
+      "name": "upside down without the stand-still test",
+      "old": "    return canPedStepOutCar;\n}",
+      "new": "    return canPedStepOutCar || true;\n}"
+    },
+    {
+      "name": "crawl kept on the low side",
+      "old": "if (rightZ < -0.5f) flag = false;",
+      "new": "if (rightZ > 0.5f) flag = false;"
+    }
+  ]
+}

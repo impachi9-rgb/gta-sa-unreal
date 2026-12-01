@@ -1,0 +1,105 @@
+{
+ "file": "Source/SaGameCore/Private/Fx.cpp",
+ "mutations": [
+  {
+   "name": "U255 key scale",
+   "old": "case InterpKind::U255: return static_cast<float>(raw[curve][key]) * kOne256;",
+   "new": "case InterpKind::U255: return static_cast<float>(raw[curve][key]) * kOne128;"
+  },
+  {
+   "name": "interpolation fraction",
+   "old": "values[i] = (Key(i, k) - v0) * ((time - t0) / (t1 - t0)) + v0;",
+   "new": "values[i] = (Key(i, k) - v0) * ((time - t0) / t1) + v0;"
+  },
+  {
+   "name": "looped curve not wrapped",
+   "old": "time = time - static_cast<float>(Ftol(time / total)) * total;",
+   "new": "time = time - std::floor(time / total + 0.5f) * total;"
+  },
+  {
+   "name": "integral half step",
+   "old": "const float half = (key[i] - startValue) * 0.5f;",
+   "new": "const float half = (key[i] - startValue) * 0.55f;"
+  },
+  {
+   "name": "default emission rate",
+   "old": "e.count = timeStep * 10.0f;",
+   "new": "e.count = timeStep * 11.0f;"
+  },
+  {
+   "name": "I1000 load scale",
+   "old": "case InterpKind::I1000: interp.raw[i][k] = WordOf(value * 1000.0f); break;",
+   "new": "case InterpKind::I1000: interp.raw[i][k] = WordOf(value * 1024.0f); break;"
+  },
+  {
+   "name": "lod fade",
+   "old": "visibility = 1.0f - (s.cameraDistance - lodStart) / (lodEnd - lodStart);",
+   "new": "visibility = 1.0f - (s.cameraDistance - lodStart) / lodEnd;"
+  },
+  {
+   "name": "emission remainder",
+   "old": "after = after - static_cast<float>(Ftol(after));",
+   "new": "after = 0.0f;"
+  },
+  {
+   "name": "spawn time inside the step",
+   "old": "const float since = static_cast<float>(i) / systems[slot].emission[prim] * timeStep;",
+   "new": "const float since = static_cast<float>(i) / systems[slot].emission[prim];"
+  },
+  {
+   "name": "life bias",
+   "old": "p.totalLife = (lifeRand * e.lifeBias + e.life) * mult.life;",
+   "new": "p.totalLife = (lifeRand * e.lifeBias - e.life) * mult.life;"
+  },
+  {
+   "name": "direction not normalised",
+   "old": "const Vector3 in = e.direction.x <= 10.0f ? Normalised(e.direction) : p.position;",
+   "new": "const Vector3 in = e.direction.x <= 10.0f ? e.direction : p.position;"
+  },
+  {
+   "name": "friction exponent",
+   "old": "pedphys::PowDouble(v[0], timeStep * 50.0f);",
+   "new": "pedphys::PowDouble(v[0], timeStep * 40.0f);"
+  },
+  {
+   "name": "wind axis",
+   "old": "m.velocity.x = w * weather.windDir.x + m.velocity.x;",
+   "new": "m.velocity.x = w * weather.windDir.y + m.velocity.x;"
+  },
+  {
+   "name": "rotation speed second half",
+   "old": "const float v = ((r3 - r2) * (randR - 128.0f) * kOne128 + r2) * multRot;",
+   "new": "const float v = ((r3 - r2) * (randR - 127.0f) * kOne128 + r2) * multRot;"
+  },
+  {
+   "name": "bright colour alpha",
+   "old": "r.colour2[3] = ByteOf(v[4]);",
+   "new": "r.colour2[3] = ByteOf(v[3]);"
+  },
+  {
+   "name": "size bias",
+   "old": "r.sizeXBias = v[2];",
+   "new": "r.sizeXBias = v[3];"
+  },
+  {
+   "name": "culled catch-up",
+   "old": "dt = dt + 0.25f;",
+   "new": "dt = dt + 0.2f;"
+  },
+  {
+   "name": "loop restart",
+   "old": "s.currentTime = s.currentTime - end;",
+   "new": "s.currentTime = 0.0f;"
+  },
+  {
+   "name": "play and kill ignored",
+   "old": "                if (killing) {\n                    s.killStatus = 2;\n                }",
+   "new": "                if (killing) {\n                    s.killStatus = 0;\n                }"
+  },
+  {
+   "name": "cull distance inclusive",
+   "old": "if (!(s.cameraDistance < cull)) {",
+   "new": "if (!(s.cameraDistance <= cull)) {"
+  }
+ ]
+}

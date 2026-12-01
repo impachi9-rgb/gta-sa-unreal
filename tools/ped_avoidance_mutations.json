@@ -1,0 +1,75 @@
+{
+ "file": "Source/SaGameCore/Private/PedGeometry.cpp",
+ "mutations": [
+  {
+   "name": "corner grows max by radius on the other side",
+   "old": "const float maxX = radius + hi.x, maxY = radius + hi.y",
+   "new": "const float maxX = hi.x - radius, maxY = radius + hi.y"
+  },
+  {
+   "name": "principal axis test >= instead of >",
+   "old": "if (weightX > weightY && weightX > weightZ) {",
+   "new": "if (weightX >= weightY && weightX > weightZ) {"
+  },
+  {
+   "name": "corner side offset sign",
+   "old": "const float sideX = across * dir.y, sideY = -dir.x * across;",
+   "new": "const float sideX = across * dir.y, sideY = dir.x * across;"
+  },
+  {
+   "name": "centre sum order",
+   "old": "    c.x = corners[1].x + c.x;\n    c.y = corners[1].y + c.y;\n    c.x = corners[2].x + c.x;",
+   "new": "    c.x = corners[2].x + c.x;\n    c.y = corners[1].y + c.y;\n    c.x = corners[1].x + c.x;"
+  },
+  {
+   "name": "hit side default",
+   "old": "    return 0;\n}\n\n// 0x5F3AC0.",
+   "new": "    return 1;\n}\n\n// 0x5F3AC0."
+  },
+  {
+   "name": "closest point skips the segment end",
+   "old": "if (t < 0.0f || std::isnan(t) || !(t <= length)) {",
+   "new": "if (t < 0.0f || std::isnan(t) || !(t < length)) {"
+  },
+  {
+   "name": "sphere scale",
+   "old": "out.radius = std::sqrt(farthest) * kSphereScale;",
+   "new": "out.radius = std::sqrt(farthest * kSphereScale);"
+  },
+  {
+   "name": "line of sight parallel limit",
+   "old": "if (along > kRayParallel) {\n                    const float k = -1.0f / along * ds;\n                    t =",
+   "new": "if (along >= 0.0f) {\n                    const float k = -1.0f / along * ds;\n                    t ="
+  },
+  {
+   "name": "route edge band",
+   "old": "const std::int32_t sideF = df <= kPlaneEdge ? (-kPlaneEdge <= df ? 0 : -1) : 1;",
+   "new": "const std::int32_t sideF = df < kPlaneEdge ? (-kPlaneEdge <= df ? 0 : -1) : 1;"
+  },
+  {
+   "name": "route right side walks the other way",
+   "old": "index = (index + 1) & 3;",
+   "new": "index = (index + 3) & 3;"
+  },
+  {
+   "name": "same-way ped blocks",
+   "old": "if (hit.ped && hit.moveState != 1 &&",
+   "new": "if (hit.ped && hit.moveState != 4 &&"
+  },
+  {
+   "name": "blocker radius comparison",
+   "old": "return l.blocker.boundRadius < r.blocker.boundRadius ? 1 : 2;",
+   "new": "return l.blocker.boundRadius <= r.blocker.boundRadius ? 1 : 2;"
+  },
+  {
+   "name": "first corner kept",
+   "old": "if (sideOf(from) == sideOf(route.points[1])) {",
+   "new": "if (sideOf(from) != sideOf(route.points[1])) {"
+  },
+  {
+   "name": "plane distance sum order",
+   "old": "a = n.z * f.z + f.y * n.y + n.x * f.x + d;",
+   "new": "a = n.x * f.x + (f.y * n.y + d);"
+  }
+ ]
+}

@@ -1,0 +1,122 @@
+#include "registry/level_file.h"
+
+#include "core/file.h"
+#include "core/log.h"
+#include "core/module.h"
+#include "registry/level_path.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <system_error>
+#include <vector>
+
+namespace registry {
+namespace {
+
+std::vector<std::string> SplitLines(const std::vector<uint8_t>& bytes) {
+    std::vector<std::string> lines;
+    std::string line;
+    for (uint8_t byte : bytes) {
+        if (byte == '\n') {
+            lines.push_back(line);
+            line.clear();
+        } else if (byte != '\r') {
+            line += static_cast<char>(byte);
+        }
+    }
+    if (!line.empty()) {
+        lines.push_back(line);
+    }
+    return lines;
+}
+
+// The IMG line of the cutscene models is dropped when the content provides
+// them and models loaded by name come from the virtual file system, so the
+// game never opens that archive.
+bool ReplacedImage(const Content& content, const std::string& line) {
+    constexpr char kImage[] = "IMG ";
+    constexpr char kCutsceneImage[] = "MODELS\\CUTSCENE.IMG";
+    constexpr char kCutsceneModels[] = "cutscene/models/";
+    if (!NamedModelsServed() || line.compare(0, sizeof(kImage) - 1, kImage) != 0) {
+        return false;
+    }
+    std::string path = line.substr(sizeof(kImage) - 1);
+    std::replace(path.begin(), path.end(), '/', '\\');
+    if (_stricmp(path.c_str(), kCutsceneImage) != 0) {
+        return false;
+    }
+    for (const Asset& asset : content.assets.Assets()) {
+        if (asset.loadedByName && asset.key.compare(0, sizeof(kCutsceneModels) - 1,
+                                                    kCutsceneModels) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool WriteText(const std::wstring& path, const std::string& text) {
+    std::error_code code;
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), code);
+    FILE* file = _wfopen(path.c_str(), L"wb");
+    if (!file) {
+        return false;
+    }
+    const bool written = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+    return std::fclose(file) == 0 && written;
+}
+
+}  // namespace
+
+bool WriteLevelFile(const Content& content, const char* name, std::string& relativePath) {
+    const std::string levelFile = std::string("maps/") + name;
+    const vfs::FileEntry* source = content.files.Find(levelFile);
+    std::vector<uint8_t> bytes;
+    if (!source || !core::ReadWholeFile(source->physical, bytes)) {
+        core::Log("registry: required %s is missing or unreadable", levelFile.c_str());
+        return false;
+    }
+    std::string text;
+    size_t resolved = 0;
+    for (const std::string& line : SplitLines(bytes)) {
+        if (ReplacedImage(content, line)) {
+            core::Log("registry: %s: %s dropped; the cutscene models come from the content",
+                      levelFile.c_str(), line.c_str());
+            continue;
+        }
+        const size_t start = LevelPathStart(line);
+        const bool bounded = LevelPathBounded(line);
+        std::string out = line;
+        if (start != std::string::npos && line.find('/', start) != std::string::npos) {
+            std::string relative;
+            if (!ResolveLevelPath(content, line.substr(start), name, resolved, relative, bounded)) {
+                core::Log("registry: %s: %s names a file no layer provides; the game reads "
+                          "data\\%s",
+                          levelFile.c_str(), line.c_str(), name);
+                return false;
+            }
+            out = line.substr(0, start) + relative;
+            ++resolved;
+        }
+        if (bounded && start != std::string::npos &&
+            !LevelPathFits(out.substr(start))) {
+            core::Log("registry: %s: level path exceeds the native filename buffer",
+                      levelFile.c_str());
+            return false;
+        }
+        text += out + "\r\n";
+    }
+    const std::wstring target = content.cacheDirectory + L"\\" + core::Widen(name);
+    if (!WriteText(target, text)) {
+        core::Log("registry: cannot write %s", core::Narrow(target).c_str());
+        return false;
+    }
+    relativePath = "cache\\" + std::string(name);
+    core::Log("registry: level file %s from %s (%s), %u paths resolved", relativePath.c_str(),
+              levelFile.c_str(), content.files.Layers()[source->layer].name.c_str(),
+              static_cast<unsigned>(resolved));
+    return true;
+}
+
+}  // namespace registry

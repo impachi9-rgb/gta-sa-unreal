@@ -1,0 +1,9 @@
+# Bug 273: the Idlewood Pay'n'Spray (sprLAe, door at 2071.5, -1831.4). Start 2082, -1831.4,
+# heading 90 (west); the cheats give money and two stars first, then drive in and stop inside.
+0 -
+4000 W
+5800 S
+7200 -
+# Bug 294: reverse out once the door is up again, so the camera comes back to the car.
+14000 S
+17500 -

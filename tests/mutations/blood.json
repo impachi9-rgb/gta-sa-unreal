@@ -1,0 +1,23 @@
+{
+ "file": "Source/SaGameCore/Private/Blood.cpp",
+ "mutations": [
+  {"name": "blood range 25 m", "old": "> B(0x441C4000u)) { // 0x85A6E8", "new": ">= 600.0f) { // 0x85A6E8"},
+  {"name": "particle size rand", "old": "mult.size = RandUnit(world) * B(0x3E99999Au) + B(0x3F333333u);", "new": "mult.size = RandUnit(world) * B(0x3E99999Au) + 0.75f;"},
+  {"name": "velocity spread", "old": "velocity.y = (r + r - kOne) + velocity.y;", "new": "velocity.y = (r - kOne) + velocity.y;"},
+  {"name": "stain one metre up", "old": "at.z = at.z + kOne;", "new": "at.z = at.z + 0.5f;"},
+  {"name": "stain phase", "old": "if (which != 5 && which != 2) {", "new": "if (which != 5 && which != 3) {"},
+  {"name": "stain life", "old": "(which == 5 ? 2000 : 8000)", "new": "(which == 5 ? 2000 : 7000)"},
+  {"name": "replace the newest", "old": "s.creationTime < oldest) {", "new": "s.creationTime <= oldest) {"},
+  {"name": "small stain limit", "old": "const float limit = B(0x3E800000u);", "new": "const float limit = 0.3f;"},
+  {"name": "fade starts at half life", "old": "const std::uint32_t full = (s.lifeTime * 3u) >> 2;", "new": "const std::uint32_t full = s.lifeTime >> 1;"},
+  {"name": "fade colour order", "old": "store.green = static_cast<std::uint8_t>(Ftol(static_cast<float>(s.green) * f));", "new": "store.green = static_cast<std::uint8_t>(Ftol(static_cast<float>(s.blue) * f));"},
+  {"name": "no free on failed store", "old": "if (stored.Store(store, camera, timeInMilliseconds) || s.type == 8) {", "new": "if (stored.Store(store, camera, timeInMilliseconds) || true) {"},
+  {"name": "distance fade start", "old": "const float start = draw * B(0x3F400000u);", "new": "const float start = draw * 0.8f;"},
+  {"name": "out of range is stored", "old": "return draw == 0.0f;\n    }\n    if (draw == 0.0f) {", "new": "return true;\n    }\n    if (draw == 0.0f) {"},
+  {"name": "keep tolerance", "old": "const float close = B(0x3D4CCCCDu);", "new": "const float close = 0.1f;"},
+  {"name": "keep ignores axes", "old": "shadow.frontY == s.shadow.frontY && shadow.sideX == s.shadow.sideX &&", "new": "shadow.sideX == s.shadow.sideX &&"},
+  {"name": "keep updates position", "old": "            s.shadow.type = shadow.type;\n            s.shadow.texture = shadow.texture;", "new": "            s.shadow.type = shadow.type;\n            s.shadow.position = shadow.position;\n            s.shadow.texture = shadow.texture;"},
+  {"name": "full static list fails", "old": "return true; // 0x70BB6B", "new": "return false; // 0x70BB6B"},
+  {"name": "temporary lives 4 s", "old": "s.time + 5000u < timeInMilliseconds", "new": "s.time + 4000u < timeInMilliseconds"}
+ ]
+}

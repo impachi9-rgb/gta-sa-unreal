@@ -1,0 +1,33 @@
+{
+  "file": "Source/SaGameCore/Private/AudioAreaWeapon.cpp",
+  "mutations": [
+    {"name": "flamethrower ignition sound 0x52", "old": "AudioFlameThrowerSounds(calls, 0x53, 0x1A, event, -14.f, 1.f);", "new": "AudioFlameThrowerSounds(calls, 0x52, 0x1A, event, -14.f, 1.f);"},
+    {"name": "flamethrower 12 dB down", "old": "AudioFlameThrowerSounds(calls, 0x53, 0x1A, event, -14.f, 1.f);", "new": "AudioFlameThrowerSounds(calls, 0x53, 0x1A, event, -12.f, 1.f);"},
+    {"name": "flamethrower restarts while its loop plays", "old": "        if (state.flameThrowerLastPlayedTimeMs == 0) {\n            AudioFlameThrowerSounds", "new": "        if (true) {\n            AudioFlameThrowerSounds"},
+    {"name": "spraycan sound 0x1D", "old": "AudioWeaponLoopSound(calls, 0x1C, event, -20.f, 1.f, 3);", "new": "AudioWeaponLoopSound(calls, 0x1D, event, -20.f, 1.f, 3);"},
+    {"name": "extinguisher at full pitch", "old": "AudioWeaponLoopSound(calls, 9, event, -20.f, 0.7937f, 4);", "new": "AudioWeaponLoopSound(calls, 9, event, -20.f, 1.f, 4);"},
+    {"name": "extinguisher in the spraycan category", "old": "AudioWeaponLoopSound(calls, 9, event, -20.f, 0.7937f, 4);", "new": "AudioWeaponLoopSound(calls, 9, event, -20.f, 0.7937f, 3);"},
+    {"name": "extinguisher time not renewed", "old": "        state.extinguisherLastPlayedTimeMs = nowMs;\n", "new": "        if (state.extinguisherLastPlayedTimeMs == 0) { state.extinguisherLastPlayedTimeMs = nowMs; }\n"},
+    {"name": "ignition without the 6 dB", "old": "s.volume = volume - 6.f;", "new": "s.volume = volume;"},
+    {"name": "ignition without frequency variance", "old": "s.speedVariance = 0.02f;", "new": "s.speedVariance = 0.f;"},
+    {"name": "flame loop roll-off 1", "old": "s.rollOff = 2.f;", "new": "s.rollOff = 1.f;"},
+    {"name": "flame loop at the shot's speed", "old": "s.speed = speed * 0.7937f;", "new": "s.speed = speed;"},
+    {"name": "flame loop without its category", "old": "        s.event = 2;\n", "new": ""},
+    {"name": "flame loop plays without its bank", "old": "    if (!calls.IsSoundBankLoaded(kBankFlameLoop, kSlotFlameLoop)) {\n        calls.LoadSoundBank(kBankFlameLoop, kSlotFlameLoop);\n        return;\n    }", "new": "    if (!calls.IsSoundBankLoaded(kBankFlameLoop, kSlotFlameLoop)) {\n        calls.LoadSoundBank(kBankFlameLoop, kSlotFlameLoop);\n    }"},
+    {"name": "weapon bank loaded during the loading tune", "old": "    if (!calls.IsLoadingTuneActive()) {\n        calls.LoadSoundBank(kBankWeapons, kSlotWeaponGen);", "new": "    calls.IsLoadingTuneActive();\n    {\n        calls.LoadSoundBank(kBankWeapons, kSlotWeaponGen);"},
+    {"name": "loop sound flags 0x84", "old": "s.flags = 0xA4;", "new": "s.flags = 0x84;"},
+    {"name": "idle gas loop sound 11", "old": "s.soundId = 10;", "new": "s.soundId = 11;"},
+    {"name": "idle gas loop at the fire volume", "old": "s.volume = calls.DefaultVolume(kEventFlameIdle);", "new": "s.volume = calls.DefaultVolume(kEventWeaponFire);"},
+    {"name": "idle gas loop restarted every service", "old": "    if (state.flameThrowerIdleGasLoop != 0) {\n        return;\n    }", "new": ""},
+    {"name": "idle gas loop also in a vehicle", "old": "in.hasPed && !in.inVehicle && !in.swimming", "new": "in.hasPed && !in.swimming"},
+    {"name": "idle gas loop also while swimming", "old": "in.hasPed && !in.inVehicle && !in.swimming", "new": "in.hasPed && !in.inVehicle"},
+    {"name": "finished idle loop not forgotten", "old": "    if (position < 0) {\n        if (position == -1 && sound == state.flameThrowerIdleGasLoop) {", "new": "    if (position < 0) {\n        if (false) {"},
+    {"name": "loops stop at exactly 300 ms", "old": "constexpr std::uint32_t kLoopTimeoutMs = 300;", "new": "constexpr std::uint32_t kLoopTimeoutMs = 299;"},
+    {"name": "flame loop fades to the shot volume less 12", "old": "calls.DefaultVolume(kEventWeaponFire) - 14.f;", "new": "calls.DefaultVolume(kEventWeaponFire) - 12.f;"},
+    {"name": "flame loop fades in 3 dB a frame", "old": "const float raised = volume + 2.f;", "new": "const float raised = volume + 3.f;"},
+    {"name": "flame loop fade not capped", "old": "volume = raised < target ? raised : target;", "new": "volume = raised;"},
+    {"name": "extinguisher pitch rises 0.02", "old": "const float raised = speed + 0.01f;", "new": "const float raised = speed + 0.02f;"},
+    {"name": "spraycan time kept after the stop", "old": "            state.spraycanLastPlayedTimeMs = 0;\n", "new": ""},
+    {"name": "timeout compared signed", "old": "if (state.flameThrowerLastPlayedTimeMs + kLoopTimeoutMs < nowMs) {", "new": "if (static_cast<std::int32_t>(state.flameThrowerLastPlayedTimeMs + kLoopTimeoutMs) < static_cast<std::int32_t>(nowMs)) {"}
+  ]
+}

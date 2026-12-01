@@ -1,0 +1,5 @@
+# Bug 78: accelerate straight for 5 s, then hold W against what was hit (a car placed ahead with
+# -SaCarJackCarAt), then release. With -SaVehicleAt / -SaVehicleHeading the start is the caller's.
+0 -
+1000 W
+9000 -

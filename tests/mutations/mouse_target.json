@@ -1,0 +1,8 @@
+{"file": "Source/SaGameCore/Private/MouseTarget.cpp",
+ "mutations": [
+  {"name": "the target is kept 2 s", "old": "state.keepUntil = in.timeInMilliseconds + 1000u;", "new": "state.keepUntil = in.timeInMilliseconds + 2000u;"},
+  {"name": "the player can be his own target", "old": "hit >= 0 && hit != in.player && world.IsAlive(hit)", "new": "hit >= 0 && world.IsAlive(hit)"},
+  {"name": "the size starts at 5 m", "old": "float size = std::sqrt(d.z * d.z + d.y * d.y + d.x * d.x) - 10.0f;", "new": "float size = std::sqrt(d.z * d.z + d.y * d.y + d.x * d.x) - 5.0f;"},
+  {"name": "all vertices opaque", "old": "t.argb = {0xFF000000u | rgb, rgb, rgb};", "new": "t.argb = {0xFF000000u | rgb, 0xFF000000u | rgb, 0xFF000000u | rgb};"},
+  {"name": "the expiry test is <=", "old": "state.keepUntil < in.timeInMilliseconds", "new": "state.keepUntil <= in.timeInMilliseconds"}
+ ]}

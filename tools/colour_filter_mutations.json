@@ -1,0 +1,50 @@
+{
+ "file": "Source/SaGameCore/Private/ColourFilter.cpp",
+ "mutations": [
+  {
+   "name": "step x2",
+   "old": "    const float step = inputs.timeStep * tuning.changeRate;",
+   "new": "    const float step = inputs.timeStep * tuning.changeRate * 2.0f;"
+  },
+  {
+   "name": "cap +0.01",
+   "old": "    if (state.smoothed > tuning.baseCap) {",
+   "new": "    if (state.smoothed > tuning.baseCap + 0.01f) {"
+  },
+  {
+   "name": "no step: lighting taken at once",
+   "old": "    if (difference < step) {",
+   "new": "    if (difference < step * 1000.0f) {"
+  },
+  {
+   "name": "strength x0.9",
+   "old": "/ tuning.baseCap) * tuning.baseMult + 1.0;",
+   "new": "/ tuning.baseCap) * tuning.baseMult * 0.9 + 1.0;"
+  },
+  {
+   "name": "rounding instead of truncation",
+   "old": "    return static_cast<std::uint8_t>(static_cast<std::int32_t>(scaled));",
+   "new": "    return static_cast<std::uint8_t>(static_cast<std::int32_t>(scaled + 0.5));"
+  },
+  {
+   "name": "factor in float",
+   "old": "    const double first = kPass1Mult * factor;",
+   "new": "    const double first = static_cast<float>(kPass1Mult * static_cast<float>(factor * 1.0000001));"
+  },
+  {
+   "name": "pass 2 not scaled",
+   "old": "    const double second = factor * kPass2Mult;",
+   "new": "    const double second = 1.0;"
+  },
+  {
+   "name": "stream.ini keys case-sensitive",
+   "old": "        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) {",
+   "new": "        if (a[i] != b[i]) {"
+  },
+  {
+   "name": "basemult ignored",
+   "old": "            tuning.baseMult = number;",
+   "new": "            (void)number;"
+  }
+ ]
+}

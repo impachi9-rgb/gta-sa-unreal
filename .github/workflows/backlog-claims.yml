@@ -1,0 +1,100 @@
+# /claim and /unclaim on backlog issues (docs/backlog.md).
+#   /claim    on an unassigned issue labelled `free`: assigns the commenter, `free` -> `claimed`,
+#             and replies with the rules and the 7-day window. The assignee saying /claim again
+#             renews the window (any comment of theirs does too, see backlog-stale.yml).
+#   /unclaim  by the assignee or a maintainer: unassigns, `claimed` -> `free`.
+# Runs are serialised per issue, so two people claiming at once cannot both win.
+name: Backlog claims
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: claim-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  claim:
+    if: >-
+      !github.event.issue.pull_request &&
+      github.event.comment.user.type != 'Bot' &&
+      (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/unclaim'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const DAYS = 7;
+            const { owner, repo } = context.repo;
+            const number = context.issue.number;
+            const user = context.payload.comment.user.login;
+            const command = context.payload.comment.body.trim().split(/\s+/)[0];
+            const maintainer = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(context.payload.comment.author_association);
+            // Read the issue afresh: the event payload may predate a claim that just ran.
+            const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number: number });
+            const labels = issue.labels.map(l => typeof l === 'string' ? l : l.name);
+            const assignees = issue.assignees.map(a => a.login);
+            const reply = body => github.rest.issues.createComment({ owner, repo, issue_number: number, body });
+            const backlog = `https://github.com/${owner}/${repo}/blob/main/docs/backlog.md`;
+            const until = new Date(Date.now() + DAYS * 864e5).toISOString().slice(0, 10);
+
+            if (issue.state !== 'open') {
+              await reply(`@${user} this issue is closed; pick an open one labelled \`free\`.`);
+              return;
+            }
+
+            if (command === '/claim') {
+              if (assignees.includes(user)) {
+                await reply(`@${user} your claim is renewed until ${until} (UTC).`);
+                return;
+              }
+              if (assignees.length) {
+                await reply(`@${user} this issue is already claimed by @${assignees.join(', @')}. ` +
+                            `Pick another issue labelled \`free\`; a claim with no activity for ${DAYS} days is released automatically.`);
+                return;
+              }
+              if (!labels.includes('free')) {
+                await reply(`@${user} this issue is not labelled \`free\`, so it cannot be claimed ` +
+                            `(it may be in review or not ready). See [the backlog rules](${backlog}).`);
+                return;
+              }
+              // Anyone who commented on an issue can be assigned to it, so the commenter qualifies.
+              const { data: after } = await github.rest.issues.addAssignees({ owner, repo, issue_number: number, assignees: [user] });
+              if (!after.assignees.some(a => a.login === user)) {
+                await reply(`@${user} GitHub did not accept you as an assignee; a maintainer will look at it.`);
+                core.setFailed(`could not assign ${user}`);
+                return;
+              }
+              await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name: 'free' }).catch(() => {});
+              await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: ['claimed'] });
+              await reply([
+                `@${user} it is yours until **${until}** (UTC). Rules ([details](${backlog})):`,
+                '',
+                `- Your comments here, commits on a linked PR or an open PR with \`Closes #${number}\` keep the claim alive; ` +
+                `after ${DAYS} days with none of these it is released automatically. \`/claim\` again renews it.`,
+                '- Port from `gta_sa.exe` itself: cite each function\'s address, prove it with an oracle bit for bit (AGENTS.md).',
+                `- Open the PR with \`Closes #${number}\` and fill the template's \`Model:\` line (the model and its effort).`,
+                '- Changed your mind? Comment `/unclaim` so someone else can take it.',
+              ].join('\n'));
+              return;
+            }
+
+            // /unclaim
+            if (!assignees.length) {
+              await reply(`@${user} nobody has claimed this issue.`);
+              return;
+            }
+            if (!assignees.includes(user) && !maintainer) {
+              await reply(`@${user} only the assignee (@${assignees.join(', @')}) or a maintainer can release this claim.`);
+              return;
+            }
+            await github.rest.issues.removeAssignees({ owner, repo, issue_number: number, assignees });
+            await github.rest.issues.removeLabel({ owner, repo, issue_number: number, name: 'claimed' }).catch(() => {});
+            if (!labels.includes('in review')) {
+              await github.rest.issues.addLabels({ owner, repo, issue_number: number, labels: ['free'] });
+            }
+            await reply(`Released by @${user}; the issue is \`free\` again. Comment \`/claim\` to take it.`);

@@ -1,0 +1,55 @@
+{
+  "file": "Source/SaGameCore/Private/AnimManagerClump.cpp",
+  "mutations": [
+    {
+      "name": "named: first match wins",
+      "old": "        if (a.hierarchy && a.hierarchy == &hierarchy) { // 0x4D446A: the last one in the list wins\n            running = &a;",
+      "new": "        if (a.hierarchy && a.hierarchy == &hierarchy) { // 0x4D446A: the last one in the list wins\n            running = running ? running : &a;"
+    },
+    {
+      "name": "named: partial kind not compared",
+      "old": "        if (a.HasFlag(kAnimPartial) != partial) {\n            continue;\n        }\n        if (NotGreaterThanZero(a.blendAmount)) {\n            a.blendDelta = -1.0f;\n        } else {\n            const float delta = -(a.blendAmount * blendDelta);\n            // 0x4D44A8",
+      "new": "        if (false) {\n            continue;\n        }\n        if (NotGreaterThanZero(a.blendAmount)) {\n            a.blendDelta = -1.0f;\n        } else {\n            const float delta = -(a.blendAmount * blendDelta);\n            // 0x4D44A8"
+    },
+    {
+      "name": "named: same block includes ped",
+      "old": "                a.hierarchy->animBlockId != 0;",
+      "new": "                true;"
+    },
+    {
+      "name": "named: same block ignored",
+      "old": "            if (delta < a.blendDelta || !partial || sameBlock) {",
+      "new": "            if (delta < a.blendDelta || !partial || (sameBlock && false)) {"
+    },
+    {
+      "name": "named: <= instead of <",
+      "old": "            if (delta < a.blendDelta || !partial || sameBlock) {",
+      "new": "            if (delta <= a.blendDelta || !partial || sameBlock) {"
+    },
+    {
+      "name": "named: no -0.05 cap",
+      "old": "                a.blendDelta = -0.05f < delta ? -0.05f : delta; // min(-0.05, delta), NaN kept\n            }\n        }\n        a.flags = static_cast<std::uint16_t>(a.flags | kAnimBlendAutoRemove);\n        fadeOthers = true;\n    }\n    if (running) {\n        running->blendDelta = (1.0f - running->blendAmount) * blendDelta;\n        if (running->currentTime == running->hierarchy->totalTime) {\n            running->Start(0.0f);\n        }\n        return running;\n    }\n    // new",
+      "new": "                a.blendDelta = delta;\n            }\n        }\n        a.flags = static_cast<std::uint16_t>(a.flags | kAnimBlendAutoRemove);\n        fadeOthers = true;\n    }\n    if (running) {\n        running->blendDelta = (1.0f - running->blendAmount) * blendDelta;\n        if (running->currentTime == running->hierarchy->totalTime) {\n            running->Start(0.0f);\n        }\n        return running;\n    }\n    // new"
+    },
+    {
+      "name": "named: running clip not restarted",
+      "old": "        if (running->currentTime == running->hierarchy->totalTime) {\n            running->Start(0.0f);\n        }\n        return running;\n    }\n    // new",
+      "new": "        return running;\n    }\n    // new"
+    },
+    {
+      "name": "named: block not referenced",
+      "old": "    association.flags = static_cast<std::uint16_t>(flags | kAnimBlockReferenced);",
+      "new": "    association.flags = flags;"
+    },
+    {
+      "name": "named: new clip at full blend over faded ones",
+      "old": "    if (fadeOthers || partial) {\n        association.blendAmount = 0.0f;",
+      "new": "    if (partial) {\n        association.blendAmount = 0.0f;"
+    },
+    {
+      "name": "named: zero-blend others not stopped",
+      "old": "        if (NotGreaterThanZero(a.blendAmount)) {\n            a.blendDelta = -1.0f;\n        } else {\n            const float delta = -(a.blendAmount * blendDelta);\n            // 0x4D44A8",
+      "new": "        if (false) {\n            a.blendDelta = -1.0f;\n        } else {\n            const float delta = -(a.blendAmount * blendDelta);\n            // 0x4D44A8"
+    }
+  ]
+}

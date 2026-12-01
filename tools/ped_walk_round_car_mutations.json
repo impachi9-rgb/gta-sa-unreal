@@ -1,0 +1,25 @@
+{
+ "file": "Source/SaGameCore/Private/PedWalkRoundCar.cpp",
+ "mutations": [
+  {
+   "name": "door gap",
+   "old": "constexpr float kDoorPlaneGap = 0.05f;",
+   "new": "constexpr float kDoorPlaneGap = 0.1f;"
+  },
+  {
+   "name": "big car radius",
+   "old": "constexpr float kBigCarRadius = 0.7f;",
+   "new": "constexpr float kBigCarRadius = 0.35f;"
+  },
+  {
+   "name": "big car repeats the ped point",
+   "old": "        route.Add(pedSurface);\n        for",
+   "new": "        for"
+  },
+  {
+   "name": "side plane sum order",
+   "old": "const float outside = n.x * p.x + n.y * p.y + n.z * p.z + planes.d[static_cast<std::size_t>(side)];",
+   "new": "const float outside = n.x * p.x + (n.y * p.y + planes.d[static_cast<std::size_t>(side)]);"
+  }
+ ]
+}

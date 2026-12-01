@@ -1,0 +1,50 @@
+{
+  "file": "Source/SaGameCore/Private/PadQueries.cpp",
+  "mutations": [
+    {
+      "name": "cycle down in every layout",
+      "old": "    return Mode(*this) == 1 && JustDown(newState.dPadDown, oldState.dPadDown);",
+      "new": "    return JustDown(newState.dPadDown, oldState.dPadDown);"
+    },
+    {
+      "name": "cycle up reads select in layout 1",
+      "old": "    case 1:\n        return JustDown(newState.dPadUp, oldState.dPadUp);\n    default:\n        return false;\n    }\n}\n\nbool PadInput::CycleCameraModeDownJustDown",
+      "new": "    case 1:\n        return JustDown(newState.select, oldState.select);\n    default:\n        return false;\n    }\n}\n\nbool PadInput::CycleCameraModeDownJustDown"
+    },
+    {
+      "name": "cycle up held, not its edge",
+      "old": "    case 0: case 2: case 3:\n        return JustDown(newState.select, oldState.select);\n    case 1:\n        return JustDown(newState.dPadUp, oldState.dPadUp);\n    default:\n        return false;\n    }\n}\n\nbool PadInput::CycleCameraModeDownJustDown",
+      "new": "    case 0: case 2: case 3:\n        return newState.select != 0;\n    case 1:\n        return JustDown(newState.dPadUp, oldState.dPadUp);\n    default:\n        return false;\n    }\n}\n\nbool PadInput::CycleCameraModeDownJustDown"
+    },
+    {
+      "name": "left shoulder 1 never fires",
+      "old": "        return leftShoulder ? circle + newState.leftShoulder1 : circle;",
+      "new": "        return leftShoulder ? circle : circle;"
+    },
+    {
+      "name": "an attached ped does not fire with left shoulder 1",
+      "old": "(ped.useGunTask || ped.gangDrivebyTask || ped.attached)",
+      "new": "(ped.useGunTask || ped.gangDrivebyTask)"
+    },
+    {
+      "name": "bDisablePlayerFireWeaponWithL1 ignored",
+      "old": "    return fires && !pad.disablePlayerFireWeaponWithL1;",
+      "new": "    return fires && (pad.disablePlayerFireWeaponWithL1 || true);"
+    },
+    {
+      "name": "bDisablePlayerFireWeapon ignored by the edge",
+      "old": "bool PadInput::WeaponJustDown(const WeaponPed& ped) const {\n    if (disablePlayerControls != 0 || disablePlayerFireWeapon) {",
+      "new": "bool PadInput::WeaponJustDown(const WeaponPed& ped) const {\n    if (disablePlayerControls != 0) {"
+    },
+    {
+      "name": "left shoulder 1 held counts as its edge",
+      "old": "            || (leftShoulder && JustDown(newState.leftShoulder1, oldState.leftShoulder1));",
+      "new": "            || (leftShoulder && newState.leftShoulder1 != 0);"
+    },
+    {
+      "name": "layout 3 fires with circle",
+      "old": "    case 3: return newState.rightShoulder1;\n    default: return 0;",
+      "new": "    case 3: return newState.buttonCircle;\n    default: return 0;"
+    }
+  ]
+}

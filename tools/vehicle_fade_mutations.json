@@ -1,0 +1,60 @@
+{
+ "file": "Source/SaGameCore/Private/VehicleFade.cpp",
+ "mutations": [
+  {
+   "name": "fade-in step 15",
+   "old": "        alpha += 16;",
+   "new": "        alpha += 15;"
+  },
+  {
+   "name": "fade-out step 7",
+   "old": "        alpha -= 8;",
+   "new": "        alpha -= 7;"
+  },
+  {
+   "name": "fade-in limit 254",
+   "old": "    if (alpha < 255) {",
+   "new": "    if (alpha < 254) {"
+  },
+  {
+   "name": "faded-out car kept",
+   "old": "    if (fade.fadeOut && fade.alpha == 0) {",
+   "new": "    if (fade.fadeOut && fade.alpha < 0) {"
+  },
+  {
+   "name": "removal compare <=",
+   "old": "    if (!(limit < distance)) {",
+   "new": "    if (!(limit <= distance)) {"
+  },
+  {
+   "name": "no 1/170 rounding",
+   "old": "    const float limit = larger * removalDistance * std::bit_cast<float>(0x3BC0C0C1u);",
+   "new": "    const float limit = removalDistance * (larger / 170.0f);"
+  },
+  {
+   "name": "extended range ignored",
+   "old": "    const float larger = 170.0f < extended ? extended : 170.0f;",
+   "new": "    const float larger = extended * 0.0f + 170.0f;"
+  },
+  {
+   "name": "off screen fades too",
+   "old": "    return onScreen ? CarRemoval::FadeOut : CarRemoval::Remove;",
+   "new": "    return onScreen || !onScreen ? CarRemoval::FadeOut : CarRemoval::Remove;"
+  },
+  {
+   "name": "3D distance",
+   "old": "    const float distance = std::sqrt(dx * dx + dy * dy);",
+   "new": "    const float dz = carPosition.z - playerCentre.z + 1.0f;\n    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);"
+  },
+  {
+   "name": "LOD distance without doubling",
+   "old": "const float lod0Squared = lod0 * lod0 + lod0 * lod0;",
+   "new": "const float lod0Squared = lod0 * lod0;"
+  },
+  {
+   "name": "LOD compare <=",
+   "old": "return cameraDistanceSquared < lod0Squared ? 255 : clumpAlpha;",
+   "new": "return cameraDistanceSquared <= lod0Squared ? 255 : clumpAlpha;"
+  }
+ ]
+}

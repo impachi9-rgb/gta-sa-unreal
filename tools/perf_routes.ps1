@@ -1,0 +1,118 @@
+# Frame times of one game binary along fixed gameplay routes, in any build configuration
+# (Development, Shipping, Shipping with LTO or PGO): the game's own recorder (-SaPerf, -SaPerfFrames,
+# FSaFrameRecorder) writes Saved/Perf/<name>.json and .csv, which needs neither logs nor stat
+# commands, so it works in Shipping. Off screen (-RenderOffscreen), D3D12, 2560x1440, no sound,
+# Normal priority, one game at a time (tools\gpu_lock.ps1). docs/notes/shipping.ru.md.
+#
+#   tools\perf_routes.ps1 -Game build\package-ship\Windows\SaUnreal\Binaries\Win64\SaUnreal-Win64-Shipping.exe -Label ship
+#   tools\perf_routes.ps1 -Game <exe> -Label dev -Routes fly,park -Runs 2
+#   -Pgo   a PGO-instrumented binary (tools\pgo.ps1): no measurement, the runs only train it; its
+#          .pgc files are written beside the exe when each run exits.
+# Then: python tools\perf_routes_report.py build\perf-routes\dev build\perf-routes\ship ...
+#
+# Routes (the same start every run):
+#   fly       -SaFlythrough=150: the spectator flies the default route over the whole map
+#   park      Glen Park at noon, CJ standing among traffic and peds (60 s)
+#   grass     the same with the camera turning all the time (-SaPedCameraSpin=3): the grass on every
+#             side, and the view test of the plants while the camera turns (bug 195)
+#   drive     CJ drives a Greenwood north-west from Glen Park with W held (65 s)
+#   gunfight  a gang war in Idlewood: Ballas attack, the Grove fights back (60 s)
+#   crowd     24 test peds round CJ in Grove Street (60 s)
+#   cutscene  Play.cmd's start with scripts: the intro cutscene, then Grove Street (120 s)
+# The benchmark set of bug 280 (docs/notes/frame-benchmarks.ru.md; -Routes bench runs all six). With
+# -SaPreload: the whole world loaded before the first frame, as the game does behind its main menu:
+#   interior  CJ's house (area 3), CJ standing (45 s)
+#   lscentre  downtown Los Santos, Pershing Square at noon, CJ standing among traffic and peds (60 s)
+#   fastdrive the camera at a car's height and speed (60 m/s, -SaFlyAsCar) along the roads from
+#             Grove Street to Doherty, San Fierro (6.8 km, 115 s; tools/road_route.py)
+#   flight    a fast flight 250 m up: LS airport, San Fierro, the desert, Las Venturas, back (120 s)
+#   teleport  CJ warped Grove Street -> Doherty -> the Strip -> Grove Street every 20 s (85 s)
+#   turn      a 360-degree camera turn every 3 s at Grove Street (60 s)
+param(
+    [Parameter(Mandatory)][string]$Game,
+    [Parameter(Mandatory)][string]$Label,
+    [string[]]$Routes = @('fly', 'park', 'drive', 'gunfight', 'crowd', 'cutscene'),
+    [int]$Runs = 1,
+    [string]$Extra = '',
+    [switch]$Pgo,
+    [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT)
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$main = Split-Path -Parent (git -C $root rev-parse --path-format=absolute --git-common-dir).Trim()
+if (-not [IO.Path]::IsPathRooted($Game)) { $Game = Join-Path $main $Game }
+if (-not (Test-Path $Game)) { throw "no game at $Game" }
+$Routes = @($Routes | ForEach-Object { $_ -split ',' } | Where-Object { $_ } |
+    ForEach-Object { if ($_ -eq 'bench') { 'interior', 'lscentre', 'fastdrive', 'flight', 'teleport', 'turn' } else { $_ } })
+$out = Join-Path $main "build\perf-routes\$Label"
+New-Item -ItemType Directory -Force $out | Out-Null
+
+$table = @{
+    fly      = @{ Seconds = 150; Warmup = 15; Args = '-SaFlythrough=150' }
+    park     = @{ Seconds = 60; Warmup = 25; Args = '-SaNoScripts -SaPed -SaPedAt=1960,-1190,0' }
+    grass    = @{ Seconds = 60; Warmup = 25; Args = '-SaNoScripts -SaPed -SaPedAt=1960,-1190,0 -SaPedCameraSpin=3' }
+    drive    = @{ Seconds = 65; Warmup = 10; Args = '-SaNoScripts -SaPed -SaPedAt=1960,-1190,0 -SaVehicle=greenwoo -SaDrive -SaVehicleAt=1962,-1190,307 -SaKeyPress=8:W:55000' }
+    gunfight = @{ Seconds = 60; Warmup = 10; Args = '-SaNoScripts -SaPed -SaPedAt=2495,-1665,0 -SaGangWarsActive "-SaGangWarsZone=IWD1:0:30;IWD4:1:30" -SaGangWarsAttackAt=8000' }
+    crowd    = @{ Seconds = 60; Warmup = 10; Args = '-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestCrowd=2488,-1656,24' }
+    cutscene = @{ Seconds = 120; Warmup = 20; Args = '-SaMouseUniform -SaPed -SaVehicle=greenwoo' }
+    interior = @{ Seconds = 45; Warmup = 10; Args = '-SaNoScripts -SaPreload -SaPed -SaArea=3 -SaPedWarpAt=2,2496.0,-1708.0,1013.2,180' }
+    lscentre = @{ Seconds = 60; Warmup = 15; Args = '-SaNoScripts -SaPreload -SaPed -SaPedAt=1480,-1730,0' }
+    fastdrive = @{ Seconds = 115; Warmup = 5; Args = '-SaNoScripts -SaPreload -SaFlythrough=115 -SaFlyAsCar -SaFlyAboveGround=2 "-SaFlyRoute=2407.5,-1659.0,15.4;2257.2,-1658.9,17.2;2110.0,-1613.9,15.4;1986.1,-1515.2,5.2;1828.9,-1460.9,15.2;1657.8,-1440.8,15.4;1504.6,-1440.8,15.4;1357.5,-1394.9,15.2;1201.0,-1395.1,15.2;1030.0,-1395.2,15.1;859.6,-1395.4,15.1;699.5,-1395.1,15.4;544.0,-1406.8,17.6;392.0,-1410.6,36.0;256.5,-1483.4,28.4;109.8,-1534.0,8.8;-46.0,-1514.6,3.8;-149.8,-1403.1,4.6;-140.4,-1249.0,4.6;-86.2,-1105.6,4.5;-149.0,-965.2,30.0;-286.6,-878.4,48.0;-362.9,-736.8,28.5;-420.4,-596.5,12.4;-429.0,-442.5,19.1;-582.9,-391.0,24.1;-735.1,-433.2,17.9;-900.4,-457.9,27.4;-1054.5,-458.6,37.1;-1150.9,-581.5,34.6;-1195.5,-725.0,59.2;-1346.2,-814.9,79.0;-1513.2,-818.9,61.0;-1665.1,-772.0,44.5;-1760.2,-639.6,20.2;-1825.1,-496.4,16.9;-1803.8,-346.6,23.2;-1799.1,-190.8,15.6;-1910.2,-83.1,26.5;-2006.5,58.2,31.9;-2006.5,158.1,29.5"' }
+    flight   = @{ Seconds = 120; Warmup = 5; Args = '-SaNoScripts -SaPreload -SaFlythrough=120 "-SaFlyRoute=1900,-2400,250;-1400,-200,250;-1500,1000,250;400,2300,250;1500,1700,250;2300,800,250;2450,-1650,250"' }
+    teleport = @{ Seconds = 85; Warmup = 10; Args = '-SaNoScripts -SaPreload -SaPed -SaPedAt=2488,-1659,0 "-SaPedWarpAt=20,-2006.5,158.1,31.0,0;40,2048.6,1013.6,11.1,0;60,2488.5,-1658.6,13.7,90"' }
+    turn     = @{ Seconds = 60; Warmup = 5; Args = '-SaNoScripts -SaPreload -SaFlythrough=60 "-SaFlyRoute=2495,-1680,16;2495.5,-1680,16" -SaFlySpin=120' }
+}
+foreach ($r in $Routes) { if (-not $table.ContainsKey($r)) { throw "unknown route $r (known: $($table.Keys -join ', '))" } }
+
+# Saved: beside the package's Content for Development, %LOCALAPPDATA%\SaUnreal\Saved for Shipping
+# (an "installed" build saves to the user's folder, FPaths::ShouldSaveToUserDir).
+$gameDir = Split-Path $Game
+$packageSaved = if ((Split-Path -Leaf $gameDir) -eq 'Win64') { Join-Path (Split-Path (Split-Path $gameDir)) 'Saved' } else { Join-Path $gameDir 'SaUnreal\Saved' }
+$userSaved = Join-Path $env:LOCALAPPDATA 'SaUnreal\Saved'
+$userFiles = Join-Path $out 'userfiles'
+New-Item -ItemType Directory -Force $userFiles | Out-Null
+$settings = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SA-Unreal User Files\sa_unreal.set'
+if ((Test-Path $settings) -and -not (Test-Path (Join-Path $userFiles 'sa_unreal.set'))) { Copy-Item $settings $userFiles }
+
+. (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
+$common = "/Game/Maps/WorldStream -d3d12 -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 " +
+    "-nosound -unattended `"-SaContentRoot=$Content`" `"-SaUserFiles=$userFiles`" -SaLocalPlayer " +
+    "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`""
+for ($i = 1; $i -le $Runs; $i++) {
+    foreach ($route in $Routes) {
+        $r = $table[$route]
+        $name = "$Label-$route-$i"
+        $perf = if ($Pgo) { '' } else { "-SaPerf=$name -SaPerfWarmup=$($r.Warmup) -SaPerfFrames" }
+        $smoke = if ($r.Args -match '-SaFlythrough=') { '' } else { "-SaBootstrapSmokeSeconds=$($r.Seconds)" }
+        $arguments = "$common $($r.Args) $perf $smoke $Extra"
+        foreach ($dir in @($packageSaved, $userSaved)) { Remove-Item (Join-Path $dir "Perf\$name.*"), (Join-Path $dir "Perf\$name-*") -Force -ErrorAction SilentlyContinue }
+        Wait-SaUserGame
+        $started = Get-Date
+        $process = Start-Process -FilePath $Game -ArgumentList $arguments -WindowStyle Hidden -PassThru
+        try { $process.PriorityClass = 'Normal' } catch {}
+        $limit = ($r.Seconds + 240) * $(if ($Pgo) { 3 } else { 1 })   # an instrumented binary is slower
+        if (-not $process.WaitForExit($limit * 1000)) {
+            Stop-Process -Id $process.Id -Force -Confirm:$false
+            Write-Output "$name - did not exit within $limit s; stopped"
+            continue
+        }
+        $took = ((Get-Date) - $started).TotalSeconds
+        # The run's game log beside its report (the evidence logs -Extra asks for: -SaPlantsPopLog, -SaHitchLog).
+        $log = @($packageSaved, $userSaved) | ForEach-Object { Join-Path $_ 'Logs\SaUnreal.log' } | Where-Object { Test-Path $_ } |
+            Sort-Object { (Get-Item $_).LastWriteTime } | Select-Object -Last 1
+        if ($log -and (Get-Item $log).LastWriteTime -ge $started) { Copy-Item $log (Join-Path $out "$name.log") -Force }
+        if ($Pgo) { Write-Output ("{0} - exit code {1}, {2:N0} s" -f $name, $process.ExitCode, $took); continue }
+        $json = @($packageSaved, $userSaved) | ForEach-Object { Join-Path $_ "Perf\$name.json" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $json) { Write-Output ("{0} - exit code {1}, {2:N0} s, no report" -f $name, $process.ExitCode, $took); continue }
+        Move-Item $json (Join-Path $out "$name.json") -Force
+        Move-Item ([IO.Path]::ChangeExtension($json, '.csv')) (Join-Path $out "$name.csv") -Force -ErrorAction SilentlyContinue
+        foreach ($suffix in @('-present.csv', '-hitches.csv')) {
+            $side = Join-Path (Split-Path $json) "$name$suffix"
+            if (Test-Path $side) { Move-Item $side (Join-Path $out "$name$suffix") -Force }
+        }
+        $w = (Get-Content (Join-Path $out "$name.json") -Raw | ConvertFrom-Json).warm
+        Write-Output ("{0} - {1:N0} s; warm frames {2}, p50 {3:N2} p99 {4:N2} p99.9 {5:N2} max {6:N1} ms, >8 ms {7}" -f $name, $took, $w.frames,
+            $w.frame_ms.p50, $w.frame_ms.p99, $w.frame_ms.p999, $w.frame_ms.max, $w.frames_over_8ms)
+    }
+}
+Write-Output "reports in $out"

@@ -1,0 +1,9 @@
+{
+ "file": "Source/SaGameCore/Private/Blood.cpp",
+ "mutations": [
+  {"name": "stain lit by max instead of min", "old": "factor = dayNight < lit ? dayNight : lit;", "new": "factor = dayNight < lit ? lit : dayNight;"},
+  {"name": "lighting over 15 instead of 30", "old": "const float third = B(0x3D088889u);", "new": "const float third = B(0x3D888889u);"},
+  {"name": "type 2 lit too", "old": "    if (type != 2) {\n        const float dayNight", "new": "    if (type != 200) {\n        const float dayNight"},
+  {"name": "night nibble from the low bits", "old": "static_cast<float>(lighting >> 4) * third", "new": "static_cast<float>(lighting & 0xF) * third"}
+ ]
+}

@@ -1,0 +1,14 @@
+{"file": "Source/SaGameCore/Private/Projectile.cpp",
+ "mutations": [
+  {"name": "grenade from a vehicle without the pi turn", "old": "heading = LimitRadianAngle(heading + kPi);", "new": "heading = LimitRadianAngle(heading);"},
+  {"name": "creator speed added for every model", "old": "creator.modelIndex == 0x195", "new": "creator.modelIndex >= 0"},
+  {"name": "molotov lift like the grenade", "old": "lift = (force * kMolotovMin + kLift) * speed;", "new": "lift = (force + 1.0f) * kLift * speed;"},
+  {"name": "satchel speed not halved", "old": "speed = speed * 0.5f;", "new": "speed = speed * 1.0f;"},
+  {"name": "launch sine rounded twice", "old": "-pedphys::MulPow(sine, speed)", "new": "-(static_cast<float>(sine) * speed)"},
+  {"name": "rest threshold inclusive", "old": "std::fabs(st.moveSpeed.z) < 0.05f", "new": "std::fabs(st.moveSpeed.z) <= 0.05f"},
+  {"name": "teargas window signed", "old": "st.fuseTime - 17500u < in.nowMs", "new": "static_cast<std::int32_t>(st.fuseTime - 17500u) < static_cast<std::int32_t>(in.nowMs)"},
+  {"name": "satchel explodes by fuse", "old": "                st.fuseTime = 0;\n            }\n        } else {", "new": "                st.fuseTime = 0;\n            }\n            r.remove = true;\n        } else {"},
+  {"name": "molotov distance strict", "old": "test = 2.0f <= dy * dy + dz * dz + dx * dx;", "new": "test = 2.0f < dy * dy + dz * dz + dx * dx;"},
+  {"name": "molotov ignores the collision flag", "old": "            if (st.hasCollided) {", "new": "            if (false) {"},
+  {"name": "fuse zero explodes", "old": "st.fuseTime < in.nowMs && st.fuseTime != 0", "new": "st.fuseTime <= in.nowMs"}
+ ]}

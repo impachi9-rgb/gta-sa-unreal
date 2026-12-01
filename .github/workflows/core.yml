@@ -1,0 +1,36 @@
+# Builds the portable headless core (CMake, no Unreal, no game files) and runs its tests. Tests
+# that compare with gta_sa.exe (oracles, tables read from the exe) print "SKIP:" without it and
+# are reported as skipped, by design: CI never has the game. Oracles run on the contributor's and
+# the maintainer's machines (docs/bootstrap.md, "Portable x64 checks").
+name: Core
+
+on:
+  pull_request:
+    paths-ignore: ["docs/**", "site/**", "**.md"]
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "site/**", "**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  headless:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Configure
+        run: cmake -S . -B build/headless -A x64
+      - name: Build
+        run: cmake --build build/headless --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build/headless -C Release --output-on-failure --parallel 4 --timeout 900

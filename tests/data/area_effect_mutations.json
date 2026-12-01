@@ -1,0 +1,20 @@
+{"file": "Source/SaGameCore/Private/ShotInfo.cpp",
+ "mutations": [
+  {"name": "z spread scaled like x and y", "old": "shot.areaAffected.z = spread[static_cast<std::size_t>(world.Rand() % 20)] + shot.areaAffected.z;", "new": "shot.areaAffected.z = spread[static_cast<std::size_t>(world.Rand() % 20)] * info.spread + shot.areaAffected.z;"},
+  {"name": "random speed ignored", "old": "speed = info.speed + spread[static_cast<std::size_t>(world.Rand() % 20)];", "new": "speed = info.speed + 0.0f * spread[static_cast<std::size_t>(world.Rand() % 20)];"},
+  {"name": "shot expires before acting", "old": "            shot.exist = false;\n        }\n        if (flags & kSlowsDown) {", "new": "            shot.exist = false;\n            continue;\n        }\n        if (flags & kSlowsDown) {"},
+  {"name": "slow-down factor as float 0.96", "old": "std::pow(0.9599999785423279, static_cast<double>(step))", "new": "std::pow(0.96, static_cast<double>(step))"},
+  {"name": "reach not raised to 1", "old": "const float reach = shot.radius < 1.0f ? 1.0f : shot.radius;", "new": "const float reach = shot.radius;"},
+  {"name": "peds walked from slot 0", "old": "for (std::int32_t slot = 15; slot >= 0; --slot) {", "new": "for (std::int32_t slot = 0; slot < 16; ++slot) {"},
+  {"name": "fireproof peds burn", "old": "if ((p.physicalFlags & 0x80000u) != 0 || !p.inControl) {", "new": "if (!p.inControl) {"},
+  {"name": "cars set on fire every frame", "old": "if (((world.frameCounter + static_cast<std::uint32_t>(index)) & 3u) == 0) {", "new": "if (true) {"},
+  {"name": "extinguisher radius raised to 1", "old": "world.ExtinguishPointWithWater(shot.startPosition, shot.radius, 2.0f)", "new": "world.ExtinguishPointWithWater(shot.startPosition, shot.radius < 1.0f ? 1.0f : shot.radius, 2.0f)"},
+  {"name": "destroy time rounded twice", "old": "        sum = static_cast<double>(static_cast<float>(static_cast<double>(info.lifespan) +\n                                                     static_cast<double>(world.timeInMilliseconds)));", "new": "        sum = static_cast<double>(info.lifespan + static_cast<float>(world.timeInMilliseconds));"},
+  {"name": "heading not through degrees", "old": "    const float radians = degrees * Bits(0x3C8EFA0C);", "new": "    const float radians = static_cast<float>(degrees * 0.017453292519943295);"},
+  {"name": "pitch without player data", "old": "    if (firer.isPed && firer.hasPlayerData) {", "new": "    if (firer.isPed) {"},
+  {"name": "creeping fire on rand and 3 equal to 0", "old": "(world.Rand() & 3) != 2", "new": "(world.Rand() & 3) != 0"},
+  {"name": "creeping fire not lifted", "old": "result.creepingFirePosition = {x, y, z + 0.5f};", "new": "result.creepingFirePosition = {x, y, z};"},
+  {"name": "extinguish strength not scaled by step", "old": "f.strength = f.strength - strength * Bits(0x3CA3D70A) * world.timeStep;", "new": "f.strength = f.strength - strength * Bits(0x3CA3D70A);"},
+  {"name": "fire out at zero strength", "old": "if (f.strength < 0.0f) {", "new": "if (f.strength <= 0.0f) {"},
+  {"name": "steam z jitter signed", "old": "particle.z = static_cast<float>(world.Rand() & 0xFF) * Bits(0x3BA3D70A) + particle.z;", "new": "particle.z = static_cast<float>((world.Rand() & 0xFF) - 0x80) * Bits(0x3BA3D70A) + particle.z;"}
+ ]}

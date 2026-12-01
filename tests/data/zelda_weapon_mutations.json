@@ -1,0 +1,40 @@
+{
+  "file": "Source/SaGameCore/Private/UseGun.cpp",
+  "mutations": [
+    {
+      "name": "first-person weapon reads the stick out of its camera",
+      "old": "    } else if (in.using1stPersonWeaponMode) {\n        upDown = static_cast<float>(pad.GetPedWalkUpDown(in.attached, in.mouseOrB73403));",
+      "new": "    } else {\n        upDown = static_cast<float>(pad.GetPedWalkUpDown(in.attached, in.mouseOrB73403));"
+    },
+    {
+      "name": "first-person weapon uses the plain walk queries",
+      "old": "        upDown = static_cast<float>(pad.GetPedWalkUpDown(in.attached, in.mouseOrB73403));\n        leftRight = static_cast<float>(pad.GetPedWalkLeftRight(in.attached, in.mouseOrB73403));",
+      "new": "        upDown = static_cast<float>(pad.GetPedWalkUpDown());\n        leftRight = static_cast<float>(pad.GetPedWalkLeftRight());"
+    },
+    {
+      "name": "no cut to length 1",
+      "old": "    if (length > 1.0f) {\n        const float scale",
+      "new": "    if (length > 100.0f) {\n        const float scale"
+    },
+    {
+      "name": "cut by division instead of the reciprocal",
+      "old": "        const float scale = 1.0f / length;\n        x = x * scale;\n        y = scale * y;",
+      "new": "        x = x / length;\n        y = y / length;"
+    },
+    {
+      "name": "axes swapped",
+      "old": "    float x = leftRight * 0.0078125f;\n    float y = upDown * 0.0078125f;",
+      "new": "    float x = upDown * 0.0078125f;\n    float y = leftRight * 0.0078125f;"
+    },
+    {
+      "name": "duck without CanPedDuck",
+      "old": "    out.duckRequested = pad.DuckJustDown() && in.canDuck; // 0x687EFC",
+      "new": "    out.duckRequested = pad.DuckJustDown(); // 0x687EFC"
+    },
+    {
+      "name": "attached ped still moves",
+      "old": "    if (!task || in.attached) {\n        return out; // 0x687C39 / 0x687C47",
+      "new": "    if (!task) {\n        return out; // 0x687C39 / 0x687C47"
+    }
+  ]
+}

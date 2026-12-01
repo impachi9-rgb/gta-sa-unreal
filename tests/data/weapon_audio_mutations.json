@@ -1,0 +1,25 @@
+{
+  "file": "Source/SaGameCore/Private/AudioEntities.cpp",
+  "mutations": [
+    {"name": "pistol second sound 65 instead of 66", "old": "sound = first ? 55 : 66;", "new": "sound = first ? 55 : 65;"},
+    {"name": "desert eagle sounds swapped", "old": "sound = first ? 55 : 51;", "new": "sound = first ? 51 : 55;"},
+    {"name": "shotgun first sound 72", "old": "sound = first ? 71 : 72;", "new": "sound = first ? 72 : 72;"},
+    {"name": "sawn-off uses the shotgun's sounds", "old": "sound = first ? 69 : 70;", "new": "sound = first ? 71 : 72;"},
+    {"name": "tec-9 left out of the uzi case", "old": "    case 32: // tec-9\n        sound = first ? 84 : 85;", "new": "        sound = first ? 84 : 85;"},
+    {"name": "rifle second sound 33", "old": "sound = first ? 31 : 32;", "new": "sound = first ? 31 : 33;"},
+    {"name": "country rifle plays its second sound too", "old": "        if (!first) {\n            return plan;\n        }\n        sound = 32;", "new": "        sound = 32;"},
+    {"name": "country rifle at full volume", "old": "offset = -6.f;", "new": "offset = 0.f;"},
+    {"name": "sniper rifle second sound 31", "old": "sound = first ? 55 : 32;", "new": "sound = first ? 55 : 31;"},
+    {"name": "first sound chosen by event 0x93", "old": "const bool first = event == audio_event::kWeaponReloadA;", "new": "const bool first = event == audio_event::kWeaponReloadB;"},
+    {"name": "volume always from the 0x92 row", "old": "plan.volumeEvent = event;", "new": "plan.volumeEvent = audio_event::kWeaponReloadA;"},
+    {"name": "roll-off 0.67", "old": "plan.rollOff = 0.66f;", "new": "plan.rollOff = 0.67f;"},
+    {"name": "speed 1.01", "old": "plan.speed = 1.f;\n    plan.doppler = 1.f;\n    plan.frameDelay = 0;", "new": "plan.speed = 1.01f;\n    plan.doppler = 1.f;\n    plan.frameDelay = 0;"},
+    {"name": "no doppler", "old": "plan.doppler = 1.f;\n    plan.frameDelay = 0;", "new": "plan.doppler = 0.f;\n    plan.frameDelay = 0;"},
+    {"name": "sound asks for updates", "old": "plan.flags = kSoundLifespanTiedToPhysical;", "new": "plan.flags = kSoundLifespanTiedToPhysical | kSoundRequestUpdates;"},
+    {"name": "frequency variance 0.02", "old": "plan.speedVariance = 0.f;", "new": "plan.speedVariance = 0.02f;"},
+    {"name": "bank loaded during the loading tune", "old": "if (!loadingTuneActive) {", "new": "if (!loadingTuneActive || !bankLoaded) {"},
+    {"name": "bank requested without a ped", "old": "if (!hasPed) {", "new": "if (!hasPed && bankLoaded) {"},
+    {"name": "plays while the bank is not loaded", "old": "            plan.action = AudioWeaponReloadAction::LoadBank;\n        }\n        return plan;", "new": "            plan.action = AudioWeaponReloadAction::LoadBank;\n            return plan;\n        }"},
+    {"name": "minigun (38) reloads like the m4", "old": "    case 31: // m4\n        sound = first ? 31 : 32;", "new": "    case 31: // m4\n    case 38:\n        sound = first ? 31 : 32;"}
+  ]
+}

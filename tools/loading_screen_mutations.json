@@ -1,0 +1,15 @@
+{"file": "Source/SaGameCore/Private/LoadingScreen.cpp",
+ "mutations": [
+  {"name": "shuffle keeps the order", "old": "                index = static_cast<std::int32_t>(r * static_cast<float>(last + 1));", "new": "                index = static_cast<std::int32_t>(r * static_cast<float>(last));"},
+  {"name": "title wait 5.5 -> 5", "old": "const float wait = currentSplash == 0 ? 5.5f : 5.0f;", "new": "const float wait = currentSplash == 0 ? 5.0f : 5.0f;"},
+  {"name": "splash wait 5 -> 6", "old": "const float wait = currentSplash == 0 ? 5.5f : 5.0f;", "new": "const float wait = currentSplash == 0 ? 5.5f : 6.0f;"},
+  {"name": "black frames 20 -> 19", "old": "    for (std::int32_t i = 20; i != 0; --i) {\n        fadeAlpha = 0;", "new": "    for (std::int32_t i = 19; i != 0; --i) {\n        fadeAlpha = 0;"},
+  {"name": "percent over 139 chunks", "old": "static_cast<float>(kChunks - chunkBarAppeared);", "new": "static_cast<float>(kChunks - 1 - chunkBarAppeared);"},
+  {"name": "bar appears a chunk later", "old": "        chunkBarAppeared = numChunksLoaded_;", "new": "        chunkBarAppeared = numChunksLoaded_ + 1;"},
+  {"name": "title held 200 -> 180 frames", "old": "    for (std::int32_t i = 200; i != 0; --i) {", "new": "    for (std::int32_t i = 180; i != 0; --i) {"},
+  {"name": "fade in from black inverted", "old": "const std::uint8_t a = f.fadeInFromBlack ? static_cast<std::uint8_t>(255 - f.fadeAlpha) : f.fadeAlpha;", "new": "const std::uint8_t a = f.fadeInFromBlack ? f.fadeAlpha : static_cast<std::uint8_t>(255 - f.fadeAlpha);"},
+  {"name": "bar shown while splash 1 fades in", "old": "    return f.splash > 0 && (!f.fading || f.splash != 1);", "new": "    return f.splash > 0;"},
+  {"name": "bar y 40 -> 42", "old": "    g.y = static_cast<float>(screen.height) - scaleY * 40.0f;", "new": "    g.y = static_cast<float>(screen.height) - scaleY * 42.0f;"},
+  {"name": "tune volume ignores alpha", "old": "            tune = fadeOutToBlack ? (255.0f - static_cast<float>(fadeAlpha)) * std::bit_cast<float>(0x3B808081u)\n                                  : 1.0f;", "new": "            tune = 1.0f;"},
+  {"name": "rect margin 5 -> 4", "old": "    const ui::Rect rect{-5.0f, -5.0f, static_cast<float>(screen.width + 5), static_cast<float>(screen.height + 5)};", "new": "    const ui::Rect rect{-4.0f, -5.0f, static_cast<float>(screen.width + 5), static_cast<float>(screen.height + 5)};"}
+ ]}

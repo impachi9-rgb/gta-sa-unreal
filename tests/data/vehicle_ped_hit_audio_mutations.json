@@ -1,0 +1,85 @@
+{
+  "file": "Source/SaGameCore/Private/AudioVehiclePedHit.cpp",
+  "mutations": [
+    {
+      "name": "gate: bullet hit bank not asked",
+      "old": "        !in.loaded(kBankBulletHits, kSlotBulletHits)) {",
+      "new": "        false) {"
+    },
+    {
+      "name": "collision bank not asked again",
+      "old": "    if (!in.loaded(kBankCollisions, kSlotCollisions)) {\n        return plan;\n    }\n    const auto add",
+      "new": "    if (false) {\n        return plan;\n    }\n    const auto add"
+    },
+    {
+      "name": "bike and BMX offsets swapped",
+      "old": "    if (in.soundType == 1) {\n        volume = volume - kBikeOffset;",
+      "new": "    if (in.soundType == 2) {\n        volume = volume - kBikeOffset;"
+    },
+    {
+      "name": "BMX offset 5 dB",
+      "old": "kBmxOffset = 6.0f",
+      "new": "kBmxOffset = 5.0f"
+    },
+    {
+      "name": "knock-down first sound not 2 dB down",
+      "old": "kFirstHitOffset = 2.0f",
+      "new": "kFirstHitOffset = 0.0f"
+    },
+    {
+      "name": "roll-off 1.5 as 1.0",
+      "old": "kRollOff = 0x3FC00000u",
+      "new": "kRollOff = 0x3F800000u"
+    },
+    {
+      "name": "variance 0.06f instead of 0.060000002",
+      "old": "kVariance = 0x3D75C290u",
+      "new": "kVariance = 0x3D75C28Fu"
+    },
+    {
+      "name": "crunch replay at 0.94",
+      "old": "again ? kRecrunchSpeed : kCrunchSpeed",
+      "new": "again ? kCrunchSpeed : kCrunchSpeed"
+    },
+    {
+      "name": "crunch replay from the start",
+      "old": "again ? std::int16_t{40} : std::int16_t{0}",
+      "new": "again ? std::int16_t{0} : std::int16_t{0}"
+    },
+    {
+      "name": "drive-over tagged with its own event",
+      "old": "volume, 1.0f, 0,\n                           audio_event::kPedKnockDown));",
+      "new": "volume, 1.0f, 0,\n                           audio_event::kPedDriveOver));"
+    },
+    {
+      "name": "bounce first sound 0x21",
+      "old": "knockDown ? std::int16_t{0x21} : std::int16_t{0x1F}",
+      "new": "knockDown ? std::int16_t{0x21} : std::int16_t{0x21}"
+    },
+    {
+      "name": "crunch range 0x14..0x1B",
+      "old": "in.random(0x14, 0x1C)",
+      "new": "in.random(0x14, 0x1B)"
+    },
+    {
+      "name": "bounce second sound from 55 %",
+      "old": "knockDown ? std::int16_t{0x37} : std::int16_t{0x19}",
+      "new": "knockDown ? std::int16_t{0x37} : std::int16_t{0x37}"
+    },
+    {
+      "name": "start percentage flag missing",
+      "old": "    p.flags = kSoundStartPercentage;",
+      "new": "    p.flags = 0;"
+    },
+    {
+      "name": "sounds planned but not requested",
+      "old": "        plan.sounds.push_back(p);\n        in.request(p);\n    };",
+      "new": "        plan.sounds.push_back(p);\n    };"
+    },
+    {
+      "name": "drive-over plays nothing",
+      "old": "    case audio_event::kPedDriveOver:\n",
+      "new": "    case 0x200:\n"
+    }
+  ]
+}

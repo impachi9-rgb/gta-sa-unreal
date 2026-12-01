@@ -1,0 +1,70 @@
+{
+ "file": "Source/SaGameCore/Private/PlayerGroup.cpp",
+ "mutations": [
+  {
+   "name": "forward disband at >= 1200",
+   "old": "if (control.forwardTimer == kHoldToDisband && !control.groupStuffDisabled) {",
+   "new": "if (control.forwardTimer >= kHoldToDisband && !control.groupStuffDisabled) {"
+  },
+  {
+   "name": "step rounded instead of truncated",
+   "old": "    const float ms = scaled * 1000.0f;",
+   "new": "    const float ms = scaled * 1000.0f + 0.5f;"
+  },
+  {
+   "name": "wait key recruits any gang",
+   "old": "if (!targetPed || in.targetPedType != kPedTypeGang2) {",
+   "new": "if (!targetPed || in.targetPedType < 7 || in.targetPedType > 16) {"
+  },
+  {
+   "name": "snapshot kept below 3 m only",
+   "old": "if (squared <= 9.0f && state.offsetFromSnapshot) {",
+   "new": "if (squared < 9.0f && state.offsetFromSnapshot) {"
+  },
+  {
+   "name": "moving row without leader rotation",
+   "old": "state.offset = Multiply3x3(leader.matrix, Vector3{row[0], row[1], 0.0f});",
+   "new": "state.offset = Vector3{row[0], row[1], 0.0f};"
+  },
+  {
+   "name": "run is not a moving leader",
+   "old": "const bool moving = leader.moveState == 4 || leader.moveState == 6 || leader.moveState == 7;",
+   "new": "const bool moving = leader.moveState == 4 || leader.moveState == 7;"
+  },
+  {
+   "name": "gang bias minus 1",
+   "old": "distance = distance * 0.5f - 2.0f;",
+   "new": "distance = distance * 0.5f - 1.0f;"
+  },
+  {
+   "name": "ties keep the first",
+   "old": "if (distance < closest) {",
+   "new": "if (distance <= closest) {"
+  },
+  {
+   "name": "far penalty from 25 m",
+   "old": "distance = distance + (away - 20.0f) * 0.2f;",
+   "new": "distance = distance + (away - 25.0f) * 0.2f;"
+  },
+  {
+   "name": "pool walked upwards",
+   "old": "for (std::size_t slot = pool.size(); slot-- > 0;) {\n        const AttackCandidate& c = pool[slot];",
+   "new": "for (std::size_t slot = 0; slot < pool.size(); ++slot) {\n        const AttackCandidate& c = pool[slot];"
+  },
+  {
+   "name": "cheat room to eight",
+   "old": "const bool cheatRoom = in.recruitCheat && in.followers <= 6;",
+   "new": "const bool cheatRoom = in.recruitCheat && in.followers <= 7;"
+  },
+  {
+   "name": "stat 0xB5 = 2 allowed",
+   "old": "if (in.cityUnlocked == 1.0f || in.cityUnlocked == 2.0f) {",
+   "new": "if (in.cityUnlocked == 1.0f) {"
+  },
+  {
+   "name": "script limit ignored",
+   "old": "    if (static_cast<std::int32_t>(in.scriptLimit) <= limit) {\n        limit = in.scriptLimit;\n    }",
+   "new": ""
+  }
+ ]
+}

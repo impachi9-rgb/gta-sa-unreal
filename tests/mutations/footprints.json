@@ -1,0 +1,100 @@
+{
+ "file": "Source/SaGameCore/Private/Blood.cpp",
+ "mutations": [
+  {
+   "name": "pool radius before 2 s",
+   "old": "    if (elapsed < 2000u) {\n        radius = 0.0f;",
+   "new": "    if (elapsed < 1500u) {\n        radius = 0.0f;"
+  },
+  {
+   "name": "pool radius cap",
+   "old": "radius = B(0x3F400001u); // 0x85B900: 0.75000006",
+   "new": "radius = 0.75f;"
+  },
+  {
+   "name": "pool radius growth",
+   "old": "radius = UnsignedToFloat(elapsed - 2000u) * B(0x391D4952u);",
+   "new": "radius = UnsignedToFloat(elapsed - 2000u) * 0.00016f;"
+  },
+  {
+   "name": "distance on the ground only",
+   "old": "const float distance2 = dx * dx + (dz * dz + dy * dy);",
+   "new": "const float distance2 = dx * dx + (0.0f * dz + dy * dy);"
+  },
+  {
+   "name": "inside or on the edge",
+   "old": "if (radius * radius > distance2) { // 0x630A0F",
+   "new": "if (radius * radius >= distance2) { // 0x630A0F"
+  },
+  {
+   "name": "count 200",
+   "old": "ped->deathTime = 200;",
+   "new": "ped->deathTime = 199;"
+  },
+  {
+   "name": "drowned body marks",
+   "old": "if (!blood || task.drowned) { // 0x630939",
+   "new": "if (!blood) { // 0x630939"
+  },
+  {
+   "name": "tick limit 300",
+   "old": "ped.deathTime >= 300u",
+   "new": "ped.deathTime > 300u"
+  },
+  {
+   "name": "tick keeps the flag",
+   "old": "    --ped.deathTime;\n    if (ped.deathTime == 0) {",
+   "new": "    --ped.deathTime;\n    if (false) {"
+  },
+  {
+   "name": "footprint ahead",
+   "old": "const float ahead = B(0x3E4CCCCDu); // 0x858CC4: 0.2",
+   "new": "const float ahead = 0.25f;"
+  },
+  {
+   "name": "footprint height",
+   "old": "f.z * ahead + (bone.z - B(0x3DCCCCCDu))",
+   "new": "f.z * ahead + bone.z"
+  },
+  {
+   "name": "front along right",
+   "old": "f.x * front, f.y * front, r.x * side, r.y * side",
+   "new": "r.x * front, r.y * front, f.x * side, f.y * side"
+  },
+  {
+   "name": "footprint life",
+   "old": "red, 0, 0, B(0x40800000u), 3000u, kOne",
+   "new": "red, 0, 0, B(0x40800000u), 2000u, kOne"
+  },
+  {
+   "name": "spend keeps the last",
+   "old": "if (ped.deathTime > cost) {",
+   "new": "if (ped.deathTime >= cost) {"
+  },
+  {
+   "name": "step costs 10",
+   "old": "SpendFootprints(ped, 20u);",
+   "new": "SpendFootprints(ped, 10u);"
+  },
+  {
+   "name": "step red 255",
+   "old": "FootStain(ped, footBone, 200, shadows, timeInMilliseconds);",
+   "new": "FootStain(ped, footBone, 255, shadows, timeInMilliseconds);"
+  },
+  {
+   "name": "offscreen stains",
+   "old": "if (!prerendered || (ped.pedFlags[0]",
+   "new": "if (!(prerendered || true) || (ped.pedFlags[0]"
+  },
+  {
+   "name": "jump costs 20",
+   "old": "SpendFootprints(ped, 40u);",
+   "new": "SpendFootprints(ped, 20u);"
+  },
+  {
+   "name": "jump right foot twice",
+   "old": "FootStain(ped, leftFoot, 255, shadows, timeInMilliseconds);",
+   "new": "FootStain(ped, rightFoot, 255, shadows, timeInMilliseconds); (void)leftFoot;"
+  }
+ ]
+}

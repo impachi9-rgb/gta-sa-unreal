@@ -1,0 +1,100 @@
+{
+ "file": "Source/SaGameCore/Private/Radar.cpp",
+ "mutations": [
+  {
+   "name": "range divided instead of scaled by its reciprocal",
+   "old": "    const float a = k * dx;\n    const float b = k * dy;\n    return {cachedSin * b + cachedCos * a, cachedCos * b - cachedSin * a};",
+   "new": "    (void)k;\n    const float a = dx / radarRange_;\n    const float b = dy / radarRange_;\n    return {cachedSin * b + cachedCos * a, cachedCos * b - cachedSin * a};"
+  },
+  {
+   "name": "limit divides by the magnitude",
+   "old": "        point.x = k * point.x;\n        point.y = k * point.y;",
+   "new": "        (void)k;\n        point.x = point.x / magnitude;\n        point.y = point.y / magnitude;"
+  },
+  {
+   "name": "screen x as SCREEN_STRETCH_X(94 * x)",
+   "old": "(0.5f * w94 + sx * 40.0f) + w94 * in.x * 0.5f",
+   "new": "(0.5f * w94 + sx * 40.0f) + sx * (94.0f * in.x) * 0.5f"
+  },
+  {
+   "name": "int colour ORed, not added",
+   "old": "    return g + b + r;",
+   "new": "    return g | b | r;"
+  },
+  {
+   "name": "player arrow hidden in any vehicle",
+   "old": "    if (in.inVehicle && in.vehicleSubType == 4 && in.vehicleModel != 539) {\n        return;\n    }\n    const Rgba colour",
+   "new": "    if (in.inVehicle) {\n        return;\n    }\n    const Rgba colour"
+  },
+  {
+   "name": "hidden player grey 50,50,50",
+   "old": "Rgba{50, 50, 80, 255}",
+   "new": "Rgba{50, 50, 50, 255}"
+  },
+  {
+   "name": "arrow angle heading - orientation - pi",
+   "old": "                                         : in.playerHeading - (orientation_ + 3.14159274f);",
+   "new": "                                         : in.playerHeading - orientation_ - 3.14159274f;"
+  },
+  {
+   "name": "traces drawn before sprites",
+   "old": "    for (const bool isSprite : {true, false}) {",
+   "new": "    for (const bool isSprite : {false, true}) {"
+  },
+  {
+   "name": "trace above threshold 2 inclusive",
+   "old": "    if (blipZ - 2.0f > playerZ) {",
+   "new": "    if (blipZ - 2.0f >= playerZ) {"
+  },
+  {
+   "name": "trace below threshold 4 to 5",
+   "old": "    if (blipZ + 4.0f < playerZ) {",
+   "new": "    if (blipZ + 5.0f < playerZ) {"
+  },
+  {
+   "name": "fade alpha ignored",
+   "old": "    const std::uint8_t alpha = trace.Fade() ? fadeAlpha : static_cast<std::uint8_t>(colour);",
+   "new": "    (void)fadeAlpha;\n    const std::uint8_t alpha = static_cast<std::uint8_t>(colour);"
+  },
+  {
+   "name": "short-range blips always shown",
+   "old": "        if (trace.ShortRange() && !(distance <= 1.0f) && !DrawingMap()) {\n            return;\n        }\n        if (HasThisBlipBeenRevealed",
+   "new": "        if (false) {\n            return;\n        }\n        if (HasThisBlipBeenRevealed"
+  },
+  {
+   "name": "contact points shown on a mission",
+   "old": "    if (trace.Type() == kBlipContactPoint && in.playerOnMission) {",
+   "new": "    if (trace.Type() == kBlipContactPoint && false) {"
+  },
+  {
+   "name": "locations class priority 2",
+   "old": "    case 1: return (locations && priority < 0) || priority == 1;",
+   "new": "    case 1: return (locations && priority < 0) || priority == 2;"
+  },
+  {
+   "name": "sprite and trace passes not separated (equivalent: each branch checks the sprite again)",
+   "old": "    if (isSprite == (trace.sprite == 0)) {\n        return;\n    }",
+   "new": "        if (false) {\n        return;\n    }"
+  },
+  {
+   "name": "sprite half size rounded, not truncated",
+   "old": "    const auto width = static_cast<std::uint32_t>(Ftol64(StretchX(screen, 8.0f)));\n    const auto height = static_cast<std::uint32_t>(Ftol64(StretchY(screen, 8.0f)));\n    const auto index",
+   "new": "    const auto width = static_cast<std::uint32_t>(std::lround(StretchX(screen, 8.0f)));\n    const auto height = static_cast<std::uint32_t>(std::lround(StretchY(screen, 8.0f)));\n    const auto index"
+  },
+  {
+   "name": "zoom arrows for objects too",
+   "old": "    if (radarZoomValue_ != 0 && !in.inVehicle && type != kBlipObject && type != kBlipPickup) {",
+   "new": "    if (radarZoomValue_ != 0 && !in.inVehicle && type != kBlipPickup) {"
+  },
+  {
+   "name": "you-are-here shown 700 ms",
+   "old": "        if (in.timeInMsPauseMode - youAreHereTimer_ > 500) {",
+   "new": "        if (in.timeInMsPauseMode - youAreHereTimer_ > 700) {"
+  },
+  {
+   "name": "blip alpha unsigned wrap removed",
+   "old": "    float value = UnsignedToFloat(faded);",
+   "new": "    float value = static_cast<float>(static_cast<std::int32_t>(faded));"
+  }
+ ]
+}

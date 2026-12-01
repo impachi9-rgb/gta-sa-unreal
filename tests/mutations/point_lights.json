@@ -1,0 +1,75 @@
+{
+ "file": "Source/SaGameCore/Private/PointLights.cpp",
+ "mutations": [
+  {
+   "name": "AddLight reach 15 m",
+   "old": "const float reach = range + 15.0f;",
+   "new": "const float reach = range + 16.0f;"
+  },
+  {
+   "name": "AddLight list cap",
+   "old": "list.count >= kMaxPointLights",
+   "new": "list.count > kMaxPointLights - 2"
+  },
+  {
+   "name": "AddLight fade start",
+   "old": "if (distance < reach * 0.75f) {",
+   "new": "if (distance < reach * 0.7f) {"
+  },
+  {
+   "name": "AddLight fade order",
+   "old": "light.blue = fade * blue;\n}",
+   "new": "light.blue = blue * fade * 1.0000001f;\n}"
+  },
+  {
+   "name": "slot count outdoors",
+   "old": "interior ? 6 : 4",
+   "new": "interior ? 6 : 5"
+  },
+  {
+   "name": "replace equal intensity",
+   "old": "if (extra.intensity[static_cast<std::size_t>(i)] < dimmest) {",
+   "new": "if (extra.intensity[static_cast<std::size_t>(i)] <= dimmest) {"
+  },
+  {
+   "name": "at not negated",
+   "old": "light.at = {-towardsLight.x, -towardsLight.y, -towardsLight.z};",
+   "new": "light.at = {towardsLight.x, -towardsLight.y, -towardsLight.z};"
+  },
+  {
+   "name": "anti-light multiplier",
+   "old": "multiplier = ratio * multiplier;",
+   "new": "multiplier = (1.0f - ratio) * multiplier;"
+  },
+  {
+   "name": "dynamic lighting third",
+   "old": "*dynamicLighting = near * light.green * (1.0f / 3.0f) + *dynamicLighting;",
+   "new": "*dynamicLighting = near * light.green * 0.33f + *dynamicLighting;"
+  },
+  {
+   "name": "half range falloff",
+   "old": "if (!(ratio < 0.5f)) {",
+   "new": "if (!(ratio < 0.6f)) {"
+  },
+  {
+   "name": "direction test of the own entity",
+   "old": "light.type == kDirectional && light.affected != entity",
+   "new": "light.type == kDirectional && light.affected == entity"
+  },
+  {
+   "name": "direction offset",
+   "old": "            - 0.5f;\n",
+   "new": "            - 0.4f;\n"
+  },
+  {
+   "name": "zero distance",
+   "old": "if (distance == 0.0f) {\n            continue;\n        }",
+   "new": ""
+  },
+  {
+   "name": "fog lights not skipped",
+   "old": "if (light.type == kOnlyFogEffectAlways || light.type == kOnlyFogEffect) {",
+   "new": "if (light.type == kOnlyFogEffectAlways) {"
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+{"file": "Source/SaGameCore/Private/BulletInfo.cpp",
+ "mutations": [
+  {"name": "the bullet moves a whole step", "old": "const float step = timeStep * 0.5f;", "new": "const float step = timeStep;"},
+  {"name": "the lifetime test is >=", "old": "if (TimeAsLoaded(timeInMilliseconds) > static_cast<double>(b.destroyTime)) {", "new": "if (TimeAsLoaded(timeInMilliseconds) >= static_cast<double>(b.destroyTime)) {"},
+  {"name": "a dead ped takes damage", "old": "if (e.pedState != kPedStateDie && e.pedState != kPedStateDead && entity != b.creator) {", "new": "if (e.pedState != kPedStateDie && entity != b.creator) {"},
+  {"name": "tyres 13..15 only", "old": "if (point.pieceB >= 13 && point.pieceB <= 16) {", "new": "if (point.pieceB >= 13 && point.pieceB <= 15) {"},
+  {"name": "the hit sound's dot in another order", "old": "const float dot = point.normal.x * dir.x + point.normal.z * dir.z + point.normal.y * dir.y;", "new": "const float dot = point.normal.z * dir.z + point.normal.y * dir.y + point.normal.x * dir.x;"},
+  {"name": "the gun shot event's line is the direction", "old": "    r.shotEnd = {velocity.x * 40.0f + source.x, source.y + velocity.y * 40.0f, velocity.z * 40.0f + source.z};\n    follow_camera::Normalise(velocity);", "new": "    follow_camera::Normalise(velocity);\n    r.shotEnd = {velocity.x * 40.0f + source.x, source.y + velocity.y * 40.0f, velocity.z * 40.0f + source.z};"}
+ ]}

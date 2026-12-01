@@ -1,0 +1,3686 @@
+{
+  "comment": "Unattended off-screen checks run by tools/run_scenarios.ps1. 'expect' are regular expressions that must match the log; 'forbid' must not. 'kind': perf (timing or frame rate; runs alone), visual (saves or compares frames; needs the GPU) or logic (log expectations only); 'nogpu': a logic scenario that passes with -nullrhi. 'smoke': in the quick set (-Smoke). 'covers': path globs of the files it checks (fnmatch, '*' crosses '/', case-insensitive) for tools/select_scenarios.py. Options are documented in docs/bootstrap.md and the flow in docs/notes/testing-flow.ru.md.",
+  "common": "/Game/Maps/WorldStream -d3d11 -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=1280 -ResY=720 -nosound -unattended",
+  "scenarios": [
+    {
+      "name": "play-start",
+      "kind": "logic",
+      "nogpu": true,
+      "smoke": true,
+      "seconds": 200,
+      "args": "-SaPed -SaVehicle=greenwoo -SaMouseUniform",
+      "covers": [
+        "Source/*SaBootstrapGameMode*",
+        "Source/*WorldStreamer*",
+        "Source/*ScriptVm*",
+        "Source/*Population*",
+        "Source/*SaLocalPlayer*"
+      ]
+    },
+    {
+      "name": "script-entities",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 200,
+      "args": "-SaPed",
+      "expect": [
+        "Scripts: CREATE_CHAR [0-9]+ \\(model [0-9]+",
+        "Scripts: REQUEST_CAR_RECORDING 70[67]\\.",
+        "Scripts: START_PLAYBACK_RECORDED_CAR 70[67] on car [0-9]+\\.",
+        "Scripts: CREATE_MISSION_TRAIN type [0-9]+ -> car"
+      ],
+      "forbid": [
+        "drawing and moving the peds a script creates",
+        "REQUEST_CAR_RECORDING [0-9]+ \\(CVehicleRecording\\) is not ported yet",
+        "START_PLAYBACK_RECORDED_CAR [0-9]+ \\(car .*CVehicleRecording\\) is not ported yet",
+        "CREATE_MISSION_TRAIN type [0-9]+ \\(CTrain\\) is not ported yet",
+        "PRELOAD_BEAT_TRACK [0-9]+ \\(the beat track stream\\) is not ported yet",
+        "PERFORM_SEQUENCE_TASK \\(CTaskComplexSequence for script peds\\) is not ported yet"
+      ],
+      "covers": [
+        "Source/*ScriptPeds*",
+        "Source/*ScriptWorld*",
+        "Source/*ScriptEntities*",
+        "Source/*VehicleRecording*",
+        "Source/*Train*"
+      ]
+    },
+    {
+      "name": "texture-shimmer",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaCamera=2441,-1662,14.2 -SaLookAt=2520,-1668,12.6 -SaBootstrapCapture -SaCaptureName=texture-shimmer",
+      "expect": [
+        "texture anisotropy (1|16)[.]"
+      ],
+      "covers": [
+        "Source/*SaGlb*",
+        "Source/*WorldBatch*",
+        "Source/*GraphicsOptions*"
+      ]
+    },
+    {
+      "name": "wall-stripes",
+      "kind": "visual",
+      "seconds": 18,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=1275,-922,60 -SaPedCameraSpin=3 -SaBootstrapCapture -SaCaptureName=wall-stripes -SaCaptureBurst=5",
+      "expect": [
+        "Burst 4: .* drawn with their LOD"
+      ],
+      "covers": [
+        "Source/*WorldBatch*",
+        "Source/*LodSwap*",
+        "Source/*WorldRenderer*",
+        "Source/*WorldStreamer*"
+      ]
+    },
+    {
+      "name": "on-foot-walk",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaPedAutoWalk",
+      "covers": [
+        "Source/*PlayerControl*",
+        "Source/*PedPhysics*",
+        "Source/*PedAnimations*",
+        "Source/*AnimBlend*",
+        "Source/*AnimManager*"
+      ]
+    },
+    {
+      "name": "gun-fx",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=31:300 -SaWeaponSlot=5 -SaPedAim -SaPedFire",
+      "expect": [
+        "FX: gunsmoke at .*: played",
+        "Weapons: FireInstantHit's CPointLights::AddLight"
+      ],
+      "covers": [
+        "Source/*WeaponFx*",
+        "Source/*Fx.cpp*",
+        "Source/*BootstrapFx*",
+        "Source/*PointLights*"
+      ]
+    },
+    {
+      "name": "gun-reload",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=30:300 -SaWeaponSlot=5 -SaPedAim -SaPedFire",
+      "expect": [
+        "Weapons: reload sound 0x92 of .*: bank slot 5 sound 31 at -?[0-9]+ dB requested",
+        "Weapons: reload sound 0x93 of .*: bank slot 5 sound 32 at -?[0-9]+ dB requested"
+      ],
+      "covers": [
+        "Source/*Weapon*",
+        "Source/*AudioEntities*",
+        "Source/*AudioSoundManager*"
+      ]
+    },
+    {
+      "name": "fight",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488,-1664,180 -SaPedFight",
+      "covers": [
+        "Source/*Fight*",
+        "Source/*Melee*"
+      ]
+    },
+    {
+      "name": "fight-kick",
+      "kind": "logic",
+      "nogpu": true,
+      "smoke": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488,-1664,180 -SaKeyPress=10:RMB:6000,11:F,11.3:F,11.6:F,13.5:LMB,13.8:F,14.1:LMB",
+      "expect": [
+        "Fight: task starts, weapon 0, pad command 4 \\(target button 1\\)",
+        "Fight: attack combo \\d+ move \\d+",
+        "Fight: hit ped -1000"
+      ],
+      "covers": [
+        "Source/*Fight*",
+        "Source/*Melee*",
+        "Source/*Controls*"
+      ]
+    },
+    {
+      "name": "fight-air",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaKeyPress=10:LMB,14:RMB:4000,15:F,15.4:F,15.8:F,16.2:LMB",
+      "expect": [
+        "Fight: task starts, weapon 0, pad command 1 \\(target button 0\\)",
+        "Fight: task starts, weapon 0, pad command 4 \\(target button 1\\)",
+        "Fight: attack combo \\d+ move \\d+, clip \\d+ of group \\d+, 0 ped targets"
+      ],
+      "covers": [
+        "Source/*Fight*",
+        "Source/*Melee*",
+        "Source/*Controls*"
+      ]
+    },
+    {
+      "name": "fight-air-stance",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 35,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaVehicle=greenwoo -SaControlsDefault -SaFightAnimTrace -SaKeyPress=20:RMB:6000,21:F,21.6:F,22.2:F",
+      "expect": [
+        "Fight: task starts, weapon 0, pad command 4 \\(target button 1\\)",
+        "Fight: attack combo \\d+ move \\d+, clip \\d+ of group \\d+"
+      ],
+      "covers": [
+        "Source/*Fight*",
+        "Source/*Melee*",
+        "Source/*Controls*"
+      ]
+    },
+    {
+      "name": "ped-fight-back",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488,-1664,180 -SaTestPedDecisionMaker=3 -SaPedFight",
+      "expect": [
+        "Ped combat: test ped -1000 uses decision maker 3",
+        "Ped combat: ambient ped -1000 \\(model \\d+, decision maker 3\\) decides 1000 \\(CTaskComplexKillPedOnFoot\\) on CEventDamage from the player",
+        "answers CEventDamage with CTaskComplexKillPedOnFoot",
+        "Ped combat: ambient ped -1000 starts a CTaskSimpleFight against the player",
+        "Ped combat: ambient ped -1000 attacks, combo \\d+ move \\d+"
+      ],
+      "forbid": [
+        "Ped combat: ambient ped -1000 wants task"
+      ],
+      "covers": [
+        "Source/*Fight*",
+        "Source/*PedCombat*",
+        "Source/*PedDecision*"
+      ]
+    },
+    {
+      "name": "ped-hits-player",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488,-1665.1,180 -SaTestPedDecisionMaker=3 -SaKeyPress=10:LMB",
+      "expect": [
+        "Ped combat: ambient ped -1000 starts a CTaskSimpleFight against the player",
+        "Ped combat: ambient ped -1000 hits the player, weapon 0",
+        "Ped combat: the player plays hit reaction"
+      ],
+      "covers": [
+        "Source/*Fight*",
+        "Source/*PedCombat*",
+        "Source/*PedDamage*",
+        "Source/*DamageAnim*"
+      ]
+    },
+    {
+      "name": "camera-photo",
+      "kind": "logic",
+      "nogpu": false,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=43:36 -SaWeaponSlot=9 -SaKeyPress=10:RMB:8000,12:W:3000,16:LMB",
+      "expect": [
+        "Camera: player weapon mode 46",
+        "Weapons: gun task starts, command \\d+, CAMERA",
+        "Photo: photograph taken",
+        "Weapons: photograph taken, film \\d+"
+      ],
+      "covers": [
+        "Source/*Photo*",
+        "Source/*UseGun*",
+        "Source/*FirstPersonCamera*"
+      ]
+    },
+    {
+      "name": "phone-call",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaPhoneCall=8,14 -SaKeyPress=10:W:2000",
+      "expect": [
+        "Phone: the player takes the phone",
+        "Phone: the phone in the hand",
+        "Phone: the player puts the call down",
+        "Phone: the phone out of the hand",
+        "Phone: the phone task ends"
+      ],
+      "covers": [
+        "Source/*Phone*"
+      ]
+    },
+    {
+      "name": "ground-kick",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488,-1664,180 -SaTestPedDecisionMaker=3 -SaPedFight",
+      "expect": [
+        "Fight: hit ped -1000, weapon 0, combo \\d+ move \\d+, damage [0-9.]+, health [0-9.]+ -> 0.0, death",
+        "Fight: hit sound 0x40 on ped -?\\d+, [12] sounds"
+      ],
+      "covers": [
+        "Source/*Fight*",
+        "Source/*Melee*"
+      ]
+    },
+    {
+      "name": "drive",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaDrive",
+      "covers": [
+        "Source/*SaVehicle*",
+        "Source/*VehiclePhysics*",
+        "Source/*VehiclePad*",
+        "Source/*Handling*"
+      ]
+    },
+    {
+      "name": "drive-seat",
+      "kind": "logic",
+      "nogpu": true,
+      "smoke": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaDrive -SaSeatLog -SaKeyPress=4:W:25000",
+      "expect": [
+        "Seat: speed [1-9][0-9]*[.][0-9]+ m/s, the drawn driver at"
+      ],
+      "covers": [
+        "Source/*SaVehicle*",
+        "Source/*VehiclePhysics*",
+        "Source/*PedVehicles*",
+        "Source/*VehicleOccupants*"
+      ]
+    },
+    {
+      "name": "leave-car-slow",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaDrive -SaVehicleAt=1450,-2493,270,14 -SaVehiclePushAt=10,0.3 -SaKeyPress=10.3:F:8000",
+      "expect": [
+        "Car exit: trying at 1[0-9][.][0-9]+ m/s",
+        "Car exit: get out at 0[.][0-9]+ m/s"
+      ],
+      "covers": [
+        "Source/*LeaveCar*",
+        "Source/*CarEnterExit*"
+      ]
+    },
+    {
+      "name": "leave-car-jump",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaDrive -SaVehicleAt=1450,-2493,270,14 -SaVehiclePushAt=10,0.6 -SaKeyPress=10.3:F:8000",
+      "expect": [
+        "Car exit: jump out at 2[0-9][.][0-9]+ m/s",
+        "Car exit: rolled to .*getting up",
+        "Car exit: up at"
+      ],
+      "covers": [
+        "Source/*LeaveCar*",
+        "Source/*CarEnterExit*",
+        "Source/*PedFall*"
+      ]
+    },
+    {
+      "name": "traffic",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 90,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0",
+      "covers": [
+        "Source/*Traffic*",
+        "Source/*CarCtrl*",
+        "Source/*CarAI*",
+        "Source/*PathFind*",
+        "Source/*Population*",
+        "Source/*PopCycle*"
+      ]
+    },
+    {
+      "name": "camera-transition",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=30:300 -SaWeaponSlot=5 -SaCameraAimToggle=2000",
+      "expect": [
+        "Camera transition: 4 -> 53 at [0-9]+ ms, 400 ms",
+        "Camera transition: 53 -> 4 at [0-9]+ ms, 350 ms",
+        "Camera transition: finished"
+      ],
+      "covers": [
+        "Source/*CameraTransition*"
+      ]
+    },
+    {
+      "name": "frame-camera-latency",
+      "kind": "perf",
+      "seconds": 40,
+      "sequence": false,
+      "sequenceWhy": "measures input latency, which wants a fresh process",
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaLatencyProbe=mouse -SaLatencyProbeCount=4",
+      "expect": [
+        "Follow camera: once per drawn frame",
+        "Latency probe result \\(mouse, .*camera mean 0\\.0 ms .*mean 0\\.00 frames"
+      ],
+      "covers": [
+        "Source/*FollowCamera*",
+        "Source/*LatencyProbe*",
+        "Source/*SaLocalPlayer*"
+      ]
+    },
+    {
+      "name": "controls",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=22:100,25:20 -SaVehicle=greenwoo -SaVehicleAt=2486,-1659,0 -SaKeyPress=12:E,14:E,16:Q,18:WHEELDOWN,22:F",
+      "expect": [
+        "Controls: the executable's defaults \\(-SaControlsDefault\\); cycle weapon Q/[^ ]+/MouseScrollUp and E/.+/MouseScrollDown, enter vehicle Enter/F/-",
+        "Weapons: slot 0 -> 2, PISTOL",
+        "Weapons: slot 2 -> 3, SHOTGUN",
+        "Weapons: slot 3 -> 2, PISTOL",
+        "Weapons: slot 2 -> 3, SHOTGUN",
+        "Car task 1 at",
+        "Car task 6 at"
+      ],
+      "forbid": [
+        "entering a traffic car"
+      ],
+      "covers": [
+        "Source/*Controls*",
+        "Source/*ControllerConfig*",
+        "Source/*PadQueries*",
+        "Source/*Weapon*",
+        "Source/*CarEnterExit*"
+      ]
+    },
+    {
+      "name": "carjack-rails",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 75,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1662,90,simple,0.1 -SaKeyPress=35:F,55:F",
+      "expect": [
+        "Car jack: test car [0-9]+ \\(.+\\) on rails at",
+        "Car jack: traffic car [0-9]+ was on rails, now under real physics",
+        "Car jack: pulling out the (driver|passenger)",
+        "Car task 6 at"
+      ],
+      "forbid": [
+        "Car jack: no door of"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*CarEnterExit*",
+        "Source/*CarRails*"
+      ]
+    },
+    {
+      "name": "carjack-quit",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2491.4,-1671,0 -SaCarJackCarAt=2491,-1662,90 -SaKeyPress=35:F,36:S:800",
+      "expect": [
+        "Car task 1 at",
+        "Car task: the player quits entering during subtask 800",
+        "Car task quit \\(on the way to the door\\)"
+      ],
+      "forbid": [
+        "Car task 2 at",
+        "Car jack: pulling out"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*CarEnterExit*"
+      ]
+    },
+    {
+      "name": "carjack-quit-fire",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 55,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1662,90 -SaKeyPress=35:F,38:LMB",
+      "expect": [
+        "Car task: the player quits entering during subtask (802|820)",
+        "Car jack: pulling out the driver",
+        "Car task quit \\(after pulling the ped out\\)"
+      ],
+      "forbid": [
+        "Car task 4 at"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*CarEnterExit*"
+      ]
+    },
+    {
+      "name": "carjack",
+      "kind": "logic",
+      "nogpu": true,
+      "smoke": true,
+      "seconds": 75,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1662,90 -SaKeyPress=35:F,55:F",
+      "expect": [
+        "Car jack: test car [0-9]+ \\(.+\\) parked at",
+        "Car jack: traffic car [0-9]+ \\(.+\\) taken with [1-9][0-9]* occupants",
+        "Car jack: .+ door (8|10) at",
+        "Car jack: pulling out the (driver|passenger) \\(model [0-9]+\\) through door (8|10)",
+        "Car jack: model [0-9]+ is out of the car at",
+        "Car jack: population ped -[0-9]+ \\(model [0-9]+\\) answers event 7 with task 911",
+        "Car task 6 at"
+      ],
+      "forbid": [
+        "entering a traffic car",
+        "Car jack: no door of"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*CarEnterExit*",
+        "Source/*TrafficOccupants*"
+      ]
+    },
+    {
+      "name": "carjack-script-left",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaScriptJackCarAt=18500:2491,-1662,90,passenger -SaKeyPress=26:F",
+      "expect": [
+        "Scripts: -SaScriptJackCarAt: car [0-9]+ at .+ driver [0-9]+, passenger [1-9][0-9]*",
+        "Car jack: .+ door 10 at .+ driver in, passenger 0 in",
+        "Car jack: pulling out the script driver [0-9]+ \\(model [0-9]+\\) through door 10",
+        "Car jack: script ped [0-9]+ \\(model [0-9]+\\) is out of the car at",
+        "Car jack: script passenger [0-9]+ in seat 0 gets CEventPedEnteredMyVehicle",
+        "Car jack: script ped [0-9]+ answers event 7 with task"
+      ],
+      "forbid": [
+        "Car jack: no door of"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*CarEnterExit*",
+        "Source/SaUnreal/Private/SaScriptPeds.cpp"
+      ]
+    },
+    {
+      "name": "carjack-script-right",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaScriptJackCarAt=18500:2491,-1662,90 -SaKeyPress=26:F",
+      "expect": [
+        "Scripts: -SaScriptJackCarAt: car [0-9]+ at .+ driver [0-9]+, passenger 0",
+        "Car jack: .+ door 8 at .+ driver in, passenger 0 none",
+        "Car jack: the script driver [0-9]+ \\(model [0-9]+\\) gets out through door 10",
+        "Car jack: script ped [0-9]+ \\(model [0-9]+\\) is out of the car at",
+        "Car jack: script ped [0-9]+ answers event 7 with task"
+      ],
+      "forbid": [
+        "Car jack: no door of"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*CarEnterExit*",
+        "Source/SaUnreal/Private/SaScriptPeds.cpp"
+      ]
+    },
+    {
+      "name": "car-hits-ped-sounds",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2490,-1675,0 -SaVehicle=greenwoo -SaVehicleAt=2490,-1662,180,14.6 -SaVehiclePushAt=6.5,0.6",
+      "expect": [
+        "Ped: knocked down by vehicle [0-9]+ \\((scan|pass);",
+        "Audio: player's vehicle \\(model [0-9]+\\) event 0x7[79a] \\(ped (crunch|knock-down|bounce)\\): [12] sounds at"
+      ],
+      "covers": [
+        "Source/*CarHitsPed*",
+        "Source/*AudioVehiclePedHit*"
+      ]
+    },
+    {
+      "name": "carjack-sounds",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 85,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1662,90 -SaKeyPress=35:F,55:F -SaVehicleBurnAt=60",
+      "expect": [
+        "Car jack: pulling out the (driver|passenger) \\(model [0-9]+\\) through door (8|10)",
+        "Audio: vehicle event 0x5[01] \\(door opens\\): 1 sounds",
+        "Audio: ped -[0-9]+ event 0x4[5-9] \\(jacked\\): 3 sounds, 0 bank loads",
+        "Audio: vehicle event 0x5[67] \\(door closes\\): 1 sounds",
+        "Explosion check: the vehicle's health is set to 0",
+        "Audio: explosion at .+: 5 sounds\\."
+      ],
+      "forbid": [
+        "for a vehicle without its audio entity",
+        "Car jack: no door of"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*AudioJackExplosion*",
+        "Source/*AudioVehicle*",
+        "Source/*Explosion*"
+      ]
+    },
+    {
+      "name": "frontend-newgame",
+      "kind": "logic",
+      "smoke": true,
+      "seconds": 60,
+      "args": "-SaPed -SaFrontend=newgame -SaLoadingScreenHz=60 \"-SaSaveDir={root}/build/scenarios/saves\" -SaSaveAt=40 \"-SaSaveFile={root}/build/scenarios/saves/GTASAsf1.b\"",
+      "expect": [
+        "Frontend: main menu opened",
+        "Frontend: new game\\.",
+        "Frontend: CGame::Initialise's CTheScripts::Process and CCamera::Process behind the loading screen, fade 255\\.",
+        "Frontend: the game runs \\(state 9\\)",
+        "Interface: the first game frame, fade 255; before it [1-9][0-9]* loading screen, [1-9][0-9]* menu and [0-9]+ black frames\\.",
+        "SaveGame: wrote .*GTASAsf1\\.b"
+      ],
+      "forbid": [
+        "Frontend: skipped",
+        "Interface: the first drawn frame is black"
+      ],
+      "covers": [
+        "Source/*Frontend*",
+        "Source/*MenuSystem*",
+        "Source/*SaveGame*",
+        "Source/*BootstrapSave*",
+        "Source/*LoadingScreen*",
+        "Source/*SaInterface*"
+      ]
+    },
+    {
+      "name": "frontend-load",
+      "kind": "logic",
+      "after": "frontend-newgame",
+      "seconds": 40,
+      "args": "-SaPed -SaFrontend=load:1 \"-SaSaveDir={root}/build/scenarios/saves\"",
+      "expect": [
+        "Frontend: main menu opened",
+        "Frontend: loading slot 1 ",
+        "SaveGame: loaded .*GTASAsf1\\.b"
+      ],
+      "forbid": [
+        "fails the checksum",
+        "Frontend: new game"
+      ],
+      "covers": [
+        "Source/*Frontend*",
+        "Source/*MenuSystem*",
+        "Source/*SaveGame*",
+        "Source/*BootstrapSave*",
+        "Source/*SaInterface*",
+        "Source/*SaUserFiles*"
+      ]
+    },
+    {
+      "name": "frontend-quit",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaPed -SaFrontend=quit",
+      "expect": [
+        "Frontend: main menu opened"
+      ],
+      "forbid": [
+        "Frontend: new game",
+        "Frontend: loading slot"
+      ],
+      "covers": [
+        "Source/*Frontend*",
+        "Source/*MenuSystem*",
+        "Source/*SaInterface*"
+      ]
+    },
+    {
+      "name": "shoot-ped",
+      "kind": "logic",
+      "nogpu": true,
+      "smoke": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488.4,-1662,180 -SaWeapons=30:300 -SaWeaponSlot=5 -SaPedAim -SaPedFire",
+      "expect": [
+        "Shot damage: ped -1000 \\(model \\d+\\), AK47, damage \\d+, piece \\d+",
+        "Shot damage: ped -1000 .*, killed",
+        "Ambient ped -1000 \\(model \\d+\\): dead at"
+      ],
+      "covers": [
+        "Source/*ShotDamage*",
+        "Source/*PedDamage*",
+        "Source/*Weapon*",
+        "Source/*BulletInfo*"
+      ]
+    },
+    {
+      "name": "shoot-car",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2486,-1677,180 -SaVehicle=greenwoo -SaVehicleAt=2486,-1684.7,90 -SaPedCameraPitch=-2 -SaWeapons=30:300 -SaWeaponSlot=5 -SaPedAim -SaPedFire",
+      "expect": [
+        "Vehicle greenwoo: weapon 30 takes",
+        "Vehicle greenwoo: engine on fire",
+        "Vehicle greenwoo: blown up",
+        "Explosion: type \\d+ at"
+      ],
+      "covers": [
+        "Source/*VehicleDamage*",
+        "Source/*CarDamage*",
+        "Source/*Explosion*",
+        "Source/*Fire.cpp*",
+        "Source/*ShotDamage*"
+      ]
+    },
+    {
+      "name": "shoot-tyre",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2484.6,-1677,180 -SaVehicle=greenwoo -SaVehicleAt=2486,-1684.7,90 -SaPedCameraPitch=-1.6 -SaWeapons=30:300 -SaWeaponSlot=5 -SaPedAim -SaPedFire",
+      "expect": [
+        "Tyres: greenwoo piece 1[3-6] burst wheel"
+      ],
+      "covers": [
+        "Source/*Tyres*"
+      ]
+    },
+    {
+      "name": "weapon-anims",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaPedAutoWalk -SaWeapons=5:1,22:100,31:200,35:5 -SaKeyPress=10:32:7000,12:E,16:E,20:E,24:E",
+      "expect": [
+        "Weapons: slot 0 -> 1, BASEBALLBAT",
+        "Weapon anims: motion group 54 \\([^)]*\\) -> 63 \\([^)]*\\), weapon object 5, [1-5] move clips replaced, 0 missing",
+        "Weapon anims: motion group 63 \\([^)]*\\) -> 54 \\([^)]*\\), weapon object 22, [1-5] move clips replaced, 0 missing",
+        "Weapon anims: motion group 54 \\([^)]*\\) -> 60 \\([^)]*\\), weapon object 31, [1-5] move clips replaced, 0 missing",
+        "Weapon anims: motion group 60 \\([^)]*\\) -> 57 \\([^)]*\\), weapon object 35, [1-5] move clips replaced, 0 missing"
+      ],
+      "forbid": [
+        "has no loaded block"
+      ],
+      "covers": [
+        "Source/*WeaponAnims*",
+        "Source/*AnimManager*"
+      ]
+    },
+    {
+      "name": "fx-burning-car",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed \"-SaPedAt=2479,-1666,270\" -SaVehicle=greenwoo \"-SaVehicleAt=2490,-1662,180,14.6\" -SaVehicleBurnAt=6",
+      "expect": [
+        "FX: [0-9]+ systems from .*effects[.]fxp",
+        "FX: fire_car at .*: played",
+        "FX: explosion_(medium|large) at .*: played",
+        "FX: fire at .*: played"
+      ],
+      "forbid": [
+        "FX: .*effects[.]fxp is missing",
+        "FX: texture .* is not in"
+      ],
+      "covers": [
+        "Source/*Fx.cpp*",
+        "Source/*BootstrapFx*",
+        "Source/*Fire.cpp*",
+        "Source/*Explosion*"
+      ]
+    },
+    {
+      "name": "throw-grenade",
+      "kind": "logic",
+      "nogpu": true,
+      "smoke": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=16:3 -SaWeaponSlot=8 -SaPedFire",
+      "expect": [
+        "Weapons: throw task starts",
+        "Weapons: GRENADE thrown, force",
+        "Weapons: GRENADE at .* removed, explosion type 0",
+        "Explosion: type 0 at"
+      ],
+      "covers": [
+        "Source/*ThrowProjectile*",
+        "Source/*Projectile*",
+        "Source/*Explosion*"
+      ]
+    },
+    {
+      "name": "throw-molotov",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=18:3 -SaWeaponSlot=8 -SaPedFire",
+      "expect": [
+        "Weapons: MOLOTOV thrown, force",
+        "Weapons: MOLOTOV at .* removed, explosion type 1"
+      ],
+      "covers": [
+        "Source/*ThrowProjectile*",
+        "Source/*Projectile*",
+        "Source/*Explosion*",
+        "Source/*Fire.cpp*"
+      ]
+    },
+    {
+      "name": "flamethrower",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=37:500 -SaWeaponSlot=7 -SaPedAim -SaPedFire",
+      "expect": [
+        "Weapons: FX flamethrower starts",
+        "Weapons: flamethrower starts a fire at"
+      ],
+      "covers": [
+        "Source/*WeaponFire*",
+        "Source/*Fire.cpp*",
+        "Source/*WeaponFx*"
+      ]
+    },
+    {
+      "name": "extinguisher",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=37:500,42:500 -SaWeaponSlot=9 -SaPedAim -SaPedFire",
+      "expect": [
+        "Weapons: FX extinguisher starts"
+      ],
+      "covers": [
+        "Source/*WeaponFire*",
+        "Source/*WeaponFx*"
+      ]
+    },
+    {
+      "name": "sniper-zoom",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=34:50 -SaWeaponSlot=6 -SaPedAim -SaSniperZoomIn",
+      "expect": [
+        "Camera: player weapon mode 7",
+        "Camera: mode 7",
+        "Camera: first-person zoom FOV 15.00"
+      ],
+      "covers": [
+        "Source/*Sniper*",
+        "Source/*CameraZoom*",
+        "Source/*FirstPersonCamera*"
+      ]
+    },
+    {
+      "name": "plus-c",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 16,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=24:999 -SaWeaponSlot=2 -SaPedAim -SaKeyPress=8.0:LMB:60,8.2:LMB:60,8.4:LMB:60,8.6:LMB:60,8.8:LMB:60,9.0:LMB:60,9.2:LMB:60,9.4:LMB:60,9.6:LMB:60,9.8:LMB:60,10.0:LMB:60,10.2:LMB:60,10.4:LMB:60,10.6:LMB:60,10.8:LMB:60,11.0:LMB:60,11.2:LMB:60,11.4:LMB:60,8.140:C:60,8.706:C:60,9.340:C:60,9.906:C:60,10.540:C:60",
+      "expect": [
+        "Weapons: shot time=\\d+ duck=1",
+        "Weapons: shot time=\\d+ duck=0 deltaMs=6\\d\\d "
+      ],
+      "covers": [
+        "Source/*Duck*",
+        "Source/*UseGun*"
+      ]
+    },
+    {
+      "name": "vehicle-extras",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 20,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaVehicle=mule -SaVehicleAt=2492,-1660,0 -SaVehicleExtrasLog",
+      "expect": [
+        "Vehicle mule: extras -?[0-9]+ and -1 of 4 \\(comprules 00000000\\)",
+        "Vehicle mule [0-9A-Fa-fx]+ extras drawn:"
+      ],
+      "forbid": [
+        "extras drawn: extra[0-9]\\(slot [0-9]\\) extra"
+      ],
+      "covers": [
+        "Source/*VehicleComponents*",
+        "Source/*VehicleModel*",
+        "Source/*VehicleContent*"
+      ]
+    },
+    {
+      "name": "grenade-push",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=16:1 -SaWeaponSlot=8 -SaPedFire -SaVehicle=mule -SaVehicleAt=2492,-1651,0 -SaExplosionPushLog",
+      "expect": [
+        "Explosion: type 0 at",
+        "Explosion: entity [0-9]+ \\(type 2\\) moves at"
+      ],
+      "covers": [
+        "Source/*Explosion*",
+        "Source/*ObjectPhysics*"
+      ]
+    },
+    {
+      "name": "grenade-traffic-push",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 70,
+      "args": "-SaNoScripts -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=16:1 -SaWeaponSlot=8 -SaKeyPress=6:LMB:1500 -SaCarJackCarAt=2492,-1651,0,simple -SaExplosionPushLog",
+      "expect": [
+        "Explosion: type 0 at",
+        "Explosion: traffic car [0-9]+ leaves its rails",
+        "Explosion: entity [0-9]+ \\(type 2\\) moves at"
+      ],
+      "covers": [
+        "Source/*Explosion*",
+        "Source/*CarRails*"
+      ]
+    },
+    {
+      "name": "traffic-sounds",
+      "kind": "logic",
+      "seconds": 120,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2340,-1625,0",
+      "expect": [
+        "Traffic audio: [0-9]+ AI horns started, traffic [1-9][0-9]* cars: engines idle [0-9]+ cruise [0-9]+ off [0-9]+, no bank slot [0-9]+, horns [0-9]+ \\(started [0-9]+\\)\\.",
+        "Traffic audio: [1-9][0-9]* AI horns started",
+        "Audio: traffic car \\(model [0-9]+\\) sounds its horn, pattern [0-7]\\."
+      ],
+      "forbid": [
+        "for a vehicle without its audio entit"
+      ],
+      "covers": [
+        "Source/*AudioVehicle*",
+        "Source/*CarHorn*",
+        "Source/*Traffic*",
+        "Source/*AudioHardware*"
+      ]
+    },
+    {
+      "name": "car-door-walk",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2486,-1668,45 -SaCarJackCarAt=2491,-1662,90 -SaKeyPress=35:F -SaCarDoorWalkLog",
+      "expect": [
+        "Car task 1 at",
+        "Car door walk: step [0-9]+ .* reached",
+        "Car task 2 at"
+      ],
+      "forbid": [
+        "Car task quit"
+      ],
+      "covers": [
+        "Source/*CarEnterExit*",
+        "Source/*PlayerGoToPoint*"
+      ]
+    },
+    {
+      "name": "lamp-post",
+      "kind": "logic",
+      "smoke": true,
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaVehicleAt=2475,-1658.75,90 -SaDrive \"-SaVehicleReplay={root}/tests/data/vehicle_routes/grove-a-original.csv\"",
+      "expect": [
+        "Population: entity [0-9]+ is now an object",
+        "Objects: lamppost3 \\(entity [0-9]+\\) damaged"
+      ],
+      "forbid": [
+        "damaged 50\\.0 by weapon 50 "
+      ],
+      "covers": [
+        "Source/*Objects*",
+        "Source/*ObjectDamage*",
+        "Source/*ObjectPhysics*",
+        "Source/*DummyObjects*",
+        "Source/*DriveRoute*",
+        "Source/*RouteDriver*"
+      ]
+    },
+    {
+      "name": "lamp-post-break",
+      "kind": "logic",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaVehicleAt=2475,-1658.75,90 -SaDrive \"-SaVehicleReplay={root}/tests/data/vehicle_routes/grove-a-original.csv\" -SaLogBreakObjects",
+      "expect": [
+        "Break: lamppost3 \\(entity [0-9]+\\) breaks into pieces",
+        "Break: slot 0 age 90 group 0 at",
+        "Break: car speed"
+      ],
+      "covers": [
+        "Source/*Objects*",
+        "Source/*BreakObject*",
+        "Source/*DummyObjects*",
+        "Source/*DriveRoute*",
+        "Source/*RouteDriver*"
+      ]
+    },
+    {
+      "name": "shoot-passer-by",
+      "kind": "logic",
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=1480,-1700,0 -SaWeapons=22:2000 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtPed -SaPedFire",
+      "expect": [
+        "Aim at ped: ped \\d+ \\(model \\d+\\)",
+        "Shot damage: ped \\d+ \\(model \\d+\\), PISTOL, damage \\d+, piece \\d+",
+        "Shot damage: ped \\d+ .*, killed",
+        "Ambient ped \\d+ \\(model \\d+\\): dead at",
+        "Blood: bullet at .*, 8 asked, 8 particles",
+        "Blood: pool under ambient ped \\d+ .* is down",
+        "Ambient ped \\d+ \\(model \\d+\\): the body lies without collision"
+      ],
+      "covers": [
+        "Source/*Blood*",
+        "Source/*PedDeath*",
+        "Source/*AmbientPeds*",
+        "Source/*ShotDamage*"
+      ]
+    },
+    {
+      "name": "punch-passer-by",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488,-1664,180 -SaTestPedDecisionMaker=3 -SaPedFight",
+      "expect": [
+        "Blood: melee at .*, (8|16) asked",
+        "Ambient ped -1000 \\(model \\d+\\): dead at",
+        "Blood: pool under ambient ped -1000 .* is down"
+      ],
+      "covers": [
+        "Source/*Blood*",
+        "Source/*PedDeath*",
+        "Source/*AmbientPeds*",
+        "Source/*Fight*"
+      ]
+    },
+    {
+      "name": "cutscene-audio",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 170,
+      "args": "-SaPed -SaCutsceneAudioSync -SaAudioWav={root}/build/scenarios/cutscene-audio.wav",
+      "expect": [
+        "Cutscene track 708 preloaded: ready in",
+        "Cutscene track 708: play requested \\(ready\\)",
+        "Cutscene track 708: ready -> playing at cutscene time",
+        "Cutscene track 708 sync: track (6[6-9]|7[0-9])[0-9]{3} ms",
+        "CLEAR_CUTSCENE at",
+        "Cutscene track 708 stopped: (playing|stopping) -> off"
+      ],
+      "forbid": [
+        "Cutscene track 708: playing -> off",
+        "not ready after the waiting preload",
+        "no audio engine"
+      ],
+      "covers": [
+        "Source/*Cutscene*",
+        "Source/*SaAudio*",
+        "Source/*AudioEngine*"
+      ]
+    },
+    {
+      "name": "radio",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 70,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaVehicle=greenwoo -SaVehicleAt=2486,-1659,0 -SaKeyPress=12:F -SaRadioVolume=64 -SaRadioNextAt=30,38,46 -SaAudioLog \"-SaAudioWav={root}/build/scenarios/radio.wav\"",
+      "expect": [
+        "Audio: sfx volume [0-9]+/64, radio volume 64/64",
+        "Car task 1 at",
+        "Radio: station [0-9]+ \\(FEA_R[0-9]+\\), mode 2, track [0-9]+",
+        "Radio: station [0-9]+ \\(FEA_R[0-9]+\\), mode 2, track [0-9]+ \\(type [0-7]\\), next -?[0-9]+, position [0-9]+ ms"
+      ],
+      "forbid": [
+        "for a vehicle without its audio entity"
+      ],
+      "covers": [
+        "Source/*Radio*",
+        "Source/*SaAudio*",
+        "Source/*AudioHardware*"
+      ]
+    },
+    {
+      "name": "camera-view",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaVehicle=greenwoo -SaVehicleAt=2486,-1659,0 -SaKeyPress=8:V,10:V,12:V,14:F,26:V,28:V,30:V,32:V,34:V",
+      "expect": [
+        "Camera view: on foot zoom 2 -> 1",
+        "Camera view: on foot zoom 1 -> 3",
+        "Camera view: on foot zoom 3 -> 2",
+        "Camera view: frontend click \\(event 0x20\\)",
+        "Car task 6 at",
+        "Camera view: vehicle zoom 2 -> 1",
+        "Camera view: vehicle zoom 1 -> 0",
+        "Camera: vehicle mode 16 \\(car zoom 0\\)",
+        "Camera view: vehicle zoom 0 -> 5",
+        "Cinematic camera: table [0-9]+ \\(obbe mode [0-9]+\\), camera mode",
+        "Camera view: vehicle zoom 5 -> 3",
+        "Camera view: vehicle zoom 3 -> 2"
+      ],
+      "forbid": [
+        "change camera view .* is not ported"
+      ],
+      "covers": [
+        "Source/*FollowCamera*",
+        "Source/*CameraZoom*"
+      ]
+    },
+    {
+      "name": "tab-vital-stats",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaKeyPress=8:1043:2000",
+      "expect": [
+        "Controls: scripted key 1043 at 8000 ms for 2000 ms",
+        "Controls: the vital stats window \\(CHud::DrawVitalStats\\) opens"
+      ],
+      "covers": [
+        "Source/*Hud*",
+        "Source/*Stats*",
+        "Source/*Controls*"
+      ]
+    },
+    {
+      "name": "tab-aim-fire",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=22:100 -SaWeaponSlot=2 -SaKeyPress=8:RMB:4000,9:1043:2000",
+      "expect": [
+        "Weapons: gun task starts",
+        "Weapons: shot time="
+      ],
+      "forbid": [
+        "the vital stats window"
+      ],
+      "covers": [
+        "Source/*Controls*",
+        "Source/*UseGun*"
+      ]
+    },
+    {
+      "name": "bmx-pedals",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 45,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed=cj -SaVehicle=bmx -SaDrive -SaBmxPedalsLog -SaKeyPress=4:W:15000",
+      "expect": [
+        "BMX pedals bmx: crank -?[0-9]*[.][0-9]*[1-9][0-9]*, pedal [+]0x824 .*pedals 2, chainset forward .*speed 0[.]0*[1-9]"
+      ],
+      "forbid": [
+        "has no chainset frame",
+        "does not hang from the chainset"
+      ],
+      "covers": [
+        "Source/*Bmx*"
+      ]
+    },
+    {
+      "name": "bloody-footprints",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 100,
+      "args": "-SaNoScripts -SaPed -SaPedAt=1480,-1700,0 -SaWeapons=22:2000 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtPed -SaPedFire -SaPedWalkToBody",
+      "expect": [
+        "Ambient ped \\d+ \\(model \\d+\\): dead at",
+        "Ambient ped \\d+ \\(model \\d+\\): the body lies without collision",
+        "Walk to body: ambient ped \\d+ lies at",
+        "Footprints: the player stepped in the pool of ambient ped \\d+: bloody feet \\(200\\)",
+        "Footprints: player left a bloody (left|right) footprint at",
+        "Walk to body: the player crossed the body"
+      ],
+      "covers": [
+        "Source/*Blood*",
+        "Source/*Bodies*"
+      ]
+    },
+    {
+      "name": "shoot-driver",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 70,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1655,90,simple,0.05 -SaWeapons=22:2000 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtDriver -SaPedFire",
+      "expect": [
+        "Aim at driver: traffic car \\d+",
+        "Occupant shot: traffic car \\d+, the driver hit in the head \\(piece 9\\)",
+        "Occupant shot: ped -\\d+ in car \\d+, PISTOL, damage \\d+, piece 9, .*, killed",
+        "Occupant death: car \\d+ driver, CTaskComplexDieInCar starts with 0x",
+        "Occupant death: car \\d+ driver dies in the seat",
+        "Occupant death: car \\d+ driver is dead in the seat"
+      ],
+      "covers": [
+        "Source/*OccupantShot*",
+        "Source/*TrafficOccupants*"
+      ]
+    },
+    {
+      "name": "headshot-driver",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1655,90,simple,0.05 -SaWeapons=24:200 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtDriver -SaPedFire",
+      "expect": [
+        "Occupant shot: traffic car \\d+, the driver hit in the head \\(piece 9\\)",
+        "Body part: ped -\\d+ in car \\d+ loses node 2 \\(head removed 1\\)",
+        "Blood: headless at"
+      ],
+      "covers": [
+        "Source/*OccupantShot*",
+        "Source/*RemoveBodyPart*"
+      ]
+    },
+    {
+      "name": "dead-driver-jacked",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 90,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1662,90 -SaWeapons=24:200 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtDriver -SaPedFire -SaPedStopAtDeadDriver -SaBodyLog -SaKeyPress=50:F",
+      "expect": [
+        "Occupant shot: traffic car \\d+, the driver hit in the head \\(piece 9\\)",
+        "Body part: ped -\\d+ in car \\d+ loses node 2 \\(head removed 1\\)",
+        "Occupant death: car \\d+ driver is dead in the seat",
+        "Controls: -SaPedStopAtDeadDriver lets go of aim and fire",
+        "Car jack: pulling out the driver",
+        "Car jack: population ped -\\d+ keeps its removed head out of the car",
+        "Car jack: population ped -\\d+ was killed in the seat \\(health 0\\.0\\); out of the car it gets CEventDeath",
+        "Ambient ped -\\d+ \\(model \\d+\\): the body lies without collision",
+        "Body: ped -\\d+ at .*speed -?0\\.000, -?0\\.000, -?0\\.000, .*collision 0"
+      ],
+      "forbid": [
+        "Car jack: population ped -\\d+ \\(model \\d+\\) answers event 7",
+        "Car jack: population ped -\\d+ \\(model \\d+\\) wanders off",
+        "on its feet again",
+        "Ambient ped -2\\d{5} \\(model \\d+\\): active task 0x[1-9A-F][0-9A-F]* at"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*Bodies*",
+        "Source/*OccupantShot*",
+        "Source/*AmbientPeds*"
+      ]
+    },
+    {
+      "name": "headshot-ped",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488,-1658,180 -SaWeapons=25:50 -SaWeaponSlot=3 -SaPedAim -SaPedAimAtPed -SaPedAimAtHead -SaPedFire",
+      "expect": [
+        "Body part: ambient ped -1000 loses node 2 \\(head removed 1\\)",
+        "Blood: headless at",
+        "Ambient ped -1000 \\(model \\d+\\): dead at"
+      ],
+      "covers": [
+        "Source/*RemoveBodyPart*",
+        "Source/*Blood*"
+      ]
+    },
+    {
+      "name": "vehicle-fx-skid",
+      "kind": "visual",
+      "seconds": 18,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaDrive -SaKeyPress=4:W:7000,9:A:2500,11:S:3000 -SaBootstrapCapture -SaCaptureName=vehicle-fx-skid",
+      "expect": [
+        "VehicleFx: [0-9]+ particles so far, [1-9][0-9]* skidmarks"
+      ],
+      "forbid": [
+        "Vehicle FX: effects[.]fxp has no",
+        "Skidmarks: no particleskid"
+      ],
+      "covers": [
+        "Source/*VehicleFx*"
+      ]
+    },
+    {
+      "name": "vehicle-fx-damaged",
+      "kind": "visual",
+      "seconds": 15,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaDrive -SaVehicleHealth=400 -SaBootstrapCapture -SaCaptureName=vehicle-fx-damaged",
+      "expect": [
+        "VehicleFx: the test car's health set to 400",
+        "VehicleFx: overheat_car on vehicle .*: created",
+        "VehicleFx: [1-9][0-9]* particles so far, .* [1-9] smoking engines"
+      ],
+      "forbid": [
+        "Vehicle FX: effects[.]fxp has no"
+      ],
+      "covers": [
+        "Source/*VehicleFx*",
+        "Source/*VehicleDamage*"
+      ]
+    },
+    {
+      "name": "car-bonnet-flies",
+      "kind": "visual",
+      "seconds": 12,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaVehicleAt=1450,-2493,270 -SaDrive -SaVehicleDoorDamage=3,0,0,0,0,0 \"-SaDriveRoute=1450,-2493,13.6;1750,-2493,13.6;2050,-2493,13.6\" -SaDriveSpeed=40 -SaBootstrapCapture -SaCaptureName=car-bonnet-flies",
+      "expect": [
+        "Vehicle .*: door 0 set to damage state 3",
+        "Vehicle .*: part 16 comes off as flying object model 374",
+        "Flying part: model 374 \\(node 16\\)"
+      ],
+      "covers": [
+        "Source/*CarDamage*",
+        "Source/*VehicleDamage*",
+        "Source/*FlyingParts*"
+      ]
+    },
+    {
+      "name": "radar-blips",
+      "kind": "visual",
+      "seconds": 200,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=radar-blips",
+      "expect": [
+        "Radar: (sprite|contact|short-range sprite|short-range contact) blip [0-9A-F]+ sprite [1-9][0-9]* at",
+        "Radar: [1-9][0-9]* blips tracked; the HUD drew [1-9][0-9]* radar sprites"
+      ],
+      "forbid": [
+        "unported command (0168|0188|03DC)",
+        "no free trace for a"
+      ],
+      "covers": [
+        "Source/*Radar*",
+        "Source/*Hud*",
+        "Source/*Markers*"
+      ]
+    },
+    {
+      "name": "peds-round-car",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaVehicle=greenwoo -SaVehicleAt=2488,-1656,90 -SaTestCrowd=2488,-1656,24",
+      "expect": [
+        "Test crowd: 2[0-9] wandering peds round 2488.0, -1656.0",
+        "Ambient ped -2[0-9]+ \\(model \\d+\\): walks round car \\d+ at [-0-9.]+, [-0-9.]+: [1-8] corners on side [12]",
+        "Ambient ped -2[0-9]+ \\(model \\d+\\): walk round car \\d+ ends \\(route walked\\)"
+      ],
+      "covers": [
+        "Source/*PedWalkRoundCar*",
+        "Source/*PedAvoidance*",
+        "Source/*PedWander*"
+      ]
+    },
+    {
+      "name": "peds-round-objects",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 90,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaVehicle=greenwoo -SaVehicleAt=2488,-1656,90 -SaTestCrowd=2488,-1656,24",
+      "expect": [
+        "Test crowd: 2[0-9] wandering peds round 2488.0, -1656.0",
+        "Peds round objects: [0-9]+ walks round an object started, [0-9]+ walked, [0-9]+ ended early; [1-9][0-9]* walks round a car or object the ped touched; [0-9]+ blocked wander nodes"
+      ],
+      "covers": [
+        "Source/*PedWalkRoundObject*",
+        "Source/*PedGeometry*",
+        "Source/*PedAvoidance*",
+        "Source/*PedWander*",
+        "Source/*CarHitsPed*",
+        "Source/*AmbientPeds*"
+      ]
+    },
+    {
+      "name": "peds-round-peds",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestCrowd=2488,-1656,24",
+      "expect": [
+        "Test crowd: 2[0-9] wandering peds round 2488.0, -1656.0",
+        "Peds round peds: [1-9][0-9]* avoids started, [1-9][0-9]* detours walked"
+      ],
+      "covers": [
+        "Source/*PedAvoidOtherPed*",
+        "Source/*PedAvoidance*",
+        "Source/*PedWander*",
+        "Source/*AmbientPeds*"
+      ]
+    },
+    {
+      "name": "cheat-hesoyam-money",
+      "kind": "logic",
+      "nogpu": true,
+      "smoke": true,
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=HESOYAM -SaCheatAt=3",
+      "expect": [
+        "Cheats: money 250000",
+        "HUD money: rolling from 0 to 250000",
+        "HUD money: shows 250000"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*Hud*"
+      ]
+    },
+    {
+      "name": "cheat-wanted",
+      "kind": "logic",
+      "seconds": 20,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=OSRBLHH -SaCheatAt=3",
+      "expect": [
+        "Wanted: cheat, level 2[.]"
+      ],
+      "forbid": [
+        "Wanted: cheat, level [3-6]"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*Wanted*"
+      ]
+    },
+    {
+      "name": "cheat-monstermash",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 20,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=MONSTERMASH -SaCheatAt=3",
+      "expect": [
+        "CMonsterTruck is not ported",
+        "Cheats: vehicle monstera \\(556\\) at"
+      ],
+      "forbid": [
+        "vehicle class 'mtruck'"
+      ],
+      "covers": [
+        "Source/*Cheat*"
+      ]
+    },
+    {
+      "name": "cheat-weapons",
+      "kind": "logic",
+      "seconds": 20,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=LXGIWYL -SaCheatAt=3",
+      "expect": [
+        "Cheats: WeaponSet1 \\(row 0\\) ran",
+        "Cheats: weapon .+ \\(30\\) in slot 5",
+        "Cheats: weapon .+ \\(35\\) in slot 7"
+      ],
+      "forbid": [
+        "WeaponSet1 \\(row 0\\) recognised, system not ported"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*Weapon*"
+      ]
+    },
+    {
+      "name": "cheat-weather-time",
+      "kind": "logic",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=AUIFRVQS,XJVSNAJ -SaCheatAt=3",
+      "expect": [
+        "Cheats: ForceWeatherNow\\(16\\)",
+        "Cheats: clock 00:00",
+        "Cheats: Midnight \\(row 55\\) ran, its flag is on"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*Weather*",
+        "Source/*GameClock*"
+      ]
+    },
+    {
+      "name": "cheat-vehicle-heli",
+      "kind": "logic",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=OHDUDE -SaCheatAt=3",
+      "expect": [
+        "Cheats: vehicle hunter \\(425\\) at"
+      ],
+      "forbid": [
+        "vehicle class 'heli'"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*SaVehicle.cpp"
+      ]
+    },
+    {
+      "name": "cheat-jqntdmh",
+      "kind": "logic",
+      "seconds": 20,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=JQNTDMH -SaCheatAt=3",
+      "expect": [
+        "Cheats: StockCar2 \\(row 19\\) ran",
+        "Cheats: vehicle \\w+ \\(505\\) at"
+      ],
+      "forbid": [
+        "Cheats: CarsOnWater",
+        "Cheats: Predator",
+        "Cheats: Script9"
+      ],
+      "covers": [
+        "Source/*Cheat*"
+      ]
+    },
+    {
+      "name": "cheat-toggle-not-wanted",
+      "kind": "logic",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=AEZAKMI,LJSPQK -SaCheatAt=3",
+      "expect": [
+        "Cheats: NotWanted \\(row 65\\) ran, its flag is on",
+        "Cheats: Wanted \\(row 66\\) ran",
+        "Wanted: cheat, level 0[.]"
+      ],
+      "forbid": [
+        "Wanted: cheat, level [1-6]",
+        "NotWanted \\(row 65\\) recognised, system not ported"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*Wanted*"
+      ]
+    },
+    {
+      "name": "radio-wheel",
+      "kind": "perf",
+      "seconds": 45,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaVehicle=greenwoo -SaVehicleAt=2486,-1659,0 -SaKeyPress=12:F -SaRadioVolume=64 -SaRadioNextAt=30,30.1,30.2,30.3,30.4 -SaAudioLog \"-SaAudioWav={root}/build/scenarios/radio-wheel.wav\"",
+      "expect": [
+        "Radio pad: next station released at 30\\.0[0-9]{2} s",
+        "Radio pad: next station released at 30\\.2[0-9]{2} s",
+        "Radio pad: next station released at 30\\.4[0-9]{2} s"
+      ],
+      "covers": [
+        "Source/*Radio*",
+        "Source/*Controls*"
+      ]
+    },
+    {
+      "name": "radio-wheel-notches",
+      "kind": "logic",
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaVehicle=greenwoo -SaVehicleAt=2486,-1659,0 -SaKeyPress=12:F -SaWheelNotchesAt=30:3,31:-2",
+      "expect": [
+        "Controls: 3 wheel notch\\(es\\) turned at 30\\.[0-9]{3} s",
+        "Radio pad: 3 wheel notch\\(es\\) at 30\\.[0-9]{3} s",
+        "Radio pad: -2 wheel notch\\(es\\) at 31\\.[0-9]{3} s"
+      ],
+      "forbid": [
+        "Radio pad: next station released at 30\\."
+      ],
+      "covers": [
+        "Source/*Radio*",
+        "Source/*Controls*",
+        "Source/SaUnreal/Private/SaBootstrapVehicle.cpp"
+      ]
+    },
+    {
+      "name": "car-ram-frames",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaPed -SaVehicle=greenwoo -SaDrive -SaVehicleAt=2475,-1658.75,90,14 \"-SaVehicleRoute={root}/tools/routes/ram.route\" -SaCarJackCarAt=2410,-1658.75,270 -SaRamFrameLog",
+      "expect": [
+        "Car jack: test car .* parked at 2410",
+        "Route starts at",
+        "Ram frame: step [0-9]+ .*other drawn .* status 0"
+      ],
+      "covers": [
+        "Source/*VehiclePhysics*",
+        "Source/*Collision*"
+      ]
+    },
+    {
+      "name": "collision-sounds",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 45,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaDrive -SaKeyPress=4:W:25000",
+      "expect": [
+        "Collision audio: model indices basketball -?[0-9]+",
+        "Audio: collision vehicle \\(model [0-9]+\\) with (building|vehicle|object) \\(model -?[0-9]+\\), surfaces [0-9]+/[0-9]+, impulse [-0-9.]+: [1-9] sounds"
+      ],
+      "covers": [
+        "Source/*CollisionAudio*",
+        "Source/*AudioCollision*"
+      ]
+    },
+    {
+      "name": "bicycle-sounds",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 45,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed=cj -SaVehicle=bmx -SaDrive -SaKeyPress=4:W:12000,18:H,20:W:6000",
+      "expect": [
+        "Audio: bicycle \\(model [0-9]+\\): rolling\\.",
+        "Audio: bicycle \\(model [0-9]+\\): freewheel tick\\.",
+        "Audio: bicycle \\(model [0-9]+\\): bell\\."
+      ],
+      "covers": [
+        "Source/*AudioBicycle*"
+      ]
+    },
+    {
+      "name": "water-santa-maria",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaWaterLog -SaCamera=380,-1830,8 -SaLookAt=400,-1950,0 -SaBootstrapCapture -SaCaptureName=water-santa-maria",
+      "expect": [
+        "Water: drawing [1-9][0-9]* quads and 6 triangles",
+        "Water: [1-9][0-9]* batches, [1-9][0-9]* surface"
+      ],
+      "forbid": [
+        "Water: .* is missing",
+        "Water: no material"
+      ],
+      "covers": [
+        "Source/*Water*"
+      ]
+    },
+    {
+      "name": "water-canal",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaWaterLog -SaCamera=2560,-2080,12 -SaLookAt=2590,-2180,0 -SaBootstrapCapture -SaCaptureName=water-canal",
+      "expect": [
+        "Water: [1-9][0-9]* batches, [1-9][0-9]* surface"
+      ],
+      "forbid": [
+        "Water: .* is missing",
+        "Water: no material"
+      ],
+      "covers": [
+        "Source/*Water*"
+      ]
+    },
+    {
+      "name": "coronas",
+      "kind": "visual",
+      "seconds": 90,
+      "args": "-SaNoScripts -SaPed -SaVehicle=greenwoo -SaCoronaLog -SaBootstrapCapture -SaCaptureName=coronas",
+      "expect": [
+        "Coronas: [0-9]+ 2dfx lights in [1-9][0-9]* of [0-9]+ models",
+        "Coronas: [1-9][0-9]* active, LightsMult"
+      ],
+      "forbid": [
+        "Coronas: the converter's",
+        "M_GtaCorona and M_GtaCorona_Overlay"
+      ],
+      "covers": [
+        "Source/*Coronas*",
+        "Source/*EntityLights*"
+      ]
+    },
+    {
+      "name": "point-lights",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=admiral -SaVehicleLightsOn -SaPointLightLog -SaVehicleLightLog",
+      "expect": [
+        "Timecycle: dirMult 1, SilentPatch's fix",
+        "Point lights: [1-9][0-9]* \\(point [0-9]+, directional [1-9]",
+        "Vehicle light: .* extra lights [0-9]"
+      ],
+      "covers": [
+        "Source/*PointLights*",
+        "Source/*VehicleLights*",
+        "Source/*TimeCycle*"
+      ]
+    },
+    {
+      "name": "peds-speech",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestCrowd=2488,-1656,24 -SaAudioLog",
+      "expect": [
+        "Test crowd: 2[0-9] wandering peds round 2488.0, -1656.0",
+        "Audio: ped -2[0-9]+ \\(type [0-4] voice [0-9]+\\) says context 0x2D"
+      ],
+      "forbid": [
+        "M_GtaPed_Alpha is missing"
+      ],
+      "covers": [
+        "Source/*Speech*"
+      ]
+    },
+    {
+      "name": "ped-shadow-cj",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaFxQuality=2 -SaPed -SaPedAt=1206.8,-1156.8,77.6 -SaBootstrapCapture -SaCaptureName=ped-shadow-cj",
+      "expect": [
+        "Settings: effects quality 2 from -SaFxQuality",
+        "Ped shadows: effects 2, strength [1-9]\\d*; requests [1-9]\\d* .*real-time [1-9]\\d*; slots held 1, lit 1; captures this frame 1"
+      ],
+      "forbid": [
+        "Ped shadows: no -SaContentRoot",
+        "ped shadows are not drawn"
+      ],
+      "covers": [
+        "Source/*PedShadows*"
+      ]
+    },
+    {
+      "name": "stencil-shadows-car",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaVehicle=greenwoo -SaVehicleAt=2508,-1666,50,14.2 -SaCamera=2500,-1676,17 -SaLookAt=2508,-1666,13 -SaBootstrapCapture -SaCaptureName=stencil-shadows-car",
+      "expect": [
+        "Stencil shadows: fx [123], \\d+ objects and [1-9]\\d* cars in the pool, [1-9]\\d* volume vertices"
+      ],
+      "forbid": [
+        "Stencil shadows: FX quality"
+      ],
+      "covers": [
+        "Source/*StencilShadows*",
+        "Source/*ShadowCast*"
+      ]
+    },
+    {
+      "name": "stencil-shadows-pole",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaCamera=2500,-1664,17 -SaLookAt=2490,-1654,13 -SaBootstrapCapture -SaCaptureName=stencil-shadows-pole",
+      "expect": [
+        "Stencil shadows: fx [123], [1-9]\\d* objects and \\d+ cars in the pool, [1-9]\\d* volume vertices"
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*StencilShadows*",
+        "Source/*ShadowCast*"
+      ]
+    },
+    {
+      "name": "sniper-driver",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 70,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1655,90,simple,0.05 -SaWeapons=34:50 -SaWeaponSlot=6 -SaPedAim -SaPedAimAtDriver -SaPedFire",
+      "expect": [
+        "Camera: player weapon mode 7",
+        "Aim at driver: traffic car \\d+",
+        "Sniper: shot from",
+        "Sniper: the bullet hits ped -?\\d+, piece 9",
+        "Occupant shot: ped -\\d+ in car \\d+, SNIPERRIFLE, damage \\d+, piece 9, .*, killed"
+      ],
+      "covers": [
+        "Source/*Sniper*",
+        "Source/*OccupantShot*"
+      ]
+    },
+    {
+      "name": "mouse-target",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaNoScripts -SaPed -SaPedAt=1480,-1700,0 -SaWeapons=22:2000 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtPed",
+      "expect": [
+        "Aim at ped: ped \\d+ \\(model \\d+\\)",
+        "Mouse target: ped -?\\d+ \\(was -1\\)"
+      ],
+      "covers": [
+        "Source/*MouseTarget*"
+      ]
+    },
+    {
+      "name": "melee-mouse-target",
+      "kind": "visual",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488,-1661,180 -SaWeapons=1:1 -SaWeaponSlot=0 -SaPedAim -SaPedAimAtPed -SaBootstrapCapture -SaCaptureHud -SaCaptureName=melee-mouse-target",
+      "expect": [
+        "Mouse target: ped -?\\d+ \\(was -1\\)"
+      ],
+      "covers": [
+        "Source/*MouseTarget*",
+        "Source/SaGameCore/*/UseGun*"
+      ]
+    },
+    {
+      "name": "pickup-knuckles",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed -SaPedWarpAt=2,2432.2,-1676.4,13.0,112 -SaPickupAt=3,331,2431.4,-1673.6,13.3 -SaBootstrapCapture -SaCaptureName=pickup-knuckles",
+      "expect": [
+        "Pickups: object of pickup \\d+, model 331 \\(brassknuckle\\)"
+      ],
+      "covers": [
+        "Source/*Pickups*"
+      ]
+    },
+    {
+      "name": "weapon-knuckles",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=1:1 -SaWeaponSlot=0 -SaPedSideCamera=1.2 -SaBootstrapCapture -SaCaptureName=weapon-knuckles",
+      "expect": [
+        "Weapons: model 331 \\(brassknuckle\\) in the hand, 1 parts"
+      ],
+      "forbid": [
+        "the ped alpha weapon materials are not cooked"
+      ],
+      "covers": [
+        "Source/*SaBootstrapWeapons*",
+        "Source/*SaWeaponContent*",
+        "tools/ue_ped_vertex_material.py"
+      ]
+    },
+    {
+      "name": "weapon-knuckles-blend",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=1:1 -SaWeaponSlot=0 -SaPedSideCamera=1.2 -SaBootstrapCapture -SaWeaponAlphaBlend -SaCaptureName=weapon-knuckles-blend",
+      "expect": [
+        "Weapons: model 331 \\(brassknuckle\\) in the hand, 1 parts"
+      ],
+      "forbid": [
+        "the ped alpha weapon materials are not cooked"
+      ],
+      "covers": [
+        "Source/*SaBootstrapWeapons*",
+        "Source/*SaWeaponContent*",
+        "tools/ue_ped_vertex_material.py"
+      ]
+    },
+    {
+      "name": "pickup-info-light",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed -SaPedAt=2427.5,-1668.5,280 -SaPickupAt=3,1239,2429.6,-1668.2,13.4 -SaBootstrapCapture -SaCaptureName=pickup-info-light",
+      "expect": [
+        "Pickups: object of pickup \\d+, model 1239 \\(info\\)"
+      ],
+      "forbid": [
+        "Pickups: M_GtaPedVertex or the timecycle is missing"
+      ],
+      "covers": [
+        "Source/*Pickups*",
+        "Source/*WeaponContent*"
+      ]
+    },
+    {
+      "name": "tags-new-game",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed -SaPedAt=2418.2,-1678.2,212 -SaBootstrapCapture -SaCaptureName=tags-new-game",
+      "expect": [
+        "Layer alpha: \\d+ spots"
+      ],
+      "forbid": [
+        "Layer alpha: model \\d+ has no second material"
+      ],
+      "covers": [
+        "Source/*Tags*",
+        "Source/*WorldStreamer*"
+      ]
+    },
+    {
+      "name": "save-disk-frame",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed -SaArea=3 -SaPedWarpAt=2,2496.0,-1708.0,1013.2,180 -SaPedCameraTurn=1340 -SaPickupAt=3,1277,2495.53,-1711.88,1014.24 -SaBootstrapCapture -SaCaptureName=save-disk-frame",
+      "expect": [
+        "Pickups: object of pickup \\d+, model 1277 \\(pickupsave\\)"
+      ],
+      "covers": [
+        "Source/*Pickups*"
+      ]
+    },
+    {
+      "name": "save-disk-pickup",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaPed",
+      "expect": [
+        "Pickups: model 1277 type 3 at 2495\\.53, -1711\\.88"
+      ],
+      "covers": [
+        "Source/*ScriptHost*",
+        "Source/*Pickups*"
+      ]
+    },
+    {
+      "name": "speed-fx",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaSpeedFx=1.0",
+      "expect": [
+        "SpeedFX: added to [1-9]\\d* post process volumes, speed forced to 1.00",
+        "SpeedFX: 5 copies"
+      ],
+      "covers": [
+        "Source/*SpeedFx*"
+      ]
+    },
+    {
+      "name": "monster-enter",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=MONSTERMASH -SaCheatAt=3 -SaKeyPress=8:F",
+      "expect": [
+        "Cheats: vehicle monstera \\(556\\) at",
+        "Car task 2 at",
+        "Car task 6 at"
+      ],
+      "forbid": [
+        "Car task quit \\(the door was not reached\\)",
+        "Car task quit \\(no door has room\\)"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*CarEnterExit*"
+      ]
+    },
+    {
+      "name": "car-enter-door-open",
+      "kind": "logic",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed \"-SaPedAt=2483,-1665,270\" -SaVehicle=greenwoo \"-SaVehicleAt=2490,-1662,180,14.6\" -SaEnterCarAt=5 -SaVehicleDoorOpen",
+      "expect": [
+        "is already open",
+        "Car task 4 at",
+        "Car task 6 at"
+      ],
+      "forbid": [
+        "Car task 3 at",
+        "Car task quit"
+      ],
+      "covers": [
+        "Source/*CarEnterExit*",
+        "Source/SaUnreal/Private/SaBootstrapVehicle.cpp"
+      ]
+    },
+    {
+      "name": "car-enter-seat",
+      "kind": "logic",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed \"-SaPedAt=2483,-1665,270\" -SaVehicle=greenwoo \"-SaVehicleAt=2490,-1662,180,14.6\" -SaEnterCarAt=5",
+      "expect": [
+        "Car task 4 at",
+        "Car task 5 at",
+        "Car task 6 at"
+      ],
+      "covers": [
+        "Source/*CarEnterExit*",
+        "Source/*CarLineUp*"
+      ]
+    },
+    {
+      "name": "car-door-route",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed \"-SaPedAt=2490,-1667,0\" -SaVehicle=greenwoo \"-SaVehicleAt=2490,-1662,180,14.6\" -SaEnterCarAt=5",
+      "expect": [
+        "Car door walk: route round the car to door (8|10), [1-8] points",
+        "Car door walk: straight to the door from",
+        "Car task 2 at",
+        "Car task 6 at"
+      ],
+      "forbid": [
+        "Car task quit"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*PedGeometry*",
+        "Source/*PlayerGoToPoint*"
+      ]
+    },
+    {
+      "name": "car-crawl-out",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed -SaDrive -SaVehicle=greenwoo \"-SaVehicleAt=2490,-1662,180,13.4\" -SaVehicleUpsideDown -SaKeyPress=8:F",
+      "expect": [
+        "Vehicle greenwoo turned onto its roof",
+        "Car exit: the car is upside down",
+        "Car task done: the player is out at"
+      ],
+      "forbid": [
+        "Car exit: the crawl anim is"
+      ],
+      "covers": [
+        "Source/*CarLineUp*",
+        "Source/*LeaveCar*"
+      ]
+    },
+    {
+      "name": "bike-enter-right",
+      "kind": "logic",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed=cj \"-SaPedAt=2487.5,-1662,270\" -SaVehicle=bmx \"-SaVehicleAt=2490,-1662,180,14.6\" -SaEnterCarAt=5",
+      "expect": [
+        "Car jack: bmx door 8 at",
+        "Car task 4 at",
+        "Car task 6 at"
+      ],
+      "forbid": [
+        "Car task quit"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*BikeRider*",
+        "Source/SaUnreal/Private/SaBootstrapVehicle.cpp"
+      ]
+    },
+    {
+      "name": "intro-bike-marker",
+      "kind": "visual",
+      "seconds": 200,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=intro-bike-marker -SaCaptureBurst=1 -SaCaptureEye=2240.5,-1257.5,25.5 -SaCaptureLookAt=2246.5,-1263.1,23.2",
+      "expect": [
+        "Markers: model diamond_3, [0-9]+ vertices, radius [0-9.]+, textured",
+        "Markers: slot [0-9]+ type 5 at ",
+        "Scripts: parked bmx at [0-9.]+ -[0-9.]+ [0-9.]+: collision in, physics runs"
+      ],
+      "covers": [
+        "Source/*Markers*",
+        "Source/SaUnreal/Private/SaBootstrapScripts.cpp"
+      ]
+    },
+    {
+      "name": "intro-bike-mount",
+      "kind": "logic",
+      "seconds": 45,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2244.8,-1263.1,23.6,270\" -SaKeyPress=22:F -SaBootstrapCapture -SaCaptureHud -SaCaptureName=intro-bike-mount -SaCaptureBurst=1 -SaCaptureEye=2240.5,-1257.5,25.5 -SaCaptureLookAt=2246.5,-1263.1,23.2",
+      "expect": [
+        "Radar: car blip [0-9A-F]+ sprite 0",
+        "Radar: blip [0-9A-F]+ removed\\.",
+        "Markers: none drawn\\."
+      ],
+      "covers": [
+        "Source/*Markers*",
+        "Source/SaUnreal/Private/SaScriptWorld.cpp"
+      ]
+    },
+    {
+      "name": "bike-abandon-falls",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 35,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed=cj -SaVehicle=bmx -SaDrive -SaKeyPress=4:W:3000,7:F",
+      "expect": [
+        "Bike left: STATUS_ABANDONED with no rider",
+        "Bike: the abandoned bike fell over"
+      ],
+      "covers": [
+        "Source/*Bike*"
+      ]
+    },
+    {
+      "name": "engine-damage-sound",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoAmbientPeds -SaPed \"-SaPedAt=2479,-1666,270\" -SaVehicle=greenwoo \"-SaVehicleAt=2490,-1662,180,14.6\" -SaDrive -SaVehicleBurnAt=6",
+      "expect": [
+        "Explosion check: the vehicle's health is set to 0",
+        "Audio: damaged engine loop 9 ",
+        "Audio: damaged engine loop 10 "
+      ],
+      "covers": [
+        "Source/*AudioVehicle*",
+        "Source/*VehicleDamage*"
+      ]
+    },
+    {
+      "name": "bicycle-skid",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 35,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed=cj -SaVehicle=bmx -SaDrive -SaKeyPress=4:W:8000,12:S:3000",
+      "expect": [
+        "Audio: skid loop sound 0 \\(model [0-9]+, sound type 2\\)"
+      ],
+      "covers": [
+        "Source/*AudioBicycle*",
+        "Source/*AudioVehicleSkid*"
+      ]
+    },
+    {
+      "name": "bike-knock-off",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed=cj -SaVehicle=bmx -SaDrive \"-SaVehicleAt=2490,-1662,180,14.6\" -SaVehiclePushAt=6,0.5",
+      "expect": [
+        "Bike bmx: collision [0-9.]+ takes [0-9.]+, health 1000.0 -> ",
+        "Knock off bike \\(collision\\): type",
+        "Bike left: STATUS_ABANDONED with no rider"
+      ],
+      "covers": [
+        "Source/*KnockOffBike*",
+        "Source/*Bike*"
+      ]
+    },
+    {
+      "name": "loading-screen",
+      "kind": "perf",
+      "seconds": 45,
+      "args": "-SaPed -SaFrontend=newgame -SaLoadingScreenHz=60",
+      "expect": [
+        "Loading screen: init \\(rand seed [0-9]+\\), splashes title_pc_US( loadsc[0-9]+){6}",
+        "title fade in 51 frames, title fade out 250 frames before the menu",
+        "Loading screen: after the front end, 141 chunks",
+        "Loading screen: splash 1, bar",
+        "Loading screen: shown",
+        "Frontend: new game\\.",
+        "Interface: the first drawn frame is the loading screen\\.",
+        "Audio: loading tune playing \\(CAudioEngine::StartLoadingTune\\)",
+        "Audio: InitialisePostLoading, resident banks loaded, the loading tune stops\\.",
+        "Interface: the first game frame, fade 255;"
+      ],
+      "forbid": [
+        "Frontend: the loading screen and the loading tune are not ported",
+        "Loading screen: title fade out \\(",
+        "the loading tune \\(CAudioEngine::StartLoadingTune\\) is not ported",
+        "Audio: loading tune not loaded",
+        "Interface: the first drawn frame is black"
+      ],
+      "covers": [
+        "Source/*LoadingScreen*"
+      ]
+    },
+    {
+      "name": "wasted-fall",
+      "kind": "logic",
+      "nogpu": true,
+      "smoke": true,
+      "seconds": 45,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaPedDropAt=5,150",
+      "expect": [
+        "Death: -SaPedDropAt lifts the player",
+        "Ped: dead at",
+        "Death: CTaskSimpleDead, PEDSTATE_DEAD",
+        "Death: wasted at",
+        "Death: fade to black at",
+        "Death: no hospital restart point",
+        "Death: resurrected at .* health 1[0-9][0-9]\\."
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*PlayerDeath*",
+        "Source/*PedDeath*",
+        "Source/*PedFall*"
+      ]
+    },
+    {
+      "name": "wasted-fall-sounds",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaPedDropAt=5,150 -SaAudioLog \"-SaAudioWav={root}/build/scenarios/wasted-fall-sounds.wav\"",
+      "expect": [
+        "Audio: CJ says context 0x166 ",
+        "Ped: dead at",
+        "Audio: CJ says context 0x156 ",
+        "Audio: CJ death crunch, 2 sounds\\."
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*PedDeath*",
+        "Source/*AudioEntities*",
+        "Source/*AudioVehiclePedHit*"
+      ]
+    },
+    {
+      "name": "wasted-hospital",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 120,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaPedDropAt=40,150",
+      "expect": [
+        "Death: wasted at",
+        "Death: resurrected at"
+      ],
+      "forbid": [
+        "Death: no hospital restart point"
+      ],
+      "covers": [
+        "Source/*PlayerDeath*",
+        "Source/*PedDeath*"
+      ]
+    },
+    {
+      "name": "pause-newgame-interior",
+      "kind": "logic",
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2495.33,-1686.5,180 -SaKeyPress=10:W:4000 -SaMenu=6 -SaMenuAt=30 -SaMenuKeys=down,enter",
+      "expect": [
+        "Interiors: entry/exit CARLS: area 3 at",
+        "Population: [1-9][0-9]* peds now",
+        "Menu: scripted enter",
+        "Frontend: restarting for a new game\\.",
+        "Frontend: skipped, the game starts directly \\(restart from the pause menu\\)"
+      ],
+      "forbid": [
+        "World Leaks",
+        "not cleaned up by GC"
+      ],
+      "covers": [
+        "Source/*Interiors*",
+        "Source/*AmbientPeds*",
+        "Source/*Frontend*",
+        "Source/*MenuSystem*",
+        "Source/*GameMode.cpp"
+      ]
+    },
+    {
+      "name": "pause-newgame",
+      "kind": "logic",
+      "seconds": 90,
+      "args": "-SaPed -SaMenu=6 -SaMenuKeys=down,enter",
+      "expect": [
+        "Menu: scripted down",
+        "Menu: scripted enter",
+        "Frontend: restarting for a new game\\.",
+        "Frontend: skipped, the game starts directly \\(restart from the pause menu\\)"
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*MenuSystem*",
+        "Source/*Frontend*"
+      ]
+    },
+    {
+      "name": "sniper-walk",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=34:50 -SaWeaponSlot=6 -SaPedAim -SaKeyPress=10:W:6000",
+      "expect": [
+        "Camera: player weapon mode 7"
+      ],
+      "forbid": [
+        "Camera: first-person look from the pad"
+      ],
+      "covers": [
+        "Source/*Sniper*"
+      ]
+    },
+    {
+      "name": "weather-rain",
+      "kind": "visual",
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaWeather=8 -SaWeatherFxLog -SaBootstrapCapture -SaCaptureName=weather-rain",
+      "expect": [
+        "Weather FX: AddRain added [1-9][0-9]* particles",
+        "Weather FX: [1-9][0-9]* streak lines"
+      ],
+      "forbid": [
+        "M_GtaWeatherPost is missing"
+      ],
+      "covers": [
+        "Source/*WeatherFx*",
+        "Source/*Weather.cpp*"
+      ]
+    },
+    {
+      "name": "weather-fog-sf",
+      "kind": "visual",
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=-2026,148,0 -SaWeather=9 -SaWeatherFxLog -SaBootstrapCapture -SaCaptureName=weather-fog-sf",
+      "expect": [
+        "Weather FX: [0-9]+ streak lines, [1-9][0-9]* fog quads"
+      ],
+      "covers": [
+        "Source/*WeatherFx*",
+        "Source/*Weather.cpp*"
+      ]
+    },
+    {
+      "name": "sky-night",
+      "kind": "visual",
+      "smoke": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2495,-1665,13 -SaClock=02:00 -SaFreezeClock -SaWeather=0 -SaSkyLog -SaBootstrapCapture -SaCaptureName=sky-night",
+      "expect": [
+        "Sky: 02:00 moon [01], stars [0-9]+, low clouds [0-9]+"
+      ],
+      "forbid": [
+        "Sky: textures/particle/"
+      ],
+      "covers": [
+        "Source/*Sky*",
+        "Source/*TimeCycle*"
+      ]
+    },
+    {
+      "name": "sky-birds-beach",
+      "kind": "visual",
+      "seconds": 50,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=370,-1890,8 -SaClock=12:00 -SaFreezeClock -SaWeather=0 -SaSkyLog -SaBootstrapCapture -SaCaptureName=sky-birds-beach",
+      "expect": [
+        "Sky: 12:00 .* birds [1-6] "
+      ],
+      "covers": [
+        "Source/*Sky*"
+      ]
+    },
+    {
+      "name": "weather-sandstorm",
+      "kind": "visual",
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=-500,2100,0 -SaWeather=19 -SaWeatherFxLog -SaBootstrapCapture -SaCaptureName=weather-sandstorm",
+      "expect": [
+        "Weather FX: AddRain added [1-9][0-9]* particles"
+      ],
+      "covers": [
+        "Source/*WeatherFx*",
+        "Source/*Weather.cpp*"
+      ]
+    },
+    {
+      "name": "weather-heat-haze",
+      "kind": "visual",
+      "seconds": 60,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2040,1340,0 -SaWeather=11 -SaWeatherFxLog -SaBootstrapCapture -SaCaptureName=weather-heat-haze",
+      "expect": [
+        "Weather FX: heat haze on"
+      ],
+      "covers": [
+        "Source/*WeatherFx*",
+        "Source/*Weather.cpp*"
+      ]
+    },
+    {
+      "name": "plants-grass",
+      "kind": "visual",
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=1960,-1190,0 -SaWeatherFxLog -SaBootstrapCapture -SaCaptureName=plants-grass",
+      "expect": [
+        "Plants: [0-9]+ surfaces with plants",
+        "Plants: [1-9][0-9]* triangles, [1-9][0-9]* plants"
+      ],
+      "covers": [
+        "Source/*Plant*"
+      ]
+    },
+    {
+      "name": "hud-flash-radar",
+      "kind": "logic",
+      "seconds": 60,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2244.8,-1263.1,23.6,270\" -SaKeyPress=22:F",
+      "expect": [
+        "Scripts: FLASH_HUD_OBJECT 8\\.",
+        "HUD flash: item 8 starts",
+        "HUD flash: item 8 ends after [1-9][0-9]* drawn frames, hidden in [1-9][0-9]*\\."
+      ],
+      "forbid": [
+        "not implemented by the host: Peds::IsInModel"
+      ],
+      "covers": [
+        "Source/*Hud*",
+        "Source/*Radar*"
+      ]
+    },
+    {
+      "name": "colour-survey",
+      "kind": "visual",
+      "seconds": 60,
+      "args": "-SaNoScripts -SaNoPopulation \"-SaSurvey={root}/tools/colour_survey_scenario.txt\" -SaSurveySeconds=6 -SaSurveyPrefix=scenario-",
+      "expect": [
+        "Timecycle: [1-9][0-9]* boxes from the tcyc sections",
+        "Colour filter: player lighting rate 0\\.0005, cap 0\\.35, mult 0\\.5",
+        "Survey shot grove-sunset: 20:00 weather 0, .* colour filter light 0\\.2260",
+        "Survey: done\\."
+      ],
+      "covers": [
+        "Source/*ColourFilter*",
+        "Source/*TimeCycle*",
+        "Source/*Survey*"
+      ]
+    },
+    {
+      "name": "colour-bugs-175",
+      "kind": "visual",
+      "seconds": 100,
+      "args": "-SaNoScripts -SaNoPopulation \"-SaSurvey={root}/tools/colour_bugs_175_shots.txt\" -SaSurveySeconds=8 -SaSurveyPrefix=bugs175-",
+      "expect": [
+        "Survey: 6 shots from .*colour_bugs_175_shots\\.txt",
+        "Survey shot palms-181: 09:16 weather 0, ",
+        "Survey shot dt-175-up: 13:49 weather 0, ",
+        "Survey shot dt-176-west: 14:07 weather 0, ",
+        "Survey: done\\."
+      ],
+      "covers": [
+        "Source/*Survey*",
+        "Source/*WorldStreamer*",
+        "Source/*WorldBatch*",
+        "tools/ue_world*",
+        "tools/ue_texture_colour.py"
+      ]
+    },
+    {
+      "name": "dawn-colours",
+      "kind": "visual",
+      "seconds": 300,
+      "args": "-SaNoScripts -SaNoPopulation \"-SaSurvey={root}/tools/dawn_colours_shots.txt\" -SaSurveySeconds=8 -SaSurveyPrefix=dawn-",
+      "expect": [
+        "Survey: 22 shots from .*dawn_colours_shots\\.txt",
+        "Survey shot dawn-grove-e-0600-w0: 06:00 weather 0, DNBalance 1\\.0000, .*sunCore ",
+        "Survey shot dawn-grove-e-0630-w14: 06:30 weather 14, DNBalance 0\\.5000, ",
+        "Survey shot sm-house-0840-w0: 08:40 weather 0, DNBalance 0\\.0000, ",
+        "Survey shot road-dillimore-0840: 08:40 weather 14, ",
+        "Survey: done\\."
+      ],
+      "covers": [
+        "Source/*Survey*",
+        "Source/*TimeCycle*",
+        "Source/*ColourFilter*",
+        "Source/*Coronas*",
+        "Source/*Sky*",
+        "tools/ue_world*",
+        "tools/ue_sky*"
+      ]
+    },
+    {
+      "name": "dawn-230",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=dawn-230 -SaCaptureBurst=1 -SaCaptureEye=2241.8,-1259.5,24.7 -SaCaptureLookAt=2285.9,-1283.0,23.0 -SaCoronaLog",
+      "expect": [
+        "Burst 0 light: 06:[0-9]{2} weather 14->14@",
+        "Burst 0 ped lights: contact_brightness=",
+        "Coronas: [0-9]+ active, LightsMult "
+      ],
+      "covers": [
+        "Source/*Coronas*",
+        "Source/*TimeCycle*",
+        "Source/*ColourFilter*",
+        "Source/*EntityLighting*",
+        "Source/*Sky*",
+        "tools/ue_corona*",
+        "tools/ue_world*"
+      ]
+    },
+    {
+      "name": "traffic-fade",
+      "kind": "visual",
+      "seconds": 120,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2340,-1625,0 -SaCaptureCarFade -SaCaptureName=traffic-fade",
+      "expect": [
+        "Traffic: car [0-9]+ starts fading in [0-9.]+ m from the camera, in view",
+        "Traffic: fade capture [0-9]+: car [0-9]+ drawn at alpha 255",
+        "Traffic fade: [1-9][0-9]* cars started fading in in view"
+      ],
+      "covers": [
+        "Source/*VehicleFade*",
+        "Source/*Traffic*"
+      ]
+    },
+    {
+      "name": "plants-pop",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 70,
+      "args": "-SaNoScripts -SaPed -SaPedAt=1960,-1190,0 -SaDrive -SaVehicleAt=1962,-1190,307 -SaKeyPress=8:W:55000 -SaPlantsPopLog -SaWeatherFxLog",
+      "expect": [
+        "Plants: generous distances \\(deviation",
+        "Plants pop: [1-9][0-9]* triangles appeared"
+      ],
+      "covers": [
+        "Source/*Plant*"
+      ]
+    },
+    {
+      "name": "streaming-generous-spin",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "sequence": false,
+      "sequenceWhy": "counts pop-in, which a process with warm caches would hide",
+      "args": "-SaNoScripts -SaFlythrough=30 \"-SaFlyRoute=2495,-1660,16.5;2495,-1659,16.5\" -SaFlySpin=360",
+      "expect": [
+        "Streaming: generous \\(deviation",
+        "Pop-in: generous streaming, [0-9]+ within 50 m"
+      ],
+      "covers": [
+        "Source/*Streaming*",
+        "Source/*WorldStreamer*"
+      ]
+    },
+    {
+      "name": "shop-ammu-menu",
+      "kind": "logic",
+      "smoke": true,
+      "seconds": 200,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaEntryExitOpenAt=59000:AMMUN1 \"-SaBrainsPlaceAt=60000:1374.5,-1279.06,13.55,90;61500:1368.35,-1279.06,13.55,90;72000:296.5,-38.2,1000.55,180\"",
+      "expect": [
+        "Brains: -SaBrainsPlaceAt places the player at 296.50",
+        "Shops: a script menu is open \\([0-9]+ in use, entry exit AMMUN1\\)"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*Shop*",
+        "Source/*Brains*"
+      ]
+    },
+    {
+      "name": "shop-ammu-buy",
+      "kind": "logic",
+      "seconds": 200,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaEntryExitOpenAt=59000:AMMUN1 \"-SaBrainsPlaceAt=60000:1374.5,-1279.06,13.55,90;61500:1368.35,-1279.06,13.55,90;72000:296.5,-38.2,1000.55,180\" -SaCheat=HESOYAM -SaCheatAt=30 -SaKeyPress=80:32,84:32,88:32,92:32",
+      "expect": [
+        "Shops: a script menu is open \\([0-9]+ in use, entry exit AMMUN1\\)",
+        "Shops: bought weapon [0-9]+ with [0-9]+ ammo; money [0-9]+"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*Shop*",
+        "Source/*Brains*",
+        "Source/*ScriptCommandsRange*"
+      ]
+    },
+    {
+      "name": "shop-binco-changing-room",
+      "kind": "logic",
+      "seconds": 200,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaEntryExitOpenAt=59000:CSCHP \"-SaBrainsPlaceAt=60000:2244.48,-1662.0,15.48,180;61500:2244.47,-1665.36,15.48,180;72000:217.47,-98.19,1004.3,90\"",
+      "expect": [
+        "Scripts: the player plays CLO_IN of CLOTHES",
+        "Shops: a script menu is open \\([0-9]+ in use, entry exit CSCHP\\)"
+      ],
+      "forbid": [
+        "memory fault",
+        "the player's TASK_PLAY_ANIM .*: no such clip"
+      ],
+      "covers": [
+        "Source/*Shop*",
+        "Source/*Brains*",
+        "Source/*ScriptPlayerAnim*",
+        "Source/*ScriptNamedAnim*",
+        "Source/*ScriptPeds*",
+        "Source/*Clothes*"
+      ]
+    },
+    {
+      "name": "shop-binco-buy",
+      "kind": "logic",
+      "seconds": 200,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaEntryExitOpenAt=59000:CSCHP \"-SaBrainsPlaceAt=60000:2244.48,-1662.0,15.48,180;61500:2244.47,-1665.36,15.48,180;72000:217.47,-98.19,1004.3,90\" -SaCheat=HESOYAM -SaCheatAt=30 -SaKeyPress=86:32,90:32,94:32,98:32,104:32,108:32",
+      "expect": [
+        "Shops: a script menu is open \\([0-9]+ in use, entry exit CSCHP\\)",
+        "Scripts: the player plays CLO_BUY of CLOTHES",
+        "Brains: CJ's body rebuilt from his clothes"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*Shop*",
+        "Source/*Brains*",
+        "Source/*ScriptPlayerAnim*",
+        "Source/*ScriptNamedAnim*",
+        "Source/*ScriptPeds*",
+        "Source/*Clothes*"
+      ]
+    },
+    {
+      "name": "enter-cj-house",
+      "kind": "visual",
+      "smoke": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2495.33,-1686.5,180 -SaKeyPress=10:W:4000 -SaBootstrapCapture -SaCaptureName=enter-cj-house",
+      "expect": [
+        "Interiors: entry/exit CARLS started \\(spawn CARLS, warp\\)",
+        "Interiors: entry/exit CARLS: area 3 at 2496\\.05,-1692\\.93,1014\\.75 heading -180\\.0 \\(sky 12\\)",
+        "Markers: slot [0-9]+ type [0-9]+ at 2495\\.33 -1690\\.75 "
+      ],
+      "forbid": [
+        "Interiors: entry/exit CARLS started .* walk"
+      ],
+      "covers": [
+        "Source/*Interiors*",
+        "Source/*EntryExits*"
+      ]
+    },
+    {
+      "name": "cutscene-interior",
+      "kind": "visual",
+      "seconds": 70,
+      "args": "-SaNoScripts -SaArea=3 -SaCutscene=intro1a -SaCutsceneShots=3000,15000,40000 -SaCutsceneSkipAt=41000 -SaCaptureName=cutscene-interior",
+      "expect": [
+        "Cutscene intro1a shot at 150[0-9][0-9] ms",
+        "LoadScene at 2496\\.7,-1691\\.7,1013\\.8"
+      ],
+      "covers": [
+        "Source/*Cutscene*",
+        "Source/*Interiors*"
+      ]
+    },
+    {
+      "name": "cutscene-scene-instant",
+      "kind": "visual",
+      "seconds": 80,
+      "args": "-SaNoScripts -SaCutscene=intro1b -SaCutsceneShots=100,5000,15000,30000 -SaCutsceneSkipAt=31000 -SaCaptureName=cutscene-scene-instant",
+      "expect": [
+        "Streaming: cutscene scene on",
+        "Cutscene intro1b shot world: scene instant, 0 instances waiting",
+        "Cutscene intro1b shot at 300[0-9][0-9] ms",
+        "Streaming: cutscene scene off"
+      ],
+      "forbid": [
+        "shot world: scene streamed",
+        "shot world: scene instant, [1-9][0-9]* instances waiting"
+      ],
+      "covers": [
+        "Source/*Cutscene*",
+        "Source/*WorldStreamer*",
+        "Source/*WorldStreaming*",
+        "Source/*WorldHlod*"
+      ]
+    },
+    {
+      "name": "cheat-elvis-peds",
+      "kind": "logic",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaPed -SaCheat=ASBHGRB -SaCheatAt=3",
+      "expect": [
+        "Cheats: ElvisLives \\(row 39\\) ran, its flag is on",
+        "Cheats: ped slots 82 83 84 -1 -1 -1 -1 -1"
+      ],
+      "forbid": [
+        "ElvisLives \\(row 39\\) recognised, system not ported",
+        "themed pedestrians"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*Population*",
+        "Source/*GameModeStreaming*"
+      ]
+    },
+    {
+      "name": "intro1-scene",
+      "kind": "logic",
+      "seconds": 330,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaLaunchMission=11@180000 -SaStoryPilot -SaScriptTrace=intro1 -SaGameShots=200000,205000,210000,215000,220000,230000,240000,250000,260000,280000,300000 -SaCaptureName=intro1-scene",
+      "expect": [
+        "CLEAR_AREA 2494\\.9 -1682\\.2 12\\.3 radius 50\\.0",
+        "LOAD_CUTSCENE intro1b"
+      ],
+      "covers": [
+        "Source/*Cutscene*",
+        "Source/*PopulationControl*",
+        "Source/SaUnreal/Private/SaScriptWorld.cpp"
+      ]
+    },
+    {
+      "name": "intro-marker-radar-log",
+      "kind": "logic",
+      "seconds": 34,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2244.8,-1263.1,23.6,270\" -SaKeyPress=25:W:6000 -SaMarkerLog -SaRadarLog",
+      "expect": [
+        "Markers: frame [0-9]+ time [0-9.]+ alpha [0-9.]+ steps [0-9]+ blip [0-9]+/[0-9]+ .* screen cone",
+        "Radar frame [0-9]+ time [0-9.]+ player .* blips .*15@"
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaBootstrapMarkers.cpp",
+        "Source/SaGameCore/Private/Markers3d.cpp",
+        "Source/SaUnreal/Private/SaInterface.cpp"
+      ]
+    },
+    {
+      "name": "intro1-rider-marker",
+      "kind": "visual",
+      "seconds": 300,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaLaunchMission=11@180000 -SaStoryPilot -SaSpectateBlip -SaMarkerLog -SaCaptureName=intro1-rider-marker -SaGameShots=222000,222100,222200,222300,227300,227400,227500,227600,227700,227800,227900,228000,228100,228200,228300,228400",
+      "expect": [
+        "Markers: frame [0-9]+ time [0-9.]+ alpha [0-9.]+ steps [0-9]+ blip [0-9]+/"
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaBootstrapMarkers.cpp",
+        "Source/SaUnreal/Private/SaScriptPeds.cpp"
+      ]
+    },
+    {
+      "name": "intro1-bike-riders",
+      "kind": "logic",
+      "seconds": 330,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaLaunchMission=11@180000 -SaStoryPilot -SaCaptureName=intro1-bike-riders -SaGameShots=200000,206000,212000,220000,230000,240000,250000,260000,280000,300000",
+      "expect": [
+        "Scripts: bike rider -?[0-9]+ \\(car [0-9]+\\): speed 0\\.[0-9]*[1-9][0-9]*, gas [0-9.]+, ride [0-9.-]+, pedal (0\\.[1-9]|1\\.00)"
+      ],
+      "forbid": [
+        "Bike occupant: no ride group"
+      ],
+      "covers": [
+        "Source/SaGameCore/Private/BmxDrivingAnims.cpp",
+        "Source/SaGameCore/Private/BikePhysicsWheels.cpp",
+        "Source/SaGameCore/Private/VehiclePhysicsVehicles.cpp",
+        "Source/SaGameCore/Private/AnimManagerMoveAnims.cpp",
+        "Source/SaUnreal/Private/SaScriptPeds.cpp"
+      ]
+    },
+    {
+      "name": "intro1-gang-drive",
+      "kind": "logic",
+      "seconds": 330,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaLaunchMission=11@180000 -SaStoryPilot -SaCaptureName=intro1-gang-drive",
+      "expect": [
+        "Car AI: TASK_CAR_DRIVE_TO_COORD for car [0-9]+: mode 0 to",
+        "Car AI: car [0-9]+ \\(bmx\\) driven, mission (8|9), cruise [0-9]+, style 2"
+      ],
+      "covers": [
+        "Source/SaGameCore/*/CarAIMission*",
+        "Source/SaGameCore/*/CarDriveTasks*",
+        "Source/SaGameCore/Private/CarAI.cpp",
+        "Source/SaGameCore/Private/BikePhysicsControl.cpp",
+        "Source/SaUnreal/Private/SaBootstrapCarMission.cpp",
+        "Source/SaUnreal/Private/SaScriptPeds.cpp"
+      ]
+    },
+    {
+      "name": "intro1-bikes",
+      "kind": "visual",
+      "seconds": 900,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaLaunchMission=11@180000 -SaStoryPilot -SaCaptureName=intro1-bikes -SaGameShots=200000,206000,212000,216000,220000,300000,310000,320000,330000,340000,350000",
+      "expect": [
+        "Bike occupant: bmx ride group 7, BIKE_RIDE",
+        "Scripts: parked bmx at 971\\.80 -1108\\.00",
+        "Car AI: car [0-9]+ \\(bmx\\) driven"
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaBootstrapBikeRider.cpp",
+        "Source/SaUnreal/Private/SaBootstrapScripts.cpp",
+        "Source/SaUnreal/Private/SaBootstrapCarMission.cpp",
+        "Source/SaUnreal/Private/SaScriptPeds.cpp",
+        "Source/SaGameCore/*/TrafficOccupants*"
+      ]
+    },
+    {
+      "name": "cutscene-parked-cars-270",
+      "kind": "logic",
+      "seconds": 330,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaLaunchMission=11@180000 -SaStoryPilot -SaCaptureName=cutscene-parked-cars-270",
+      "expect": [
+        "Scripts: car peren is random now",
+        "random parked car peren removed",
+        "random parked [0-9]+ \\(removed [1-9]",
+        "vehicle audio entities [0-9]+ \\(traffic [0-9]+\\), without a vehicle 0\\."
+      ],
+      "forbid": [
+        "without a vehicle [1-9]"
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaBootstrapPopulationControl.cpp",
+        "Source/SaUnreal/Private/SaAudio.cpp",
+        "Source/SaUnreal/Private/SaVehicleOccupants.cpp",
+        "Source/SaGameCore/Private/CarCtrl.cpp"
+      ]
+    },
+    {
+      "name": "intro1-ballas-escort",
+      "kind": "logic",
+      "seconds": 600,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaLaunchMission=11@180000 -SaStoryPilot -SaCaptureName=intro1-ballas-escort",
+      "expect": [
+        "Car AI: TASK_CAR_MISSION for car [0-9]+: mission 29 after car [0-9]+",
+        "Car AI: car [0-9]+ \\(voodoo\\) driven, mission (29|65)",
+        "Script drive-by: ped [0-9]+ in car [0-9]+ seat 0 at ped 1,",
+        "Weapons: script ped [0-9]+'s [A-Za-z_ 0-9]+ shot, clip"
+      ],
+      "covers": [
+        "Source/SaGameCore/*/CarAIMission*",
+        "Source/SaGameCore/*/CarDriveTasks*",
+        "Source/SaGameCore/*/GangDriveBy*",
+        "Source/SaGameCore/*/PedWeapons*",
+        "Source/SaUnreal/Private/SaBootstrapCarMission.cpp",
+        "Source/SaUnreal/Private/SaBootstrapShotDamage.cpp",
+        "Source/SaUnreal/Private/SaScriptPedDriveBy.cpp",
+        "Source/SaUnreal/Private/SaScriptPeds.cpp"
+      ]
+    },
+    {
+      "name": "collision-grid-grove",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2480,-1666,180 -SaCollisionProbeGrid=25:2440,-1710,2530,-1620,2 -SaCollisionProbeAt=25:2480,-1666;25:2484.5,-1666.5 -SaCaptureName=collision-grid-grove",
+      "expect": [
+        "Collision grid at [0-9]+ ms: 2116 columns"
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaBootstrapCollisionProbe.cpp",
+        "Source/SaUnreal/Private/SaWorldStreamer.cpp"
+      ]
+    },
+    {
+      "name": "story-intro-pilot",
+      "kind": "logic",
+      "seconds": 300,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaStoryPilot",
+      "expect": [
+        "Story pilot: enters car",
+        "Scripts: intro ends at [0-9]+ ms"
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaScriptWorld.cpp",
+        "Source/SaUnreal/Private/SaBootstrapTags.cpp",
+        "Source/SaGameCore/*/TagManager*"
+      ]
+    },
+    {
+      "name": "profile-systems-park",
+      "kind": "perf",
+      "seconds": 75,
+      "args": "-SaNoScripts -SaPed -SaPedAt=1960,-1190,0 -SaWeather=11 -SaPerf=profile-systems-park -SaPerfWarmup=10 -SaProfileSystems -SaProfileSystemsWarmup=10",
+      "expect": [
+        "Systems: profiling from 10\\.0 s, 9 systems hidden in turn",
+        "Systems grass: game thread mean [0-9.]+ ms, p99 [0-9.]+ ms; hidden in [1-9][0-9]* windows",
+        "Systems haze: .*hidden in [1-9]",
+        "Systems profile-systems-park: .*report="
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaProfileSystems.cpp",
+        "Source/SaUnreal/Public/SaProfileSystems.h",
+        "Source/*Plant*",
+        "Source/*WeatherFx*"
+      ]
+    },
+    {
+      "name": "profile-systems-fly",
+      "kind": "perf",
+      "seconds": 200,
+      "args": "-SaFlythrough=180 -SaPerf=profile-systems-fly -SaPerfWarmup=12 -SaProfileSystems -SaProfileSystemsWarmup=12",
+      "expect": [
+        "Systems hlod: .*hidden in [1-9][0-9]* windows",
+        "Systems streaming: game thread mean",
+        "Systems profile-systems-fly: .*report="
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaProfileSystems.cpp",
+        "Source/SaUnreal/Public/SaProfileSystems.h",
+        "Source/*Plant*",
+        "Source/*WeatherFx*",
+        "Source/*WorldHlod*",
+        "Source/*WorldStreamer*"
+      ]
+    },
+    {
+      "name": "hitch-log-fly",
+      "kind": "perf",
+      "seconds": 150,
+      "args": "-SaFlythrough=120 -SaPerf=hitch-log-fly -SaPerfWarmup=12 -SaHitchLog=8 -SaHitchLogWarmup=12",
+      "expect": [
+        "Hitch log: frames over 8.0 ms",
+        "Shaders: RHI ",
+        "Shader warm-up: [1-9][0-9]* materials",
+        "Component budget: 1.00 ms a frame",
+        "Hitches hitch-log-fly: .* frames over 8.0 ms"
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaProfileSystems.cpp",
+        "Source/SaUnreal/Public/SaProfileSystems.h",
+        "Source/SaUnreal/Private/SaShaderWarmup.cpp",
+        "Source/*WorldHlod*",
+        "Source/*WorldStreamer*",
+        "Config/DefaultEngine.ini"
+      ]
+    },
+    {
+      "name": "gang-driveby-cheat",
+      "kind": "logic",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=29:300 -SaVehicle=greenwoo -SaVehicleAt=2486,-1659,0 -SaCheat=OUIQDMW -SaCheatAt=3 -SaKeyPress=6:F,14:LMB:3000,22:F",
+      "expect": [
+        "Cheats: Driveby \\(row 73\\)",
+        "Car task 6 at",
+        "Drive-by: CTaskSimpleGangDriveBy for the player \\(the Driveby cheat\\)",
+        "Weapons: gang drive-by \\w+ shot",
+        "Drive-by: the player's CTaskSimpleGangDriveBy ended"
+      ],
+      "covers": [
+        "Source/*GangDriveBy*",
+        "Source/*SaBootstrapDriveBy*",
+        "Source/*DriveBy*"
+      ]
+    },
+    {
+      "name": "tree-shadows-167",
+      "kind": "visual",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaCamera=2290,-1362,40 -SaLookAt=2200,-1380,22 -SaClock=12:00 -SaFreezeClock -SaBootstrapCapture -SaCaptureName=tree-shadows-167",
+      "expect": [
+        "Stencil shadows: fx [123], [1-9]\\d* objects and \\d+ cars in the pool, [1-9]\\d* volume vertices"
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*StencilShadows*",
+        "Source/*ShadowCast*"
+      ]
+    },
+    {
+      "name": "watts-towers-lattice-183",
+      "kind": "visual",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaCamera=2282.1,-1348.1,24.7 -SaLookAt=2307.9,-1434,30 -SaClock=07:14 -SaFreezeClock -SaBootstrapCapture -SaCaptureName=watts-towers-lattice-183",
+      "expect": [
+        "Stencil shadows: fx [123], [1-9]\\d* objects and \\d+ cars in the pool, [1-9]\\d* volume vertices"
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*SaWorldStreamer*",
+        "tools/ue_world_blend_modes.py"
+      ]
+    },
+    {
+      "name": "traffic-arm-216",
+      "kind": "visual",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaCamera=1414.9,-1424.2,14.3 -SaLookAt=1438.7,-1441.5,8.6 -SaClock=12:00 -SaFreezeClock -SaBootstrapCapture -SaCaptureName=traffic-arm-216",
+      "expect": [
+        "Stencil shadows: fx [123], [1-9]\\d* objects and \\d+ cars in the pool, [1-9]\\d* volume vertices"
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*SaWorldStreamer*",
+        "tools/ue_world_blend_modes.py"
+      ]
+    },
+    {
+      "name": "cheat-carsfly",
+      "kind": "logic",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaDrive -SaCheat=RIPAZHA -SaCheatAt=3 -SaKeyPress=5:W:20000 -SaSeatLog",
+      "expect": [
+        "Cheats: CarsFly \\(row 48\\) ran, its flag is on",
+        "Seat: speed [1-9][0-9]*[.][0-9]+ m/s"
+      ],
+      "forbid": [
+        "CarsFly \\(row 48\\) recognised, system not ported"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*PlaneFlyingControl*",
+        "Source/*VehiclePhysicsControl*"
+      ]
+    },
+    {
+      "name": "cheat-everybody-attacks",
+      "kind": "logic",
+      "seconds": 40,
+      "args": "-SaNoScripts -SaPed -SaCheat=BAGOWPG -SaCheatAt=15",
+      "expect": [
+        "Ped cheats: EverybodyAttacksPlayer, [0-9]+ of [0-9]+ peds got the hate event"
+      ],
+      "forbid": [
+        "EverybodyAttacksPlayer \\(row 15\\) recognised, system not ported"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*PedReactions*",
+        "Source/*PedFallEvents*",
+        "Source/*PedCombat*"
+      ]
+    },
+    {
+      "name": "cheat-mayhem-riot",
+      "kind": "logic",
+      "seconds": 40,
+      "args": "-SaNoScripts -SaPed -SaCheat=AJLOJYQY,IOJUFZN -SaCheatAt=15",
+      "expect": [
+        "Ped cheats: Mayhem, [0-9]+ peds attack the player",
+        "Cheats: Riot \\(row 69\\) ran, its flag is on"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*GameLogic*",
+        "Source/*PopCycle*"
+      ]
+    },
+    {
+      "name": "deband-clouds",
+      "kind": "visual",
+      "seconds": 45,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2495,-1665,13 -SaClock=20:00 -SaFreezeClock -SaWeather=4 -SaSkyLog -SaCaptureBurst=1 -SaCaptureEye=2495,-1665,16 -SaCaptureLookAt=2400,-1700,60 -SaBootstrapCapture -SaCaptureName=deband-clouds",
+      "expect": [
+        "Textures: clouds, particles, fog and blob shadows with their 8-bit steps smoothed",
+        "Sky: 20:00 "
+      ],
+      "covers": [
+        "Source/*TextureDeband*",
+        "Source/*Sky*",
+        "Source/*WeatherFx*",
+        "Source/*BootstrapFx*",
+        "Source/*PedShadows*",
+        "Source/*Coronas*"
+      ]
+    },
+    {
+      "name": "deband-clouds-exe",
+      "kind": "visual",
+      "seconds": 45,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2495,-1665,13 -SaClock=20:00 -SaFreezeClock -SaWeather=4 -SaSkyLog -SaCaptureBurst=1 -SaCaptureEye=2495,-1665,16 -SaCaptureLookAt=2400,-1700,60 -SaExeTextureSteps -SaBootstrapCapture -SaCaptureName=deband-clouds-exe",
+      "expect": [
+        "Textures: clouds, particles, fog and blob shadows with their 8-bit steps, as the executable",
+        "Sky: 20:00 "
+      ],
+      "covers": [
+        "Source/*TextureDeband*",
+        "Source/*Sky*",
+        "Source/*WeatherFx*",
+        "Source/*BootstrapFx*",
+        "Source/*PedShadows*",
+        "Source/*Coronas*"
+      ]
+    },
+    {
+      "name": "deband-fog-sf",
+      "kind": "visual",
+      "seconds": 45,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=-2026,148,0 -SaClock=07:00 -SaFreezeClock -SaWeather=9 -SaWeatherFxLog -SaBootstrapCapture -SaCaptureName=deband-fog-sf",
+      "expect": [
+        "Textures: clouds, particles, fog and blob shadows with their 8-bit steps smoothed",
+        "Weather FX: [0-9]+ streak lines, [1-9][0-9]* fog quads"
+      ],
+      "covers": [
+        "Source/*TextureDeband*",
+        "Source/*Sky*",
+        "Source/*WeatherFx*",
+        "Source/*BootstrapFx*",
+        "Source/*PedShadows*",
+        "Source/*Coronas*"
+      ]
+    },
+    {
+      "name": "deband-fog-sf-exe",
+      "kind": "visual",
+      "seconds": 45,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=-2026,148,0 -SaClock=07:00 -SaFreezeClock -SaWeather=9 -SaWeatherFxLog -SaExeTextureSteps -SaBootstrapCapture -SaCaptureName=deband-fog-sf-exe",
+      "expect": [
+        "Textures: clouds, particles, fog and blob shadows with their 8-bit steps, as the executable",
+        "Weather FX: [0-9]+ streak lines, [1-9][0-9]* fog quads"
+      ],
+      "covers": [
+        "Source/*TextureDeband*",
+        "Source/*Sky*",
+        "Source/*WeatherFx*",
+        "Source/*BootstrapFx*",
+        "Source/*PedShadows*",
+        "Source/*Coronas*"
+      ]
+    },
+    {
+      "name": "swim-dive",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=350,-2300,0,32 -SaPedCameraPitch=40 -SaKeyPress=20:LMB:200,26:32:8000",
+      "expect": [
+        "Swim: state -1 -> 0 at z",
+        "Swim: state 0 -> 3 at z",
+        "Swim: state 3 -> 4 at z"
+      ],
+      "forbid": [
+        "Ped: dead at"
+      ],
+      "covers": [
+        "Source/*PedSwim*",
+        "Source/*PedBuoyancy*",
+        "Source/*PedFallEvents*",
+        "Source/*WaterLevel*"
+      ]
+    },
+    {
+      "name": "stats-hunger",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 100,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaClock=10:59 -SaHungerHours=48 -SaStat=21:100",
+      "expect": [
+        "Stats: 48 hours without food \\(-SaHungerHours\\)",
+        "Stats: hunger hours=49 hour=11 rumble=1",
+        "Stats: help NOTEAT",
+        "Stats: hunger hours=50 hour=12 rumble=1 fat=75\\.000"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*Stats*",
+        "Source/*Hud*",
+        "Source/*HelpBox*"
+      ]
+    },
+    {
+      "name": "stats-hunger-respawn-body",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 140,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 -SaClock=10:59 -SaHungerHours=48 -SaStat=21:100 -SaPedDropAt=70,150",
+      "expect": [
+        "Stats: hunger hours=50 hour=12 rumble=1 fat=75\\.000",
+        "Death: resurrected at",
+        "Stats: resurrection: CClothes::RebuildPlayerIfNeeded fat [0-9.]+ -> 75\\.000",
+        "Brains: CJ's body rebuilt from his clothes"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*Stats*",
+        "Source/*PlayerDeath*",
+        "Source/*Clothes*",
+        "Source/*Brains*"
+      ]
+    },
+    {
+      "name": "jetpack-cheat-fly",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=ROCKETMAN -SaCheatAt=3 -SaKeyPress=6:32:8000",
+      "expect": [
+        "Cheats: Jetpack \\(row 64\\) ran",
+        "JetPack: on at",
+        "JetPack: flying, [1-9][0-9]+[.][0-9]+ m above the start"
+      ],
+      "forbid": [
+        "Jetpack \\(row 64\\) recognised, system not ported",
+        "JetPack: content/weapons/jetpack.glb"
+      ],
+      "covers": [
+        "Source/*JetPack*",
+        "Source/*Cheat*"
+      ]
+    },
+    {
+      "name": "jetpack-sound-nozzles",
+      "kind": "visual",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2430,-1668,13.6 -SaJetPack -SaKeyPress=5:32:4000,10:W:6000,17:S:3000 -SaAudioLog \"-SaAudioWav={root}/build/scenarios/jetpack.wav\" -SaBootstrapCapture -SaCaptureName=jetpack-nozzles -SaCaptureEvery=2",
+      "expect": [
+        "JetPack: on at",
+        "Audio: jetpack on, 3 of 3 loops",
+        "Audio: jetpack loops 3, thrust 1[.]00, volumes -15[.]0 / -100[.]0 / 11[.]0 dB"
+      ],
+      "forbid": [
+        "JetPack: the jetpack's sounds",
+        "JetPack: a jetball frame in jetpack.glb",
+        "JetPack: the jetpack's texture"
+      ],
+      "covers": [
+        "Source/*JetPack*",
+        "Source/*AudioEntities*",
+        "Source/*SaAudio*",
+        "Source/*SaWeaponContent*"
+      ]
+    },
+    {
+      "name": "jetpack-shoot",
+      "kind": "visual",
+      "seconds": 24,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2430,-1668,13.6 -SaWeapons=22:200 -SaWeaponSlot=2 -SaJetPack -SaKeyPress=5:32:3000,9:RMB:9000,10:LMB:150,10.5:LMB:150,11:LMB:150,11.5:LMB:150,12:LMB:150,12.5:LMB:150,13:LMB:150,13.5:LMB:150,14:LMB:150,14.5:LMB:150,15:LMB:150,16:LMB:2000 -SaBootstrapCapture -SaCaptureName=jetpack-shoot -SaCaptureEvery=1",
+      "expect": [
+        "JetPack: on at"
+      ],
+      "forbid": [
+        "JetPack: off at"
+      ],
+      "covers": [
+        "Source/*JetPack*",
+        "Source/*UseGun*",
+        "Source/*SaBootstrapWeapons*"
+      ]
+    },
+    {
+      "name": "jetpack-shoot-side",
+      "kind": "visual",
+      "seconds": 16,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2430,-1668,13.6 -SaWeapons=22:200 -SaWeaponSlot=2 -SaJetPack -SaKeyPress=12:32:1500,9:RMB:8000,14:LMB:150,15:LMB:150,15.9:LMB:400 -SaBootstrapCapture -SaCaptureName=jetpack-shoot-side -SaCaptureBurst=4 -SaCaptureEye=2437,-1662,31 -SaCaptureLookAt=2430,-1668,29.5",
+      "expect": [
+        "JetPack: on at",
+        "Weapons: PISTOL shot"
+      ],
+      "covers": [
+        "Source/*JetPack*",
+        "Source/*UseGun*",
+        "Source/*SaBootstrapWeapons*"
+      ]
+    },
+    {
+      "name": "jetpack-hover-side",
+      "kind": "visual",
+      "seconds": 16,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2430,-1668,13.6 -SaWeapons=22:200 -SaWeaponSlot=2 -SaJetPack -SaKeyPress=12:32:1500 -SaBootstrapCapture -SaCaptureName=jetpack-hover-side -SaCaptureBurst=2 -SaCaptureEye=2437,-1662,31 -SaCaptureLookAt=2430,-1668,29.5",
+      "expect": [
+        "JetPack: on at",
+        "Weapon anims: motion group [0-9]+ \\([a-z]+\\) -> 70 \\(playerjetpack\\)"
+      ],
+      "covers": [
+        "Source/*JetPack*"
+      ]
+    },
+    {
+      "name": "jetpack-drop-pickup",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaJetPack -SaKeyPress=12:F",
+      "expect": [
+        "JetPack: on at",
+        "Pickups: dropped jetpack at",
+        "JetPack: off at"
+      ],
+      "forbid": [
+        "JetPack: requested \\(pickup\\)",
+        "JetPack: the jetpack's texture"
+      ],
+      "covers": [
+        "Source/*JetPack*",
+        "Source/*Pickups*"
+      ]
+    },
+    {
+      "name": "camera-heli",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaVehicle=maverick -SaDrive -SaKeyPress=5:W:8000",
+      "expect": [
+        "Camera: follow car type 2 \\(model 487\\)"
+      ],
+      "forbid": [
+        "Camera: follow car type 0 \\(model 487\\)"
+      ],
+      "covers": [
+        "Source/*FollowCameraFollowCar*",
+        "Source/*FollowCamera.cpp",
+        "Source/*SaBootstrapVehicle.cpp"
+      ]
+    },
+    {
+      "name": "camera-plane",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaVehicle=rustler -SaDrive -SaKeyPress=5:W:8000",
+      "expect": [
+        "Camera: follow car type 3 \\(model 476\\)"
+      ],
+      "forbid": [
+        "Camera: follow car type 0 \\(model 476\\)"
+      ],
+      "covers": [
+        "Source/*FollowCameraFollowCar*",
+        "Source/*FollowCamera.cpp",
+        "Source/*SaBootstrapVehicle.cpp"
+      ]
+    },
+    {
+      "name": "gang-war-defend",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2495,-1665,0 -SaGangWarsActive \"-SaGangWarsZone=IWD1:0:30;IWD4:1:30\" -SaGangWarsAttackAt=8000",
+      "expect": [
+        "Gang wars: active \\(-SaGangWarsActive\\)",
+        "Gang wars: 2 territories on the radar",
+        "Gang wars: state 0 -> 0, attack 0 -> 1"
+      ],
+      "forbid": [
+        "memory fault",
+        "no such zone"
+      ],
+      "covers": [
+        "Source/*GangWars*",
+        "Source/*TheZones*",
+        "Source/*Radar*",
+        "Source/*ScriptCommandsMap*"
+      ]
+    },
+    {
+      "name": "gang-war-provoke",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=1950,-1530,0 -SaGangWarsActive \"-SaGangWarsZone=IWD1:0:30;GAN1:1:40\" -SaGangWarsProvokeAt=8000",
+      "expect": [
+        "Gang wars: provocation 3\\.00",
+        "Gang wars: state 0 -> 1, attack 0 -> 0",
+        "Gang wars: GW_PROV\\.",
+        "Gang wars: CGangWars::CreateAttackWave \\(0x444810\\) is not ported"
+      ],
+      "forbid": [
+        "memory fault",
+        "no such zone"
+      ],
+      "covers": [
+        "Source/*GangWars*",
+        "Source/*TheZones*",
+        "Source/*Radar*",
+        "Source/*ScriptCommandsMap*"
+      ]
+    },
+    {
+      "name": "gang-territories-radar",
+      "kind": "visual",
+      "seconds": 40,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2495,-1665,0 -SaGangWarsActive \"-SaGangWarsZone=GAN1:1:40;GAN2:1:40;IWD1:0:30;ELS4:2:30\" -SaBootstrapCapture -SaCaptureHud -SaCaptureName=gang-territories",
+      "expect": [
+        "Gang wars: 4 territories on the radar"
+      ],
+      "forbid": [
+        "memory fault",
+        "no such zone"
+      ],
+      "covers": [
+        "Source/*GangWars*",
+        "Source/*TheZones*",
+        "Source/*Radar*",
+        "Source/*ScriptCommandsMap*",
+        "Source/*SaInterface*",
+        "Source/*Hud*"
+      ]
+    },
+    {
+      "name": "pause-stats",
+      "kind": "visual",
+      "seconds": 20,
+      "args": "-SaPed -SaMenu=0 -SaMenuAt=8 -SaBootstrapCapture -SaCaptureName=pause-stats",
+      "expect": [
+        "Menu: opened at screen 0 \\(stats present"
+      ],
+      "covers": [
+        "Source/*StatsDisplay*",
+        "Source/*Frontend*"
+      ]
+    },
+    {
+      "name": "pause-brief",
+      "kind": "visual",
+      "seconds": 40,
+      "args": "-SaMenu=2 -SaMenuAt=30 -SaBootstrapCapture -SaCaptureName=pause-brief",
+      "expect": [
+        "Menu: opened at screen 2 \\(stats present, [0-9]+ previous briefs"
+      ],
+      "covers": [
+        "Source/*PreviousBriefs*",
+        "Source/*Frontend*"
+      ]
+    },
+    {
+      "name": "pause-map",
+      "kind": "visual",
+      "seconds": 20,
+      "args": "-SaPed -SaMenu=5 -SaMenuAt=8 -SaBootstrapCapture -SaCaptureName=pause-map",
+      "expect": [
+        "Menu: opened at screen 5 \\(stats present, [0-9]+ previous briefs, [1-9][0-9]* gang overlay zones"
+      ],
+      "covers": [
+        "Source/*Radar*",
+        "Source/*PauseMapZones*",
+        "Source/*Frontend*"
+      ]
+    },
+    {
+      "name": "player-group-recruit",
+      "kind": "logic",
+      "seconds": 75,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaCheat=SJMAHPE -SaCheatAt=20 -SaPlayerGroupRecruit -SaTestPedAt=2241.4,-1262.0,270 -SaTestPedAfter=20000 -SaPlayerGroupKey=forward@40",
+      "expect": [
+        "Cheats: WannaBeInMyGang \\(row 76\\) ran",
+        "Player group: ambient ped -?[0-9]+ joins in slot [0-6]",
+        "Player group: ambient ped -?[0-9]+: seek the leader"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*PlayerGroup*",
+        "Source/*PedGroups*",
+        "Source/*MouseTarget*",
+        "Source/*AmbientPeds*"
+      ]
+    },
+    {
+      "name": "player-group-orders",
+      "kind": "logic",
+      "seconds": 90,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaCheat=SJMAHPE -SaCheatAt=20 -SaPlayerGroupRecruit -SaTestPedAt=2241.4,-1262.0,270 -SaTestPedAfter=20000 -SaPlayerGroupKey=forward@40,back@50,forward@60,back@70:2",
+      "expect": [
+        "Player group: ambient ped -?[0-9]+ joins in slot",
+        "Player group: wait here",
+        "Player group: follow me",
+        "Player group: disbanded \\(1 followers\\)"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*PlayerGroup*",
+        "Source/*PedGroups*",
+        "Source/*MouseTarget*",
+        "Source/*AmbientPeds*"
+      ]
+    },
+    {
+      "name": "player-group-rocket-mayhem",
+      "kind": "logic",
+      "seconds": 75,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaCheat=ZSOXFSQ -SaCheatAt=20 -SaPlayerGroupRecruit -SaTestPedAt=2241.4,-1262.0,270 -SaTestPedAfter=20000 -SaPlayerGroupKey=forward@40",
+      "expect": [
+        "Player group: ambient ped -?[0-9]+ joins in slot [0-6] \\(weapon 35\\)"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*PlayerGroup*",
+        "Source/*PedGroups*",
+        "Source/*MouseTarget*",
+        "Source/*AmbientPeds*"
+      ]
+    },
+    {
+      "name": "heli-searchlight",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaVehicle=polmav -SaDrive -SaKeyPress=6:H,12:H",
+      "expect": [
+        "Heli searchlight: on \\(intensity",
+        "Heli searchlight: off"
+      ],
+      "covers": [
+        "Source/*HeliSearchLight*",
+        "Source/*SaVehicle.cpp"
+      ]
+    },
+    {
+      "name": "busted-police-station",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 120,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaCheat=OSRBLHH -SaCheatAt=30 -SaArrestAt=40",
+      "expect": [
+        "Wanted: cheat, level 2[.]",
+        "Busted: -SaArrestAt sets PEDSTATE_ARRESTED",
+        "Busted at .* wanted level 2[.]",
+        "Death: fade to black at",
+        "Death: resurrected at"
+      ],
+      "forbid": [
+        "Busted: no police restart point"
+      ],
+      "covers": [
+        "Source/*PlayerDeath*",
+        "Source/*GameLogic*",
+        "Source/*Wanted*"
+      ]
+    },
+    {
+      "name": "police-traffic-cars",
+      "kind": "logic",
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2340,-1625,0 -SaCheat=OSRBLHH -SaCheatAt=5",
+      "expect": [
+        "Wanted: cheat, level 2[.]",
+        "Traffic police car [0-9]+ model 59[6-9]: cop type 0 .* mission [24], cruise 34"
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*Police*",
+        "Source/*CopPed*",
+        "Source/*CarCtrl*",
+        "Source/*Traffic*",
+        "Source/*Wanted*"
+      ]
+    },
+    {
+      "name": "aircraft-blowup-crash",
+      "kind": "logic",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=OHDUDE,CPKTNWT -SaCheatAt=3",
+      "expect": [
+        "Cheats: vehicle hunter \\(425\\) at",
+        "Vehicle hunter: blown up"
+      ],
+      "forbid": [
+        "BlowUpCar of this vehicle type is not ported"
+      ],
+      "covers": [
+        "Source/SaGameCore/*CarDamage*",
+        "Source/SaUnreal/*SaVehicleDamage*",
+        "Source/*Cheat*"
+      ]
+    },
+    {
+      "name": "cheat-invisible-cars",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=WHEELSONLYPLEASE,ITSALLBULL -SaCheatAt=3",
+      "expect": [
+        "Cheats: help message CHEAT1",
+        "Cheats: vehicle dozer \\(486\\) at"
+      ],
+      "forbid": [
+        "invisible cars \\(vehicle rendering\\)"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/SaUnreal/*SaVehicle.cpp"
+      ]
+    },
+    {
+      "name": "cheat-all-cars-great",
+      "kind": "logic",
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaCheat=GUSNHDE -SaCheatAt=3",
+      "expect": [
+        "Cheats: loaded cars reclassified for the theme"
+      ],
+      "forbid": [
+        "themed traffic \\(CStreaming::ReclassifyLoadedCars\\)"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/SaGameCore/*CarCtrl*",
+        "Source/SaUnreal/*SaBootstrapTraffic*"
+      ]
+    },
+    {
+      "name": "payspray-idlewood",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaPed -SaVehicle=greenwoo -SaDrive -SaVehicleAt=2082,-1831.4,90,14 \"-SaVehicleRoute={root}/tools/routes/payspray.route\" -SaCheat=HESOYAMOSRBLHH -SaCheatAt=1",
+      "expect": [
+        "Garages: [0-9]+ garages from [0-9]+ grge lines",
+        "Garages: door object [0-9]+ belongs to garage [0-9]+ .sprLAe.",
+        "Garages: sprLAe .type 5. door 1 -> 2",
+        "Garages: sprLAe .type 5. door 2 -> 0",
+        "Garages: camera position for sprLAe at",
+        "Garages: camera fixed outside the garage",
+        "Wanted: cleared, on parole",
+        "Garages: respray colours",
+        "Garages: message GA_2",
+        "Garages: sprLAe .type 5. door 3 -> 4",
+        "Garages: camera back on the car",
+        "Garages: frontend audio event 0x10, sounds [12]",
+        "Garages: sprLAe door sounds: .*closed [12]",
+        "Garages: sprLAe door sounds: .*opened [12]"
+      ],
+      "covers": [
+        "Source/*Garage*",
+        "Source/SaGameCore/Private/MapData.cpp"
+      ]
+    },
+    {
+      "name": "traffic-lights-day-279",
+      "kind": "visual",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaCamera=2326,-1676,19 -SaLookAt=2343,-1660,17 -SaClock=12:00 -SaFreezeClock -SaTrafficLightsLog -SaBootstrapCapture -SaCaptureName=traffic-lights-day-279",
+      "expect": [
+        "Traffic lights: [1-9][0-9]* drawn, [1-9][0-9]* lit lamps"
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*TrafficLights*",
+        "Source/SaUnreal/Private/SaBootstrapCoronas.cpp"
+      ]
+    },
+    {
+      "name": "traffic-lights-night-279",
+      "kind": "visual",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaCamera=2326,-1676,19 -SaLookAt=2343,-1660,17 -SaClock=23:00 -SaFreezeClock -SaTrafficLightsLog -SaBootstrapCapture -SaCaptureName=traffic-lights-night-279",
+      "expect": [
+        "Traffic lights: [1-9][0-9]* drawn, [1-9][0-9]* lit lamps"
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*TrafficLights*",
+        "Source/SaUnreal/Private/SaBootstrapCoronas.cpp"
+      ]
+    },
+    {
+      "name": "car-beach-sink",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 75,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=greenwoo -SaDrive -SaVehicleAt=300,-1850,180 -SaVehicleWaterLog -SaKeyPress=4:W:12000",
+      "expect": [
+        "VehicleWater: the car goes under at",
+        "VehicleWater: at .*submerged 1, drowning 1, engine 0",
+        "VehicleWater: at .*, breath ([0-9]|[1-9][0-9]|[1-8][0-9][0-9]),"
+      ],
+      "forbid": [],
+      "covers": [
+        "Source/*VehicleBuoyancy*",
+        "Source/*SaBootstrapVehicleWater*",
+        "Source/*VehiclePhysicsControl*",
+        "Source/*PedBuoyancy*",
+        "Source/*Hud*"
+      ]
+    },
+    {
+      "name": "vending-sprunk-305",
+      "kind": "logic",
+      "seconds": 200,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaCheat=HESOYAM -SaCheatAt=30 \"-SaBrainsPlaceAt=60000:2325.98,-1646.13,15.0,0\" -SaKeyPress=75:F,76:F",
+      "expect": [
+        "Brains: -SaBrainsPlaceAt places the player at 2325.98",
+        "Scripts: the player performs a sequence of 3 task",
+        "Scripts: the player slides to 2326.18 -1646.13 [0-9.]+ playing VEND_USE of VENDING",
+        "Scripts: the player's task 0x070A plays VEND_USE_PT2 of VENDING",
+        "Scripts: the player's task 0x070A plays VEND_DRINK2_P of VENDING",
+        "Scripts: SET_CHAR_HEALTH of the player to [0-9]+"
+      ],
+      "forbid": [
+        "memory fault",
+        "unported command"
+      ],
+      "covers": [
+        "Source/*ScriptPlayerTasks*",
+        "Source/*ScriptNamedAnim*",
+        "Source/*ScriptPedTasks*",
+        "Source/SaUnreal/Private/SaBootstrapBrains.cpp",
+        "Source/SaUnreal/Private/SaScriptPeds.cpp"
+      ]
+    },
+    {
+      "name": "arcade-space-monkey-306",
+      "kind": "logic",
+      "seconds": 260,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaLaunchMission=4@180000 -SaKeyPress=170:F,195:D:300,197:32:300,197.5:W:300,210:D:300,212:32:300,212.5:W:300",
+      "expect": [
+        "Scripts: test launch of mission 4",
+        "Script drawing: [1-9][0-9]* rectangles \\([1-9][0-9]* sprites\\) and [0-9]+ text lines, dictionary ld_spac",
+        "Scripts: dual ends at",
+        "Script drawing: none"
+      ],
+      "forbid": [
+        "memory fault",
+        "unported command",
+        "Script sprite .* is missing"
+      ],
+      "covers": [
+        "Source/*ScriptDrawing*",
+        "Source/*ScriptCommandsDrawing*",
+        "Source/SaUnreal/Private/SaInterface.cpp",
+        "Source/SaUnreal/Private/SaBootstrapBrains.cpp"
+      ]
+    },
+    {
+      "name": "peds-attractors-290",
+      "kind": "logic",
+      "seconds": 90,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2079.8,1447.7,0 -SaClock=12:00 -SaFreezeClock -SaPopulationSpread=0,1",
+      "expect": [
+        "Ped attractors: \\d+ 2dfx attractors in \\d+ of \\d+ models",
+        "Ped attractors: [1-9]\\d* peds made at attractors",
+        "Population spread: \\d+ samples within 60 m"
+      ],
+      "forbid": [
+        "GeneratePedsAtAttractors \\(-SaNoPedAttractors or no streamed world\\) is not ported",
+        "attractor type .* is not known"
+      ],
+      "covers": [
+        "Source/*PedAttractor*",
+        "Source/*Population*",
+        "Source/*GameModeStreaming*"
+      ]
+    },
+    {
+      "name": "peds-attractors-290-off",
+      "kind": "logic",
+      "seconds": 90,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2079.8,1447.7,0 -SaClock=12:00 -SaFreezeClock -SaPopulationSpread=0,1 -SaNoPedAttractors",
+      "expect": [
+        "Ped attractors: off \\(-SaNoPedAttractors\\)",
+        "Ped attractors: 0 peds made at attractors",
+        "Population spread: \\d+ samples within 60 m"
+      ],
+      "covers": [
+        "Source/*PedAttractor*",
+        "Source/*Population*"
+      ]
+    },
+    {
+      "name": "train-tunnel-camera",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 45,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaTrainAt=0,185 -SaDrive -SaCameraWallCheck -SaKeyPress=8:W:6000,18:MMB:3000,23:Q:2500,27:E:2500",
+      "expect": [
+        "Train of type 0 on track 0 at 185.0 m",
+        "Camera: the train runs MODE_BEHINDCAR",
+        "Camera wall check: [0-9]+ frames, [0-9]+ behind a wall \\([0-9]+ of [1-9][0-9]* looking behind or aside\\)"
+      ],
+      "covers": [
+        "Source/*FollowCamera*",
+        "Source/*CameraCollision*",
+        "Source/*CameraNearClip*",
+        "Source/*SaBootstrapVehicle*",
+        "Source/*SaBootstrapTrains*",
+        "Source/*Train*"
+      ]
+    }
+  ]
+}

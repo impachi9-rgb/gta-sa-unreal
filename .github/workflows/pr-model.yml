@@ -1,0 +1,35 @@
+# Rejects a pull request whose description does not say which AI model wrote it: the template's
+# "Model:" line (.github/pull_request_template.md). Reviewers judge how deep to review by it.
+# Accepted: "Model: Claude Opus 5.5 (high)", "**Model:** GPT-5 Codex", "- Model: none (by hand)".
+# HTML comments are removed first, so the template's unfilled hint does not count.
+name: PR model line
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the Model line
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'EOF'
+          import os, re, sys
+          body = re.sub(r"<!--.*?-->", "", (os.environ.get("BODY") or "").replace("\r", ""), flags=re.S)
+          line = re.compile(r"^[ \t>*_-]*model[ \t*]*:[ \t*]*(.*?)[ \t]*$", re.I | re.M)
+          placeholder = re.compile(r"^(|<.*>|\[.*\]|todo|tbd|\?+|n/?a|-+|\.\.\.|…)$", re.I)
+          values = [m.group(1).strip("*_ `") for m in line.finditer(body)]
+          good = [v for v in values if not placeholder.match(v)]
+          if good:
+              print(f"Model: {good[0]}")
+              sys.exit(0)
+          print("::error title=Missing Model line::The PR description needs a filled-in 'Model:' line "
+                "(the AI model and effort that wrote the change, or 'none' for hand-written code). "
+                "Edit the description; this check reruns on edit.")
+          sys.exit(1)
+          EOF

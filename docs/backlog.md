@@ -1,0 +1,154 @@
+# The backlog: picking, claiming and finishing work
+
+The work left in SA-Unreal lives in **GitHub Issues** of this repository; they are the source of
+truth. The Discord server only shows a feed of them. The
+[progress site](https://sonochiwa.github.io/gta-sa-unreal/) counts what is ported and how many
+issues are free, claimed and in review.
+
+Most issues are written by a tool, not by hand: `tools/sync_backlog.py` turns the port's coverage
+of `gta_sa.exe` into issues and keeps them current. About 9 500 functions of the executable have a
+name in gta-reversed, and roughly a third of them are cited by the port; the rest is split into
+about 600 issues of at most 15 functions each.
+
+## What an issue looks like
+
+A backlog issue is one class or system of the game (one gta-reversed file, such as
+`Entity/Vehicle/Automobile.cpp`), or a part of it: big classes are split into parts of at most 15
+unported functions, and files with only a few unported functions are bundled per folder and area
+(for example a handful of small `CTaskSimple...` tasks together). Each issue lists:
+
+- the functions, by exe address and gta-reversed name, as a checklist. A box is ticked once the
+  port cites the function's address in `Source/` (that is how `tools/port_coverage.py` counts);
+- where the port already touches that system, and the oracle to extend or the pattern for a new
+  one;
+- what "done" means for it (below).
+
+Bugs come from the maintainer's list `docs/bugs.ru.md` and are labelled `bug`. They keep the
+original Russian text; a machine translation is fine for reading them.
+
+## Labels
+
+| Label | Meaning |
+| --- | --- |
+| `free` | Nobody works on it. Only `free` issues can be claimed. |
+| `claimed` | Someone works on it; the assignee is the one. |
+| `in review` | A pull request that closes it is open. |
+| `quick` | Core and oracle only: CMake, a C++ compiler, Python and your own `gta_sa.exe`. No Unreal, no converted content. The best place to start. |
+| `full` | Needs the Unreal host or rendering, so also Unreal Engine 5.8 and your converted, cooked content (Step 0 in the README). |
+| `size:S` | Under 1.5 KB of x86 code left to port: an evening with an agent. |
+| `size:M` | 1.5 to 6 KB. |
+| `size:L` | Over 6 KB: big functions, usually worth splitting into several PRs. |
+| `area:<name>` | The part of the game: `ped-ai` (tasks, events), `peds`, `vehicles`, `camera`, `audio`, `physics`, `world-physics`, `weapons`, `scripts`, `game`, `animation`, `input`, `core`, `ui`, `rendering`, `fx`, `models`, `streaming-io`, `platform`. |
+| `bug` | A difference from the original that a player saw. |
+| `backlog` | Written and kept current by `tools/sync_backlog.py`. |
+
+Size counts bytes of unported machine code (from the Ghidra analysis), so it is a rough measure of
+how much there is to read, not of how hard it is.
+
+## Picking an issue
+
+1. Filter by `free` and, for a first contribution, `quick`:
+   [free quick issues](https://github.com/sonochiwa/gta-sa-unreal/issues?q=is%3Aissue+is%3Aopen+label%3Afree+label%3Aquick).
+2. Prefer a system the port has already started (some boxes ticked, "the port already cites this
+   system in ..."): the state, the oracle and the host wiring exist, and your functions plug into
+   them.
+3. Read the functions in your own `gta_sa.exe` before you claim, to see whether the size fits your
+   time.
+
+## Claiming
+
+Comment on the issue:
+
+- **`/claim`** — a bot assigns the issue to you, swaps `free` for `claimed` and replies with the
+  rules. Only an unassigned issue labelled `free` can be claimed; two people claiming at the same
+  moment are handled in turn, so only one wins.
+- **`/unclaim`** — releases it (the assignee or a maintainer). Please do this when you stop, so
+  someone else can take it.
+
+A claim lasts while you work on it: your comments on the issue, or an open pull request of yours
+that links it, keep it alive. After **7 days** with none of these, a daily job releases the claim
+with a comment and the issue is `free` again. Commenting `/claim` again renews it.
+
+Do not start work on an issue someone else has claimed. If you want to help, say so on the issue.
+
+## Sending the pull request
+
+- Put `Closes #<issue>` in the PR description. The issue then moves to `in review`; merging the PR
+  closes it. A PR closed without merging moves the issue back to `claimed`.
+- Fill the template's **`Model:`** line: the AI model and its effort or mode that wrote the change
+  (`Model: Claude Opus 5.5, high effort`, `Model: GPT-5 Codex`), or `Model: none` for code written by
+  hand. A check rejects a PR without it. Reviewers decide how deep to review by it.
+- Several PRs for one big issue are fine: use `Part of #<issue>` on all but the last.
+- The CI workflow `Core` builds the headless core on Windows and runs the tests that need no game.
+  Comparisons with `gta_sa.exe` (the oracles) are skipped there because CI has no game; run them
+  yourself (`tools/configure_oracles.ps1`) and paste the result into the PR.
+
+## What "done" means
+
+A function issue is done when:
+
+1. every function in its checklist is ported into `Source/SaGameCore` with its exe address cited
+   next to it, or is cited where the note explains why it is left out (AGENTS.md: port what it
+   computes, keep float widths, rounding and the order of operations);
+2. an oracle runs the executable's own functions on generated cases and the port matches it bit for
+   bit (`tools/prepare_<feature>_oracle.py` + `tests/<feature>_comparison.cpp`, registered with
+   `sa_add_oracle`), and you broke the port on purpose in a few places and the oracle caught it —
+   say how many in the PR;
+3. a note `docs/notes/<system>.ru.md` (English is fine) lists the addresses, what is ported, what
+   is not and any deviation, and a deviation has an ADR (`docs/adr/`) and a switch back;
+4. for `full` issues, the host (`Source/SaUnreal`) feeds the core and draws the result, and the PR
+   says what was checked in the engine and what was not.
+
+The boxes are ticked by the next sync after the merge, from the addresses your code cites. An issue
+whose every function is cited is closed by the sync even without a PR.
+
+A bug issue is done when the PR explains the cause (with a frame of the original where the
+question is "is it like this in the original") and the fix is checked the same way.
+
+## For the maintainer
+
+`tools/sync_backlog.py` runs on the maintainer's machine: it needs the Ghidra function ranges and
+the gta-reversed name index (`SA_TOOLS_DIR`, as `tools/port_coverage.py`), and the `gh` CLI logged
+in with write access.
+
+```powershell
+python tools/sync_backlog.py --dry-run              # the plan: counts by size, path and area
+python tools/sync_backlog.py --dry-run --offline    # same, without reading GitHub
+python tools/sync_backlog.py --dry-run --show "file:Camera.cpp#2"   # one issue's body
+python tools/sync_backlog.py --limit 30             # create the first 30 (core-only, started systems first)
+python tools/sync_backlog.py                         # after each batch of merges: tick, close, add
+python tools/sync_backlog.py --bugs                  # also open/close issues for docs/bugs.ru.md
+```
+
+How it stays safe to rerun:
+
+- it touches only issues it wrote: a `<!-- sa-backlog:<key> -->` marker in the body and opened by
+  the account running it. Issues people write are never edited;
+- the functions of an existing issue are read back from its checklist, so an issue keeps its
+  functions when gta-reversed names new ones; new functions go into new parts;
+- on an existing issue it rewrites the body, the title and the `size:`/`area:`/`quick`/`full`
+  labels; `free`, `claimed` and `in review` belong to the claim workflows and are left alone;
+- it closes an issue once every function in it is cited, and never reopens a closed one (it lists
+  closed issues with uncited functions instead);
+- with `--bugs`, an open row of `docs/bugs.ru.md` (status "открыт", "причина найдена",
+  "частично", "не найден", "не воспроизведён", "нужен кадр" — not "ждёт проверки") becomes an
+  issue, and the issue is closed when the row's status changes or the row leaves the table.
+
+`app/securom` (the copy protection) is never offered. Grouping and areas are the `AREAS` table at
+the top of the script.
+
+The workflows behind this page:
+
+| Workflow | Does |
+| --- | --- |
+| `.github/workflows/backlog-claims.yml` | `/claim`, `/unclaim` |
+| `.github/workflows/backlog-stale.yml` | daily: releases claims idle for 7 days (`workflow_dispatch` with `dry_run` logs only) |
+| `.github/workflows/backlog-review.yml` | `Closes #N` in a PR -> `in review`; a PR closed unmerged -> back |
+| `.github/workflows/pr-model.yml` | fails a PR without a filled `Model:` line |
+| `.github/workflows/core.yml` | headless core build and tests on `windows-latest` |
+| `.github/workflows/pages.yml` | progress site: on a push to `site/**` and daily, with a snapshot of the live GitHub numbers |
+
+One-time settings on GitHub: create the labels by running the sync once (it creates missing
+labels), and make the `PR model line` and `Core` checks required in the branch protection of
+`main`. The workflows declare the token permissions they need, so the repository's default
+(read-only) token setting can stay.

@@ -1,0 +1,8 @@
+# Relative milliseconds; start on a clear level runway with -SaDrive.
+# Native pitch: DOWN pulls the nose up. G is a one-step landing-gear press.
+0 W
+10000 W DOWN
+16000 W
+20000 W G
+20020 W
+30000 W

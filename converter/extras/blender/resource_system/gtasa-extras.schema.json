@@ -1,0 +1,1086 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gtasa-resources.invalid/schema/gtasa-extras.schema.json",
+  "title": "extras.gtasa vocabulary",
+  "description": "Schema of the object stored under extras.gtasa on glTF nodes, meshes, materials and scenes, and of the asset.json of a texture folder. Validate an object against $defs/node, $defs/mesh, $defs/material, $defs/scene, $defs/animation or $defs/animationSampler according to where it sits. The root node's object also holds the asset's data (format.md 4): validate it against the definition of the asset's type instead of $defs/node: $defs/vehicle, $defs/upgrade, $defs/ped, $defs/weapon, $defs/object, $defs/timedObject, $defs/animatedObject, $defs/clump, $defs/clothing or $defs/animationLibrary. A texture folder's asset.json is a $defs/textureSet. Keys starting with gltf2_ are Blender's, live beside gtasa (not inside it) and are ignored. Vectors are in GTA axes (X right, Y forward, Z up; the axes Blender displays) and metres unless stated. Colours in glTF fields are linear (format.md 5.7). Extras on images, textures, samplers and texture infos are not read (Blender drops them).",
+  "$defs": {
+    "vec2": { "description": "Two numbers.", "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+    "vec3": { "description": "Three numbers [x, y, z] in GTA axes.", "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+    "u8": { "type": "integer", "minimum": 0, "maximum": 255 },
+    "i8": { "type": "integer", "minimum": -128, "maximum": 127 },
+    "hour": { "description": "Game hour 0-24.", "type": "integer", "minimum": 0, "maximum": 24 },
+    "textureRef": {
+      "description": "Texture reference inside extras. Either the name of an image in this glb (image.name, Blender .NNN suffix stripped) or a relative URI to a PNG file, resolved like a glTF image uri against the glb's logical path through the VFS (e.g. ../../textures/shared/vehicle/xvehicleenv128.png). A value containing '/' or ending in .png is a URI.",
+      "type": "string",
+      "minLength": 1
+    },
+    "surface": {
+      "description": "Collision surface type: the name of a line in data/surfinfo.dat (eSurfaceType 0-178). Drives friction, sounds, particles, bullet effects and procedural plants.",
+      "enum": ["DEFAULT", "TARMAC", "TARMAC_FUCKED", "TARMAC_REALLYFUCKED", "PAVEMENT", "PAVEMENT_FUCKED", "GRAVEL", "FUCKED_CONCRETE", "PAINTED_GROUND", "GRASS_SHORT_LUSH", "GRASS_MEDIUM_LUSH", "GRASS_LONG_LUSH", "GRASS_SHORT_DRY", "GRASS_MEDIUM_DRY", "GRASS_LONG_DRY", "GOLFGRASS_ROUGH", "GOLFGRASS_SMOOTH", "STEEP_SLIDYGRASS", "STEEP_CLIFF", "FLOWERBED", "MEADOW", "WASTEGROUND", "WOODLANDGROUND", "VEGETATION", "MUD_WET", "MUD_DRY", "DIRT", "DIRTTRACK", "SAND_DEEP", "SAND_MEDIUM", "SAND_COMPACT", "SAND_ARID", "SAND_MORE", "SAND_BEACH", "CONCRETE_BEACH", "ROCK_DRY", "ROCK_WET", "ROCK_CLIFF", "WATER_RIVERBED", "WATER_SHALLOW", "CORNFIELD", "HEDGE", "WOOD_CRATES", "WOOD_SOLID", "WOOD_THIN", "GLASS", "GLASS_WINDOWS_LARGE", "GLASS_WINDOWS_SMALL", "EMPTY1", "EMPTY2", "GARAGE_DOOR", "THICK_METAL_PLATE", "SCAFFOLD_POLE", "LAMP_POST", "METAL_GATE", "METAL_CHAIN_FENCE", "GIRDER", "FIRE_HYDRANT", "CONTAINER", "NEWS_VENDOR", "WHEELBASE", "CARDBOARDBOX", "PED", "CAR", "CAR_PANEL", "CAR_MOVINGCOMPONENT", "TRANSPARENT_CLOTH", "RUBBER", "PLASTIC", "TRANSPARENT_STONE", "WOOD_BENCH", "CARPET", "FLOORBOARD", "STAIRSWOOD", "P_SAND", "P_SAND_DENSE", "P_SAND_ARID", "P_SAND_COMPACT", "P_SAND_ROCKY", "P_SANDBEACH", "P_GRASS_SHORT", "P_GRASS_MEADOW", "P_GRASS_DRY", "P_WOODLAND", "P_WOODDENSE", "P_ROADSIDE", "P_ROADSIDEDES", "P_FLOWERBED", "P_WASTEGROUND", "P_CONCRETE", "P_OFFICEDESK", "P_711SHELF1", "P_711SHELF2", "P_711SHELF3", "P_RESTUARANTTABLE", "P_BARTABLE", "P_UNDERWATERLUSH", "P_UNDERWATERBARREN", "P_UNDERWATERCORAL", "P_UNDERWATERDEEP", "P_RIVERBED", "P_RUBBLE", "P_BEDROOMFLOOR", "P_KIRCHENFLOOR", "P_LIVINGRMFLOOR", "P_CORRIDORFLOOR", "P_711FLOOR", "P_FASTFOODFLOOR", "P_SKANKYFLOOR", "P_MOUNTAIN", "P_MARSH", "P_BUSHY", "P_BUSHYMIX", "P_BUSHYDRY", "P_BUSHYMID", "P_GRASSWEEFLOWERS", "P_GRASSDRYTALL", "P_GRASSLUSHTALL", "P_GRASSGRNMIX", "P_GRASSBRNMIX", "P_GRASSLOW", "P_GRASSROCKY", "P_GRASSSMALLTREES", "P_DIRTROCKY", "P_DIRTWEEDS", "P_GRASSWEEDS", "P_RIVEREDGE", "P_POOLSIDE", "P_FORESTSTUMPS", "P_FORESTSTICKS", "P_FORRESTLEAVES", "P_DESERTROCKS", "P_FORRESTDRY", "P_SPARSEFLOWERS", "P_BUILDINGSITE", "P_DOCKLANDS", "P_INDUSTRIAL", "P_INDUSTJETTY", "P_CONCRETELITTER", "P_ALLEYRUBISH", "P_JUNKYARDPILES", "P_JUNKYARDGRND", "P_DUMP", "P_CACTUSDENSE", "P_AIRPORTGRND", "P_CORNFIELD", "P_GRASSLIGHT", "P_GRASSLIGHTER", "P_GRASSLIGHTER2", "P_GRASSMID1", "P_GRASSMID2", "P_GRASSDARK", "P_GRASSDARK2", "P_GRASSDIRTMIX", "P_RIVERBEDSTONE", "P_RIVERBEDSHALLOW", "P_RIVERBEDWEEDS", "P_SEAWEED", "DOOR", "PLASTICBARRIER", "PARKGRASS", "STAIRSSTONE", "STAIRSMETAL", "STAIRSCARPET", "FLOORMETAL", "FLOORCONCRETE", "BIN_BAG", "THIN_METAL_SHEET", "METAL_BARREL", "PLASTIC_CONE", "PLASTIC_DUMPSTER", "METAL_DUMPSTER", "WOOD_PICKET_FENCE", "WOOD_SLATTED_FENCE", "WOOD_RANCH_FENCE", "UNBREAKABLE_GLASS", "HAY_BALE", "GORE", "RAILTRACK"]
+    },
+    "lighting": {
+      "description": "Collision brightness (tColLighting). Peds and vehicles standing on the surface are lit by lerp(day, night, day/night balance) / 15 x 0.5.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "day": { "description": "Day brightness 0-15. Default 15 (measured: most common in vanilla COL faces, all vehicle collision faces).", "type": "integer", "minimum": 0, "maximum": 15 },
+        "night": { "description": "Night brightness 0-15. Default 15 for vehicles, 0 for every other model type (measured: most common night value in vehicle collision and in COL files respectively).", "type": "integer", "minimum": 0, "maximum": 15 }
+      }
+    },
+    "node": {
+      "description": "extras.gtasa on a glTF node other than the root, which holds the asset data as well (see the root description).",
+      "allOf": [{ "$ref": "#/$defs/nodeKeys" }],
+      "unevaluatedProperties": false
+    },
+    "nodeKeys": {
+      "description": "The node keys of extras.gtasa. Which nodes become RW frames follows the node graph and the model type (format.md 5.3).",
+      "type": "object",
+      "properties": {
+        "role": {
+          "description": "What the node is. root marks the model root (exactly one per glb). Vehicle part roles map to vanilla frame names and component IDs through the class tables of format.md section 5; weapon roles through section 6.3. dummy = position marker, extra = random extra part, upgradeMount = tuning mount, breakable = fragment mesh of a breakable object (not rendered). A node without role inside a role node belongs to that part.",
+          "enum": ["root", "chassis", "wheel", "door", "bumper", "wing", "bonnet", "boot", "windscreen", "exhaust", "misc", "transmission", "loadbay", "body", "suspension", "rearAxle", "handlebars", "mainRotor", "tailRotor", "propeller", "rudder", "elevator", "aileron", "gear", "movingPart", "hull", "flap", "rearFlap", "bogie", "tail", "topknot", "skid", "forks", "mudguard", "chainset", "pedal", "dummy", "extra", "upgradeMount", "muzzleFlash", "spinningBarrel", "jetpackNozzle", "breakable"]
+        },
+        "side": {
+          "description": "Position of a paired part. Four-corner parts use lf, rf, lm, rm, lr, rr (left/right + front/middle/rear; lr and rr generate the vanilla lb/rb wheel names and lr/rr door names). Two-part sets use front/rear or left/right.",
+          "enum": ["lf", "rf", "lm", "rm", "lr", "rr", "front", "rear", "left", "right"]
+        },
+        "index": {
+          "description": "1-based number for repeated parts: misc 1-5 (misc_a..misc_e), extra 1-6 (extra1..extra6, and the engine's extra order), propeller 1-2 (static_prop / static_prop2), train wheel 1-3 (wheel_lf1..3).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "state": {
+          "description": "Damage state of a mesh node. ok: shown while the part is intact (vanilla _ok). damaged: hidden at spawn, shown after damage (vanilla _dam). Absent on a role-less node: inherited from the nearest ancestor that sets it, up to and including the part's role node; else always visible. A vehicle part is damageable only when it has both. On upgradeMount: damaged selects the _dam mount; absent and ok are the same mount.",
+          "enum": ["ok", "damaged"]
+        },
+        "lod": {
+          "description": "vlo: very-low-detail mesh drawn only beyond the vehicle's LOD distance (vanilla _vlo). Inherited like state.",
+          "enum": ["vlo"]
+        },
+        "motion": {
+          "description": "For mainRotor, tailRotor and propeller: static = the mesh shown at low rotor speed, moving = the blurred mesh drawn with the rotor alpha path.",
+          "enum": ["static", "moving"]
+        },
+        "renderPath": {
+          "description": "alpha: draw this node's mesh in the alpha-sorted pass even without alpha materials. The loader realises it by naming the atomic's frame with the windscreen prefix (the stock rule). Windscreen parts get it implicitly. Not inherited. No effect on plane, boat and train.",
+          "enum": ["alpha"]
+        },
+        "dummy": {
+          "description": "For role dummy: which position marker. Values are the vanilla frame names in lowerCamelCase. The position (relative to the model root) is baked into the vehicle's dummy table and the node is not rendered. Valid names depend on the vehicle class (format.md 5.3).",
+          "enum": ["headlights", "taillights", "headlights2", "taillights2", "pedFrontSeat", "pedBackSeat", "exhaust", "engine", "petrolCap", "hookup", "pedArm", "miscPosA", "miscPosB", "miscPosC", "miscPosD", "aileronPos", "elevatorPos", "rudderPos", "wingtipPos", "barGrip", "pedLeftEntry", "pedMidEntry", "pedRightEntry", "lightTailplane", "lightLeft", "lightRight"]
+        },
+        "upgradeSlot": {
+          "description": "For role upgradeMount: the tuning mount (vanilla ug_* frame). The parent component is the nearest ancestor part with a component ID, else the chassis. Part key includes state: damaged selects the _dam mount of bonnet, bonnetLeft, bonnetRight, spoiler and lights.",
+          "enum": ["bonnet", "bonnetLeft", "bonnetRight", "spoiler", "wingLeft", "wingRight", "frontBullbar", "backBullbar", "lights", "roof", "nitro"]
+        },
+        "boneId": {
+          "description": "Skeleton joint: the HAnim node ID (bone tag, eBoneTag). A ped model uses exactly the 32 ped bones of format.md 6.1, which the loader orders by the joint tree and names as vanilla; animation libraries also bind 9-20, 27-30, 38-40, 100, 101 and 5001-5021 (parachute, hand-signal fingers, cutscene thumbs, facial bones); clothing skeletons also carry the end bones 303-307 and the facial bones 5022-5026 (format.md 6.2), which the clothes builder maps to the player's bone 0; named clumps (cutscene models) and skinned object clumps (the parachute also has 102) keep their raw HAnim IDs in glTF joint order, including -1 (no tag; also the value of a joint without boneId), 37 and 308 (format.md 6.5).",
+          "enum": [0, 1, 2, 3, 4, 5, 6, 7, 8, 21, 22, 23, 24, 25, 26, 31, 32, 33, 34, 35, 36, 41, 42, 43, 44, 51, 52, 53, 54, 201, 301, 302, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 38, 39, 40, 100, 101, 102, 5001, 5002, 5003, 5004, 5005, 5006, 5007, 5008, 5009, 5010, 5011, 5012, 5013, 5014, 5015, 5016, 5017, 5018, 5019, 5020, 5021, 303, 304, 305, 306, 307, 5022, 5023, 5024, 5025, 5026, -1, 37, 308]
+        },
+        "inverseBindWords": {
+          "description": "Joints of peds and skinned clumps: the flag word and the three pad words of the joint's inverse bind matrix as the DFF stores them (RwMatrix flags, pad1, pad2, pad3). The loader writes them into the skin; RwMatrixInvert reads the flag word, which may hold only the bits RW defines (0x1, 0x2, 0x20000; the loader rejects others). Absent: all four are 0. Clothing items ignore them, since the clothes builder skins with the player's matrices (format.md 6.3).",
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "hierarchyFlags": {
+          "description": "The joint that carries the HAnim hierarchy (the first joint of the skin): the hierarchy's flags as the DFF stores them. The loader takes only 0x1000, 0x2000 and 0x4000 and rejects other bits: 0x2 leaves the hierarchy without bone matrices, 0x1 marks a sub-hierarchy, whose arrays are never freed. Default 0 (format.md 6.3).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "keyFrameSize": {
+          "description": "The joint that carries the HAnim hierarchy: the hierarchy's key frame size as the DFF stores it. The loader takes only 36, the size of the engine's HAnim key frames and of every vanilla hierarchy, and rejects others. Default 36 (format.md 6.3).",
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "bodyShape": {
+          "description": "Clothing only: which of the three body-shape meshes this skinned mesh node is. The loader builds the atomics normal, fat and ripped from the three nodes; all three need the same vertex count, primitive layout and index buffers after reordering by _VERTEX_ID (format.md 6.2).",
+          "enum": ["normal", "fat", "ripped"]
+        },
+        "collisionBounds": {
+          "description": "Root node only: explicit collision bounding box and sphere in model space (COL TBounds), all four values. Absent: the box around every sphere, box and vertex, the shadow mesh included, and the sphere around that box. The converter writes the vanilla values.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max", "center", "radius"],
+          "properties": {
+            "min": { "description": "Box minimum, metres, GTA axes.", "$ref": "#/$defs/vec3" },
+            "max": { "description": "Box maximum, metres, GTA axes.", "$ref": "#/$defs/vec3" },
+            "center": { "description": "Sphere centre, metres, GTA axes.", "$ref": "#/$defs/vec3" },
+            "radius": { "description": "Sphere radius, metres.", "type": "number", "minimum": 0 }
+          }
+        },
+        "breakable": {
+          "description": "For role breakable: the fragment mesh of a breakable object (Breakable plugin 0x253F2FD). Its materials may carry surfaceProperties.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "positionRule": { "description": "BreakInfo posRule as the plugin stores it (a 32-bit value; vanilla uses 0 and 1); how fragment positions are derived.", "type": "integer", "minimum": 0, "maximum": 4294967295 }
+          }
+        },
+        "effect": { "$ref": "#/$defs/effect" },
+        "corona": { "$ref": "#/$defs/corona" },
+        "collision": { "$ref": "#/$defs/collision" }
+      },
+      "allOf": [
+        { "if": { "properties": { "role": { "const": "root" } }, "required": ["role"] }, "else": { "not": { "required": ["collisionBounds"] } } },
+        { "if": { "properties": { "role": { "const": "dummy" } }, "required": ["role"] }, "then": { "required": ["dummy"] }, "else": { "not": { "required": ["dummy"] } } },
+        { "if": { "properties": { "role": { "const": "upgradeMount" } }, "required": ["role"] }, "then": { "required": ["upgradeSlot"] }, "else": { "not": { "required": ["upgradeSlot"] } } },
+        { "if": { "properties": { "role": { "enum": ["extra", "misc"] } }, "required": ["role"] }, "then": { "required": ["index"] } },
+        { "if": { "properties": { "role": { "enum": ["mainRotor", "tailRotor"] } }, "required": ["role"] }, "then": { "not": { "required": ["side"] } } },
+        { "if": { "required": ["effect"] }, "then": { "not": { "anyOf": [{ "required": ["role"] }, { "required": ["collision"] }, { "required": ["corona"] }, { "required": ["boneId"] }] } } },
+        { "if": { "required": ["collision"] }, "then": { "not": { "anyOf": [{ "required": ["role"] }, { "required": ["corona"] }, { "required": ["boneId"] }, { "required": ["state"] }] } } },
+        { "if": { "required": ["corona"] }, "then": { "not": { "anyOf": [{ "required": ["role"] }, { "required": ["boneId"] }] } } },
+        { "if": { "required": ["breakable"] }, "then": { "properties": { "role": { "const": "breakable" } }, "required": ["role"] } },
+        { "if": { "required": ["bodyShape"] }, "then": { "not": { "anyOf": [{ "required": ["role"] }, { "required": ["effect"] }, { "required": ["collision"] }, { "required": ["corona"] }, { "required": ["boneId"] }, { "required": ["state"] }, { "required": ["lod"] }] } } }
+      ]
+    },
+    "corona": {
+      "description": "Light 2dfx (type 0) data on a node that also carries KHR_lights_punctual. The light's RGB colour is the KHR colour, which is linear: the loader converts it to sRGB bytes with rounding and the converter writes the linear value of the vanilla sRGB bytes, so vanilla colours round-trip exactly (format.md 3.7). KHR intensity, range and spot angles are ignored because Blender changes or drops them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coronaTexture", "coronaSize", "coronaFarClip"],
+      "properties": {
+        "coronaTexture": { "description": "Corona sprite: texture name in textures/particle (e.g. coronastar), at most 23 characters.", "type": "string", "maxLength": 23 },
+        "shadowTexture": { "description": "Ground light shadow texture name in textures/particle (e.g. shad_exp), at most 23 characters. Absent: none.", "type": "string", "maxLength": 23 },
+        "coronaFarClip": { "description": "Distance in metres beyond which the corona is not drawn.", "type": "number", "minimum": 0 },
+        "pointLightRange": { "description": "Point light radius in metres; 0 = no point light (a black colour with a range makes an anti-light). Default 0. Stored here because Blender drops KHR range.", "type": "number", "minimum": 0 },
+        "coronaSize": { "description": "Corona sprite size in metres.", "type": "number", "minimum": 0 },
+        "shadowSize": { "description": "Ground shadow size in metres. Default 0 (no shadow).", "type": "number", "minimum": 0 },
+        "shadowIntensity": { "description": "Shadow colour multiplier 0-255 (shadowColorMult). Default 0.", "$ref": "#/$defs/u8" },
+        "shadowZDistance": { "description": "Maximum height in metres above the ground for the shadow (0-127; 0 means the engine default 15). Default 0.", "type": "integer", "minimum": 0, "maximum": 127 },
+        "flash": {
+          "description": "Flash pattern (e2dCoronaFlashType 0-13): constant 0, random 1, randomWhenWet 2, anim4x 3, anim2x 4, anim1x 5, unknown6 6, trafficLight 7, trainCrossing 8, bridge 9, onlyRain 10, on5Off5 11, on6Off4 12, on4Off6 13; another stored byte as its integer. Default constant.",
+          "anyOf": [
+            { "enum": ["constant", "random", "randomWhenWet", "anim4x", "anim2x", "anim1x", "unknown6", "trafficLight", "trainCrossing", "bridge", "onlyRain", "on5Off5", "on6Off4", "on4Off6"] },
+            { "$ref": "#/$defs/u8" }
+          ]
+        },
+        "reflection": { "description": "Draw the corona's wet-road reflection. Default false.", "type": "boolean" },
+        "flare": {
+          "description": "Lens flare: none 0, sun 1, headlights 2; another stored byte as its integer. Default none.",
+          "anyOf": [{ "enum": ["none", "sun", "headlights"] }, { "$ref": "#/$defs/u8" }]
+        },
+        "fogType": { "description": "Light flag bits 1-2 (fog type, 0-3) as stored. Default 0.", "type": "integer", "minimum": 0, "maximum": 3 },
+        "flags": {
+          "description": "Light flag bits as names: checkObstacles 0x1, noCorona 0x8, onlyLongDistance 0x10, atDay 0x20, atNight 0x40, blink1 0x80, onlyFromBelow 0x100, blink2 0x200, updateHeightAboveGround 0x400, checkDirection 0x800, blink3 0x1000.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["checkObstacles", "noCorona", "onlyLongDistance", "atDay", "atNight", "blink1", "onlyFromBelow", "blink2", "updateHeightAboveGround", "checkDirection", "blink3"] }
+        },
+        "legacyFlags": { "description": "The light flag bits no name covers (0x2000, 0x4000, 0x8000) as stored; other bits are ignored. Default 0.", "type": "integer", "minimum": 0, "maximum": 65535 },
+        "direction": { "description": "Light direction used with checkDirection, GTA axes. Stored as int8 = round(value x 100); the converter writes the vanilla bytes / 100. Absent: the loader writes the 76-byte light form without a direction, for which the game uses [0, 0, 1], as vanilla files without one do.", "$ref": "#/$defs/vec3" },
+        "alpha": { "description": "Alpha byte of the stored colour; no engine reader found. Default 255.", "$ref": "#/$defs/u8" }
+      }
+    },
+    "effect": {
+      "description": "Non-light 2dfx on an empty node. The effect position is the node's origin relative to the model root; the node's rotation and scale do not turn or scale the fields. Offsets inside the effect are relative to that position, in GTA axes.",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "description": "2dfx type: particle 1, attractor 3, sunGlare 4, interior 5, enex 6, roadsign 7, triggerPoint 8, cover 9, escalator 10. Lights (0) use corona; type 2 is unused. On a vehicle the game acts on lights, particle and sunGlare only; the other types are placed once or never used (format.md 7.1).", "enum": ["particle", "attractor", "sunGlare", "interior", "enex", "roadsign", "triggerPoint", "cover", "escalator"] }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "particle" } } }, "then": { "$ref": "#/$defs/effectParticle" } },
+        { "if": { "properties": { "type": { "const": "attractor" } } }, "then": { "$ref": "#/$defs/effectAttractor" } },
+        { "if": { "properties": { "type": { "const": "sunGlare" } } }, "then": { "$ref": "#/$defs/effectSunGlare" } },
+        { "if": { "properties": { "type": { "const": "interior" } } }, "then": { "$ref": "#/$defs/effectInterior" } },
+        { "if": { "properties": { "type": { "const": "enex" } } }, "then": { "$ref": "#/$defs/effectEnex" } },
+        { "if": { "properties": { "type": { "const": "roadsign" } } }, "then": { "$ref": "#/$defs/effectRoadsign" } },
+        { "if": { "properties": { "type": { "const": "triggerPoint" } } }, "then": { "$ref": "#/$defs/effectTriggerPoint" } },
+        { "if": { "properties": { "type": { "const": "cover" } } }, "then": { "$ref": "#/$defs/effectCover" } },
+        { "if": { "properties": { "type": { "const": "escalator" } } }, "then": { "$ref": "#/$defs/effectEscalator" } }
+      ]
+    },
+    "effectParticle": {
+      "description": "Type 1: particle system attached to the entity.",
+      "type": "object",
+      "required": ["type", "fx"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "particle" },
+        "fx": { "description": "FX system name in effects.fxp (e.g. water_fountain), at most 23 characters. A name effects.fxp does not have (vanilla propashtray1 stores an empty one) creates no effect.", "type": "string", "maxLength": 23 }
+      }
+    },
+    "effectAttractor": {
+      "description": "Type 3: ped attractor (seats, ATMs, shelters...).",
+      "type": "object",
+      "required": ["type", "attractor", "queueDir", "useDir", "forwardDir"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "attractor" },
+        "attractor": {
+          "description": "ePedAttractorType: atm 0, seat 1, stop 2, pizza 3, shelter 4, triggerScript 5, lookAt 6, scripted 7, park 8, step 9; another stored value as its integer. atm, seat and stop are used 09:00-20:00 only.",
+          "anyOf": [
+            { "enum": ["atm", "seat", "stop", "pizza", "shelter", "triggerScript", "lookAt", "scripted", "park", "step"] },
+            { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 }
+          ]
+        },
+        "queueDir": { "description": "Queue direction, GTA axes.", "$ref": "#/$defs/vec3" },
+        "useDir": { "description": "Direction the ped faces while using the attractor, GTA axes.", "$ref": "#/$defs/vec3" },
+        "forwardDir": { "description": "Attractor forward direction, GTA axes.", "$ref": "#/$defs/vec3" },
+        "script": { "description": "Script name for triggerScript, at most 7 characters. Default empty.", "type": "string", "maxLength": 7 },
+        "probability": { "description": "Chance that a ped is generated at the attractor, as stored (0-255). Default 0.", "$ref": "#/$defs/u8" },
+        "flags": { "description": "Attractor flag byte as stored. Default 0.", "$ref": "#/$defs/u8" },
+        "unknown1": { "description": "Unnamed byte after probability, kept for lossless conversion. Default 0.", "$ref": "#/$defs/u8" }
+      }
+    },
+    "effectSunGlare": {
+      "description": "Type 4: sun glint point; position only.",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": { "type": { "const": "sunGlare" } }
+    },
+    "effectInterior": {
+      "description": "Type 5: procedural interior furniture volume (tEffectInterior). Sizes and positions are in the interior generator's grid units as stored.",
+      "type": "object",
+      "required": ["type", "interior", "width", "depth", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "interior" },
+        "interior": {
+          "description": "Room type: shop 0, office 1, lounge 2, bedroom 3, kitchen 4, bathroom 5, offLicence 6, hotelRoom 7, misc 8, test 99; another stored byte as its integer.",
+          "anyOf": [{ "enum": ["shop", "office", "lounge", "bedroom", "kitchen", "bathroom", "offLicence", "hotelRoom", "misc", "test"] }, { "$ref": "#/$defs/u8" }]
+        },
+        "group": { "description": "Group ID linking volumes of one interior (int8). Default 0.", "$ref": "#/$defs/i8" },
+        "width": { "description": "Width (uint8).", "$ref": "#/$defs/u8" },
+        "depth": { "description": "Depth (uint8).", "$ref": "#/$defs/u8" },
+        "height": { "description": "Height (uint8).", "$ref": "#/$defs/u8" },
+        "door": { "description": "Door wall (int8) as stored. Default -1.", "$ref": "#/$defs/i8" },
+        "leftDoor": { "description": "Left wall door start and end (int8 pair). Default [-1, -1].", "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/i8" } },
+        "rightDoor": { "description": "Right wall door start and end. Default [-1, -1].", "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/i8" } },
+        "topDoor": { "description": "Top wall door start and end. Default [-1, -1].", "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/i8" } },
+        "leftWindow": { "description": "Left wall window start and end. Default [-1, -1].", "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/i8" } },
+        "rightWindow": { "description": "Right wall window start and end. Default [-1, -1].", "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/i8" } },
+        "topWindow": { "description": "Top wall window start and end. Default [-1, -1].", "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/i8" } },
+        "noGoLeft": { "description": "Left edges of up to three keep-clear areas. Default [-1, -1, -1].", "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/i8" } },
+        "noGoBottom": { "description": "Bottom edges of the keep-clear areas. Default [-1, -1, -1].", "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/i8" } },
+        "noGoWidth": { "description": "Widths of the keep-clear areas. Default [-1, -1, -1].", "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/i8" } },
+        "noGoDepth": { "description": "Depths of the keep-clear areas. Default [-1, -1, -1].", "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/i8" } },
+        "seed": { "description": "Random seed for furniture selection. Default 0.", "$ref": "#/$defs/u8" },
+        "status": { "description": "Status byte as stored. Default 0.", "$ref": "#/$defs/u8" },
+        "rotation": { "description": "Rotation of the volume about Z, float as stored by the engine. Default 0.", "type": "number" }
+      }
+    },
+    "effectEnex": {
+      "description": "Type 6: entry/exit marker (enterable door).",
+      "type": "object",
+      "required": ["type", "name", "interior", "enterAngle", "radius", "exitPosition", "exitAngle"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "enex" },
+        "name": { "description": "Entry/exit name used to link pairs and by scripts, at most 7 characters.", "type": "string", "maxLength": 7 },
+        "interior": { "description": "Area code of the target interior (int16).", "type": "integer", "minimum": -32768, "maximum": 32767 },
+        "enterAngle": { "description": "Entrance heading in degrees, added to the entity heading.", "type": "number" },
+        "radius": { "description": "Trigger half-size [x, y] in metres.", "$ref": "#/$defs/vec2" },
+        "exitPosition": { "description": "Exit point as an offset from the effect position, metres, GTA axes.", "$ref": "#/$defs/vec3" },
+        "exitAngle": { "description": "Exit heading in degrees, added to the entity heading.", "type": "number" },
+        "skyColor": { "description": "Sky colour index byte. Default 0.", "$ref": "#/$defs/u8" },
+        "timeOn": { "description": "Hour from which the entrance is open. Without timeOn and timeOff the loader writes the 40-byte entry form that has no times (vanilla files hold such entries), which the game opens from 0 to 24; one of them alone takes the other's default, 0 or 24.", "$ref": "#/$defs/hour" },
+        "timeOff": { "description": "Hour at which the entrance closes. See timeOn; default 24.", "$ref": "#/$defs/hour" },
+        "flags": {
+          "description": "CEntryExit flags (flags1 = bits 0-7, flags2 = bits 8-15): unknownInterior 0x1, unknownPairing 0x2, createLinkedPair 0x4, rewardInterior 0x8, usedRewardEntrance 0x10, carsAndAircraft 0x20, bikesAndMotorcycles 0x40, disableOnFoot 0x80, acceptNpcGroup 0x100, foodDateFlag 0x200, timedEffect 0x400 (CreateEffects seeds the time window from it), disableExit 0x800, burglaryAccess 0x1000, enteredWithoutExit 0x2000, enableAccess 0x4000, deleteEnex 0x8000.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["unknownInterior", "unknownPairing", "createLinkedPair", "rewardInterior", "usedRewardEntrance", "carsAndAircraft", "bikesAndMotorcycles", "disableOnFoot", "acceptNpcGroup", "foodDateFlag", "timedEffect", "disableExit", "burglaryAccess", "enteredWithoutExit", "enableAccess", "deleteEnex"] }
+        }
+      }
+    },
+    "effectRoadsign": {
+      "description": "Type 7: road sign with generated text.",
+      "type": "object",
+      "required": ["type", "size", "rotation", "lines"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "roadsign" },
+        "size": { "description": "Sign width and height in metres.", "$ref": "#/$defs/vec2" },
+        "rotation": { "description": "Sign rotation in degrees about GTA Z, then X, then Y (the engine's order).", "$ref": "#/$defs/vec3" },
+        "lines": { "description": "Text lines the sign shows, 1 to 4 strings of at most 16 characters each (glyph set of roadsignfont).", "type": "array", "minItems": 1, "maxItems": 4, "items": { "type": "string", "maxLength": 16 } },
+        "hiddenLines": { "description": "Text stored in the line slots after lines, which the sign never shows, kept as stored; lines and hiddenLines hold at most 4 together. Absent: each such slot holds 16 underscores, as in the vanilla files.", "type": "array", "maxItems": 3, "items": { "type": "string", "maxLength": 16 } },
+        "charsPerLine": { "description": "Characters per line: 2, 4, 8 or 16. Default 16.", "enum": [2, 4, 8, 16] },
+        "palette": { "description": "Text colour: white 0, black 1, grey 2, red 3. Default white.", "enum": ["white", "black", "grey", "red"] },
+        "legacyFlags": { "description": "Flag bits 6-15 as stored (bits 0-5 are the line count, charsPerLine and palette); no reader is known. Default 0.", "type": "integer", "minimum": 0, "maximum": 65535 }
+      }
+    },
+    "effectTriggerPoint": {
+      "description": "Type 8: scripted position looked up by ID (slot machine wheels).",
+      "type": "object",
+      "required": ["type", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "triggerPoint" },
+        "id": { "description": "Trigger ID (int32).", "type": "integer", "minimum": -2147483648, "maximum": 2147483647 }
+      }
+    },
+    "effectCover": {
+      "description": "Type 9: AI cover point.",
+      "type": "object",
+      "required": ["type", "direction", "usage"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "cover" },
+        "direction": { "description": "Direction of cover [x, y], GTA axes.", "$ref": "#/$defs/vec2" },
+        "usage": { "description": "lowCover 0, wallToLeft 1, wallToRight 2; another stored byte as its integer.", "anyOf": [{ "enum": ["lowCover", "wallToLeft", "wallToRight"] }, { "$ref": "#/$defs/u8" }] }
+      }
+    },
+    "effectEscalator": {
+      "description": "Type 10: escalator; the effect position is the start point. Steps use the models Esc_step and Esc_step8.",
+      "type": "object",
+      "required": ["type", "bottom", "top", "end", "direction"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "escalator" },
+        "bottom": { "description": "Bottom point, offset from the effect position, metres, GTA axes.", "$ref": "#/$defs/vec3" },
+        "top": { "description": "Top point, offset from the effect position.", "$ref": "#/$defs/vec3" },
+        "end": { "description": "End point, offset from the effect position.", "$ref": "#/$defs/vec3" },
+        "direction": { "description": "down 0, up 1; another stored byte as its integer.", "anyOf": [{ "enum": ["down", "up"] }, { "$ref": "#/$defs/u8" }] }
+      }
+    },
+    "collision": {
+      "description": "Marks a collision shape. Collision nodes are never rendered. Spheres and boxes are empty nodes; meshes use their glTF mesh with collision materials.",
+      "type": "object",
+      "required": ["shape"],
+      "additionalProperties": false,
+      "properties": {
+        "shape": { "description": "mesh: triangle mesh (COL faces, or the shadow mesh with role shadow). box: box centred on the node along its axes, which must lie along the model axes. sphere: sphere centred on the node.", "enum": ["mesh", "box", "sphere"] },
+        "role": { "description": "shadow: the triangles form the COL3 shadow mesh used for vehicle and ped shadows instead of collision. Mesh only.", "enum": ["shadow"] },
+        "faceOrder": {
+          "description": "Mesh only: the order of the faces in the game's face list as [primitive, count] runs, each taking the next count triangles of that primitive; together they take every triangle once. Absent: primitive by primitive. The converter writes it where vanilla faces of different surfaces alternate; delete it after editing the mesh (format.md 11).",
+          "type": "array",
+          "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0 } }
+        },
+        "radius": { "description": "Sphere radius in metres, times the node's scale, which must be the same along every axis. Required for sphere.", "type": "number", "exclusiveMinimum": 0 },
+        "size": { "description": "Box full extents [x, y, z] in metres along the node's axes, times the node's scale; the node may turn the box by right angles only (the game's boxes follow the model axes). Required for box.", "$ref": "#/$defs/vec3" },
+        "surface": { "description": "Surface of a sphere or box. Mesh faces take the surface of their material. Default DEFAULT.", "$ref": "#/$defs/surface" },
+        "lighting": { "$ref": "#/$defs/lighting" },
+        "piece": { "description": "Piece byte of a sphere or box: for vehicles the eCarPiece hit (0 default, 1 bonnet, 2 boot, 3 front bumper, 4 rear bumper, 5-8 doors lf/rf/lr/rr, 9-12 wings lf/rf/lr/rr, 13-16 wheels lf/rf/lr/rr, 17-18 bike wheels front/rear, 19 windscreen); other models store it as is. Default 0.", "$ref": "#/$defs/u8" },
+        "light": { "description": "Byte 3 of the sphere or box surface (CColSurface m_nLight), stored as is. No engine code reads it; kept so vanilla data round-trips. Default 0.", "$ref": "#/$defs/u8" }
+      },
+      "allOf": [
+        { "if": { "properties": { "shape": { "const": "sphere" } } }, "then": { "required": ["radius"], "not": { "anyOf": [{ "required": ["size"] }, { "required": ["role"] }, { "required": ["faceOrder"] }] } } },
+        { "if": { "properties": { "shape": { "const": "box" } } }, "then": { "required": ["size"], "not": { "anyOf": [{ "required": ["radius"] }, { "required": ["role"] }, { "required": ["faceOrder"] }] } } },
+        { "if": { "properties": { "shape": { "const": "mesh" } } }, "then": { "not": { "anyOf": [{ "required": ["radius"] }, { "required": ["size"] }, { "required": ["surface"] }, { "required": ["lighting"] }, { "required": ["piece"] }, { "required": ["light"] }] } } }
+      ]
+    },
+    "mesh": {
+      "description": "extras.gtasa on a glTF mesh (one RW geometry).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "normals": { "description": "false: the geometry is prelit only; the loader discards NORMAL (Blender always exports normals). Written by the converter for DFF geometry without normals. Default true.", "type": "boolean" },
+        "lit": { "description": "false: clear rpGEOMETRYLIGHT so dynamic lights do not affect the geometry. Default true.", "type": "boolean" },
+        "pipeline": { "description": "Render pipeline (Pipeline Set plugin 0x253F2F3); the first mesh of an atomic decides. default writes no plugin data, so the engine chooses as for a DFF atomic without the plugin: vehicles get the vehicle pipeline, peds and clothes the skin pipeline, other models the RenderWare default pipeline and dynamic lighting. The converter writes the value whenever the DFF atomic had the plugin. Peds and clothes ignore the key (format.md 4.4). Default default.", "enum": ["default", "building", "buildingDayNight", "vehicle"] },
+        "materialSlots": { "description": "The material list position of each primitive's material, one entry per primitive, each position once; the primitives keep their order, which is the draw order. Written by the converter when the DFF draws its meshes in another order than its material list. Default: the primitive order.", "type": "array", "items": { "type": "integer", "minimum": 0 } },
+        "usedJoints": { "description": "Skinned meshes: the skin's used-bone list (RpSkin usedBoneList) as indices into the skin's joints, in stored order. Each joint at most once, every joint with a non-zero weight included; anything else rejects the mesh. Written by the converter when the DFF lists other bones or another order than the default (format.md 6.3). Default: every joint with a non-zero weight, in ascending order.", "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 255 }, "uniqueItems": true }
+      }
+    },
+    "envMap": {
+      "description": "Vehicle reflection (MatFX environment map plus the Reflection Material plugin 0x253F2FC).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": { "description": "Authoritative shine type. wave: scrolling shine (MF_HAS_SHINE_WAVE). camera: camera-relative shine. The engine picks the type from the env texture name (first character x = wave); the loader names or copies the texture to match (format.md 5.5). The converter writes it from the vanilla texture name, camera when there is no texture.", "enum": ["wave", "camera"] },
+        "texture": { "description": "Environment texture. Optional: 1943 vanilla vehicle materials have an env effect without texture; the engine then uses its white texture. A name no dictionary of the model holds is kept as stored: the game finds no texture for it, as for the vanilla DFF.", "$ref": "#/$defs/textureRef" },
+        "coefficient": { "description": "MatFX env coefficient (reflection strength). Default 1.", "type": "number", "minimum": 0 },
+        "framebufferAlpha": { "description": "MatFX frame-buffer alpha flag. Default false.", "type": "boolean" },
+        "scale": { "description": "Env UV scale [x, y] (Reflection Material plugin 0x253F2FC). The plugin is attached when any of scale, transScale and shininess is present; the absent ones take the engine defaults. None present: no plugin data, the engine defaults apply (format.md 4.5). Default [1, 1].", "$ref": "#/$defs/vec2" },
+        "transScale": { "description": "Env UV translation scale [x, y] (Reflection Material plugin). Default [1, 1].", "$ref": "#/$defs/vec2" },
+        "shininess": { "description": "Reflection shininess (0-1, Reflection Material plugin). Default 1, the engine's value for a material without the plugin.", "type": "number", "minimum": 0 }
+      }
+    },
+    "uvAnimation": {
+      "description": "One RW UV animation (UV Animation Dictionary 0x2B, referenced by UV Animation PLG 0x135) applied to the material's texture coordinates.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "description": "Animation name, at most 31 UTF-8 bytes without embedded NUL characters. The schema character limit is supplemented by native validation.", "type": "string", "maxLength": 31 },
+        "slot": { "description": "The UV Animation PLG slot (0-7) the animation plays in, as stored; the slots of one material differ. Default: its position in uvAnimations.", "type": "integer", "minimum": 0, "maximum": 7 },
+        "interpolation": { "description": "parameter (default): rotation in radians, U/V scale, skew and U/V offsets. linear: a 2x3 matrix. Matches the original RW interpolator type.", "enum": ["parameter", "linear"] },
+        "duration": { "description": "Positive loop length in seconds, representable as a nonzero finite float32. Default: time of the last key.", "type": "number", "minimum": 0.001 },
+        "keys": {
+          "description": "Keyframes in time order, interpreted by the selected interpolator (parameter by default). Start with one zero-time key per node and provide a later key for each node. Without keys the entry is a name only, as a DFF that names an animation its dictionary does not hold: the engine plays its placeholder, two identity keys over one second.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["time", "uv"],
+            "properties": {
+              "time": { "description": "Key time in seconds.", "type": "number", "minimum": 0 },
+              "uv": { "description": "Six stored RpUVAnim values: parameter interpolation uses [theta, scaleU, scaleV, skew, offsetU, offsetV], with theta in radians; linear uses [a, b, c, d, tx, ty].", "type": "array", "minItems": 6, "maxItems": 6, "items": { "type": "number" } }
+            }
+          }
+        }
+      }
+    },
+    "textureHint": {
+      "description": "Cache and sampling hints for the texture in one material slot (format.md 10.2). Stored on the material because Blender drops image, texture and sampler extras.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "compression": { "description": "Runtime raster format. auto: BC1 without alpha, BC3 with alpha. none: uncompressed 32-bit. bc1, bc2, bc3: DXT1, DXT3, DXT5. The converter writes bc1/bc2/bc3 for vanilla DXT1/DXT3/DXT5 rasters and none for every other format. Default auto.", "enum": ["auto", "none", "bc1", "bc2", "bc3"] },
+        "rasterFormat": { "description": "Informative: vanilla raster format (DXT1, DXT3, DXT5, 8888, 888, 565, 555, 1555, 4444, LUM8, LUM8A8, PAL8, or 'D3DFMT <code>'). Not read by the loader.", "type": "string", "minLength": 1, "maxLength": 23 },
+        "mipmaps": { "description": "false: the raster has one level. true: the loader makes every level down to 1x1, colour averaged in linear light, metallicRoughness and occlusion as stored, normal maps as renormalised vectors. The converter writes the vanilla raster's level count (false for the vanilla vehicle TXDs). Part of the texture cache key (format.md 13.2). Default true.", "type": "boolean" },
+        "filterMode": { "description": "RenderWare filter mode of the raster as stored (rwTEXTUREFILTERMODE: 0 none, 1 nearest, 2 linear, 3 mipNearest, 4 mipLinear, 5 linearMipNearest, 6 linearMipLinear), used instead of the glTF sampler. Written where glTF cannot say it: 0 and values past 6, and for the envMap and specular slots, which have no glTF sampler. Default: from the sampler (format.md 5.8).", "type": "integer", "minimum": 0, "maximum": 255 },
+        "addressU": { "description": "RenderWare addressing of U as stored (rwTEXTUREADDRESSMODE: 0 none, 1 wrap, 2 mirror, 3 clamp, 4 border), used instead of the glTF wrapS; written as filterMode is. Default: from the sampler.", "type": "integer", "minimum": 0, "maximum": 15 },
+        "addressV": { "description": "RenderWare addressing of V as stored, used instead of the glTF wrapT; see addressU.", "type": "integer", "minimum": 0, "maximum": 15 }
+      }
+    },
+    "material": {
+      "description": "extras.gtasa on a glTF material.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "paint": { "description": "Vehicle paint slot. The base colour RGB is replaced at runtime by the palette colour of that slot (vanilla magic colours 60,255,0 / 255,0,175 / 0,255,255 / 255,0,255). Alpha and texture are kept.", "enum": ["primary", "secondary", "tertiary", "quaternary"] },
+        "legacyColor": { "description": "Informative: the colour bytes (sRGB) the vanilla material stored, kept for paint and lamp materials, whose base colour factor is a white preview. The loader writes the slot's colour and does not read this key.", "type": "array", "minItems": 3, "maxItems": 3, "items": { "$ref": "#/$defs/u8" } },
+        "light": { "description": "Vehicle lamp lens. Lights up when that lamp is on (vanilla magic colours 255,175,0 / 0,255,200 / 185,255,0 / 255,60,0 with the vehiclelights128 texture). The loader writes the magic colour and replaces the base colour texture with the shared vehiclelights128; the engine swaps in vehiclelightson128 when lit. The converter writes emissiveTexture = vehiclelightson128 for editors; the loader does not read it.", "enum": ["headlightLeft", "headlightRight", "tailLightLeft", "tailLightRight"] },
+        "plate": { "description": "true: number plate text surface; the loader names the material texture carplate and the engine draws the generated plate texture here.", "type": "boolean" },
+        "plateBack": { "description": "true: plate background; the loader names the material texture carpback and the engine picks the regional plateback1-3 texture.", "type": "boolean" },
+        "remap": { "description": "true: paintjob placeholder; KHR_materials_variants of the glb supply the paintjob textures for this material (vanilla texture name prefix remap).", "type": "boolean" },
+        "dirt": { "description": "true: receives the dirt level texture (vanilla texture vehiclegrunge256). Visible only with a dirt hook such as SilentPatch.", "type": "boolean" },
+        "tagLayer": { "description": "true: graffiti tag layer that fades in when sprayed (IDE tag flag; the stock engine uses material index 1). The loader places this material at index 1.", "type": "boolean" },
+        "surfaceProperties": {
+          "description": "RW material surface properties.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ambient": { "description": "Ambient light factor. Default 1.", "type": "number", "minimum": 0 },
+            "diffuse": { "description": "Diffuse light factor. Default 1.", "type": "number", "minimum": 0 },
+            "specular": { "description": "Specular factor (stored; unused by the PC pipelines). Default 1.", "type": "number", "minimum": 0 }
+          }
+        },
+        "envMap": { "$ref": "#/$defs/envMap" },
+        "reflection": {
+          "description": "Reflection Material plugin 0x253F2FC of a material without envMap. Unused by the engine; kept so vanilla data round-trips.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "scale": { "description": "Env UV scale [x, y]. Default [1, 1].", "$ref": "#/$defs/vec2" },
+            "transScale": { "description": "Env UV translation scale [x, y]. Default [1, 1].", "$ref": "#/$defs/vec2" },
+            "shininess": { "description": "Reflection shininess (0-1). Default 1.", "type": "number", "minimum": 0 }
+          }
+        },
+        "specular": {
+          "description": "Vehicle specular highlight (Specular Material plugin 0x253F2F6). The loader gives the material the plugin data as stored, a factor of 0 or no texture included; the game's reader keeps it only with a factor other than 0 and a texture it finds (format.md 6.4).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["factor"],
+          "properties": {
+            "factor": { "description": "Specularity (0-1).", "type": "number", "minimum": 0 },
+            "texture": { "description": "Specular texture (vanilla vehiclespecdot64). Absent: the plugin's texture name is empty, as stored.", "$ref": "#/$defs/textureRef" }
+          }
+        },
+        "dualTexture": {
+          "description": "MatFX dual texture (the second texture pass, drawn with UV set 1): the material's MatFX effect is dual texture, with the UV transform too when uvAnimations are present.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sourceBlend", "destinationBlend"],
+          "properties": {
+            "texture": { "description": "The second texture. Absent: none, as stored.", "$ref": "#/$defs/textureRef" },
+            "sourceBlend": { "description": "RenderWare source blend function as stored (rwBLEND: 1 zero, 2 one, 3 srcColor, 4 invSrcColor, 5 srcAlpha, 6 invSrcAlpha, 7 destAlpha, 8 invDestAlpha, 9 destColor, 10 invDestColor, 11 srcAlphaSat).", "type": "integer", "minimum": 0, "maximum": 2147483647 },
+            "destinationBlend": { "description": "RenderWare destination blend function as stored; see sourceBlend.", "type": "integer", "minimum": 0, "maximum": 2147483647 }
+          }
+        },
+        "bumpMap": {
+          "description": "MatFX bump map: the material's MatFX effect is bump map, with the environment map too when envMap is present.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["coefficient"],
+          "properties": {
+            "coefficient": { "description": "Bump strength as stored.", "type": "number" },
+            "texture": { "description": "The bump texture. Absent: none, as stored.", "$ref": "#/$defs/textureRef" },
+            "bumpedTexture": { "description": "The bumped texture the DFF stores beside it. Absent: none, as stored.", "$ref": "#/$defs/textureRef" }
+          }
+        },
+        "breakableColor": { "description": "Breakable fragment materials only: the fragment colour as the Breakable plugin stores it, three floats (sRGB, 0-1). Written when it is not a whole byte / 255. Default: the base colour as sRGB bytes / 255.", "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+        "uvAnimations": { "description": "Up to 8 UV animations applied to this material in order.", "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/uvAnimation" } },
+        "textureHints": {
+          "description": "Texture hints keyed by texture slot: baseColor (pbrMetallicRoughness.baseColorTexture), envMap (envMap.texture), specular (specular.texture), dualTexture (dualTexture.texture), bumpMap (bumpMap.texture), bumpedTexture (bumpMap.bumpedTexture), and the PBR slots metallicRoughness, normal, occlusion, emissive (format.md 3.9). Normal textures are stored swizzled, X in alpha and Y in green, as DXT5 unless compression is none (format.md 10.2).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "baseColor": { "$ref": "#/$defs/textureHint" },
+            "envMap": { "$ref": "#/$defs/textureHint" },
+            "specular": { "$ref": "#/$defs/textureHint" },
+            "dualTexture": { "$ref": "#/$defs/textureHint" },
+            "bumpMap": { "$ref": "#/$defs/textureHint" },
+            "bumpedTexture": { "$ref": "#/$defs/textureHint" },
+            "metallicRoughness": { "$ref": "#/$defs/textureHint" },
+            "normal": { "$ref": "#/$defs/textureHint" },
+            "occlusion": { "$ref": "#/$defs/textureHint" },
+            "emissive": { "$ref": "#/$defs/textureHint" }
+          }
+        },
+        "surface": { "description": "Collision material: surface of every collision face that uses this material. A material with surface is used only by collision meshes.", "$ref": "#/$defs/surface" },
+        "lighting": { "description": "Collision material: brightness of its faces. Defaults: format.md 8.", "$ref": "#/$defs/lighting" }
+      },
+      "allOf": [
+        { "if": { "required": ["surface"] }, "then": { "not": { "anyOf": [{ "required": ["paint"] }, { "required": ["light"] }, { "required": ["plate"] }, { "required": ["plateBack"] }, { "required": ["remap"] }, { "required": ["envMap"] }, { "required": ["specular"] }, { "required": ["dualTexture"] }, { "required": ["bumpMap"] }, { "required": ["uvAnimations"] }, { "required": ["tagLayer"] }, { "required": ["textureHints"] }] } } },
+        { "if": { "required": ["dualTexture"] }, "then": { "not": { "anyOf": [{ "required": ["envMap"] }, { "required": ["bumpMap"] }] } } },
+        { "if": { "required": ["lighting"] }, "then": { "required": ["surface"] } },
+        { "if": { "required": ["paint"] }, "then": { "not": { "required": ["light"] } } }
+      ]
+    },
+    "scene": {
+      "description": "extras.gtasa on a glTF scene: reserved and empty. Blender renames scenes and adds its own scene extras, so the loader reads nothing from scenes.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "storedKey": {
+      "description": "One key of a stored-key list: the key index, then its time or value components. A float a JSON number cannot carry exactly (not finite or subnormal) is \"0x\" and the eight hexadecimal digits of its bits.",
+      "type": "array",
+      "items": { "anyOf": [{ "type": "number" }, { "type": "string", "pattern": "^0x[0-9A-Fa-f]{8}$" }] }
+    },
+    "animation": {
+      "description": "extras.gtasa on a glTF animation of an animation library (format.md 12.4).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "compressed": { "description": "false: the clip is an ANP3 clip the game keeps in float frames instead of the 16-bit ones (two vanilla clips). No effect in a library with floatKeys or a cutscene library, whose ANPK clips the game compresses unless the cutscene's uncompress section lists them (format.md 12.4). Default true.", "type": "boolean" }
+      }
+    },
+    "animationSampler": {
+      "description": "extras.gtasa on a glTF animation sampler of an animation library (format.md 12.3). cgltf reads channel extras only inside target, so the values sit on the sampler.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start": { "description": "Stored time in seconds of the sequence's first key; the sampler input times count from it, so the engine clip length (the latest stored key time) is kept. Default 0.", "type": "number" },
+        "storedTimes": { "description": "[index, seconds] of the keys whose stored time is not start plus the input time: times that repeat or step back, which inputs cannot hold. Key indices increase.", "type": "array", "items": { "$ref": "#/$defs/storedKey", "minItems": 2, "maxItems": 2 } },
+        "storedValues": { "description": "[index, x, y, z(, w)] of the keys whose stored value the output cannot hold, in glTF axes: rotations off unit length by more than 0.00769, zero or not finite, or in the other hemisphere of the key before; translations that are not finite. Key indices increase.", "type": "array", "items": { "$ref": "#/$defs/storedKey", "minItems": 4, "maxItems": 5 } }
+      }
+    },
+    "assetCommon": {
+      "description": "Root data keys of every asset type (format.md 4.1).",
+      "type": "object",
+      "properties": {
+        "basedOn": { "description": "Asset path of an existing asset whose engine behaviour a new model copies: audio, kill-count mapping and, for a new vehicle without handling.legacyName, the handling line (format.md 7.7). A path that is no known asset is ignored with a warning.", "type": "string", "pattern": "^[ !#-)+\\-.0-9;=@-\\[\\]-{}~]*[!#-)+\\-0-9;=@-\\[\\]-{}~](/[ !#-)+\\-.0-9;=@-\\[\\]-{}~]*[!#-)+\\-0-9;=@-\\[\\]-{}~])*$" },
+        "textureDictionary": { "description": "Engine texture dictionary the model shares instead of its own (the TXD pool has about 1350 free slots, so new objects cannot each own one). Default: the model's own dictionary, or the vanilla one when the asset replaces a vanilla IDE line.", "type": "string", "minLength": 1, "maxLength": 23 },
+        "textures": {
+          "description": "Settings of the glb's images that no material samples (extra dictionary textures, such as vanilla TXD textures glTF cannot carry and weapon icons), keyed by image name (format.md 13.3).",
+          "type": "object",
+          "propertyNames": { "maxLength": 31 },
+          "additionalProperties": { "$ref": "#/$defs/textureSettings" }
+        }
+      }
+    },
+    "legacyId": {
+      "description": "Engine model ID (0-19999). Vanilla assets pin their IDE ID because main.scm, IPL files and SA-MP refer to IDs. A mod that replaces an existing path inherits that path's ID and may only repeat it. A new path may request a free ID; otherwise the loader allocates one and persists it.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 19999
+    },
+    "drawDistance": {
+      "description": "Distance in metres from the camera beyond which the model is not drawn (IDE draw distance), any value the IDE holds. For objects and timed objects the loader writes a value below 4 in the IDE mesh-count form, the one CFileLoader::LoadObject reads such values from.",
+      "type": "number",
+      "minimum": 0
+    },
+    "legacyFlags": {
+      "description": "IDE flag bits that no name of flags covers for the model type, as the raw integer; the loader ORs them into the flags column unchanged, and a bit a name covers is an error. Vanilla: 0x20 on animated objects (read by SetClumpModelInfoFlags, effect unknown) and bits without a reader. Default 0.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "assetPath": {
+      "description": "Logical asset path (format.md 2.2): segments of printable ASCII separated by '/', without < > : \" | ? * and commas; no leading or trailing '/', no empty segment and none that ends with a space or a dot. Compared case-insensitively. Example: vehicles/infernus.",
+      "type": "string",
+      "pattern": "^[ !#-)+\\-.0-9;=@-\\[\\]-{}~]*[!#-)+\\-0-9;=@-\\[\\]-{}~](/[ !#-)+\\-.0-9;=@-\\[\\]-{}~]*[!#-)+\\-0-9;=@-\\[\\]-{}~])*$"
+    },
+    "animationBlock": {
+      "description": "Name of an animation block (the last path segment of an animationLibrary asset, at most 15 characters), or null for none. Kept as a name because blocks form a flat engine namespace (IDE anim-file column). A name with no matching library is a warning; the engine treats it as none.",
+      "type": ["string", "null"],
+      "maxLength": 15,
+      "pattern": "^[!#-)+\\-.0-9;=@-\\[\\]-{}~]*[!#-)+\\-0-9;=@-\\[\\]-{}~]$"
+    },
+    "baseFlag": {
+      "description": "Render flags every model type reads (SetBaseModelInfoFlags). drawLast = IDE 0x4 (drawn after opaque geometry), additive = 0x8 (additive blending), noZBufferWrite = 0x40, dontReceiveShadows = 0x80 (no static shadows cast onto it), disableBackfaceCulling = 0x200000. Clump models also read 0x20 (SetClumpModelInfoFlags, effect unknown), which legacyFlags keeps.",
+      "enum": ["drawLast", "additive", "noZBufferWrite", "dontReceiveShadows", "disableBackfaceCulling"]
+    },
+    "objectFlag": {
+      "description": "IDE flags read for atomic models (SetAtomicModelInfoFlags). road = 0x1, drawLast = 0x4, additive = 0x8, noZBufferWrite = 0x40, dontReceiveShadows = 0x80, glassType1 = 0x200 and glassType2 = 0x400 (breakable glass), garageDoor = 0x800, damageable = 0x1000 (a damage model: it swaps to the meshes with state 'damaged' once damaged, and draws nothing then when the glb has none), tree = 0x2000 and palm = 0x4000 (sway in wind), doesNotCollideWithFlyer = 0x8000, specialUnknown = 0x80000 (special type UNKNOWN), tag = 0x100000 (graffiti tag; one material must set tagLayer), disableBackfaceCulling = 0x200000, breakableStatue = 0x400000. Bits 0x2, 0x10, 0x20, 0x100, 0x10000, 0x20000, 0x40000 have no reader for atomic models; legacyFlags keeps them.",
+      "enum": ["road", "drawLast", "additive", "noZBufferWrite", "dontReceiveShadows", "glassType1", "glassType2", "garageDoor", "damageable", "tree", "palm", "doesNotCollideWithFlyer", "specialUnknown", "tag", "disableBackfaceCulling", "breakableStatue"]
+    },
+    "objectProperties": {
+      "description": "Properties of objs entries, shared by object, timedObject and animatedObject.",
+      "type": "object",
+      "properties": {
+        "legacyId": { "$ref": "#/$defs/legacyId" },
+        "drawDistance": { "$ref": "#/$defs/drawDistance" },
+        "legacyFlags": { "$ref": "#/$defs/legacyFlags" },
+        "lodModel": {
+          "description": "Asset path of the low-detail model that IPL instances of this model link to. Written by the converter when every vanilla instance links to the same LOD model. Informational and used for validation and map tools; the IPL lod index stays authoritative at runtime.",
+          "$ref": "#/$defs/assetPath"
+        }
+      }
+    },
+    "upgradeSlot": {
+      "description": "Where a vehicle upgrade part goes (the engine's CarMod). Mounted parts sit on the vehicle's upgrade mount of that name (format.md 7.4): bonnet (ug_bonnet), bonnetLeft, bonnetRight, spoiler, wingLeft, wingRight, frontBullbar, backBullbar, lights, roof, nitro; hydraulics and stereo have no mount and are offered on every vehicle that takes upgrades. Replacement parts take the place of a vehicle part: chassis, wheel (all wheels, from a wheel set), exhaust, frontBumper, rearBumper, miscA, miscB, miscC.",
+      "enum": ["bonnet", "bonnetLeft", "bonnetRight", "spoiler", "wingLeft", "wingRight", "frontBullbar", "backBullbar", "lights", "roof", "nitro", "hydraulics", "stereo", "chassis", "wheel", "exhaust", "frontBumper", "rearBumper", "miscA", "miscB", "miscC"]
+    },
+    "upgradeGarage": {
+      "description": "A mod garage whose menu offers the part: transfender (TransFender), locoLowCo (Loco Low Co.), wheelArchAngels (Wheel Arch Angels); the shopping.dat shops carmod1, carmod2 and carmod3.",
+      "enum": ["transfender", "locoLowCo", "wheelArchAngels"]
+    },
+    "upgrade": {
+      "description": "Vehicle upgrade part (a veh_mods.ide model that carmods.dat names, with its carmods.dat link and wheel lines and its shopping.dat price; a veh_mods.ide model carmods.dat never names is an object). The glb holds the part's meshes as an object's, with the damaged meshes of parts that have the damageable flag; plate: true marks the number plate surface. Which vehicles take the part is the vehicles' upgrades list plus this part's vehicles.",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/nodeKeys" }, { "$ref": "#/$defs/assetCommon" },
+        { "$ref": "#/$defs/objectProperties" },
+        { "if": { "properties": { "slot": { "not": { "const": "wheel" } } } }, "then": { "not": { "required": ["wheelSets"] } } }
+      ],
+      "required": ["drawDistance", "slot"],
+      "properties": {
+        "flags": { "description": "IDE flags as names. Absent means none.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/objectFlag" } },
+        "slot": { "$ref": "#/$defs/upgradeSlot" },
+        "vehicles": {
+          "description": "Asset paths of vehicles that take this part in addition to those whose upgrades list names it. A vehicle takes at most 16 parts besides hydraulics and stereo; the loader drops the rest. Wheels come from wheel sets instead.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/assetPath" }
+        },
+        "linkedUpgrade": {
+          "description": "Asset path of the part that is always fitted and removed together with this one (carmods.dat link section, e.g. the left and right side skirt). Naming the pair on one of its parts is enough; the converter writes it on both. At most 30 pairs.",
+          "$ref": "#/$defs/assetPath"
+        },
+        "wheelSets": {
+          "description": "slot wheel only: the wheel sets (carmods.dat wheel lines) that list this wheel. A vehicle offers the wheels of the set its wheels.upgradeClass names. At most 15 wheels per set.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": ["set"],
+            "additionalProperties": false,
+            "properties": {
+              "set": { "description": "Wheel set 0-3; vanilla uses 0 (generic), 1 (street racer) and 2 (lowrider).", "type": "integer", "minimum": 0, "maximum": 3 },
+              "position": { "description": "Zero-based position in the set; wheels without a position follow those with one, in asset order.", "type": "integer", "minimum": 0, "maximum": 14 }
+            }
+          }
+        },
+        "shop": {
+          "description": "The part's mod garage entry (shopping.dat price and shops). Without it the part is fitted only by scripts and plugins.",
+          "type": "object",
+          "required": ["price"],
+          "additionalProperties": false,
+          "properties": {
+            "price": { "description": "Price in dollars before the garage's area multiplier.", "type": "integer", "minimum": 0, "maximum": 1000000 },
+            "garages": { "description": "Mod garages whose menu lists the part, when the vehicle takes it.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/upgradeGarage" } },
+            "nameTag": { "description": "GXT key of the name the garage menu shows (vanilla parts).", "type": "string", "minLength": 1, "maxLength": 7, "pattern": "^[A-Za-z0-9_]+$" },
+            "name": { "description": "The name the garage menu shows when there is no nameTag. Default: the model name.", "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[ -~]+$" }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "object": {
+      "description": "Static atomic model (IDE objs). The glb holds one render mesh set (merged into one atomic) and, with the damageable flag, a damaged mesh set.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/nodeKeys" }, { "$ref": "#/$defs/assetCommon" }, { "$ref": "#/$defs/objectProperties" }],
+      "required": ["drawDistance"],
+      "properties": {
+        "flags": { "description": "IDE flags as names. Absent means none.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/objectFlag" } }
+      },
+      "unevaluatedProperties": false
+    },
+    "timedObject": {
+      "description": "Atomic model visible only between two game hours (IDE tobj).",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/nodeKeys" }, { "$ref": "#/$defs/assetCommon" }, { "$ref": "#/$defs/objectProperties" }],
+      "required": ["drawDistance", "timeOn", "timeOff"],
+      "properties": {
+        "flags": { "description": "IDE flags as names. Absent means none.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/objectFlag" } },
+        "timeOn": { "description": "Game hour (0-24) at which the model appears. timeOn greater than timeOff spans midnight.", "type": "integer", "minimum": 0, "maximum": 24 },
+        "timeOff": { "description": "Game hour (0-24) at which the model disappears.", "type": "integer", "minimum": 0, "maximum": 24 },
+        "timePair": {
+          "description": "Asset path of the model that replaces this one outside its hours (the other half of a day/night pair). The stock engine pairs by swapping _dy and _nt in the model name; the loader does not read this field (informative), and the converter writes it when the partner model is converted.",
+          "$ref": "#/$defs/assetPath"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "animatedObject": {
+      "description": "Clump model that plays an animation from a library on every instance (IDE anim, CAnimatedBuilding). Frame names of the glb are the animation targets.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/nodeKeys" }, { "$ref": "#/$defs/assetCommon" }, { "$ref": "#/$defs/objectProperties" }],
+      "required": ["drawDistance", "animationBlock"],
+      "properties": {
+        "flags": { "description": "IDE flags as names; clump models read only the render flags.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/baseFlag" } },
+        "animationBlock": { "$ref": "#/$defs/animationBlock" },
+        "animation": {
+          "description": "Informative, not read by the loader: clip name inside the block. The stock engine plays the clip named like the model (anim name hash == model name hash).",
+          "type": "string",
+          "maxLength": 23
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "extraRule": {
+      "description": "One extras selection rule (vehicles.ide comprules, half A or B). Extras are numbered 1-6 by the glb extra index.",
+      "type": "object",
+      "required": ["rule"],
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "description": "always = rule 1 (pick one of extras), onlyWhenRaining = rule 2 (as always, only in rainy weather), maybeHide = rule 3 (pick one of extras or none), fullRandom = rule 4 (any extra 1-6, extras list ignored).",
+          "enum": ["always", "onlyWhenRaining", "maybeHide", "fullRandom"]
+        },
+        "extras": {
+          "description": "Up to three extra indices (1-6) the rule chooses from. Vanilla nibble value n becomes n+1; nibble 0xF (none) is omitted.",
+          "type": "array",
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 1, "maximum": 6 }
+        }
+      }
+    },
+    "vehicleWheels": {
+      "description": "vehicles.ide columns 12-15.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": { "description": "Asset path of a wheel upgrade used instead of the vehicle's own wheel mesh, or null (column 12 = -1). Not used for bike and bmx.", "oneOf": [{ "$ref": "#/$defs/assetPath" }, { "type": "null" }] },
+        "scaleFront": { "description": "Front wheel scale (column 13); the rendered wheel diameter in metres. Default 0.7.", "type": "number", "exclusiveMinimum": 0 },
+        "scaleRear": { "description": "Rear wheel scale (column 14), metres. Default 0.7.", "type": "number", "exclusiveMinimum": 0 },
+        "upgradeClass": { "description": "Wheel upgrade list 0-3 offered in tuning shops (column 15), or -1 for none.", "type": "integer", "minimum": -1, "maximum": 3 },
+        "bikeSteerAngle": { "description": "bike and bmx only: handlebar steer angle in degrees (column 12 for these types).", "type": "number" }
+      }
+    },
+    "modelFlag": {
+      "description": "handling.cfg column af (modelFlags), one name per bit, digit 1 first: isVan 0x1, isBus 0x2, isLow 0x4, isBig 0x8, reverseBonnet 0x10, hangingBoot 0x20, tailgateBoot 0x40, noswingBoot 0x80, noDoors 0x100, tandemSeats 0x200, sitInBoat 0x400, convertible 0x800, noExhaust 0x1000, doubleExhaust 0x2000, no1fpsLookBehind 0x4000, forceDoorCheck 0x8000, axleFNotilt 0x10000, axleFSolid 0x20000, axleFMcpherson 0x40000, axleFReverse 0x80000, axleRNotilt 0x100000, axleRSolid 0x200000, axleRMcpherson 0x400000, axleRReverse 0x800000, isBike 0x1000000, isHeli 0x2000000, isPlane 0x4000000, isBoat 0x8000000, bouncePanels 0x10000000, doubleRwheels 0x20000000, forceGroundClearance 0x40000000, isHatchback 0x80000000.",
+      "enum": ["isVan", "isBus", "isLow", "isBig", "reverseBonnet", "hangingBoot", "tailgateBoot", "noswingBoot", "noDoors", "tandemSeats", "sitInBoat", "convertible", "noExhaust", "doubleExhaust", "no1fpsLookBehind", "forceDoorCheck", "axleFNotilt", "axleFSolid", "axleFMcpherson", "axleFReverse", "axleRNotilt", "axleRSolid", "axleRMcpherson", "axleRReverse", "isBike", "isHeli", "isPlane", "isBoat", "bouncePanels", "doubleRwheels", "forceGroundClearance", "isHatchback"]
+    },
+    "handlingFlag": {
+      "description": "handling.cfg column ag (handlingFlags), one name per bit, digit 1 first: boost1g 0x1, boost2g 0x2, npcAntiRoll 0x4, npcNeutralHandl 0x8, noHandbrake 0x10, steerRearwheels 0x20, hbRearwheelSteer 0x40, altSteerOpt 0x80, wheelFNarrow2 0x100, wheelFNarrow 0x200, wheelFWide 0x400, wheelFWide2 0x800, wheelRNarrow2 0x1000, wheelRNarrow 0x2000, wheelRWide 0x4000, wheelRWide2 0x8000, hydraulicGeom 0x10000, hydraulicInst 0x20000, hydraulicNone 0x40000, nosInst 0x80000, offroadAbility 0x100000, offroadAbility2 0x200000, halogenLights 0x400000, procRearwheel1st 0x800000, useMaxspLimit 0x1000000, lowRider 0x2000000, streetRacer 0x4000000, swingingChassis 0x10000000.",
+      "enum": ["boost1g", "boost2g", "npcAntiRoll", "npcNeutralHandl", "noHandbrake", "steerRearwheels", "hbRearwheelSteer", "altSteerOpt", "wheelFNarrow2", "wheelFNarrow", "wheelFWide", "wheelFWide2", "wheelRNarrow2", "wheelRNarrow", "wheelRWide", "wheelRWide2", "hydraulicGeom", "hydraulicInst", "hydraulicNone", "nosInst", "offroadAbility", "offroadAbility2", "halogenLights", "procRearwheel1st", "useMaxspLimit", "lowRider", "streetRacer", "swingingChassis"]
+    },
+    "handling": {
+      "description": "One handling.cfg car line (columns A-aj) plus the optional boat (%), bike (!) and flying ($) lines. Each group (the car keys, bike, flying, boat) is complete or absent, as a handling.cfg line has every column; a group with a missing or invalid key rejects the asset, and an absent group comes from the vehicle's handling line (format.md 7.7). Boats reuse some car fields with a different meaning (handling.cfg comment): tractionMultiplier = bank force multiplier, tractionLoss = rudder turn force, tractionBias = speed steer falloff, suspension.antiDiveMultiplier and seatOffsetDistance keep their slots; the JSON keeps the car names so values round-trip unchanged.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "legacyName": { "description": "handling.cfg identifier (column A), at most 13 characters: the engine's handling name table holds 13 and the terminator. Required for a vehicle with a vanilla ID, where it names the line of the vehicles.ide handling column. Either way it names a line a vehicle of the converted content names. Optional for a new vehicle, where it names the line the vehicle builds on; without it the line of the basedOn vehicle is used (format.md 7.7).", "type": "string", "maxLength": 13, "pattern": "^[A-Z0-9_]+$" },
+        "mass": { "description": "Column B. Mass in kg. Vanilla: 100 (RCBANDIT) to 60000 (AT400).", "type": "number", "minimum": 1, "maximum": 60000 },
+        "turnMass": { "description": "Column C. Rotational inertia (kg·m²). Vanilla: 24.1 (RCBANDIT) to 9000000 (AT400).", "type": "number", "exclusiveMinimum": 0 },
+        "dragMultiplier": { "description": "Column D. Aerodynamic drag multiplier. Vanilla: 0.05 to 120.", "type": "number", "minimum": 0 },
+        "centreOfMass": { "description": "Columns F, G, H. Centre of mass offset in metres, GTA axes, each -10..10. Column E (unused) is not represented. Vanilla: x 0, y -1 to 0.5, z -1 to 0.3.", "$ref": "#/$defs/vec3" },
+        "percentSubmerged": { "description": "Column I. Percentage of the height submerged before the vehicle floats (above 100 sinks). Vanilla: 5 (SEASPAR), 9 (SKIMMER) to 110.", "type": "integer", "minimum": 5, "maximum": 120 },
+        "tractionMultiplier": { "description": "Column J. Tyre grip multiplier (0.5-2.0). Boats: bank force multiplier. Vanilla: -4 (RIO) to 3.5.", "type": "number" },
+        "tractionLoss": { "description": "Column K. Grip loss when sliding (0-1). Boats: rudder turn force. Vanilla: 0.65 to 45 (SEAPLANE).", "type": "number" },
+        "tractionBias": { "description": "Column L. Front share of grip (0-1). Boats: speed steer falloff. Vanilla: 0.35 to 1.", "type": "number" },
+        "transmission": {
+          "description": "Columns M-R.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "gears": { "description": "Column M. Number of forward gears: cTransmission::InitGearRatios fills five besides reverse. Vanilla: 1 to 5.", "type": "integer", "minimum": 1, "maximum": 5 },
+            "maxVelocity": { "description": "Column N. Top speed in km/h. Vanilla: 60 to 240.", "type": "number", "exclusiveMinimum": 0 },
+            "engineAcceleration": { "description": "Column O. Engine acceleration in m/s² (0.1-10 per the file header; vanilla uses larger values, stored as written). Vanilla: 0.5 to 60.", "type": "number" },
+            "engineInertia": { "description": "Column P. Engine inertia (0-50); higher values change revs more slowly. Vanilla: 5 to 150.", "type": "number" },
+            "driveType": { "description": "Column Q. F = front, R = rear, 4 = fourWheel.", "enum": ["front", "rear", "fourWheel"] },
+            "engineType": { "description": "Column R. P = petrol, D = diesel, E = electric.", "enum": ["petrol", "diesel", "electric"] }
+          }
+        },
+        "brakeDeceleration": { "description": "Column S. Brake deceleration in m/s². Vanilla: 0.01 to 19.", "type": "number" },
+        "brakeBias": { "description": "Column T. Front share of braking (0-1). Vanilla: 0 to 0.8.", "type": "number" },
+        "abs": { "description": "Column U. Anti-lock brakes. Vanilla: always 0.", "type": "boolean" },
+        "steeringLock": { "description": "Column V. Maximum steering angle in degrees. Vanilla: 20 to 50.", "type": "number" },
+        "suspension": {
+          "description": "Columns a-g.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "forceLevel": { "description": "Column a. Spring force level. Vanilla: 0.4 to 4.", "type": "number" },
+            "dampingLevel": { "description": "Column b. Damping level. Vanilla: 0.02 to 5.", "type": "number" },
+            "highSpeedComDamp": { "description": "Column c. High-speed compression damping (often 0; 200+ for bouncy vehicles). Vanilla: 0 to 10.", "type": "number" },
+            "upperLimit": { "description": "Column d. Suspension upper limit in metres. Vanilla: 0 to 15.", "type": "number" },
+            "lowerLimit": { "description": "Column e. Suspension lower limit in metres. Vanilla: -1 to 0.5.", "type": "number" },
+            "frontRearBias": { "description": "Column f. Suspension bias between front and rear (0-1). Vanilla: 0 to 2.5.", "type": "number" },
+            "antiDiveMultiplier": { "description": "Column g. Anti-dive multiplier. Vanilla: 0 to 0.6.", "type": "number" }
+          }
+        },
+        "seatOffsetDistance": { "description": "Column aa. Ped seat offset towards the vehicle centre, metres. Vanilla: 0 to 1.2.", "type": "number" },
+        "collisionDamageMultiplier": { "description": "Column ab. Collision damage multiplier (0.2-5). Vanilla: 0.05 to 1.25.", "type": "number" },
+        "monetaryValue": { "description": "Column ac. Value in dollars (1-100000). Vanilla: 300 to 110000.", "type": "integer", "minimum": 0 },
+        "modelFlags": { "description": "Column af as flag names.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/modelFlag" } },
+        "handlingFlags": { "description": "Column ag as flag names.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/handlingFlag" } },
+        "frontLights": { "description": "Column ah. Front light shape: 0 long, 1 small, 2 big, 3 tall.", "enum": ["long", "small", "big", "tall"] },
+        "rearLights": { "description": "Column ai. Rear light shape: 0 long, 1 small, 2 big, 3 tall.", "enum": ["long", "small", "big", "tall"] },
+        "animGroup": { "description": "Column aj. Vehicle anim group ID, defined by the '^' lines that stay in data/handling.cfg (0 standard car, 1 low car, 2 truck, 3 std bike, ... 29). Vanilla: 0 to 29.", "type": "integer", "minimum": 0 },
+        "boat": { "$ref": "#/$defs/boatHandling" },
+        "bike": { "$ref": "#/$defs/bikeHandling" },
+        "flying": { "$ref": "#/$defs/flyingHandling" }
+      }
+    },
+    "boatHandling": {
+      "description": "handling.cfg '%' line (columns B-O). Required for boats; also present on SEAPLANE (skimmer).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thrustY", "thrustZ", "thrustAppZ", "aqPlaneForce", "aqPlaneLimit", "aqPlaneOffset", "waveAudioMult", "moveResistance", "turnResistance", "lookLRBehindCamHeight"],
+      "properties": {
+        "thrustY": { "description": "Column B. Forward thrust. Vanilla: 0.35 to 0.95.", "type": "number" },
+        "thrustZ": { "description": "Column C. Vertical thrust component. Vanilla: 0.5 to 1.2.", "type": "number" },
+        "thrustAppZ": { "description": "Column D. Height of the thrust application point, metres. Vanilla: 0 to 1.2.", "type": "number" },
+        "aqPlaneForce": { "description": "Column E. Aquaplaning force. Vanilla: 1.5 to 50.", "type": "number" },
+        "aqPlaneLimit": { "description": "Column F. Aquaplaning limit. Vanilla: 0.1 to 0.85.", "type": "number" },
+        "aqPlaneOffset": { "description": "Column G. Aquaplaning offset, metres. Vanilla: -1.9 to 1.2.", "type": "number" },
+        "waveAudioMult": { "description": "Column H. Wave audio multiplier. Vanilla: 3 to 20.", "type": "number" },
+        "moveResistance": { "description": "Columns I, J, K. Linear movement resistance per axis (X, Y, Z). Vanilla: X 0.7 to 0.94, Y 0.993 to 0.998, Z 0.97 to 0.999.", "$ref": "#/$defs/vec3" },
+        "turnResistance": { "description": "Columns L, M, N. Turn resistance per axis (X, Y, Z). Vanilla: X 0.78 to 0.95, Y 0.94 to 0.99, Z 0.94 to 0.97.", "$ref": "#/$defs/vec3" },
+        "lookLRBehindCamHeight": { "description": "Column O. Camera height when looking left, right or behind, metres. Vanilla: 3 to 5.", "type": "number" }
+      }
+    },
+    "bikeHandling": {
+      "description": "handling.cfg '!' line (columns B-P). A bike, bmx or quad needs it when its handling line has none (format.md 7.7).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["leanFwdCOM", "leanFwdForce", "leanBakCOM", "leanBackForce", "maxLean", "fullAnimLean", "desLean", "speedSteer", "slipSteer", "noPlayerCOMz", "wheelieAng", "stoppieAng", "wheelieSteer", "wheelieStabMult", "stoppieStabMult"],
+      "properties": {
+        "leanFwdCOM": { "description": "Column B. Centre-of-mass shift when leaning forward. Vanilla: 0.1 to 0.4.", "type": "number" },
+        "leanFwdForce": { "description": "Column C. Force when leaning forward. Vanilla: 0.04 to 0.5.", "type": "number" },
+        "leanBakCOM": { "description": "Column D. Centre-of-mass shift when leaning back. Vanilla: 0.14 to 0.35.", "type": "number" },
+        "leanBackForce": { "description": "Column E. Force when leaning back. Vanilla: 0.04 to 0.15.", "type": "number" },
+        "maxLean": { "description": "Column F. Maximum lean angle, degrees. Vanilla: 30 to 55.", "type": "number" },
+        "fullAnimLean": { "description": "Column G. Lean angle at which the rider animation is fully leaned, degrees. Vanilla: 25 to 43.", "type": "number" },
+        "desLean": { "description": "Column H. Desired lean factor. Vanilla: 0.88 to 0.95.", "type": "number" },
+        "speedSteer": { "description": "Column I. Steering reduction with speed. Vanilla: 0.6 to 1.2.", "type": "number" },
+        "slipSteer": { "description": "Column J. Steering when sliding. Vanilla: 0.5 to 1.", "type": "number" },
+        "noPlayerCOMz": { "description": "Column K. Centre-of-mass Z offset without a rider, metres. Vanilla: always 0.1.", "type": "number" },
+        "wheelieAng": { "description": "Column L. Wheelie angle, degrees. Vanilla: 30 to 45.", "type": "number" },
+        "stoppieAng": { "description": "Column M. Stoppie angle, degrees (negative). Vanilla: -55 to -35.", "type": "number" },
+        "wheelieSteer": { "description": "Column N. Steering during a wheelie. Vanilla: -0.015 to -0.006.", "type": "number" },
+        "wheelieStabMult": { "description": "Column O. Wheelie stability multiplier. Vanilla: 0.4 to 1.", "type": "number" },
+        "stoppieStabMult": { "description": "Column P. Stoppie stability multiplier. Vanilla: 0.3 to 0.6.", "type": "number" }
+      }
+    },
+    "flyingHandling": {
+      "description": "handling.cfg '$' line (columns B-V). Required for plane and heli, including RC aircraft.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thrust", "thrustFallOff", "yaw", "yawStab", "sideSlip", "roll", "rollStab", "pitch", "pitchStab", "formLift", "attackLift", "gearUpR", "gearDownL", "windMult", "moveResistance", "turnResistance", "speedResistance"],
+      "properties": {
+        "thrust": { "description": "Column B. Thrust. Vanilla: 0.2 to 1.1.", "type": "number" },
+        "thrustFallOff": { "description": "Column C. Thrust fall-off with speed. Vanilla: -0.05 to 1.", "type": "number" },
+        "yaw": { "description": "Column D. Yaw force. Vanilla: -0.006 to -0.000005.", "type": "number" },
+        "yawStab": { "description": "Column E. Yaw stability. Vanilla: 0.0002 to 0.6.", "type": "number" },
+        "sideSlip": { "description": "Column F. Side slip. Vanilla: 0.01 to 0.3.", "type": "number" },
+        "roll": { "description": "Column G. Roll force. Vanilla: 0.0003 to 0.015.", "type": "number" },
+        "rollStab": { "description": "Column H. Roll stability. Vanilla: -0.005 to 6.", "type": "number" },
+        "pitch": { "description": "Column I. Pitch force. Vanilla: 0.00001 to 0.009.", "type": "number" },
+        "pitchStab": { "description": "Column J. Pitch stability. Vanilla: 0.00005 to 6.", "type": "number" },
+        "formLift": { "description": "Column K. Lift from forward speed. Vanilla: 0 to 0.7.", "type": "number" },
+        "attackLift": { "description": "Column L. Lift from angle of attack. Vanilla: 0.001 to 0.3.", "type": "number" },
+        "gearUpR": { "description": "Column M. Landing gear up resistance. Vanilla: 0.1 to 1.", "type": "number" },
+        "gearDownL": { "description": "Column N. Landing gear down lift. Vanilla: 1 to 1.7.", "type": "number" },
+        "windMult": { "description": "Column O. Wind effect multiplier. Vanilla: 0.1 to 0.2.", "type": "number" },
+        "moveResistance": { "description": "Column P. Linear movement resistance. Vanilla: 0.989 to 1.", "type": "number" },
+        "turnResistance": { "description": "Columns Q, R, S. Turn resistance per axis (X, Y, Z). Vanilla: X 0.85 to 1, Y 0.86 to 1, Z 0.99 to 0.998.", "$ref": "#/$defs/vec3" },
+        "speedResistance": { "description": "Columns T, U, V. Speed resistance per axis (X, Y, Z). Vanilla: X 0 to 20, Y 0 to 100, Z 0 to 40.", "$ref": "#/$defs/vec3" }
+      }
+    },
+    "vehicle": {
+      "description": "Vehicle (vehicles.ide cars, handling.cfg, carcols.dat, carmods.dat mods line). Paintjobs are KHR_materials_variants in the glb, not root data.",
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/nodeKeys" }, { "$ref": "#/$defs/assetCommon" },
+        {
+          "description": "A vehicle names its handling line: handling.legacyName, or for a new vehicle a basedOn vehicle (format.md 7.7).",
+          "anyOf": [{ "required": ["basedOn"] }, { "properties": { "handling": { "required": ["legacyName"] } } }]
+        }
+      ],
+      "required": ["vehicleType", "gameName", "vehicleClass", "frequency", "handling"],
+      "properties": {
+        "legacyId": { "$ref": "#/$defs/legacyId" },
+        "vehicleType": {
+          "description": "vehicles.ide column 4. car = automobile, mtruck = monsterTruck, f_heli = rcHeli, f_plane = rcPlane (rcHeli and rcPlane are not used by vanilla data). Selects the role table of the glb.",
+          "enum": ["automobile", "monsterTruck", "quad", "heli", "plane", "boat", "train", "rcHeli", "rcPlane", "bike", "bmx", "trailer"]
+        },
+        "gameName": { "description": "vehicles.ide column 6: the GXT key of the display name, at most 7 characters (CVehicleModelInfo keeps 7). The game turns every underscore of the column into a space, so a space is written into the IDE line as an underscore and reads back as a space; a comma or control character cannot be carried.", "type": "string", "minLength": 1, "maxLength": 7 },
+        "animationBlock": { "description": "vehicles.ide column 7. Ped animation block used for this vehicle (e.g. van, truck, bikes), or null.", "$ref": "#/$defs/animationBlock" },
+        "vehicleClass": { "description": "vehicles.ide column 8. Population class; ignore = never generated in traffic.", "enum": ["normal", "poorFamily", "richFamily", "executive", "worker", "big", "taxi", "moped", "motorbike", "leisureBoat", "workerBoat", "bicycle", "ignore"] },
+        "frequency": { "description": "vehicles.ide column 9. Relative spawn frequency within the class; ignored for class ignore.", "type": "integer", "minimum": 0 },
+        "legacyFlags": { "description": "vehicles.ide column 10 as the raw integer, passed to the engine unchanged. Bit 0x1 = streamed out after one car is generated (vehicles.ide header; dumpsters, Mr Whoopee); other bits as stored. Vanilla: 0, 1 (DUMPER, MRWHOOP, PIZZABOY), 7 (HUNTLEY). Default 0.", "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "extraRules": {
+          "description": "vehicles.ide column 11 (comprules): at most two rules, A then B. Empty or absent: extras are chosen at random (the stock fallback).",
+          "type": "array",
+          "maxItems": 2,
+          "items": { "$ref": "#/$defs/extraRule" }
+        },
+        "wheels": { "$ref": "#/$defs/vehicleWheels" },
+        "colors": {
+          "description": "carcols.dat car line (pairs) or car4 line (quadruples): colour combinations of palette indices into the col table of data/carcols.dat, in the order primary, secondary, tertiary, quaternary; each index is the byte the game stores (CVehicleModelInfo::LoadVehicleColours keeps the low 8 bits of a carcols.dat number). All entries have the same length, as one carcols.dat line gives them. Any number is kept; the game reads 8 combinations from a line, and the loader uses the first 8 (validate warns about the rest).",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "anyOf": [{ "minItems": 2, "maxItems": 2 }, { "minItems": 4, "maxItems": 4 }],
+            "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+          }
+        },
+
+        "upgrades": {
+          "description": "carmods.dat mods line: asset paths of upgrade parts this vehicle takes, in order, besides the parts whose vehicles list names it. A path listed twice is taken twice, as the engine stores every carmods.dat entry (vanilla buffalo and jester list nto_b_s twice). At most 16 entries besides hydraulics and stereo, which every vehicle that takes a part is offered and which are not listed; the loader drops the rest.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/assetPath" }
+        },
+        "handling": { "$ref": "#/$defs/handling" }
+      },
+      "unevaluatedProperties": false
+    },
+    "pedCarGroup": {
+      "description": "peds.ide column 7 (cars-can-drive mask) bit names: normal 0x1, poorFamily 0x2, richFamily 0x4, executive 0x8, worker 0x10, big 0x20, taxi 0x40, moped 0x80, motorbike 0x100, leisureBoat 0x200, workerBoat 0x400, bicycle 0x800, onFoot 0x1000.",
+      "enum": ["normal", "poorFamily", "richFamily", "executive", "worker", "big", "taxi", "moped", "motorbike", "leisureBoat", "workerBoat", "bicycle", "onFoot"]
+    },
+    "radio": {
+      "description": "Preferred radio station; peds.ide value v maps to eRadioID v+1: 0 playbackFm, 1 kRose, 2 kDst, 3 bounceFm, 4 sfUr, 5 radioLosSantos, 6 radioX, 7 csr, 8 kJahWest, 9 masterSounds, 10 wctr, 11 userTracks, 12 off.",
+      "enum": ["playbackFm", "kRose", "kDst", "bounceFm", "sfUr", "radioLosSantos", "radioX", "csr", "kJahWest", "masterSounds", "wctr", "userTracks", "off"]
+    },
+    "ped": {
+      "description": "Ped model (peds.ide). The glb holds a skinned mesh whose joints carry boneId; the loader orders joints to the stock skeleton.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/nodeKeys" }, { "$ref": "#/$defs/assetCommon" }],
+      "properties": {
+        "legacyId": { "$ref": "#/$defs/legacyId" },
+        "loadedByName": { "description": "The asset is a model without an ID, loaded by name into a slot (vanilla special characters without an IDE line). Ped data comes from the slot, so the ped fields are not given. Default false.", "type": "boolean" },
+        "pedType": { "description": "peds.ide column 4 (ePedType).", "enum": ["PLAYER1", "PLAYER2", "PLAYER_NETWORK", "PLAYER_UNUSED", "CIVMALE", "CIVFEMALE", "COP", "GANG1", "GANG2", "GANG3", "GANG4", "GANG5", "GANG6", "GANG7", "GANG8", "GANG9", "GANG10", "DEALER", "MEDIC", "FIREMAN", "CRIMINAL", "BUM", "PROSTITUTE", "SPECIAL", "MISSION1", "MISSION2", "MISSION3", "MISSION4", "MISSION5", "MISSION6", "MISSION7", "MISSION8"] },
+        "statType": { "description": "peds.ide column 5. Stat block name from data/pedstats.dat (e.g. STAT_SENSIBLE_GUY).", "type": "string", "pattern": "^STAT_[A-Z0-9_]+$" },
+        "animGroup": { "description": "peds.ide column 6. Movement anim group from data/animgrp.dat (e.g. man, woman, gang1).", "type": "string", "minLength": 1 },
+        "carsCanDrive": { "description": "peds.ide column 7 as names.", "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/pedCarGroup" } },
+        "flags": { "description": "peds.ide column 8. buysDrugs = 0x1.", "type": "array", "uniqueItems": true, "items": { "enum": ["buysDrugs"] } },
+        "animationBlock": { "description": "peds.ide column 9. Extra animation block, or null.", "$ref": "#/$defs/animationBlock" },
+        "radio": { "description": "peds.ide columns 10 and 11: first and second preferred station.", "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/radio" } },
+        "voice": {
+          "description": "peds.ide columns 12-14.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "min", "max"],
+          "properties": {
+            "type": { "description": "Column 12. Speech audio type.", "enum": ["PED_TYPE_GEN", "PED_TYPE_EMG", "PED_TYPE_PLAYER", "PED_TYPE_GANG", "PED_TYPE_GFD", "PED_TYPE_SPC"] },
+            "min": { "description": "Column 13. First voice (engine voice table name).", "type": "string", "pattern": "^VOICE_[A-Z0-9_]+$" },
+            "max": { "description": "Column 14. Last voice (engine voice table name).", "type": "string", "pattern": "^VOICE_[A-Z0-9_]+$" }
+          }
+        },
+        "race": {
+          "description": "Population race. Default: derived from the first letter of the model name as the stock engine does (B black, H hispanic, O or I oriental, W white, other default). Set it for new names that do not follow the letter rule.",
+          "enum": ["default", "black", "hispanic", "oriental", "white"]
+        }
+      },
+      "if": {
+        "anyOf": [
+          { "properties": { "loadedByName": { "const": true } }, "required": ["loadedByName"] }
+        ]
+      },
+      "then": {
+        "not": { "anyOf": [{ "required": ["pedType"] }, { "required": ["legacyId"] }] }
+      },
+      "else": {
+        "required": ["pedType", "statType", "animGroup", "radio", "voice"]
+      },
+      "unevaluatedProperties": false
+    },
+    "weapon": {
+      "description": "Weapon model (IDE weap). Weapon behaviour stays in data/weapon.dat, which refers to legacyId. HUD icon and crosshair are images of the glb named <model>icon and <model>crosshair that no material samples.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/nodeKeys" }, { "$ref": "#/$defs/assetCommon" }],
+      "required": ["drawDistance"],
+      "properties": {
+        "legacyId": { "$ref": "#/$defs/legacyId" },
+        "drawDistance": { "$ref": "#/$defs/drawDistance" },
+        "animationBlock": { "description": "IDE weap column 4. Weapon animation block (e.g. rifle, colt45), or null.", "$ref": "#/$defs/animationBlock" }
+      },
+      "unevaluatedProperties": false
+    },
+    "clump": {
+      "description": "Hierarchical model without type-specific data (IDE hier; cutscene models). A clump loaded by name keeps its DFF's frames, HAnim nodes and skin (format.md 9.3) and has no ID of its own.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/nodeKeys" }, { "$ref": "#/$defs/assetCommon" }],
+      "if": { "properties": { "loadedByName": { "const": true } }, "required": ["loadedByName"] },
+      "then": { "not": { "required": ["legacyId"] } },
+      "properties": {
+        "legacyId": { "$ref": "#/$defs/legacyId" },
+        "loadedByName": { "description": "Model without an ID that the game loads by name into a special slot: cutscene.img models for the cutscene manager, and gta3.img skinned models without an IDE line whose skeleton is not the 32-bone ped skeleton (format.md 9.3). Default false.", "type": "boolean" }
+      },
+      "unevaluatedProperties": false
+    },
+    "clothing": {
+      "description": "Clothes item model (player.img DFF). No ID; the clothes builder loads it by name (the last path segment, as used in clothes.dat and shopping.dat). The folder clothes/models selects the clothing validation profile: three skinned mesh nodes marked bodyShape normal, fat and ripped sharing one skin, with identical vertex count, primitive layout and index buffers once reordered by _VERTEX_ID; untextured materials, which the builder replaces with the composited item textures (format.md 8.2). The item's textures are the folders clothes/textures/<txd>/ of PNG files named after their textures.",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/nodeKeys" }, { "$ref": "#/$defs/assetCommon" }],
+      "properties": {
+        "clothes": {
+          "description": "Informative: what data/shopping.dat and data/clothes.dat say about the item. The engine reads those files; the loader reads none of this.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "parts": {
+              "description": "Body parts the item fills, in the clothes.dat vocabulary.",
+              "type": "array",
+              "items": { "enum": ["torso", "head", "hands", "legs", "feet", "necklace", "watch", "glasses", "hat", "extra1"] },
+              "uniqueItems": true
+            },
+            "textures": {
+              "description": "Texture dictionaries (clothes/textures/<txd>) that shopping.dat and clothes.dat pair with the item.",
+              "type": "array",
+              "items": { "type": "string", "minLength": 1, "maxLength": 23 },
+              "uniqueItems": true
+            },
+            "cutsceneModel": {
+              "description": "The item clothes.dat CUTS gives the player in cutscenes instead.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 23
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "animationLibrary": {
+      "description": "One IFP equivalent: a glb with a skeleton and one glTF animation per clip. The last path segment is the animation block name (at most 15 characters).",
+      "type": "object",
+      "allOf": [{ "$ref": "#/$defs/nodeKeys" }, { "$ref": "#/$defs/assetCommon" }],
+      "properties": {
+        "preload": { "description": "Loaded at startup and never streamed out (vanilla anim/ped.ifp). Default false: streamed on demand as an anim block.", "type": "boolean" },
+        "cutscene": { "description": "Cutscene animation (anim/cuts.img): not registered as an anim block; the cutscene manager loads it by name. Default false.", "type": "boolean" },
+        "floatKeys": { "description": "The keys reach the game as floats and the game cuts them to 16 bits when it loads them, as it does a vanilla ANPK file (rotations and translations truncated, times rounded). Default false: the loader stores compressed clips in 16 bits, each value rounded to the nearest step (format.md 12.4).", "type": "boolean" }
+      },
+      "unevaluatedProperties": false
+    },
+    "textureSettings": {
+      "description": "Sampling and cache hints for one texture of a PNG folder or one image of a model's glb that no material samples.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "filter": { "description": "Texture filtering: nearest and linear use the mip mode the raster allows (RW 3 or 1, 6 or 2); the others name the RW filter mode exactly (none 0, mipNearest 3, mipLinear 4, linearMipNearest 5, linearMipLinear 6; format.md 5.8). A number is the RW filter mode as stored (the converter writes one where no name gives the vanilla value, such as 2 with mipmaps). Default linear.", "anyOf": [{ "enum": ["none", "nearest", "linear", "mipNearest", "mipLinear", "linearMipNearest", "linearMipLinear"] }, { "type": "integer", "minimum": 0, "maximum": 255 }] },
+        "mipmaps": { "description": "Generate and use mipmaps, colour averaged in linear light (format.md 13.2). Default false for textureSet folders (UI and engine sprites).", "type": "boolean" },
+        "wrapU": { "description": "U addressing: none 0, repeat 1, mirror 2, clamp 3, border 4, or the RW addressing mode as a number. Default repeat.", "anyOf": [{ "enum": ["none", "repeat", "mirror", "clamp", "border"] }, { "type": "integer", "minimum": 0, "maximum": 15 }] },
+        "wrapV": { "description": "V addressing, as wrapU. Default repeat.", "anyOf": [{ "enum": ["none", "repeat", "mirror", "clamp", "border"] }, { "type": "integer", "minimum": 0, "maximum": 15 }] },
+        "compression": { "description": "Runtime raster format. auto: BC1 without alpha, BC3 with alpha. none: uncompressed 32-bit (fonts, UI). bc1, bc2, bc3: DXT1, DXT3, DXT5. The converter writes bc1/bc2/bc3 for vanilla DXT1/DXT3/DXT5 rasters and none for every other format. Default auto.", "enum": ["auto", "none", "bc1", "bc2", "bc3"] },
+        "rasterFormat": { "description": "Informative: vanilla raster format (DXT1, DXT3, DXT5, 8888, 888, 565, 555, 1555, 4444, LUM8, LUM8A8, PAL8, or 'D3DFMT <code>'). Not read by the loader.", "type": "string", "minLength": 1, "maxLength": 23 }
+      }
+    },
+    "textureSet": {
+      "description": "Manifest of a model-less PNG folder (ui/hud, textures/particle, ui/radar/radar00, ...): legacyTxd names the vanilla dictionary the folder replaces, and the settings carry the sampling and cache hints a PNG file cannot store. Each file name (without .png) is a texture name. A mod replaces a folder whole (format.md 13.4).",
+      "type": "object",
+      "required": ["type", "legacyTxd"],
+      "properties": {
+        "$schema": { "description": "Optional schema reference for editors. Ignored by the loader.", "type": "string" },
+        "type": { "const": "textureSet" },
+        "legacyTxd": { "description": "The vanilla texture dictionary this folder stands for: its path relative to the game directory with / separators (models/hud.txd, models/txd/ld_beat.txd), or <archive>/<entry> for a dictionary the game streams from an IMG archive (models/gta3.img/radar00.txd). Compared case-insensitively. The loader builds the dictionary from the folder whenever the game loads that file or streams that slot; without legacyTxd the folder is not used.", "type": "string", "minLength": 5, "maxLength": 128, "pattern": "^[A-Za-z0-9_./-]+\\.[Tt][Xx][Dd]$" },
+        "defaults": { "description": "Settings applied to every texture of the folder.", "$ref": "#/$defs/textureSettings" },
+        "textures": {
+          "description": "Per-texture overrides, keyed by texture name (file name without .png, at most 31 characters).",
+          "type": "object",
+          "propertyNames": { "maxLength": 31 },
+          "additionalProperties": { "$ref": "#/$defs/textureSettings" }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

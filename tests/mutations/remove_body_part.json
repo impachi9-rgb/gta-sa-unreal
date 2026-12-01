@@ -1,0 +1,65 @@
+{
+ "file": "Source/SaGameCore/Private/RemoveBodyPart.cpp",
+ "mutations": [
+  {
+   "name": "no forced death check",
+   "old": "if (w > 0x33 || !forceDeath) {",
+   "new": "if (w > 0x33 || !(forceDeath || true)) {"
+  },
+  {
+   "name": "weapon 46 loses its head case",
+   "old": "if (w <= 0xF || w == 0x2E) {",
+   "new": "if (w <= 0xF) {"
+  },
+  {
+   "name": "explosion order of nodes",
+   "old": "kNodes[] = {3, 8, 2, 4, 7};",
+   "new": "kNodes[] = {2, 3, 4, 7, 8};"
+  },
+  {
+   "name": "rand without the 16-bit mask",
+   "old": "static_cast<float>(rand() & 0xFFFF) * kRandScale;",
+   "new": "static_cast<float>(rand() & 0x7FFF) * kRandScale * 2.0f;"
+  },
+  {
+   "name": "rocket not explosive",
+   "old": "case 0x10: case 0x23: case 0x24: case 0x33: {",
+   "new": "case 0x10: case 0x24: case 0x33: {"
+  },
+  {
+   "name": "pistol by piece",
+   "old": "case 0x18: case 0x19: case 0x1A: case 0x1B: case 0x1E: case 0x1F: case 0x21: case 0x22: case 0x26:",
+   "new": "case 0x16: case 0x18: case 0x19: case 0x1A: case 0x1B: case 0x1E: case 0x1F: case 0x21: case 0x22: case 0x26:"
+  },
+  {
+   "name": "left arm to right",
+   "old": "case 5: return 3;",
+   "new": "case 5: return 4;"
+  },
+  {
+   "name": "torso takes the head",
+   "old": "        default: return 0;\n        }\n    default:",
+   "new": "        default: return ped_node::Head;\n        }\n    default:"
+  },
+  {
+   "name": "shoot limbs ignored",
+   "old": "if (boneHasFrame && shootLimbs) {",
+   "new": "if (boneHasFrame && (shootLimbs || true)) {"
+  },
+  {
+   "name": "frame ignored",
+   "old": "if (boneHasFrame && shootLimbs) {",
+   "new": "if ((boneHasFrame || true) && shootLimbs) {"
+  },
+  {
+   "name": "bleeds while dead",
+   "old": "ped.pedState != 0x37 && !dyingStuck",
+   "new": "!dyingStuck"
+  },
+  {
+   "name": "bleeds in frames 3..",
+   "old": "(frameCounter & 7u) > 3u",
+   "new": "(frameCounter & 7u) >= 3u"
+  }
+ ]
+}

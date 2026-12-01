@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "sa-exe": {
+      "command": "python",
+      "args": ["tools/exe_mcp.py"]
+    }
+  }
+}

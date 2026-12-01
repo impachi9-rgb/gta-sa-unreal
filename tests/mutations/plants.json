@@ -1,0 +1,19 @@
+{
+ "file": "Source/SaGameCore/Private/PlantMgr.cpp",
+ "mutations": [
+  {"name": "centroid z summed in the other order", "old": "(v2.z + (v1.z + v0.z)) * kThird", "new": "((v2.z + v1.z) + v0.z) * kThird"},
+  {"name": "midpoint z squared as h * h", "old": "return hx * hx + hy * hy + sz * 0.5f * sz * 0.5f;", "new": "return hx * hx + hy * hy + (sz * 0.5f) * (sz * 0.5f);"},
+  {"name": "remove test without the centre", "old": "            poolDistanceSq_ <= cx * cx + cy * cy + cz * cz && poolDistanceSq_ <= mid(d1, d0) &&", "new": "            poolDistanceSq_ <= mid(d1, d0) &&"},
+  {"name": "face groups in file order", "old": "for (std::size_t g = col->faceGroups.size(); g-- > 0;) {\n        const ColFaceGroup& group = col->faceGroups[g];", "new": "for (std::size_t g = 0; g < col->faceGroups.size(); ++g) {\n        const ColFaceGroup& group = col->faceGroups[g];"},
+  {"name": "full entity scan every 16 updates", "old": "(updateEntCache & 0x1F) != 0", "new": "(updateEntCache & 0x0F) != 0"},
+  {"name": "area 13 not everywhere", "old": "constexpr std::int32_t kAreaEverywhere = 13;", "new": "constexpr std::int32_t kAreaEverywhere = 14;"},
+  {"name": "plant count not rounded up to 8", "old": "(t.maxNumPlants[static_cast<std::size_t>(k)] + 8) & 0xFFF8", "new": "(t.maxNumPlants[static_cast<std::size_t>(k)] + 7) & 0xFFF8"},
+  {"name": "lighting mix without the night term", "old": "(day * (1.0f - in.dnBalance) + night * in.dnBalance) * 255.0f", "new": "(day * (1.0f - in.dnBalance) + night * 0.0f) * 255.0f"},
+  {"name": "srand per triangle with the seed bits", "old": "CrtRandom random(static_cast<std::uint32_t>(Ftol(plant.seed)));", "new": "CrtRandom random(std::bit_cast<std::uint32_t>(plant.seed));"},
+  {"name": "fade without floor", "old": "float v = static_cast<float>(Ftol(static_cast<float>(std::floor(static_cast<double>(scaled)))));", "new": "float v = static_cast<float>(Ftol(scaled + 0.5f));"},
+  {"name": "no rand / srand around a buffer", "old": "        random.Seed(static_cast<std::uint32_t>(saved));\n", "new": "        (void)saved;\n"},
+  {"name": "buffer of 16", "old": "end - i < 32", "new": "end - i < 16"},
+  {"name": "bend product order", "old": "inst.bend = variation * (windBending * plant.windBendingScale);", "new": "inst.bend = variation * windBending * plant.windBendingScale;"},
+  {"name": "wind bending table step", "old": "return (frac * next + (1.0f - frac) * here + 1.0f) * wind * B(0x3C75C28Fu);", "new": "return (frac * here + (1.0f - frac) * next + 1.0f) * wind * B(0x3C75C28Fu);"}
+ ]
+}

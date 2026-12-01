@@ -1,0 +1,100 @@
+{
+  "file": "Source/SaGameCore/Private/FrontendMenu.cpp",
+  "mutations": [
+    {
+      "name": "back from Options returns to row 0",
+      "old": "        } else if (gameNotLoaded_ && from == kScreenOptions) {\n            currentItem_ = 1;",
+      "new": "        } else if (gameNotLoaded_ && from == kScreenOptions) {\n            currentItem_ = 0;"
+    },
+    {
+      "name": "New Game asks even before a game exists",
+      "old": "        if (currentScreen_ == kScreenNewGameAsk) {\n            missionPackGame_ = 0;\n            DoSettingsBeforeStartingAGame();\n            dontDrawFrontEnd_ = true;",
+      "new": "        if (false) {\n            missionPackGame_ = 0;\n            DoSettingsBeforeStartingAGame();\n            dontDrawFrontEnd_ = true;"
+    },
+    {
+      "name": "the load question is kept before a game exists",
+      "old": "            currentScreen_ = kScreenLoadFirstSave;\n        }",
+      "new": "            currentScreen_ = kScreenLoadGameAsk;\n        }"
+    },
+    {
+      "name": "no restart flag",
+      "old": "    wantToRestart_ = true;",
+      "new": "    wantToRestart_ = false;"
+    },
+    {
+      "name": "the target blip survives a new game",
+      "old": "        targetBlip_ = 0;\n    }\n    hasPlayerCheated_ = false;",
+      "new": "    }\n    hasPlayerCheated_ = false;"
+    },
+    {
+      "name": "the load does not wait a frame",
+      "old": "        if (!loadWait_) {\n            loadWait_ = true;\n            return;\n        }",
+      "new": "        if (false) {\n            loadWait_ = true;\n            return;\n        }"
+    },
+    {
+      "name": "a failed load goes to the wrong message screen",
+      "old": "JumpToGenericMessageScreen(kScreenGameSaved, \"FET_LG\", \"FES_LCE\");",
+      "new": "JumpToGenericMessageScreen(kScreenGameLoaded, \"FET_LG\", \"FES_LCE\");"
+    },
+    {
+      "name": "a load during a game does not restart it",
+      "old": "        if (!gameNotLoaded_) {\n            DoSettingsBeforeStartingAGame();\n        }",
+      "new": "        if (gameNotLoaded_) {\n            DoSettingsBeforeStartingAGame();\n        }"
+    },
+    {
+      "name": "the delete confirmation keeps row 0",
+      "old": "        SwitchToNewScreen(kScreenDeleteSuccess);\n        currentItem_ = 1;",
+      "new": "        SwitchToNewScreen(kScreenDeleteSuccess);"
+    },
+    {
+      "name": "the generic message's OK target",
+      "old": "        screens_[currentScreen_].items[1].target = kScreenStartGame;",
+      "new": "        screens_[currentScreen_].items[1].target = kScreenMainMenu;"
+    },
+    {
+      "name": "a corrupted slot can be loaded",
+      "old": "                if (state != kSlotFree && state != kSlotCorrupted) {",
+      "new": "                if (state != kSlotFree) {"
+    },
+    {
+      "name": "the selected slot is off by one",
+      "old": "            selectedSaveGame_ = static_cast<std::int8_t>(currentItem_ - 1);\n            const std::int32_t state",
+      "new": "            selectedSaveGame_ = static_cast<std::int8_t>(currentItem_);\n            const std::int32_t state"
+    },
+    {
+      "name": "the first screen is the pause menu before a game",
+      "old": "        currentScreen_ = gameNotLoaded_ ? kScreenMainMenu : kScreenPause;",
+      "new": "        currentScreen_ = kScreenPause;"
+    },
+    {
+      "name": "the start-up request does not force the menu open",
+      "old": "        if (startUpRequested_) {\n            menuActive_ = true;\n        }",
+      "new": "        if (false) {\n            menuActive_ = true;\n        }"
+    },
+    {
+      "name": "the save menu ignores the cheat warning",
+      "old": "        if (hasPlayerCheated_) {\n            startUpRequested_ = false;",
+      "new": "        if (false) {\n            startUpRequested_ = false;"
+    },
+    {
+      "name": "an empty slot does not give the error sound",
+      "old": "            const bool refused = !onlySaveMenu_ && IsSlot(type) && slots_[currentItem_ - 1].state != kSlotFilled;",
+      "new": "            const bool refused = !onlySaveMenu_ && IsSlot(type) && false;"
+    },
+    {
+      "name": "the month text is not repeated",
+      "old": "                      haveMonth ? month.c_str() : \"(null)\"",
+      "new": "                      monthNumber >= 1 && monthNumber <= 12 ? month.c_str() : \"(null)\""
+    },
+    {
+      "name": "the name is cut at 25",
+      "old": "                name[24] = 0;",
+      "new": "                name[25] = 0;"
+    },
+    {
+      "name": "the corrupted slot number starts at 0",
+      "old": "            out.name = InsertNumberInString(text.Get(\"FEC_SLC\"), slot + 1);",
+      "new": "            out.name = InsertNumberInString(text.Get(\"FEC_SLC\"), slot);"
+    }
+  ]
+}

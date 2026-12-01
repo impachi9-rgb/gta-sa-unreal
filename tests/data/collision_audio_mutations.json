@@ -1,0 +1,165 @@
+{
+  "file": "Source/SaGameCore/Private/AudioCollision.cpp",
+  "mutations": [
+    {
+      "name": "gate: 300 entries not checked",
+      "old": "    if (s.numActive == static_cast<std::int32_t>(AudioCollisionState::kEntries)) {\n        return;\n    }",
+      "new": "    if (false) {\n        return;\n    }"
+    },
+    {
+      "name": "relVelSq zero passes",
+      "old": "    if (r.relVelSq <= 0.0f) {",
+      "new": "    if (r.relVelSq < 0.0f) {"
+    },
+    {
+      "name": "B's turn sees A's old surface",
+      "old": "    surfaceB = SurfaceToUse(r.b, r.a, surfaceB, surfaceA, r, models, sink);",
+      "new": "    surfaceB = SurfaceToUse(r.b, r.a, surfaceB, r.surfaceA, r, models, sink);"
+    },
+    {
+      "name": "normal limit 0.5",
+      "old": "constexpr float kNormalUpLimit = 0.6f;",
+      "new": "constexpr float kNormalUpLimit = 0.5f;"
+    },
+    {
+      "name": "friction sparks test inverted",
+      "old": "            if (sink.FrictionEffect(otherSurface) != 1) { // FRICTION_EFFECT_SPARKS",
+      "new": "            if (sink.FrictionEffect(otherSurface) == 1) { // FRICTION_EFFECT_SPARKS"
+    },
+    {
+      "name": "BMX on building gets rubber",
+      "old": "            if (self.bmx) {\n                return kSurfaceBmx;\n            }\n            if (sink",
+      "new": "            if (false) {\n                return kSurfaceBmx;\n            }\n            if (sink"
+    },
+    {
+      "name": "model indices sign-extended",
+      "old": "        const auto mi = [](std::int16_t v) { return static_cast<std::int32_t>(static_cast<std::uint16_t>(v)); };",
+      "new": "        const auto mi = [](std::int16_t v) { return static_cast<std::int32_t>(v); };"
+    },
+    {
+      "name": "pool ball flag inverted",
+      "old": "        if (physical && self.physicalFlag80) {",
+      "new": "        if (physical && !self.physicalFlag80) {"
+    },
+    {
+      "name": "status: first match instead of last",
+      "old": "            status = e.status;\n            if (status",
+      "new": "            if (status == 0) status = e.status;\n            if (status"
+    },
+    {
+      "name": "one-shot hit then plays one-shot again",
+      "old": "    case AudioCollisionState::kOneShot:\n        // Hit again while its hit still plays: the scrape starts.\n        PlayLoopingCollisionSound(s, sink, r.a, r.b, surfaceA, surfaceB, r.position, false);",
+      "new": "    case AudioCollisionState::kOneShot:\n        PlayOneShotCollisionSound(s, sink, r.a.handle, r.b.handle, surfaceA, surfaceB, r.impulse, r.position);"
+    },
+    {
+      "name": "forced loop update not forced",
+      "old": "            KeepLooping(s, sink, index, r, true);",
+      "new": "            KeepLooping(s, sink, index, r, false);"
+    },
+    {
+      "name": "impulse factor of own surface",
+      "old": "        float x = static_cast<float>(kLookup[other].impulseFactor) * impulse;",
+      "new": "        float x = static_cast<float>(kLookup[surface].impulseFactor) * impulse;"
+    },
+    {
+      "name": "BMX on ped factor not applied",
+      "old": "            x = x * kBmxOnPed;",
+      "new": "            x = x * 1.0f;"
+    },
+    {
+      "name": "volume offset 2 dB",
+      "old": "constexpr float kVolumeOffset = 3.0f;",
+      "new": "constexpr float kVolumeOffset = 2.0f;"
+    },
+    {
+      "name": "start past max not limited",
+      "old": "        if (start16 > maxStart) {",
+      "new": "        if (start16 > 100) {"
+    },
+    {
+      "name": "one-shot variance 0.02 as double",
+      "old": "constexpr float kOneShotVariance = std::bit_cast<float>(0x3CA3D70Au); // 0.02",
+      "new": "constexpr float kOneShotVariance = 0.02000001f;"
+    },
+    {
+      "name": "history written only on success",
+      "old": "        s.soundIdHistory[surface] = soundId;\n        if (sound != 0) {",
+      "new": "        if (sound != 0) {\n            s.soundIdHistory[surface] = soundId;"
+    },
+    {
+      "name": "one-shot list entry entities not swapped",
+      "old": "        const std::uint64_t first = turn == 0 ? a : b;",
+      "new": "        const std::uint64_t first = a;"
+    },
+    {
+      "name": "pool ball impulse not kept",
+      "old": "            impulse = impulse * kPoolBallImpulse; // kept for the other turn",
+      "new": "            impulse = impulse * 1.0f;"
+    },
+    {
+      "name": "loop start cap 1.0",
+      "old": "        const float capped = x < kLoopStartCap ? x : kLoopStartCap;",
+      "new": "        const float capped = x < 1.0f ? x : 1.0f;"
+    },
+    {
+      "name": "loop start not square-rooted",
+      "old": "        x = std::sqrt(x);\n",
+      "new": "        \n"
+    },
+    {
+      "name": "forced loop factor missing",
+      "old": "        s = s * kForcedLoop;",
+      "new": "        s = s * 1.0f;"
+    },
+    {
+      "name": "volume ratio 1.25",
+      "old": "constexpr float kVolumeRatio = std::bit_cast<float>(0x3FAAAAABu);   // 0x85F09C, 4/3",
+      "new": "constexpr float kVolumeRatio = 1.25f;"
+    },
+    {
+      "name": "min loop speed 0.7",
+      "old": "constexpr float kMinLoopSpeed = 0.75f;",
+      "new": "constexpr float kMinLoopSpeed = 0.7f;"
+    },
+    {
+      "name": "sound choice: water before grass",
+      "old": "    if (sink.IsAudioGrass(surfaceA) || sink.IsAudioGrass(surfaceB)) {\n        soundId = 0;\n    } else if (sink.IsAudioWater(surfaceA) || sink.IsAudioWater(surfaceB)) {\n        soundId = 3;",
+      "new": "    if (sink.IsAudioWater(surfaceA) || sink.IsAudioWater(surfaceB)) {\n        soundId = 3;\n    } else if (sink.IsAudioGrass(surfaceA) || sink.IsAudioGrass(surfaceB)) {\n        soundId = 0;"
+    },
+    {
+      "name": "speed step 0.2",
+      "old": "constexpr float kSpeedStep = std::bit_cast<float>(0x3DCCCCCDu);     // 0x858B1C, 0.1",
+      "new": "constexpr float kSpeedStep = 0.2f;"
+    },
+    {
+      "name": "update car-car sums x first",
+      "old": "        magnitude = FasterLength(Minus(a.moveSpeed, b.moveSpeed), Minus(a.turnSpeed, b.turnSpeed), update);",
+      "new": "        magnitude = FasterLength(Minus(a.moveSpeed, b.moveSpeed), Minus(a.turnSpeed, b.turnSpeed), update && false);"
+    },
+    {
+      "name": "own speed of ped pair",
+      "old": "    } else if ((surfaceA == kSurfaceCar && surfaceB != kSurfacePed) ||\n               (surfaceB == kSurfaceCar && surfaceA != kSurfacePed)) {",
+      "new": "    } else if (surfaceA == kSurfaceCar || surfaceB == kSurfaceCar) {"
+    },
+    {
+      "name": "loop life 120 ms",
+      "old": "constexpr std::uint32_t kLoopLifeMs = 100;",
+      "new": "constexpr std::uint32_t kLoopLifeMs = 120;"
+    },
+    {
+      "name": "service stops at time > stop",
+      "old": "        if (e.status != AudioCollisionState::kLooping || time < e.loopStopTimeMs) {",
+      "new": "        if (e.status != AudioCollisionState::kLooping || time <= e.loopStopTimeMs) {"
+    },
+    {
+      "name": "ended sound kept in the list",
+      "old": "    if (position != -1) {\n        return;\n    }\n    for",
+      "new": "    if (position != -2) {\n        return;\n    }\n    for"
+    },
+    {
+      "name": "zero speed not skipped at loop start",
+      "old": "if (LoopingSpeed(a, b, surfaceA, surfaceB, false, magnitude) && magnitude != 0.0f) {",
+      "new": "if (LoopingSpeed(a, b, surfaceA, surfaceB, false, magnitude)) {"
+    }
+  ]
+}

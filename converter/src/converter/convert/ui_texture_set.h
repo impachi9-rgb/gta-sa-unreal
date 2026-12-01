@@ -1,0 +1,28 @@
+#pragma once
+
+#include "converter/convert/texture_library.h"
+#include "converter/convert/ui_sources.h"
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace convert {
+
+struct TextureSetConversion {
+    std::filesystem::path directory;
+    size_t textures = 0;
+    // Textures of the dictionary that the folder does not carry, and why.
+    std::vector<std::string> notes;
+};
+
+// Writes the dictionary as <outDir>/content/<folder>: one PNG per
+// texture named like it, an asset.json of type textureSet with the vanilla
+// dictionary's path and the settings a PNG cannot carry (format.md 13.4),
+// and each DXT raster as a DDS beside its PNG (format.md 13.1).
+// Earlier PNG files of the folder are removed first.
+bool WriteTextureSet(const TextureSetSource& source, const TextureDictionary& dictionary,
+                     const std::filesystem::path& outDir, TextureSetConversion& result,
+                     std::string& error);
+
+}

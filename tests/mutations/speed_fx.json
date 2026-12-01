@@ -1,0 +1,7 @@
+{"file": "Source/SaGameCore/Private/SpeedFx.cpp",
+ "mutations": [
+  {"name": "the bottom left's v takes the v jitter", "old": "p.uv[5] = (v2 + h) - ju1;", "new": "p.uv[5] = (v2 + h) - jv1;"},
+  {"name": "the one-sided views keep the full shift", "old": "        shift = shift / 2;\n", "new": ""},
+  {"name": "the threshold test is <", "old": "if (kSteps[i].speed <= speed) {", "new": "if (kSteps[i].speed < speed) {"},
+  {"name": "the shift factor 0.003", "old": "const float du = u2 * s * Bits(0x3B23D70A); // 0.0025", "new": "const float du = u2 * s * 0.003f;"}
+ ]}
