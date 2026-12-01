@@ -51,8 +51,9 @@ Where things are:
 - Reading the executable: the MCP server `sa-exe` (`tools/exe_mcp.py`, a Ghidra analysis)
   decompiles a function by address or name, lists references to it, disassembles and reads
   constants; structures are typed from plugin-sdk. `port_status` lists a function's callees and
-  where the port already cites each. Without MCP: `tools/exe_mcp.py --call decompile 0x540390`,
-  `tools/exe_names.py --find Name`, `tools/port_coverage.py --missing CClass`; with Capstone only,
+  where the port already cites each. Without MCP but with its Ghidra data (`SA_TOOLS_DIR`):
+  `tools/exe_mcp.py --call decompile 0x540390`, `tools/exe_names.py --find Name`,
+  `tools/port_coverage.py --missing CClass`. With Capstone only (the quick path),
   `tools/exe_disasm.py <gta_sa.exe> 0x540390`.
 - `Content/` is not in Git. It exists only after step 0 (`tools\setup_content.ps1`) in a main
   checkout; the editor scripts `tools/ue_*.py` change its assets in place. A git worktree has no
@@ -85,7 +86,9 @@ arithmetic stay exactly as in the executable (`std::int32_t`, `float`), never
    fixture; `tests/<feature>_comparison.cpp` runs the port on the same cases and
    compares bit for bit. The path comes from a CMake cache option
    `SA_<FEATURE>_EXE`; with an empty path the test is skipped. Follow an existing
-   pair (`use_gun`, `fight`, `pickups`) and register the script with
+   set (`money`: script, `tests/money_comparison.cpp`, `cmake/Money.cmake`; for
+   bigger state, `pickups` with `tests/pickups_behavior.cpp`), set the x87 control
+   word to `0x7F` as the game runs it, and register the script with
    `sa_add_oracle` (cmake/Oracles.cmake): the fixture is a build step, never a
    configure step. Break the port on purpose in a few places and confirm the
    oracle notices; say in the report how many of those it caught.
