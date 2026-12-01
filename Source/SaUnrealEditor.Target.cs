@@ -8,6 +8,7 @@ public class SaUnrealEditorTarget : TargetRules
         DefaultBuildSettings = BuildSettingsVersion.V7;
         IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
         ExtraModuleNames.Add("SaUnreal");
+        SaVendorPlugins.Enable(this, Target); // SaUnreal.Target.cs
     }
 }
 
