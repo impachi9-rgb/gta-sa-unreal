@@ -1329,6 +1329,16 @@ add_test(NAME script_car_commands_behavior COMMAND script_car_commands_behavior)
 add_executable(vehicle_recording_comparison tests/vehicle_recording_comparison.cpp)
 target_link_libraries(vehicle_recording_comparison PRIVATE SaGameCore)
 add_test(NAME vehicle_recording_behavior COMMAND vehicle_recording_comparison)
+set(SA_VEHICLE_RECORDING_QUERY_EXE "" CACHE FILEPATH "Reviewed local gta_sa.exe for the recording status query")
+if(SA_VEHICLE_RECORDING_QUERY_EXE)
+    set(vehicle_recording_query_fixture "${CMAKE_CURRENT_BINARY_DIR}/vehicle_recording_query_oracle.txt")
+    sa_add_oracle(vehicle_recording_query SCRIPT tools/prepare_vehicle_recording_oracle.py
+        OUTPUT "${vehicle_recording_query_fixture}"
+        ARGS --query-only "${SA_VEHICLE_RECORDING_QUERY_EXE}" "${vehicle_recording_query_fixture}"
+        DEPENDS "${SA_VEHICLE_RECORDING_QUERY_EXE}" FOR vehicle_recording_comparison)
+    add_test(NAME vehicle_recording_query_executable_comparison
+        COMMAND vehicle_recording_comparison --query-fixture "${vehicle_recording_query_fixture}")
+endif()
 set(SA_VEHICLE_RECORDING_EXE "" CACHE FILEPATH "Reviewed local gta_sa.exe for vehicle recording comparisons")
 set(SA_VEHICLE_RECORDING_CONTENT "" CACHE PATH "Local converted content directory (recordings/carrecNNN.rrr)")
 if(SA_VEHICLE_RECORDING_EXE AND SA_VEHICLE_RECORDING_CONTENT)

@@ -258,6 +258,7 @@ void VehicleRecording::SetPlaybackSpeed(VehicleRecordingCar* car, float speed) {
 }
 
 bool VehicleRecording::IsPlaybackGoingOnForCar(const VehicleRecordingCar* car) const {
+    // 0x4594C0: checked on synthetic playback slots by the recording query oracle.
     return FindVehicleRecordingIndex(car) != -1;
 }
 

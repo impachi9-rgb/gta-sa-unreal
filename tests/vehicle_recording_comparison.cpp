@@ -1,6 +1,7 @@
 #include "VehicleRecording.h"
 #include "VehicleRecordingScript.h"
 
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -51,6 +52,49 @@ sa::VehicleRecordingFrame Frame(std::uint32_t time, float x) {
     f.steer = -10;
     f.position = {x, 0.f, 0.f};
     return f;
+}
+
+void QueryChecks(const char* fixture) {
+    std::ifstream in(fixture);
+    if (!in) {
+        Check(false, std::string("cannot read query fixture ") + fixture);
+        return;
+    }
+    sa::VehicleRecording rec;
+    rec.Init();
+    std::array<sa::VehiclePhysicsState, sa::VehicleRecording::kPlaybacks> physics{};
+    std::array<sa::VehicleRecordingCar, sa::VehicleRecording::kPlaybacks> cars{};
+    sa::VehicleRecordingCar unrelated;
+    unrelated.recordingId = 0;
+    int compared = 0;
+    auto compare = [&](const char* name, const sa::VehicleRecordingCar* car) {
+        std::string label;
+        int expected = -1;
+        if (!(in >> label >> expected) || label != name || (expected != 0 && expected != 1)) {
+            Check(false, std::string("invalid or missing query fixture row: ") + name);
+            return;
+        }
+        Check(rec.IsPlaybackGoingOnForCar(car) == (expected == 1), std::string("is playback going on: ") + name);
+        ++compared;
+    };
+
+    compare("empty", &cars.front());
+    const int recording = rec.RegisterRecordingFile("carrec1");
+    rec.Load(recording, FrameBytes({Frame(0, 0.f), Frame(100, 1.f)}));
+    for (std::size_t slot = 0; slot < cars.size(); ++slot) {
+        cars[slot].physics = &physics[slot];
+        rec.StartPlaybackRecordedCar(&cars[slot], 1, false, false);
+    }
+    compare("active-first", &cars.front());
+    compare("unrelated", &unrelated);
+    rec.PausePlaybackRecordedCar(&cars.back());
+    compare("paused-last", &cars.back());
+    rec.StopPlaybackRecordedCar(&cars.front());
+    compare("stopped-first", &cars.front());
+
+    std::string extra;
+    Check(!(in >> extra), "unexpected extra query fixture data");
+    std::cout << "vehicle recording query fixture: " << compared << " cases\n";
 }
 
 void BehaviorChecks() {
@@ -250,9 +294,13 @@ void FixtureChecks(const std::string& fixture) {
 }
 
 int main(int argc, char** argv) {
-    BehaviorChecks();
-    if (argc > 1) {
-        FixtureChecks(argv[1]);
+    if (argc == 3 && std::strcmp(argv[1], "--query-fixture") == 0) {
+        QueryChecks(argv[2]);
+    } else {
+        BehaviorChecks();
+        if (argc > 1) {
+            FixtureChecks(argv[1]);
+        }
     }
     if (failures == 0) {
         std::cout << "vehicle_recording passed\n";
