@@ -86,6 +86,8 @@ struct SA_CORE_API Pickup {
     std::uint8_t flags{};              // +0x1D
 
     Vector3 Position() const; // GetPosn (0x4549A0)
+    // SetPosn (0x454960): each coordinate times 8, _ftol, the low 16 bits.
+    void SetPosn(float x, float y, float z);
 };
 
 // What the pickup code writes into the CObject it creates for a pickup (+0x04 m_pObject).
@@ -298,6 +300,12 @@ public:
                              std::vector<PickupEvent>& events);               // 0x456D30
     void RemoveUnnecessaryPickups(const Vector3& centre, float radius, std::vector<PickupEvent>& events); // 0x4563A0
     void RemovePickupObjects();                                // 0x455470
+    // CPickup::GetRidOfObjects (0x454CF0) of one slot: the object leaves the world and is
+    // deleted; the Visible flag stays. True when there was an object.
+    bool GetRidOfObjects(int index);
+    // CPickup::ProcessGunShot (0x4588B0) of one slot for a shot from start to end: a pickup
+    // object within 4 m of the line explodes like a mine and the pickup is removed. True on a hit.
+    bool ProcessGunShot(int index, const Vector3& start, const Vector3& end, std::vector<PickupEvent>& events);
     bool TestForPickupsInBubble(const Vector3& centre, float radius) const;   // 0x456450
     // CreatePickupCoorsCloseToCoors (0x458A80): a free spot 1.5 m around near, on the ground,
     // not within 2 m of the player (playerCoors, CWorld::FindPlayerCoors(-1)) for the first 17

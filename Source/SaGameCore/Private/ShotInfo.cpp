@@ -36,6 +36,7 @@ std::int32_t AreaShotWorld::SprayPaintWorld(const Vector3&, Vector3&, float) { r
 void AreaShotWorld::FrontendAudio(std::int32_t) {}
 bool AreaShotWorld::TryToStartCreepingFire(const Vector3&) { return false; }
 
+// CShotInfo::Shutdown (0x739C20) is a bare RET: the pool has nothing to free.
 // 0x739B60: every shot gets type 22, nothing else, radius 1; the spread table runs from -0.05 by
 // 0.005 (each sum rounded to float).
 void ShotInfos::Initialise() {
@@ -298,6 +299,18 @@ bool FireManager::ExtinguishPointWithWater(const Vector3& point, float radius, f
         any = true;
     }
     return any;
+}
+
+// 0x739DE0: the zero vector is written first; index is a byte the executable scales by 0x2C
+// without a bound, so an index past the hundred shots reads whatever follows the pool there. Its
+// callers pass a pool index; the port answers false past the pool instead of reading on.
+bool ShotInfos::GetFlameThrowerShotPosn(std::uint8_t index, Vector3& position) const {
+    position = Vector3{0.0f, 0.0f, 0.0f};
+    if (index >= shots.size()) { return false; }
+    const ShotInfo& shot = shots[index];
+    if (!shot.exist || shot.weaponType != 37) { return false; }
+    position = shot.startPosition;
+    return true;
 }
 
 } // namespace sa

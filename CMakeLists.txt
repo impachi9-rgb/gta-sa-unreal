@@ -1079,6 +1079,7 @@ include(cmake/Weapons.cmake)
 
 # Pickups: CPickups and CPickup. cmake/Pickups.cmake.
 include(cmake/Pickups.cmake)
+include(cmake/PickupShot.cmake)
 include(cmake/Shops.cmake)
 # Garages: CGarages and CGarage. cmake/Garages.cmake.
 include(cmake/Garages.cmake)

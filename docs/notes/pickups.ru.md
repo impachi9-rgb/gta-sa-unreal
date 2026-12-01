@@ -20,7 +20,10 @@
 | `CPickup::Update` | 0x457410 | `UpdatePickup` |
 | `CPickup::GiveUsAPickUpObject` (состояние объекта) | 0x4567E0 | `GiveUsAPickUpObject`, `PickupObject` |
 | `CPickup::PickUpShouldBeInvisible`, `IsVisible` | 0x454D20, 0x454C70 | одноимённые |
-| `CPickup::Remove`, `GetRidOfObjects` | 0x4556C0, 0x454CF0 | `Remove` |
+| `CPickup::Remove` | 0x4556C0 | `Remove` |
+| `CPickup::GetRidOfObjects` | 0x454CF0 | `GetRidOfObjects` (флаг видимости не трогает, в отличие от `RemovePickupObjects`) |
+| `CPickup::SetPosn` | 0x454960 | `Pickup::SetPosn` (×8, `_ftol`, младшие 16 бит; им пишет и `GenerateNewOne`) |
+| `CPickup::ProcessGunShot` | 0x4588B0 (0x1562550) | `ProcessGunShot` |
 | `CPickup::ExtractAmmoFromPickup` | 0x454BE0 (0x156DB40) | `ExtractAmmoFromPickup` |
 | `CPickups::GivePlayerGoodiesWithPickUpMI` | 0x4564F0 | одноимённая |
 | `RemovePickUp`, `IsPickUpPickedUp`, `AddToCollectedPickupsArray` | 0x4573D0, 0x454B40, 0x455240 | одноимённые |
@@ -83,9 +86,23 @@
   Счётчик ссылок после 0xFFFD возвращается к 1.
 - `TestForPickupsInBubble` проверяет и свободные слоты.
 
+## Выстрел по пикапу: `CPickup::ProcessGunShot` (0x4588B0)
+
+По адресу 0x4588B0 — `jmp 0x1562550`; тело — в секции защиты от копирования. Логика:
+`CColLine(начало, конец)` (0x40EF50) против `CColSphere` радиуса 4.0 вокруг позиции объекта
+пикапа (матрица, без неё — `m_placement`), `CCollision::TestLineSphere` (0x417470). При попадании
+— `CExplosion::AddExplosion(nullptr, nullptr, 8 /* мина */, позиция объекта, 0, true, -1.0, false)`
+(0x736A50) и `CPickup::Remove` (0x4556C0); без объекта ничего. Два последних аргумента взрыва
+собраны защитой: `-1.0` — `ADC` двух слов (0x1560490 + 0x682CB3 + перенос = 0xBF800000),
+`false` — результат её помощника 0xCB73E0 (вызов по указателю 0x1422EA0 → 0x1166B30, плюс
+0x28, если поднят флаг трассировки). Порт отдаёт тот же взрыв, что и мина в `CPickup::Update`:
+событие `PickupEventKind::Explosion` в позиции объекта, затем `Remove`.
+
 ## Отклонения порта (явные)
 
 - Хэндл с индексом ≥ 620 — «не пикап» (exe читает память за пулом).
+- `CShotInfo::GetFlameThrowerShotPosn` с индексом ≥ 100 — `false` (exe берёт байт индекса без
+  проверки и читает за пулом выстрелов); вызывающие передают индекс пула.
 - `WeaponForModel` для модели вне таблицы моделей и для не-оружейной модели — 0 (exe читает
   `ms_modelInfoPtrs` по любому индексу).
 - Слот оружия вне 0..12 (тип без строки в weapon.dat): правила оружия пропускаются (exe читает
@@ -100,8 +117,8 @@
 - Не перенесены: `CPickups::DoPickUpEffects` как функция ядра (вращение и масштаб — в хосте,
   см. ниже; текст цены над недвижимостью `RenderPickUpText`, корона пикапа-камеры — нет),
   `DoCollectableEffects`, `DoMineEffects`, `DoMoneyEffects` (видимость снимков и
-  `PictureTaken` — см. `snapshots.ru.md`), `ProcessGunShot` / `DetonateMinesHitByGunShot`,
-  `CreatePickupCoorsCloseToCoors`, `Save` / `Load` (сохранений нет), слот объекта ≥ 0 в
+  `PictureTaken` — см. `snapshots.ru.md`), `DetonateMinesHitByGunShot` (вызывает
+  `ProcessGunShot` для мин; сам `ProcessGunShot` перенесён, см. ниже), `Save` / `Load` (сохранений нет), слот объекта ≥ 0 в
   `GiveUsAPickUpObject` (нужен только загрузке сохранения).
 
 ## Скрипты
@@ -181,6 +198,20 @@ ctest --test-dir build/headless -C Release -R pickups --output-on-failure
   деньги и их исчезновение, броня через `CPickups::Update` и `IsPickUpPickedUp`, взятка.
 - Оракул не покрывает: модели с id ≥ 20000 и −1 (exe читает мимо таблицы моделей), второго
   игрока, реальные `GetWaterLevel` / `IsSphereTouchingVehicle` (их ответы — входы сцены).
+
+- `pickup_shot_executable_comparison` (`SA_PICKUP_SHOT_EXE`, только `gta_sa.exe`, без
+  контента): `tools/prepare_pickup_shot_oracle.py` исполняет в Unicorn `CPickup::SetPosn`
+  (6000 троек: обычные, большие, ±0, бесконечности, NaN, случайные биты), `GetRidOfObjects`
+  (с объектом и без, с разными флагами пикапа, включая бит видимости 0x08; `CWorld::Remove` и деструктор — заглушки со
+  счётчиком), `ProcessGunShot` (4000 линий около объекта с матрицей и без, касательные к сфере
+  4 м, линия-точка; `AddExplosion` и `Remove` — заглушки, записываются все 10 аргументов
+  взрыва) и `CShotInfo::GetFlameThrowerShotPosn` (40 пулов × 100 индексов, мусор в старших
+  байтах аргумента). В помощнике защиты 0xCB73E0 оракул перешагивает `PUSH SS / POP SS`
+  (проверка флага трассировки, Unicorn её не исполняет): в обычном запуске флаг сброшен.
+  Результат: **14 010 случаев, 0 расхождений** (982 попадания выстрелом). Намеренные поломки
+  порта: **8 из 8** пойманы (округление вместо `_ftol` и 15 бит в `SetPosn`, сброс флага
+  видимости в `GetRidOfObjects`, радиус 4.05 и пропуск `Remove` в `ProcessGunShot`, тип 41,
+  пропуск обнуления и проверки `exist` в `GetFlameThrowerShotPosn`).
 
 ## Баг 148: серая коробка вокруг кастета
 
