@@ -38,7 +38,6 @@ code { font: 0.88em var(--mono); background: var(--surface2); border: 1px solid 
 /* Top bar */
 .top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--rule); }
 .top .wrap { display: flex; align-items: center; gap: 16px; height: 56px; }
-.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 400 22px/1 var(--display); letter-spacing: .02em; white-space: nowrap; }
 .top nav { display: flex; gap: 18px; margin-left: 12px; font: 500 14px var(--head); text-transform: uppercase; letter-spacing: .06em; }
 .top nav a { color: var(--muted); text-decoration: none; }
 .top nav a:hover { color: var(--ink); }
@@ -52,9 +51,11 @@ code { font: 0.88em var(--mono); background: var(--surface2); border: 1px solid 
 .hero { position: relative; }
   -webkit-text-stroke: clamp(4px, .9vw, 10px) #100816; paint-order: stroke fill; text-shadow: clamp(4px, .8vw, 9px) clamp(5px, .9vw, 10px) 0 rgba(16,8,22,.55); }
 
-.lead-card { position: relative; margin-top: 28px; background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow); padding: clamp(20px, 3.4vw, 36px); display: grid; gap: 26px; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
+.lead-card { position: relative; margin-top: 40px; background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow); padding: clamp(20px, 3.4vw, 36px); display: grid; gap: 26px; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
 @media (max-width: 860px) { .lead-card { grid-template-columns: minmax(0, 1fr); margin-top: 16px; } }
 h1 { font: 700 clamp(28px, 4.2vw, 44px)/1.08 var(--head); margin: 0 0 14px; text-wrap: balance; letter-spacing: -.005em; }
+h1.name { font: 400 clamp(56px, 9vw, 112px)/.92 var(--display); margin: 0 0 12px; letter-spacing: .01em; }
+.subtitle { font: 600 clamp(20px, 2.6vw, 28px)/1.2 var(--head); margin: 0 0 14px; text-wrap: balance; color: var(--ink); }
 .lead { color: var(--muted); margin: 0; max-width: 60ch; }
 .ctas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
 .btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 16px; border-radius: 10px; font: 600 14px var(--head); letter-spacing: .05em; text-transform: uppercase; text-decoration: none; border: 1px solid var(--rule); color: var(--ink); background: var(--surface2); }
@@ -174,9 +175,6 @@ footer p { margin: 0; max-width: 90ch; }
 <body>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="#top" aria-label="SA-Unreal">
-      SA-UNREAL
-    </a>
     <nav aria-label="Sections">
       <a href="#coverage" data-t="navCoverage"></a><a href="#missions" data-t="navMissions"></a><a href="#live" data-t="navLive"></a><a href="#join" data-t="navJoin"></a><a href="#method" data-t="navMethod"></a>
     </nav>
@@ -193,7 +191,8 @@ footer p { margin: 0; max-width: 90ch; }
     <div class="wrap">
       <div class="lead-card">
         <div>
-          <h1 data-t="heroTitle"></h1>
+          <h1 class="name">SA-Unreal</h1>
+          <p class="subtitle" data-t="heroTitle"></p>
           <p class="lead" data-t="heroLead"></p>
           <div class="ctas">
             <a class="btn primary" href="#join"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span data-t="ctaStart"></span></a>
@@ -309,8 +308,8 @@ const T = {
     locale: "en-US",
     navCoverage: "Coverage", navMissions: "Missions", navLive: "Live", navJoin: "Contribute", navMethod: "Method",
     tagline: "San Andreas on Unreal Engine 5",
-    heroTitle: "San Andreas, rebuilt function by function.",
-    heroLead: "SA-Unreal ports GTA San Andreas to Unreal Engine 5 straight from the original executable. Each piece of gameplay is read in gta_sa.exe, rewritten in portable C++, and proven against the original by running both on the same inputs, bit for bit. You bring your own copy of the game: the project ships no game assets.",
+    heroTitle: "GTA San Andreas on Unreal Engine 5, ported from gta_sa.exe function by function.",
+    heroLead: "Each piece of gameplay is read in gta_sa.exe, rewritten in portable C++ and proven against the original by running both on the same inputs, bit for bit. You bring your own copy of the game: the project ships no game assets.",
     ctaStart: "Start contributing", ctaGithub: "Code on GitHub", ctaDiscord: "Discord",
     gaugeWhat: "of the game functions in gta_sa.exe are ported",
     gaugeSub: "{cited} of {total} functions", delta: "+{n} since {date}",
@@ -378,8 +377,8 @@ const T = {
     locale: "ru-RU",
     navCoverage: "Покрытие", navMissions: "Миссии", navLive: "GitHub", navJoin: "Участвовать", navMethod: "Методика",
     tagline: "San Andreas на Unreal Engine 5",
-    heroTitle: "San Andreas, пересобранный функция за функцией.",
-    heroLead: "SA-Unreal переносит GTA San Andreas на Unreal Engine 5 прямо из оригинального исполняемого файла. Каждый кусок геймплея читается в gta_sa.exe, переписывается на переносимом C++ и сверяется с оригиналом: оба запускаются на одних входах и обязаны совпасть бит в бит. Игру вы приносите свою: проект не распространяет ресурсы игры.",
+    heroTitle: "GTA San Andreas на Unreal Engine 5, перенесённая из gta_sa.exe функция за функцией.",
+    heroLead: "Каждый кусок геймплея читается в gta_sa.exe, переписывается на переносимом C++ и сверяется с оригиналом: обе версии запускаются на одних входах и обязаны совпасть бит в бит. Игру вы приносите свою: проект не распространяет файлы игры.",
     ctaStart: "Как помочь", ctaGithub: "Код на GitHub", ctaDiscord: "Discord",
     gaugeWhat: "игровых функций gta_sa.exe перенесено",
     gaugeSub: "{cited} из {total} функций", delta: "+{n} с {date}",
@@ -447,8 +446,8 @@ const T = {
     locale: "pt-BR",
     navCoverage: "Cobertura", navMissions: "Missões", navLive: "GitHub", navJoin: "Contribuir", navMethod: "Método",
     tagline: "San Andreas na Unreal Engine 5",
-    heroTitle: "San Andreas, reconstruído função por função.",
-    heroLead: "O SA-Unreal porta o GTA San Andreas para a Unreal Engine 5 direto do executável original. Cada parte da jogabilidade é lida no gta_sa.exe, reescrita em C++ portável e comparada com o original rodando os dois com as mesmas entradas, bit a bit. Você usa a sua própria cópia do jogo: o projeto não distribui nenhum recurso do jogo.",
+    heroTitle: "GTA San Andreas na Unreal Engine 5, portado do gta_sa.exe função por função.",
+    heroLead: "Cada parte da jogabilidade é lida no gta_sa.exe, reescrita em C++ portável e comparada com o original rodando os dois com as mesmas entradas, bit a bit. Você usa a sua própria cópia do jogo: o projeto não distribui nenhum arquivo do jogo.",
     ctaStart: "Como contribuir", ctaGithub: "Código no GitHub", ctaDiscord: "Discord",
     gaugeWhat: "das funções de jogo do gta_sa.exe já portadas",
     gaugeSub: "{cited} de {total} funções", delta: "+{n} desde {date}",
