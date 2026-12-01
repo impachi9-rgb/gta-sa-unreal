@@ -949,7 +949,7 @@ own procedural meshes), `-SaFadeRenderState` (a fade change rebuilds the instanc
 component's render state), `-SaPlantsProceduralMesh` (the grass is a procedural mesh recreated
 whenever the step's plant list changes, as before bug 152), and `-SaFadeDither` (fading world models keep their
 material, which dithers the fade, instead of drawing alpha-blended; models with an alpha-tested material still
-fade blended, since their test would cut the faded alpha off). A world instance the renderer leaves out of
+fade blended, since their test would cut the faded alpha off) — `toolsade_dither_bench.ps1` measures it against the blend (ADR 0152). A world instance the renderer leaves out of
 its lists keeps its place in the component with a zero scale, so no pass draws it (bugs 79, 87,
 93); `-SaHiddenInstancesKeepScale` keeps the old way, where only the fade mask hid it and the depth
 prepass still wrote its depth. The `-SaCaptureBurst` log lines also list the entities drawn
