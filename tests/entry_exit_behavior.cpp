@@ -6,6 +6,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <string>
 
 namespace {
 
@@ -286,7 +288,45 @@ void RewardShop() {
     }
 }
 
-int main() {
+int InitComparison(const char* fixture) {
+    int state = 0, depth = 0, burglary = 0, occupied = 0, capacity = 0;
+    std::ifstream in(fixture);
+    std::string extra;
+    if (!(in >> state >> depth >> burglary >> occupied >> capacity) || (in >> extra)) {
+        Check(false, "invalid entry-exit initialization fixture");
+        return 1;
+    }
+
+    sa::EntryExitManager manager;
+    manager.Init();
+    const auto marker = Line({100, 100, 0}, {150, 100, 0}, 3, "RESET");
+    manager.AddOne(marker);
+    const auto inputs = At({100, 100, 1});
+    manager.Update(inputs);
+    manager.Update(inputs);
+    manager.SetStack(1, {0, -1, -1, -1});
+    manager.burglaryHousesEnabled = true;
+    Check(manager.ExitEnterState() == 2, "set up an active transition before Init");
+
+    manager.Init();
+    Check(manager.ExitEnterState() == state, "Init resets transition state");
+    Check(manager.StackPosition() == depth, "Init resets stack depth");
+    Check(manager.burglaryHousesEnabled == (burglary != 0), "Init clears burglary access");
+    Check(static_cast<int>(manager.EntryExits().size()) == occupied, "Init empties the entry-exit pool");
+    for (int i = 0; i <= capacity; ++i) {
+        manager.AddOne(marker);
+    }
+    Check(static_cast<int>(manager.EntryExits().size()) == capacity, "Init restores the executable's pool capacity");
+    if (failures == 0) {
+        std::printf("entry-exit Init: 5 fields checked against the executable\n");
+    }
+    return failures == 0 ? 0 : 1;
+}
+
+int main(int argc, char** argv) {
+    if (argc == 2) {
+        return InitComparison(argv[1]);
+    }
     Pool();
     FarPair();
     NearPair();
