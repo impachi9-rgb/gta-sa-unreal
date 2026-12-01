@@ -69,11 +69,11 @@ void USaGraphicsScreenWidget::Build()
         Block->SetColorAndOpacity(FSlateColor(Colour));
         return Block;
     };
-    const auto NewBorder = [this](const FSlateBrush& Brush, const FMargin& Padding)
+    const auto NewBorder = [this](const FSlateBrush& Brush, const FMargin& Pad)
     {
         UBorder* Border = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
         Border->SetBrush(Brush);
-        Border->SetPadding(Padding);
+        Border->SetPadding(Pad);
         return Border;
     };
     const auto Line = [this](const FLinearColor& Colour, float Height)
@@ -226,11 +226,11 @@ void USaGraphicsScreenWidget::Show(const FSaGraphicsScreenView& View)
         Block->SetColorAndOpacity(FSlateColor(Colour));
         return Block;
     };
-    const auto Pill = [&](const FString& Label, bool bOn, bool bStrong, const FMargin& Padding)
+    const auto Pill = [&](const FString& Label, bool bOn, bool bStrong, const FMargin& Pad)
     {
         UBorder* Border = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
         Border->SetBrush(Rounded(bOn ? ColAccent : (bStrong ? ColButton : FLinearColor::Transparent), 6.f));
-        Border->SetPadding(Padding);
+        Border->SetPadding(Pad);
         Border->SetContent(NewText(Label, Font("Bold", 12), bOn ? ColDark : ColMuted));
         return Border;
     };
