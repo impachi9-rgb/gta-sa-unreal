@@ -28,7 +28,9 @@ Usage:
   python tools/sync_backlog.py --dry-run --offline     the plan as if the repository had no issues
   python tools/sync_backlog.py --dry-run --show KEY    also print the body of one planned issue
   python tools/sync_backlog.py --limit 20              apply: create at most 20 new issues
-  python tools/sync_backlog.py --bugs                  also import open bugs of docs/bugs.ru.md
+  python tools/sync_backlog.py --bugs --allow-russian-bugs
+                                                       also import open bugs of docs/bugs.ru.md; not for
+                                                       the public backlog yet (see main())
   --repo OWNER/NAME   (default sonochiwa/gta-sa-unreal)
 """
 from __future__ import annotations
@@ -949,11 +951,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--offline", action="store_true", help="do not read GitHub (implies --dry-run)")
     parser.add_argument("--limit", type=int, help="create at most N new issues")
     parser.add_argument("--bugs", action="store_true", help="also sync open bugs of docs/bugs.ru.md")
+    parser.add_argument("--allow-russian-bugs", action="store_true",
+                        help="needed with --bugs outside --dry-run")
     parser.add_argument("--show", metavar="KEY", help="print the planned body of one issue key")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if args.offline:
         args.dry_run = True
+    if args.bugs and not args.dry_run and not args.allow_russian_bugs:
+        # 2026-12-02, the coordinator: the rows of docs/bugs.ru.md are in Russian, cite the owner's
+        # screenshots and local paths, often have no repro steps, and the performance ones depend
+        # on the owner's machine. Public bug issues are written by hand, in English, with repro
+        # steps; --bugs stays for a dry run and for a private mirror.
+        parser.error("--bugs is not for the public backlog: bug issues are written by hand in "
+                     "English (docs/backlog.md). Use --dry-run, or add --allow-russian-bugs.")
 
     funcs = load_functions()
     needs = oracle_needs()

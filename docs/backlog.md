@@ -23,8 +23,8 @@ unported functions, and files with only a few unported functions are bundled per
   one;
 - what "done" means for it (below).
 
-Bugs come from the maintainer's list `docs/bugs.ru.md` and are labelled `bug`. They keep the
-original Russian text; a machine translation is fine for reading them.
+Bug issues are labelled `bug` and written by hand, in English, with steps to reproduce them; the
+maintainer's own list (`docs/bugs.ru.md`) is not copied into the backlog.
 
 ## Labels
 
@@ -128,7 +128,7 @@ python tools/sync_backlog.py --dry-run --offline    # same, without reading GitH
 python tools/sync_backlog.py --dry-run --show "file:Camera.cpp#2"   # one issue's body
 python tools/sync_backlog.py --limit 30             # create the first 30 (core-only, started systems first)
 python tools/sync_backlog.py                         # after each batch of merges: tick, close, add
-python tools/sync_backlog.py --bugs                  # also open/close issues for docs/bugs.ru.md
+python tools/sync_backlog.py --dry-run --bugs        # which bug rows would become issues (not applied, below)
 ```
 
 How it stays safe to rerun:
@@ -141,7 +141,10 @@ How it stays safe to rerun:
   labels; `free`, `claimed` and `in review` belong to the claim workflows and are left alone;
 - it closes an issue once every function in it is cited, and never reopens a closed one (it lists
   closed issues with uncited functions instead);
-- with `--bugs`, an open row of `docs/bugs.ru.md` (status "открыт", "причина найдена",
+- `--bugs` is not used for the public backlog: the rows of `docs/bugs.ru.md` are in Russian, cite
+  the owner's screenshots and local paths and often have no repro steps. Bug issues are written by
+  hand, in English, with repro steps. Applying `--bugs` needs `--allow-russian-bugs`; with it, an
+  open row of `docs/bugs.ru.md` (status "открыт", "причина найдена",
   "частично", "не найден", "не воспроизведён", "нужен кадр" — not "ждёт проверки") becomes an
   issue, and the issue is closed when the row's status changes or the row leaves the table.
 
