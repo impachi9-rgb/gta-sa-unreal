@@ -85,7 +85,10 @@ LOCAL_ABS = re.compile(
     r"(?<![\w%$/\\])[A-Za-z]:(?:\\\\|\\|/)(?!Users\b|Program Files|ProgramData\b|Windows\b|"
     r"path(?:\\\\|\\|/)to\b|" + PLACEHOLDER + r")[^\s\"'`<>|*?,;:()\[\]\\/]{2,}")
 EMAIL = re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b")
-EMAIL_OK = re.compile(r"(?i)(noreply|no-reply)[@.]|@(?:example\.(?:com|org|net)|localhost)\b|^git@")
+# Reserved names (RFC 2606, RFC 6761) can never reach a person: example.com/org/net and the .test,
+# .example, .invalid and .localhost top-level domains, as test fixtures use them.
+EMAIL_OK = re.compile(r"(?i)(noreply|no-reply)[@.]|@(?:example\.(?:com|org|net)|localhost)\b|"
+                      r"@[A-Za-z0-9.-]*\.(?:test|example|invalid|localhost)\b|^git@")
 
 # --- secrets -------------------------------------------------------------------------------
 SECRETS = [
