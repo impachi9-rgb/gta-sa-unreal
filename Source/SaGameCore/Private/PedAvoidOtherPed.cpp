@@ -5,6 +5,12 @@
 
 #include <cmath>
 
+// Newer MSVC (the CI runners) reports C4723 "potential divide by 0" at code generation for the
+// exe's float 1/count below, and /WX makes it an error. The arithmetic must stay the exe's.
+#ifdef _MSC_VER
+#pragma warning(disable : 4723)
+#endif
+
 namespace sa {
 
 namespace {
@@ -256,6 +262,8 @@ ColSphere AvoidOtherPedWhileWandering::ComputeSphere(const std::array<const Avoi
             centre.z = centre.z + ped->position.z;
         }
     }
+    // As in the exe: a float division, so no peds gives +inf, not a trap (C4723 is disabled for
+    // this file at its top).
     const float inverse = 1.0f / static_cast<float>(count);
     centre = {centre.x * inverse, centre.y * inverse, centre.z * inverse};
     float farthest = 0.0f;
