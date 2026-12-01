@@ -1,23 +1,21 @@
 # Contributing
 
-Start here: open the repository in your AI agent (Claude Code, Codex, …) and say
-**"Read ONBOARDING.md and help me contribute."** [`ONBOARDING.md`](ONBOARDING.md) walks the agent
-through setup, picking an issue and opening the pull request. The full rules are in
-[`AGENTS.md`](AGENTS.md); the backlog and how to claim an issue are in
-[`docs/backlog.md`](docs/backlog.md); measured setup times are in
-[`docs/setup-times.md`](docs/setup-times.md).
+You need your own GTA San Andreas 1.0 US and an AI agent (Claude Code or Codex). Paste one line
+into the agent.
 
-Questions: [Discussions](https://github.com/sonochiwa/gta-sa-unreal/discussions). Bugs: a new issue with the Bug form. Chat: Discord, https://discord.gg/HjSBQMXbyy
+Easy path (code only, no Unreal, about 30 minutes of setup):
 
-## Two ways in
+```
+Read https://github.com/sonochiwa/gta-sa-unreal/blob/main/ONBOARDING.md and follow it on the quick path: install the tools, take a free issue and open a pull request.
+```
 
-- **Quick path, no Unreal**: port gameplay functions of `gta_sa.exe` into the portable core and
-  prove them with an oracle. You need your own GTA SA 1.0 US (`gta_sa.exe`), Python, CMake and the
-  Visual Studio Build Tools. A first build is minutes; a small task is typically 20–60 minutes of
-  agent time.
-- **Full path, the game**: host, rendering and anything you must see in game. On top of the quick
-  path: Unreal Engine 5.8 and step 0, which converts, imports and cooks your own copy (about an
-  hour on a fast PC, longer on a slower one).
+Full path (also builds and runs the game, about 1 hour of setup on a fast PC, ~31 GB):
+
+```
+Read https://github.com/sonochiwa/gta-sa-unreal/blob/main/ONBOARDING.md and follow it on the full path: install Unreal Engine 5.8 and the tools, build the game from my GTA SA copy, take a free issue and open a pull request.
+```
+
+Questions: [Discussions](https://github.com/sonochiwa/gta-sa-unreal/discussions). Bugs: a new issue with the Bug form. Chat: https://discord.gg/HjSBQMXbyy
 
 ## Rules
 

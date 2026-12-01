@@ -3,7 +3,10 @@ A port of GTA San Andreas 1.0 US to Unreal Engine 5.8. Gameplay is ported **from
 
 **Everything for development is on GitHub**
 • Code and README: https://github.com/sonochiwa/gta-sa-unreal
-• How to contribute: open the repository in your agent and say "Read ONBOARDING.md and help me contribute." Rules: `CONTRIBUTING.md`
+• How to contribute: paste this into your AI agent (Claude Code, Codex):
+```
+Read https://github.com/sonochiwa/gta-sa-unreal/blob/main/ONBOARDING.md and follow it on the quick path: install the tools, take a free issue and open a pull request.
+```
 • Tasks: https://github.com/sonochiwa/gta-sa-unreal/issues (comment `/claim` on a **free** one)
 • Progress: https://sonochiwa.github.io/gta-sa-unreal/
 

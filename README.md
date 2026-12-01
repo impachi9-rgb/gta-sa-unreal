@@ -33,36 +33,24 @@ developers; to play it, each one converts and cooks the game from their own copy
 
 ## Contributing
 
-The code here is written mostly by AI agents (Claude Code, Codex) driven by contributors. Open the
-repository in your agent and say: **"Read ONBOARDING.md and help me contribute."** The agent asks
-which path you want, sets up the machine, helps you pick and claim an issue, follows
-[`AGENTS.md`](AGENTS.md) and opens the pull request. Proof is the oracle, not the agent's word.
-The rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md); chat and questions on Discord:
-https://discord.gg/HjSBQMXbyy
+You need your own GTA San Andreas 1.0 US and an AI agent (Claude Code or Codex). Paste one line
+into the agent; it installs everything, takes a task and opens a pull request. It asks you for the
+game folder and to log in to GitHub once.
 
-There are two paths; the measured times are in [`docs/setup-times.md`](docs/setup-times.md).
+**Easy path**: code only, no Unreal. About 30 minutes of setup.
 
-- **Quick path, no Unreal**: gameplay ported from `gta_sa.exe` into the portable core, proven by
-  oracles that run the executable's own functions in Unicorn. You need your own GTA SA 1.0 US
-  (`gta_sa.exe` only), Git, Python 3.11+ with Unicorn and Capstone, CMake and the Visual Studio
-  2022 Build Tools (C++). No Unreal, no conversion, no cooking. Setup once, mostly the Build Tools
-  download; then a small port with an oracle is typically 20–60 minutes of agent time.
-- **Full path, the game**: everything, including the Unreal host, rendering, audio output, input
-  and in-game behaviour. On top of the quick path: Unreal Engine 5.8.4, the .NET Framework 4.8
-  Developer Pack and step 0 (`tools\setup_content.ps1 -Game "<your GTA SA folder>"`), which
-  converts your copy, imports it into Unreal and cooks a package. Step 0 takes about 1 hour on a Ryzen 7 7800X3D (2–3 hours or more on a slower PC) and about
-  31 GB; a slower CPU or a hard disk can take several times longer than the measured run.
+```
+Read https://github.com/sonochiwa/gta-sa-unreal/blob/main/ONBOARDING.md and follow it on the quick path: install the tools, take a free issue and open a pull request.
+```
 
-Core and oracle work is the quick path; the host in `Source/SaUnreal`, rendering, scenarios and
-anything you must see in game need the full path. How to take frames of the port off screen and
-compare them with the original: [`docs/visual-checks.md`](docs/visual-checks.md).
+**Full path**: also builds and runs the game (Unreal Engine 5.8). About 1 hour of setup on a fast
+PC, up to 2–3 hours on a slower one, and ~31 GB of disk.
 
-1. Pick an open issue labelled `free` and comment `/claim` on it ([`docs/backlog.md`](docs/backlog.md)).
-2. Work by [`AGENTS.md`](AGENTS.md); every commit names the model in a trailer.
-3. Open a pull request with the template: what changed, the exe addresses, the oracle output and
-   how many deliberate breaks it caught, what was **not** checked, and the **Model** that wrote it.
+```
+Read https://github.com/sonochiwa/gta-sa-unreal/blob/main/ONBOARDING.md and follow it on the full path: install Unreal Engine 5.8 and the tools, build the game from my GTA SA copy, take a free issue and open a pull request.
+```
 
-Code, comments, commits and issues are in English; the notes under `docs/` are in Russian.
+Rules: [`CONTRIBUTING.md`](CONTRIBUTING.md). Chat: https://discord.gg/HjSBQMXbyy
 
 ## License
 

@@ -35,38 +35,24 @@ completo abaixo).
 
 ## Como contribuir
 
-O código aqui é escrito principalmente por agentes de IA (Claude Code, Codex) guiados pelos
-contribuidores. Abra o repositório no seu agente e diga: **"Read ONBOARDING.md and help me
-contribute."** O agente pergunta qual caminho você quer, configura a máquina, ajuda a escolher e
-reservar uma tarefa, segue o [`AGENTS.md`](AGENTS.md) e abre o pull request. A prova é o oráculo, não
-a palavra do agente. As regras estão em [`CONTRIBUTING.md`](CONTRIBUTING.md); conversa e dúvidas no
-Discord: https://discord.gg/HjSBQMXbyy
+Você precisa da sua cópia do GTA San Andreas 1.0 US e de um agente de IA (Claude Code ou Codex).
+Cole uma linha no agente: ele instala tudo, pega uma tarefa e abre um pull request. Ele só pergunta
+a pasta do jogo e pede para entrar no GitHub uma vez.
 
-As instruções para o agente, as regras e os modelos ficam em inglês, a língua de trabalho do
-projeto: código, comentários, commits, issues e pull requests são em inglês. O agente conversa com
-você na sua língua.
+**Caminho fácil**: só código, sem Unreal. Cerca de 30 minutos de instalação.
 
-São dois caminhos; os tempos medidos estão em [`docs/setup-times.md`](docs/setup-times.md).
+```
+Read https://github.com/sonochiwa/gta-sa-unreal/blob/main/ONBOARDING.md and follow it on the quick path: install the tools, take a free issue and open a pull request.
+```
 
-- **Caminho rápido, sem Unreal**: lógica do jogo portada do `gta_sa.exe` para o núcleo portátil,
-  comprovada por oráculos que rodam as funções do próprio executável no Unicorn. Você precisa da sua
-  cópia do GTA SA 1.0 US (só o `gta_sa.exe`), Git, Python 3.11+ com Unicorn e Capstone, CMake e o
-  Visual Studio 2022 Build Tools (C++). Sem Unreal, sem conversão, sem preparação. Instala uma vez,
-  quase tudo é o download do Build Tools; depois, um port pequeno com oráculo costuma levar 20–60
-  minutos de trabalho do agente.
-- **Caminho completo, o jogo**: tudo, incluindo o host na Unreal, gráficos, saída de áudio,
-  controles e comportamento no jogo. Além do caminho rápido: Unreal Engine 5.8.4, .NET Framework 4.8
-  Developer Pack e o passo 0 (`tools\setup_content.ps1 -Game "<pasta do seu GTA SA>"`), que converte
-  sua cópia, importa na Unreal e prepara um pacote. O passo 0 leva cerca de 1 hora num Ryzen 7
-  7800X3D (2–3 horas ou mais num PC mais lento) e cerca de 31 GB.
+**Caminho completo**: também compila e roda o jogo (Unreal Engine 5.8). Cerca de 1 hora de
+instalação num PC rápido, até 2–3 horas num mais lento, e ~31 GB de disco.
 
-Trabalho no núcleo e nos oráculos é o caminho rápido; o host em `Source/SaUnreal`, gráficos,
-cenários e tudo o que precisa ser visto no jogo pedem o caminho completo.
+```
+Read https://github.com/sonochiwa/gta-sa-unreal/blob/main/ONBOARDING.md and follow it on the full path: install Unreal Engine 5.8 and the tools, build the game from my GTA SA copy, take a free issue and open a pull request.
+```
 
-1. Escolha uma tarefa aberta com a etiqueta `free` e comente `/claim` nela ([`docs/backlog.md`](docs/backlog.md)).
-2. Trabalhe pelo [`AGENTS.md`](AGENTS.md); cada commit informa o modelo.
-3. Abra um pull request com o modelo: o que mudou, os endereços do exe, a saída do oráculo e quantas
-   quebras propositais ele pegou, o que **não** foi verificado e qual **modelo** escreveu.
+Regras: [`CONTRIBUTING.md`](CONTRIBUTING.md). Conversa: https://discord.gg/HjSBQMXbyy
 
 ## Licença
 
