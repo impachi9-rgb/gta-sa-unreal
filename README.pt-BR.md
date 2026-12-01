@@ -54,6 +54,15 @@ Read https://github.com/sonochiwa/gta-sa-unreal/blob/main/ONBOARDING.md and foll
 
 Regras: [`CONTRIBUTING.md`](CONTRIBUTING.md). Conversa: https://discord.gg/HjSBQMXbyy
 
+## Agradecimentos
+
+O [gta-reversed](https://github.com/gta-reversed/gta-reversed) é o mapa de nomes com que lemos o
+executável. [plugin-sdk](https://github.com/DK22Pac/plugin-sdk),
+[MTA:SA](https://github.com/multitheftauto/mtasa-blue),
+[SilentPatch](https://github.com/CookiePLMonster/SilentPatch) e
+[librw](https://github.com/aap/librw) nos ensinaram muito sobre o funcionamento do jogo. O que pode
+ser reutilizado de cada projeto: [`docs/sources.md`](docs/sources.md).
+
 ## Licença
 
 O código próprio do projeto é licenciado sob a [GNU General Public License v3.0](LICENSE). Código
