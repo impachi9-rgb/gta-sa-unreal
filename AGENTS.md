@@ -160,7 +160,8 @@ Finishing a piece of work:
   inside the worktree goes with the worktree.
 - Report in a few lines: the commit hash, what the oracle and the builds showed, and what was not
   checked. Do not describe unverified behaviour as working.
-- An outside contributor opens a pull request with `gh pr create` and the template
+- An outside contributor opens a pull request as a draft (`gh pr create --draft`), marks it ready
+  (`gh pr ready`) once their human has read the diff, and fills the template
   `.github/pull_request_template.md`: what changed, the exe addresses, the oracle output and how
   many deliberate breaks it caught, what was not checked, `Closes #<issue>`, and the required
   **Model** line with the agent tool (ONBOARDING.md, step 5).

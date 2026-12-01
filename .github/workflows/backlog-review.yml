@@ -1,7 +1,10 @@
 # Moves backlog issues along with the pull requests that close them (docs/backlog.md).
-#   PR opened/edited/reopened with "Closes #N" (or Fixes/Resolves): issue N gets `in review`,
-#     loses `free`/`claimed`; an unassigned issue is assigned to the PR author.
-#   PR closed without merging: issue N goes back to `claimed` (assigned) or `free`.
+#   PR opened/edited/reopened/marked ready with "Closes #N" (or Fixes/Resolves): issue N gets
+#     `in review`, loses `free`/`claimed`; an unassigned issue is assigned to the PR author.
+#     A draft PR changes nothing: the contributor opens it as a draft until their human has read
+#     the diff (ONBOARDING.md, step 5), and `gh pr ready` moves the issue to `in review`.
+#   PR closed without merging, or turned back into a draft: issue N goes back to `claimed`
+#     (assigned) or `free`.
 #   PR merged: GitHub itself closes issue N through the keyword.
 # pull_request_target runs this repository's workflow with a token that can label issues, also for
 # PRs from forks. It reads only the PR's body and never checks out or runs the PR's code.
@@ -9,7 +12,7 @@ name: Backlog review state
 
 on:
   pull_request_target:
-    types: [opened, edited, reopened, closed]
+    types: [opened, edited, reopened, ready_for_review, converted_to_draft, closed]
 
 permissions:
   issues: write
@@ -24,6 +27,8 @@ jobs:
           script: |
             const { owner, repo } = context.repo;
             const pr = context.payload.pull_request;
+            const back = context.payload.action === 'closed' || context.payload.action === 'converted_to_draft';
+            if (pr.draft && !back) return;   // not under review yet
             const body = (pr.body || '').replace(/<!--[\s\S]*?-->/g, '');
             const keyword = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b/gi;
             const numbers = [...new Set([...body.matchAll(keyword)].map(m => Number(m[1])))];
@@ -39,7 +44,7 @@ jobs:
                 ? github.rest.issues.removeLabel({ owner, repo, issue_number: number, name }).catch(() => {})
                 : null;
 
-              if (context.payload.action === 'closed') {
+              if (back) {
                 if (pr.merged || issue.state !== 'open' || !labels.includes('in review')) continue;
                 await drop('in review');
                 await github.rest.issues.addLabels({ owner, repo, issue_number: number,

@@ -96,9 +96,9 @@ added later on the same clone.
    next to the executable), and without the game's `audio\` folder the audio data checks; those
    tests are not built or are reported as skipped, and the script lists them. The first build
    also produces every oracle fixture by running the executable's functions in Unicorn, so it
-   takes longer than the later ones (about 5 minutes on 16 threads; see `docs/setup-times.md`).
-5. Verified when `ctest` reports no failure. With `gta_sa.exe` alone that was 282 tests, 275
-   passed, 7 skipped, about 105 executable comparisons run (the numbers grow as ports land). Tell
+   takes longer than the later ones (about 5.5 minutes on 16 threads; see `docs/setup-times.md`).
+5. Verified when `ctest` reports no failure. With `gta_sa.exe` alone that was 284 tests, 277
+   passed, 7 skipped, 105 executable comparisons run (the numbers grow as ports land). Tell
    the human how many tests passed, how many were skipped, and how long the build took.
 
 Optional, for reading the executable comfortably:
@@ -213,16 +213,25 @@ suggest splitting the issue.
    it to decide how carefully to review.
 2. Push to the fork: `git push -u origin feature/<short-name>`.
 3. Fill [`.github/pull_request_template.md`](.github/pull_request_template.md) into a file and
-   open the PR against the project:
+   open the PR against the project **as a draft**:
 
    ```powershell
-   gh pr create --repo sonochiwa/gta-sa-unreal --base main --head <github user>:feature/<short-name> --title "<what it does>" --body-file pr-body.md
+   gh pr create --draft --repo sonochiwa/gta-sa-unreal --base main --head <github user>:feature/<short-name> --title "<what it does>" --body-file pr-body.md
    ```
 
    Every section of the template is filled: what changed, the exe addresses, the oracle output and
    how many deliberate breaks it caught, what was **not** checked, `Closes #<issue>`, the
    **Model** and the agent tool. A check fails the PR unless the body has a filled
-   `Model: <value>` line (an empty template line, `TODO`, `?` or `n/a` fail). `Closes #<issue>`
-   moves the issue to `in review`. Delete `pr-body.md` afterwards; it is not committed.
-4. Show the human the PR link and ask them to read the diff themselves before asking for review.
-   A PR the human has not read is not sent.
+   `Model: <value>` line (an empty template line, `TODO`, `?` or `n/a` fail); it runs on drafts
+   too, so fix the body before the next step. Delete `pr-body.md` afterwards; it is not
+   committed. A draft is not reviewed and leaves the issue `claimed`.
+4. Show the human the draft's link and ask them to read the diff and the description themselves.
+   A PR the human has not read is not sent. Fix what they ask for (push again; the draft follows
+   the branch).
+5. Once the human says it is ready, mark it so:
+
+   ```powershell
+   gh pr ready <PR number> --repo sonochiwa/gta-sa-unreal
+   ```
+
+   Only now does `Closes #<issue>` move the issue to `in review`, and the maintainers review it.

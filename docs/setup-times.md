@@ -10,24 +10,34 @@ and the disk).
 
 ## Quick path (no Unreal)
 
-Measured 2026-12-01 on main `4b846ae6` plus the `configure_oracles.ps1` of ADR 0072: a fresh
-`git clone`, an empty `~/.sa-unreal`, no environment variables, a game folder holding only
-`gta_sa.exe` 1.0 US. Visual Studio 2022 Build Tools, CMake and Python were already installed.
+Measured 2026-12-02 on main `f6797c69`: a fresh `git clone` of the public repository, an empty
+`~/.sa-unreal` except `paths.json` with `SA_GAME_DIR`, no `SA_*` environment variables, and a game
+folder holding **only `gta_sa.exe`** 1.0 US (copied alone into an empty folder). Visual Studio 2022
+Build Tools, CMake, Python and the `tools/requirements.txt` packages were already installed. Other
+work ran on the machine at the same time, so the build time is an upper bound.
 
-| Step | Time |
-| --- | --- |
-| `cmake -S . -B build/headless -G "Visual Studio 17 2022" -A x64` | 4 s |
-| `tools\configure_oracles.ps1 -Game <folder with gta_sa.exe>` (reconfigure) | 12 s |
-| `cmake --build build/headless --config Release --parallel` (core, tests and 103 oracle fixtures run in Unicorn) | 5 min 14 s |
-| `ctest --test-dir build/headless -C Release -j 16` | 14 s |
-| **Total** | **about 5.5 min** |
+| Step | Only `gta_sa.exe` (2026-12-02) | Folder with content (2026-12-02 dry run) |
+| --- | --- | --- |
+| `git clone https://github.com/sonochiwa/gta-sa-unreal` | 4 s | 4 s |
+| `cmake -S . -B build/headless -G "Visual Studio 17 2022" -A x64` | 3 s | 4 s |
+| `tools\configure_oracles.ps1 -Game <folder>` (reconfigure) | 12 s | 13 s |
+| `cmake --build build/headless --config Release --parallel` (core, tests and the oracle fixtures run in Unicorn) | 5 min 34 s (105 fixtures) | 16 min 31 s (with the content oracles and one CMake rerun mid-build) |
+| `ctest --test-dir build/headless -C Release` | 15 s (`-j 16`) | 47 s (`-j 8`) |
+| **Total** | **about 6 min** | **about 18 min** |
+| Tests | 284: 277 passed, 7 skipped, 0 failed | 373, 168 executable comparisons, 0 skipped |
+| Build folder | 1.6 GB | 3.8 GB |
 
-Result: 282 tests, 275 passed, 7 skipped, 0 failed; 105 executable comparisons ran. The build
-folder takes 1.6 GB. Skipped with `gta_sa.exe` alone: `stats`, `fx`, `vehicle_fx`, `weapon_fx`
-(they read `content\` next to the executable), `timecycle`, `plane`, `stencil_shadows`; not built at
-all, because their options stay empty: the comparisons that read converted content (collision,
-paths, vehicles, animations and about 40 more) and the audio data checks (they need the game's
-`audio\` folder). The maintainer's configuration with content has 371 tests.
+Result: 284 tests, 277 passed, 7 skipped, 0 failed; 105 executable comparisons ran (with
+`gta_sa.exe` alone).
+
+Only `gta_sa.exe` is the quick path of `ONBOARDING.md`. Skipped there: `timecycle`, `plane`,
+`stencil_shadows`, `stats`, `fx`, `vehicle_fx`, `weapon_fx` (their options stay empty because they
+also read content); not built at all, because their options stay empty: the comparisons that read
+converted content (collision, paths, vehicles, animations and about 50 more) and the audio data
+checks (they need the game's `audio\` folder). The second column is the outside-contributor dry
+run of 2026-12-02 (PRs #41 and #42) on the owner's installation, which has `content\` and `audio\`
+next to the executable, so every comparison was built: that is what the quick path grows to after
+`tools\setup_content.ps1 -SkipImport -SkipPackage`.
 
 With fewer cores the build grows roughly in proportion: expect 10–20 minutes on 4–8 threads.
 

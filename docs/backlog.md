@@ -33,8 +33,8 @@ original Russian text; a machine translation is fine for reading them.
 | `free` | Nobody works on it. Only `free` issues can be claimed. |
 | `claimed` | Someone works on it; the assignee is the one. |
 | `in review` | A pull request that closes it is open. |
-| `quick` | Core and oracle only: CMake, a C++ compiler, Python and your own `gta_sa.exe`. No Unreal, no converted content. The best place to start. |
-| `full` | Needs the Unreal host or rendering, so also Unreal Engine 5.8 and your converted, cooked content (Step 0 in the README). |
+| `quick` | Only your own `gta_sa.exe`: the core and an oracle that runs the executable alone, with CMake, a C++ compiler and Python. No Unreal, no converted content. The best place to start. |
+| `full` | Needs more than `gta_sa.exe`; the issue's **Path** line says which: either **converted content** for the oracle (collision models, path nodes, animations, the game's `.dat` files: step 0 without Unreal, `tools\setup_content.ps1 -SkipImport -SkipPackage`, about 15 minutes), or the **Unreal host** or rendering (Unreal Engine 5.8 and the whole step 0). |
 | `size:S` | Under 1.5 KB of x86 code left to port: an evening with an agent. |
 | `size:M` | 1.5 to 6 KB. |
 | `size:L` | Over 6 KB: big functions, usually worth splitting into several PRs. |
@@ -43,7 +43,15 @@ original Russian text; a machine translation is fine for reading them.
 | `backlog` | Written and kept current by `tools/sync_backlog.py`. |
 
 Size counts bytes of unported machine code (from the Ghidra analysis), so it is a rough measure of
-how much there is to read, not of how hard it is.
+how much there is to read, not of how hard it is. Some functions are only a `jmp` into the
+copy-protected section (0x156xxxx), where Ghidra has no functions; they are sized by the body the
+jump leads to and marked "protected (see ONBOARDING: push ss/pop ss)" in the checklist.
+
+How the path is chosen: the issue suggests an oracle that runs `gta_sa.exe` alone whenever the
+system has one (or a new one built like `money`), and says when the existing oracles of the system
+read converted content. Systems whose functions work on data the game loads from its files are
+`full` with the content named; systems that need the Unreal host are `full` too. Both lists are at
+the top of `tools/sync_backlog.py` (`CONTENT_SYSTEMS`, `AREAS`).
 
 ## Picking an issue
 
@@ -73,8 +81,11 @@ Do not start work on an issue someone else has claimed. If you want to help, say
 
 ## Sending the pull request
 
-- Put `Closes #<issue>` in the PR description. The issue then moves to `in review`; merging the PR
-  closes it. A PR closed without merging moves the issue back to `claimed`.
+- Open the PR as a draft (`gh pr create --draft`) until your human has read the diff, then mark it
+  ready (`gh pr ready <number>`); a draft is not reviewed (ONBOARDING.md, step 5).
+- Put `Closes #<issue>` in the PR description. Once the PR is ready (not a draft) the issue moves
+  to `in review`; merging the PR closes it. A PR closed without merging, or turned back into a
+  draft, moves the issue back to `claimed`.
 - Fill the template's **`Model:`** line: the AI model and its effort or mode that wrote the change
   (`Model: Claude Opus 5.5, high effort`, `Model: GPT-5 Codex`), or `Model: none` for code written by
   hand. A check rejects a PR without it. Reviewers decide how deep to review by it.
@@ -143,7 +154,7 @@ The workflows behind this page:
 | --- | --- |
 | `.github/workflows/backlog-claims.yml` | `/claim`, `/unclaim` |
 | `.github/workflows/backlog-stale.yml` | daily: releases claims idle for 7 days (`workflow_dispatch` with `dry_run` logs only) |
-| `.github/workflows/backlog-review.yml` | `Closes #N` in a PR -> `in review`; a PR closed unmerged -> back |
+| `.github/workflows/backlog-review.yml` | `Closes #N` in a ready (non-draft) PR -> `in review`; a PR closed unmerged or turned back into a draft -> back |
 | `.github/workflows/pr-model.yml` | fails a PR without a filled `Model:` line |
 | `.github/workflows/core.yml` | headless core build and tests on `windows-latest` |
 | `.github/workflows/pages.yml` | progress site: on a push to `site/**` and daily, with a snapshot of the live GitHub numbers |
