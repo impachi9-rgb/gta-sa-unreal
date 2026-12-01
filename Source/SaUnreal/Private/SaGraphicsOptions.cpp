@@ -80,9 +80,12 @@ struct FVendorPlugin
     const TCHAR* FrameGenerationVariable;
     const TCHAR* LatencyVariable; // the latency reduction its frame generation requires
 };
+// The names: XeSS and FSR from their vendors' documentation (GameTechDev/XeSSUnrealPlugin
+// README, gpuopen.com/learn/ue-fsr); DLSS, DLSS-G and Reflex from NVIDIA's forum, not confirmed
+// by a primary document. Start() logs which of them exist in a run.
 constexpr FVendorPlugin VendorPlugins[] = {
-    {TEXT("r.NGX.DLSS.Enable"), TEXT("r.Streamline.DLSSG.Enable"), TEXT("r.Streamline.Reflex.Enable")},
-    {TEXT("r.FidelityFX.FSR4.Enabled"), TEXT("r.FidelityFX.FI.Enabled"), nullptr},
+    {TEXT("r.NGX.DLSS.Enable"), TEXT("r.Streamline.DLSSG.Enable"), TEXT("t.Streamline.Reflex.Enable")},
+    {TEXT("r.FidelityFX.FSR.Enabled"), TEXT("r.FidelityFX.FI.Enabled"), nullptr},
     {TEXT("r.XeSS.Enabled"), TEXT("r.XeFG.Enabled"), TEXT("r.XeLL.Enabled")},
 };
 
@@ -227,6 +230,19 @@ void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
     Options[FrameLimit] = {TEXT("framelimit"), TEXT("Frame limit"),
         {TEXT("Off"), TEXT("60"), TEXT("120"), TEXT("144"), TEXT("165"), TEXT("240")}, {TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT("")}};
     Options[VSync] = {TEXT("vsync"), TEXT("VSync"), {TEXT("Off"), TEXT("On")}, {TEXT(""), TEXT("")}};
+
+    FString Vendors;
+    for (const FVendorPlugin& Plugin : VendorPlugins)
+    {
+        for (const TCHAR* Name : {Plugin.UpscalerVariable, Plugin.FrameGenerationVariable, Plugin.LatencyVariable})
+        {
+            if (HasConsoleVariable(Name))
+            {
+                Vendors += FString(TEXT(" ")) + Name;
+            }
+        }
+    }
+    UE_LOG(LogSaGraphics, Display, TEXT("Unreal graphics: vendor plugin variables:%s."), Vendors.IsEmpty() ? TEXT(" none") : *Vendors);
 
     Volumes.Reset();
     if (World)
