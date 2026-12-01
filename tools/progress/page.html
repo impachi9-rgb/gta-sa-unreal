@@ -54,7 +54,6 @@ code { font: 0.88em var(--mono); background: var(--surface2); border: 1px solid 
 
 .lead-card { position: relative; margin-top: 28px; background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow); padding: clamp(20px, 3.4vw, 36px); display: grid; gap: 26px; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
 @media (max-width: 860px) { .lead-card { grid-template-columns: minmax(0, 1fr); margin-top: 16px; } }
-.kicker { font: 600 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-ink); margin: 0 0 10px; }
 h1 { font: 700 clamp(28px, 4.2vw, 44px)/1.08 var(--head); margin: 0 0 14px; text-wrap: balance; letter-spacing: -.005em; }
 .lead { color: var(--muted); margin: 0; max-width: 60ch; }
 .ctas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
@@ -194,7 +193,6 @@ footer p { margin: 0; max-width: 90ch; }
     <div class="wrap">
       <div class="lead-card">
         <div>
-          <p class="kicker" data-t="kicker"></p>
           <h1 data-t="heroTitle"></h1>
           <p class="lead" data-t="heroLead"></p>
           <div class="ctas">
@@ -311,7 +309,6 @@ const T = {
     locale: "en-US",
     navCoverage: "Coverage", navMissions: "Missions", navLive: "Live", navJoin: "Contribute", navMethod: "Method",
     tagline: "San Andreas on Unreal Engine 5",
-    kicker: "Open source · Unreal Engine 5 · from gta_sa.exe 1.0 US",
     heroTitle: "San Andreas, rebuilt function by function.",
     heroLead: "SA-Unreal ports GTA San Andreas to Unreal Engine 5 straight from the original executable. Each piece of gameplay is read in gta_sa.exe, rewritten in portable C++, and proven against the original by running both on the same inputs, bit for bit. You bring your own copy of the game: the project ships no game assets.",
     ctaStart: "Start contributing", ctaGithub: "Code on GitHub", ctaDiscord: "Discord",
@@ -381,7 +378,6 @@ const T = {
     locale: "ru-RU",
     navCoverage: "Покрытие", navMissions: "Миссии", navLive: "GitHub", navJoin: "Участвовать", navMethod: "Методика",
     tagline: "San Andreas на Unreal Engine 5",
-    kicker: "Открытый код · Unreal Engine 5 · из gta_sa.exe 1.0 US",
     heroTitle: "San Andreas, пересобранный функция за функцией.",
     heroLead: "SA-Unreal переносит GTA San Andreas на Unreal Engine 5 прямо из оригинального исполняемого файла. Каждый кусок геймплея читается в gta_sa.exe, переписывается на переносимом C++ и сверяется с оригиналом: оба запускаются на одних входах и обязаны совпасть бит в бит. Игру вы приносите свою: проект не распространяет ресурсы игры.",
     ctaStart: "Как помочь", ctaGithub: "Код на GitHub", ctaDiscord: "Discord",
@@ -451,7 +447,6 @@ const T = {
     locale: "pt-BR",
     navCoverage: "Cobertura", navMissions: "Missões", navLive: "GitHub", navJoin: "Contribuir", navMethod: "Método",
     tagline: "San Andreas na Unreal Engine 5",
-    kicker: "Código aberto · Unreal Engine 5 · a partir do gta_sa.exe 1.0 US",
     heroTitle: "San Andreas, reconstruído função por função.",
     heroLead: "O SA-Unreal porta o GTA San Andreas para a Unreal Engine 5 direto do executável original. Cada parte da jogabilidade é lida no gta_sa.exe, reescrita em C++ portável e comparada com o original rodando os dois com as mesmas entradas, bit a bit. Você usa a sua própria cópia do jogo: o projeto não distribui nenhum recurso do jogo.",
     ctaStart: "Como contribuir", ctaGithub: "Código no GitHub", ctaDiscord: "Discord",
