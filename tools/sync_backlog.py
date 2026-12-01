@@ -247,6 +247,9 @@ def protected_body_size(image, target: int) -> int:
     return size
 
 
+IMAGE_START, IMAGE_END = 0x401000, 0x1577000  # .text up to the end of .HOODLUM
+
+
 def load_functions() -> list[Func]:
     """Every named exe function with its size and whether the port cites it (port_coverage).
 
@@ -259,6 +262,8 @@ def load_functions() -> list[Func]:
     image = exe_image()
     funcs = []
     for address, entry in sorted(names.items()):
+        if not IMAGE_START <= address < IMAGE_END:
+            continue  # gta-reversed's placeholder for an unknown address (0xDEADBEEF)
         places = [p for p in cited.get(address, []) if p.startswith("Source/")]
         func = Func(address, entry["name"], entry["file"], sizes.get(address, 0),
                     address in cited, places)
@@ -437,8 +442,9 @@ def make_title(group: str, funcs: list[Func], index: int) -> str:
     return f"Port {shown} ({folder}, {area}): {unported} functions"
 
 
-def plan_parts(funcs: list[Func], existing: dict[str, set[int]]) -> list[Part]:
-    """Parts to keep in the backlog. `existing` maps an issue's marker key to its addresses."""
+def plan_parts(funcs: list[Func], existing: dict[str, list[int]]) -> list[Part]:
+    """Parts to keep in the backlog. `existing` maps an issue's marker key to its addresses, in
+    the order of its checklist."""
     by_address = {f.address: f for f in funcs}
     taken = set().union(*existing.values()) if existing else set()
     parts: dict[str, Part] = {}
@@ -462,7 +468,7 @@ def plan_parts(funcs: list[Func], existing: dict[str, set[int]]) -> list[Part]:
     for key, addresses in existing.items():
         if not key.startswith(("file:", "bundle:")):
             continue
-        members = [by_address[a] for a in sorted(addresses) if a in by_address]
+        members = [by_address[a] for a in addresses if a in by_address]
         if members:
             parts[key] = part(key, members)
 
@@ -814,7 +820,9 @@ def own_issues(issues: list[dict], me: str | None) -> dict[str, dict]:
 def plan(funcs: list[Func], issues: dict[str, dict], repo: str, oracles: dict[str, Counter],
          bugs: dict[int, Bug] | None, needs: dict[str, str] | None = None) -> list[Action]:
     needs = needs or {}
-    existing = {k: {int(a, 16) for a in CHECK_LINE.findall(i.get("body") or "")}
+    # The checklist order of an issue's body is kept: sorting it would rewrite every issue whose
+    # functions were grouped by file when it was created.
+    existing = {k: list(dict.fromkeys(int(a, 16) for a in CHECK_LINE.findall(i.get("body") or "")))
                 for k, i in issues.items()}
     file_totals: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for f in funcs:
