@@ -227,6 +227,10 @@ What a maintainer feature session checks, beyond the contributor rules:
   `tools/scenarios.json` is resolved with `python tools/merge_scenarios.py`.
 - After each batch of merges, before the push, run `tools\publish_progress.ps1`: it recounts
   `site/progress.json`, commits it and posts what grew to Discord (docs/bootstrap.md).
+- Then publish: `tools\publish_public.ps1 -Message "<what the batch did>"` copies main's tree to
+  the public repository `sonochiwa/gta-sa-unreal` as one commit (audit first, the owner's
+  noreply address, no private history). The public repository is where contributors' issues and
+  pull requests live; `sonochiwa/sa-unreal` stays the private development history.
 - The only off-machine copy is the private GitHub repository
   `sonochiwa/sa-unreal` (`origin`): push `main` after each batch of merges
   (`git push origin main`), and new branches with `git push origin --all`.
