@@ -28,6 +28,7 @@
 #include "VehicleModel.h"
 #include "Weather.h"
 #include "SaRenderOnly.h"
+#include "SaSunLight.h"
 
 #include <cstring>
 
@@ -795,13 +796,15 @@ void ASaVehicle::BuildMeshes()
     }
     UMaterialInterface* Blended = GpuBlendLighting ? GpuBlendMaterial.Get() : BlendMaterial.Get();
     UMaterialInterface* Tested = GpuBlendLighting && GpuTestMaterial.IsValid() ? GpuTestMaterial.Get() : TestMaterial.Get();
+    // With the Modern sun (SaSunLight.h) the opaque and alpha-tested parents are their lit
+    // copies, chosen when the car is made; the blended one stays unlit.
     const auto Parent = [&](const FSaVehicleMaterial& Source) -> UMaterialInterface*
     {
         if (Source.Blend && Source.BinaryAlpha && Tested)
         {
-            return Tested;
+            return SaSunLight::LitParent(Tested);
         }
-        return Source.Blend && Blended ? Blended : Opaque;
+        return Source.Blend && Blended ? Blended : SaSunLight::LitParent(Opaque);
     };
     CSV_SCOPED_TIMING_STAT(SaUnreal, CarBuildMeshes);
     IImageWrapperModule& Images = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));

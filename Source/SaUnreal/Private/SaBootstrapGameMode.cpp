@@ -77,6 +77,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "RemoveBodyPart.h"
 #include "SaRenderOnly.h"
+#include "SaSunLight.h"
 
 #include <cmath>
 #include <string_view>
@@ -986,6 +987,7 @@ void ASaBootstrapGameMode::SpawnPed()
     MarkNoPedShadow(*PedMesh);
     SaRenderOnly(*PedMesh);
     PedMesh->RegisterComponent();
+    SaSunLight::Track(*PedMesh);
     // Unreal's reference pose in component space, and each clump frame's Unreal bone.
     const FReferenceSkeleton& Skeleton = Mesh->GetRefSkeleton();
     PedReferenceComponent.SetNum(PedMesh->BoneSpaceTransforms.Num());
@@ -1166,6 +1168,7 @@ void ASaBootstrapGameMode::BuildCjBody(const FString& ContentRoot)
         PedBody->SetMaterial(PedBodySections.Num(), Material);
         PedBodySections.Add(MoveTemp(Section));
     }
+    SaSunLight::Track(*PedBody);
     // Diagnostics: each weighted bone should hold its vertex near the bone in the bind pose.
     {
         TMap<int32, int32> FarByBone;
@@ -2164,6 +2167,7 @@ AActor* ASaBootstrapGameMode::SpawnAmbientPed(const sa::PopulationPed& Ped, USke
     MarkNoPedShadow(*PoseMesh);
     SaRenderOnly(*PoseMesh);
     PoseMesh->RegisterComponent();
+    SaSunLight::Track(*PoseMesh);
     // CPed::SetModelIndex: the clump with the model's group, standing idle until it walks.
     TUniquePtr<FStreamedState::FAmbientPed> Ambient = MakeUnique<FStreamedState::FAmbientPed>();
     Ambient->Model = Ped.model;
@@ -4340,6 +4344,7 @@ void ASaBootstrapGameMode::DrawFrame(float Alpha, float DeltaSeconds)
         CSV_SCOPED_TIMING_STAT(SaUnreal, DrawStencilShadows);
         SA_SYSTEM_SCOPE(Shadows);
         DrawStencilShadows();
+        DrawSunLight();
     }
     FollowSky();
     {
@@ -5003,6 +5008,8 @@ void ASaBootstrapGameMode::EndPlay(const EEndPlayReason::Type Reason)
     // held by strong references: kept past the world's teardown, they kept the world itself
     // alive and Start New Game ended in "Fatal World Leaks" (bugs 207, 217).
     PedShadowHost.Reset();
+    // The Modern sun's light actor, cached lit copies and tracked components go with the world.
+    SaSunLight::Reset();
     ReleaseWeatherFx();
     // Bug 206: work this world gave the thread pool must end with it. At exit the engine shuts
     // its modules down (UnloadModulesAtShutdown) before it destroys the thread pool, and a car

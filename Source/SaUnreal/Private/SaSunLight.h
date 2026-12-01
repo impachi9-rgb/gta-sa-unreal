@@ -1,0 +1,48 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UMaterialInterface;
+class UMeshComponent;
+
+// The "Modern" sun and its raster shadows (docs/notes/sun-light.ru.md, ADR 0155, core
+// sa::sunlight in SunLight.h): one movable directional light with cascaded shadow maps, driven by
+// the timecycle, drawn on lit copies of the world, ped and car materials (tools/ue_lit_materials.py
+// makes them: <material>_Lit and <material>_Lit_TwoSided). Off by default: the Original look
+// keeps every unlit material and the executable's own shadows.
+//
+// With the option on the executable's shadows that would double are not drawn: the stencil shadow
+// volumes (cars, poles, trees and the buildings with a COL3 shadow mesh) and the ped shadows (the
+// blobs and the real-time shadows). The light pools of the street lamps, blood and the
+// buildings' prelight (their baked shadows) stay.
+//
+// Switches (read through SaCommandLine(), so the graphics settings registry can give them):
+//   -SaSunLight                 the option on (also -SaGfx=...,light:sun,...)
+//   -SaSunShare=<0..1>          the lit share k of the executable's colour (default 0.4)
+//   -SaSunDirection=sky         the visible sun above 10 degrees instead of the stencil shadow
+//                               direction
+//   -SaSunShadowDistance=<m>    the cascades' reach in metres (default 120)
+//   -SaSunCascades=<n>          cascades (default 3)
+//   -SaSunKeepExeShadows        keep the executable's shadows too (diagnostic: both at once)
+namespace SaSunLight
+{
+// The option, read once from the command line, then whatever SetOn last gave.
+bool IsOn();
+// Live switch (the graphics settings): the materials of tracked components are swapped on the
+// next frame, the light shown or hidden. Components made later choose at creation.
+void SetOn(bool bOn);
+// The executable's stencil and ped shadows are skipped while this holds.
+bool ReplacesExeShadows();
+
+// For a host that creates its own dynamic instances and keeps pointers to them (vehicles): the lit
+// copy of an unlit parent material while the option is on, else Parent. Chosen at creation only.
+UMaterialInterface* LitParent(UMaterialInterface* Parent);
+
+// A component whose materials may be swapped for their lit copies now and back when the option
+// goes off (world models, peds). Call after its materials are set. Its materials must not be
+// dynamic instances another system keeps pointers to.
+void Track(UMeshComponent& Component);
+
+// The world ends: drop the light, the cached copies and the tracked components.
+void Reset();
+}

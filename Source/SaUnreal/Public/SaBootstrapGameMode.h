@@ -2090,6 +2090,7 @@ private:
     TSharedPtr<FStencilShadowHost> StencilShadowHost;
     void StepStencilShadows();             // CStencilShadows::Process: the pool and the objects' volumes, once a step
     void DrawStencilShadows();             // the cars' volumes at their drawn matrix, handed to the renderer
+    void DrawSunLight();                   // the Modern sun's light and lit materials (SaBootstrapSunLight.cpp)
     // Coronas (SaBootstrapCoronas.cpp, docs/notes/lights.ru.md): the sun, the 2dfx lights of
     // the drawn buildings and objects and the vehicle lights as the core's CCoronas, drawn as
     // camera-facing sprites; the headlight beams.

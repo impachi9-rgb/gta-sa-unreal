@@ -1,0 +1,124 @@
+// The "Modern" sun (SunLight.h): headless behaviour checks. Not a port of the executable, so there
+// is no oracle; the direction comes from sa::stencil::LightDirection, which
+// stencil_shadows_executable_comparison checks against the executable.
+#include "PedShadows.h"
+#include "StencilShadows.h"
+#include "SunLight.h"
+
+#include <cmath>
+#include <iostream>
+#include <string>
+
+using namespace sa;
+using namespace sa::sunlight;
+
+namespace {
+
+int failures{};
+
+void Check(bool ok, const std::string& what) {
+    if (!ok) {
+        ++failures;
+        std::cerr << "FAIL: " << what << '\n';
+    }
+}
+
+bool Near(float a, float b, float tolerance = 1e-5f) { return std::fabs(a - b) <= tolerance; }
+
+float Length(const Vector3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+
+Vector3 Sun(float x, float y, float z) {
+    const float l = std::sqrt(x * x + y * y + z * z);
+    return {x / l, y / l, z / l};
+}
+
+Inputs At(const Vector3& sun, std::int16_t strength = 200) {
+    Inputs in;
+    in.vectorToSun = sun;
+    in.pedShadow = shadows::CalcPedShadowValues(sun);
+    in.shadowStrength = strength;
+    return in;
+}
+
+void StencilDirection() {
+    // The default follows the executable's stencil shadows exactly, day and night.
+    for (const Vector3 sun : {Sun(0.3f, 0.2f, 0.9f), Sun(-0.9f, 0.1f, 0.2f), Sun(0.5f, -0.5f, -0.7f), Sun(0.0f, 1.0f, 0.05f)}) {
+        const Inputs in = At(sun);
+        const Light light = Compute(in);
+        const Vector3 expected = stencil::LightDirection(in.pedShadow.frontX, in.pedShadow.frontY);
+        Check(light.travel.x == expected.x && light.travel.y == expected.y && light.travel.z == expected.z,
+              "stencil direction is sa::stencil::LightDirection");
+        Check(Near(Length(light.travel), 1.0f), "unit direction");
+        Check(light.travel.z < 0.0f, "the light goes down");
+        Check(!light.fromSky, "default is not the sky");
+        // Away from the sun on the ground: the shadow falls opposite the sun's azimuth.
+        Check(light.travel.x * sun.x + light.travel.y * sun.y <= 0.0f, "shadows fall away from the sun");
+        // Its angle from the vertical stays between about 34 and 53 degrees: cos 0.6 .. 0.83.
+        Check(-light.travel.z >= 0.59f && -light.travel.z <= 0.84f, "stencil elevation bounded");
+        Check(Near(light.intensity, 1.0f / -light.travel.z), "intensity normalises a level surface");
+    }
+}
+
+void SkyDirection() {
+    Inputs high = At(Sun(0.2f, 0.1f, 0.95f));
+    high.direction = Direction::Sky;
+    const Light noon = Compute(high);
+    Check(noon.fromSky, "sky: the sun is up");
+    Check(Near(noon.travel.x, -high.vectorToSun.x) && Near(noon.travel.y, -high.vectorToSun.y) &&
+              Near(noon.travel.z, -high.vectorToSun.z),
+          "sky: travels from the sun");
+    Check(Near(noon.intensity, 1.0f / high.vectorToSun.z, 1e-4f), "sky: intensity 1 / cos");
+
+    Inputs low = At(Sun(0.98f, 0.0f, 0.1f));
+    low.direction = Direction::Sky;
+    const Light dusk = Compute(low);
+    Check(!dusk.fromSky, "sky: below 10 degrees the stencil direction takes over");
+    const Light stencil = Compute(At(low.vectorToSun));
+    Check(dusk.travel.x == stencil.travel.x && dusk.travel.z == stencil.travel.z, "sky fallback equals the default");
+
+    Inputs night = At(Sun(0.3f, 0.3f, -0.9f));
+    night.direction = Direction::Sky;
+    Check(!Compute(night).fromSky, "sky: night uses the stencil direction");
+}
+
+void StrengthAndShare() {
+    Check(Near(Compute(At(Sun(0, 0, 1), 255)).shadowAmount, 1.0f), "strength 255 -> 1");
+    Check(Near(Compute(At(Sun(0, 0, 1), 0)).shadowAmount, 0.0f), "strength 0 -> 0");
+    Check(Near(Compute(At(Sun(0, 0, 1), 236)).shadowAmount, 236.0f / 255.0f), "strength 236");
+    Check(Near(Compute(At(Sun(0, 0, 1), 400)).shadowAmount, 1.0f), "strength clamped high");
+    Check(Near(Compute(At(Sun(0, 0, 1), -3)).shadowAmount, 0.0f), "strength clamped low");
+    Inputs in = At(Sun(0, 0, 1));
+    Check(Near(Compute(in).share, Inputs::kDefaultShare), "default share");
+    in.share = 1.7f;
+    Check(Near(Compute(in).share, 1.0f), "share clamped high");
+    in.share = -0.2f;
+    Check(Near(Compute(in).share, 0.0f), "share clamped low");
+}
+
+void SplitKeepsTheExecutableColour() {
+    // Emissive C (1 - k) plus BaseColor C k times the light on a level surface in full light
+    // (N . L = cos, times the intensity 1 / cos) gives C back.
+    for (const Vector3 sun : {Sun(0.3f, 0.2f, 0.9f), Sun(-0.9f, 0.1f, 0.2f), Sun(0.5f, -0.5f, -0.7f)}) {
+        const Light light = Compute(At(sun));
+        const float c = 0.73f;
+        const float lit = c * (1.0f - light.share) + c * light.share * (-light.travel.z) * light.intensity;
+        Check(Near(lit, c), "level surface in full light keeps the colour");
+        const float shadowed = c * (1.0f - light.share) + c * light.share * (1.0f - light.shadowAmount);
+        Check(shadowed < c, "shadow is darker");
+    }
+}
+
+}  // namespace
+
+int main() {
+    StencilDirection();
+    SkyDirection();
+    StrengthAndShare();
+    SplitKeepsTheExecutableColour();
+    if (failures != 0) {
+        std::cerr << failures << " failures\n";
+        return 1;
+    }
+    std::cout << "sun light: ok\n";
+    return 0;
+}
