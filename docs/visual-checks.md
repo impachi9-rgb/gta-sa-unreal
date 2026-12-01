@@ -411,3 +411,9 @@ Known gaps in the tools (not fixed yet):
   runs (`Exe tables:` error in the log). Workaround: `-Extra '"-SaGameDir=<game folder>"'` where the
   script has `-Extra`. Proposal: the same optional `SA_GAME_DIR` parameter these scripts now have.
 - `capture_original.ps1` opens a real window; there is no off-screen mode for the original.
+- `capture_original.ps1` has no `try`/`finally`: if it is stopped before the end, the game keeps
+  running and `<copy>\frame_capture.txt` (which the plugin would act on at the next start),
+  `scripts\CheatMenu.asi.off` and the settings backup in `build\userfiles-guard\` stay behind.
+  By hand: stop that copy's `gta_sa.exe`, delete `frame_capture.txt`, rename `CheatMenu.asi.off`
+  back, and compare the user's `gta_sa.set` with the backup before deleting the backup.
+  Proposal: the cleanup in a `finally` block, as `record_original_script.ps1` does.
