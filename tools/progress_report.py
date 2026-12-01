@@ -189,9 +189,9 @@ def setup_times() -> dict:
         if match:
             value = match.group(1)
             found[key] = value if key == "measured" else float(value) if "." in value else int(value)
-    match = re.search(r"about (\d+)\D(\d+) minutes once", text)
+    match = re.search(r"about (\d+)(?:\D(\d+))? minutes once", text)
     if match:
-        found["installs_min"] = [int(match.group(1)), int(match.group(2))]
+        found["installs_min"] = int(match.group(1))
     return found
 
 

@@ -39,7 +39,6 @@ code { font: 0.88em var(--mono); background: var(--surface2); border: 1px solid 
 .top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--rule); }
 .top .wrap { display: flex; align-items: center; gap: 16px; height: 56px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 400 22px/1 var(--display); letter-spacing: .02em; white-space: nowrap; }
-.brand svg { width: 30px; height: 30px; border-radius: 7px; flex: none; }
 .top nav { display: flex; gap: 18px; margin-left: 12px; font: 500 14px var(--head); text-transform: uppercase; letter-spacing: .06em; }
 .top nav a { color: var(--muted); text-decoration: none; }
 .top nav a:hover { color: var(--ink); }
@@ -51,16 +50,10 @@ code { font: 0.88em var(--mono); background: var(--surface2); border: 1px solid 
 
 /* Hero scene */
 .hero { position: relative; }
-.scene { position: relative; height: clamp(250px, 38vw, 430px); overflow: hidden; }
-.scene svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.scene .title { position: absolute; left: 0; right: 0; top: 14%; text-align: center; pointer-events: none; }
-.scene .title b { display: block; font: 400 clamp(64px, 15vw, 176px)/.9 var(--display); color: #fff; letter-spacing: .01em;
   -webkit-text-stroke: clamp(4px, .9vw, 10px) #100816; paint-order: stroke fill; text-shadow: clamp(4px, .8vw, 9px) clamp(5px, .9vw, 10px) 0 rgba(16,8,22,.55); }
-.scene .title span { display: inline-block; margin-top: 10px; font: 600 clamp(11px, 1.6vw, 15px)/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: #fff4d6; background: rgba(16,8,22,.55); padding: 6px 10px; border-radius: 4px; }
-.scene::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 70px; background: linear-gradient(transparent, var(--bg)); }
 
-.lead-card { position: relative; margin-top: -64px; background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow); padding: clamp(20px, 3.4vw, 36px); display: grid; gap: 26px; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
-@media (max-width: 860px) { .lead-card { grid-template-columns: minmax(0, 1fr); margin-top: -40px; } }
+.lead-card { position: relative; margin-top: 28px; background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow); padding: clamp(20px, 3.4vw, 36px); display: grid; gap: 26px; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 860px) { .lead-card { grid-template-columns: minmax(0, 1fr); margin-top: 16px; } }
 .kicker { font: 600 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-ink); margin: 0 0 10px; }
 h1 { font: 700 clamp(28px, 4.2vw, 44px)/1.08 var(--head); margin: 0 0 14px; text-wrap: balance; letter-spacing: -.005em; }
 .lead { color: var(--muted); margin: 0; max-width: 60ch; }
@@ -183,7 +176,6 @@ footer p { margin: 0; max-width: 90ch; }
 <header class="top">
   <div class="wrap">
     <a class="brand" href="#top" aria-label="SA-Unreal">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bg-mini" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1340"/><stop offset=".55" stop-color="#c2386a"/><stop offset="1" stop-color="#ffb24f"/></linearGradient></defs><rect width="32" height="32" fill="url(#bg-mini)"/><circle cx="16" cy="25" r="8" fill="#ffd27a"/><rect y="27" width="32" height="5" fill="#140a1e"/><text x="16" y="19" text-anchor="middle" font-family="Anton, Impact, sans-serif" font-size="17" fill="#fff" stroke="#140a1e" stroke-width="2.4" paint-order="stroke">SA</text></svg>
       SA-UNREAL
     </a>
     <nav aria-label="Sections">
@@ -199,28 +191,6 @@ footer p { margin: 0; max-width: 90ch; }
 
 <main id="top">
   <div class="hero">
-    <div class="scene" aria-hidden="true">
-      <svg viewBox="0 0 1200 430" preserveAspectRatio="xMidYMax slice">
-        <defs>
-          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#1c0f33"/><stop offset=".38" stop-color="#5b1f5e"/><stop offset=".62" stop-color="#c2386a"/><stop offset=".8" stop-color="#f3703a"/><stop offset="1" stop-color="#ffb24f"/>
-          </linearGradient>
-          <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd27a" stop-opacity=".75"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
-          <linearGradient id="sunfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset="1" stop-color="#ff9a4a"/></linearGradient>
-          <mask id="cuts"><rect x="0" y="0" width="1200" height="430" fill="#fff"/><g fill="#000" id="cutLines"></g></mask>
-          <path id="frond" d="M0 0 C 30 -22, 72 -20, 112 12 C 80 -4, 48 -2, 22 10 C 14 6, 6 3, 0 0 Z"/>
-        </defs>
-        <rect width="1200" height="430" fill="url(#sky)"/>
-        <g id="stars" fill="#fff"></g>
-        <circle cx="600" cy="330" r="230" fill="url(#glow)"/>
-        <circle cx="600" cy="330" r="150" fill="url(#sunfill)" mask="url(#cuts)"/>
-        <g fill="#2a1030" opacity=".55" id="hills"><path d="M0 372 C 160 330, 260 340, 380 360 C 520 380, 640 336, 780 350 C 920 364, 1040 330, 1200 352 L1200 430 L0 430 Z"/></g>
-        <g fill="#140a1e" id="skyline"></g>
-        <rect y="392" width="1200" height="38" fill="#140a1e"/>
-        <g fill="#140a1e" id="palms"></g>
-      </svg>
-      <div class="title"><b>SA-UNREAL</b><span data-t="tagline"></span></div>
-    </div>
     <div class="wrap">
       <div class="lead-card">
         <div>
@@ -381,7 +351,7 @@ const T = {
     fullTimeUnit: "h", fullTimeWhat: "step 0: convert and import your copy",
     dNeeds: "You need", dOnce: "Once", dDisk: "Disk",
     quickNeeds: "Windows, your own gta_sa.exe 1.0 US, Git, Python 3.11+, CMake, Visual Studio 2022 Build Tools (C++).",
-    quickOnce: "About {a}–{b} min of installs, mostly the Build Tools download.",
+    quickOnce: "About {a} min of installs, mostly the Build Tools download.",
     quickTests: "{t} tests; {c} comparisons against the exe run with gta_sa.exe alone.",
     dResult: "Result",
     fullNeeds: "The quick path plus Unreal Engine 5.8, the .NET Framework 4.8 Developer Pack and a whole GTA SA 1.0 US installation.",
@@ -451,7 +421,7 @@ const T = {
     fullTimeUnit: "ч", fullTimeWhat: "шаг 0: конвертация и импорт вашей копии",
     dNeeds: "Нужно", dOnce: "Один раз", dDisk: "Диск",
     quickNeeds: "Windows, свой gta_sa.exe 1.0 US, Git, Python 3.11+, CMake, Visual Studio 2022 Build Tools (C++).",
-    quickOnce: "Около {a}–{b} мин установки, в основном загрузка Build Tools.",
+    quickOnce: "Около {a} мин установки, в основном загрузка Build Tools.",
     quickTests: "{t} тестов; {c} сверок с exe идут с одним gta_sa.exe.",
     dResult: "Итог",
     fullNeeds: "Быстрый путь, а также Unreal Engine 5.8, .NET Framework 4.8 Developer Pack и полная установка GTA SA 1.0 US.",
@@ -521,7 +491,7 @@ const T = {
     fullTimeUnit: "h", fullTimeWhat: "passo 0: converter e importar a sua cópia",
     dNeeds: "Você precisa", dOnce: "Uma vez", dDisk: "Disco",
     quickNeeds: "Windows, o seu próprio gta_sa.exe 1.0 US, Git, Python 3.11+, CMake, Visual Studio 2022 Build Tools (C++).",
-    quickOnce: "Cerca de {a}–{b} min de instalações, quase tudo o download das Build Tools.",
+    quickOnce: "Cerca de {a} min de instalações, quase tudo o download das Build Tools.",
     quickTests: "{t} testes; {c} comparações com o exe rodam só com o gta_sa.exe.",
     dResult: "Resultado",
     fullNeeds: "O caminho rápido, mais Unreal Engine 5.8, o .NET Framework 4.8 Developer Pack e uma instalação completa do GTA SA 1.0 US.",
@@ -683,7 +653,7 @@ function render() {
   const dl = rows => rows.filter(r => r[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
   el("quickDl").innerHTML = dl([
     [t.dNeeds, t.quickNeeds],
-    [t.dOnce, st.installs_min ? fill(t.quickOnce, { a: num(st.installs_min[0]), b: num(st.installs_min[1]) }) : ""],
+    [t.dOnce, st.installs_min ? fill(t.quickOnce, { a: num(Array.isArray(st.installs_min) ? st.installs_min[0] : st.installs_min) }) : ""],
     [t.dResult, st.quick_tests ? fill(t.quickTests, { t: num(st.quick_tests), c: num(st.quick_compares || 0) }) : ""],
   ]);
   el("fullDl").innerHTML = dl([
@@ -771,40 +741,6 @@ function renderLive() {
   ].map(([href, text]) => `<a class="btn" href="${href}">${esc(text)}</a>`).join("");
 }
 
-// ---- The scene: stars, sun cuts, skyline and palms (original drawing, deterministic) --------------
-(function drawScene() {
-  const NS = "http://www.w3.org/2000/svg";
-  let seed = 7;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const add = (parent, tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); el(parent).appendChild(n); return n; };
-  for (let i = 0; i < 70; i++) add("stars", "circle", { cx: (rnd() * 1200).toFixed(1), cy: (rnd() * 170).toFixed(1), r: (rnd() * 1.3 + .3).toFixed(2), opacity: (rnd() * .6 + .2).toFixed(2) });
-  for (let i = 0; i < 7; i++) add("cutLines", "rect", { x: 0, y: 338 + i * 17, width: 1200, height: 3 + i * 1.6 });
-  // A low city skyline with a few taller towers left of the sun.
-  for (let x = 140; x < 1060; x += 9 + Math.floor(rnd() * 8)) {
-    const tower = x > 230 && x < 420 && rnd() > .55;
-    const h = tower ? 50 + rnd() * 70 : 8 + rnd() * 30, w = 7 + Math.floor(rnd() * 9);
-    add("skyline", "rect", { x, y: (392 - h).toFixed(1), width: w, height: h.toFixed(1) });
-  }
-  // Palms: a tapered, curving trunk and a crown of drooping fronds.
-  function palm(x, base, height, lean, s) {
-    const pts = [], back = [];
-    for (let i = 0; i <= 24; i++) {
-      const k = i / 24, px = x + lean * k * k, py = base - height * k, w = (13 - 7 * k) * s;
-      pts.push(`${(px - w).toFixed(1)},${py.toFixed(1)}`); back.unshift(`${(px + w).toFixed(1)},${py.toFixed(1)}`);
-    }
-    add("palms", "polygon", { points: pts.concat(back).join(" ") });
-    const cx = x + lean, cy = base - height;
-    [-168, -140, -112, -70, -40, -12, 14, 160, 190].forEach((a, i) => {
-      const flip = a > 90 || a < -90;
-      add("palms", "use", { href: "#frond", transform: `translate(${cx} ${cy}) rotate(${flip ? a + 180 : a}) scale(${(flip ? -1 : 1) * s * (1 + (i % 3) * .12)} ${s})` });
-    });
-    add("palms", "circle", { cx, cy, r: 10 * s });
-  }
-  palm(110, 400, 250, 40, 1.15);
-  palm(205, 400, 180, 22, .85);
-  palm(1080, 400, 230, -36, 1.05);
-  palm(985, 400, 150, -14, .75);
-})();
 
 // ---- Language: ?lang= > #en/#ru/#pt > saved choice > English -------------------------------------
 function pickLang() {

@@ -1,6 +1,6 @@
 {
- "generated": "2026-12-02 00:03",
- "commit": "2edc0b8a",
+ "generated": "2026-12-02 00:10",
+ "commit": "b14eb411",
  "coverage": {
   "total": 9218,
   "cited": 3075,
@@ -1384,10 +1384,10 @@
    {
     "date": "2026-12-02",
     "merges": 1,
-    "commits": 2
+    "commits": 3
    }
   ],
-  "total_commits": 1806,
+  "total_commits": 1807,
   "total_merges": 456,
   "started": "2026-11-08"
  },
@@ -1398,10 +1398,7 @@
   "quick_tests": 282,
   "quick_compares": 105,
   "measured": "2026-12-01",
-  "installs_min": [
-   30,
-   60
-  ]
+  "installs_min": 30
  },
  "history": [
   {

@@ -25,7 +25,7 @@ Ask the human one question, and explain the difference in two lines:
 | --- | --- | --- |
 | What you can work on | Gameplay ported from `gta_sa.exe` into the portable core, proven by oracles and core tests | Everything, including the Unreal host, rendering, audio output, input and in-game behaviour |
 | Needs | Windows, own GTA SA 1.0 US (`gta_sa.exe` only), Git, Python 3.11+, CMake, VS 2022 Build Tools (C++) | All of the quick path, plus Unreal Engine 5.8.4, the .NET Framework 4.8 Developer Pack and a whole GTA SA 1.0 US installation |
-| One-time setup | About 30–60 min, mostly the Visual Studio download | About 1 hour on a fast 8-core PC, 2–3 hours or more on a slower one: step 0 converts, imports and cooks the game |
+| One-time setup | About 30 min, mostly the Visual Studio download | About 1 hour on a fast 8-core PC, 2–3 hours or more on a slower one: step 0 converts, imports and cooks the game |
 | Disk | About 10 GB (Build Tools ~8 GB, build ~2 GB) | About 31 GB for the project, plus Unreal (~60 GB) and the quick path |
 
 The measured times, and the machine they were measured on, are in

@@ -49,7 +49,11 @@ MANAGE_MESSAGES = 1 << 13
 MANAGE_THREADS = 1 << 34
 WRITE = SEND | CREATE_PUBLIC_THREADS | CREATE_PRIVATE_THREADS | SEND_IN_THREADS
 
-TEXT, VOICE, CATEGORY, FORUM = 0, 2, 4, 15
+TEXT, VOICE, CATEGORY, NEWS, FORUM, MEDIA = 0, 2, 4, 5, 15, 16
+# A text channel can become an announcement channel in place; a forum or media channel cannot be
+# made from a text one, so such a channel is created anew and the text one is deleted, but only
+# when no person wrote there (written_by_people).
+CONVERTIBLE = {(TEXT, NEWS), (NEWS, TEXT)}
 
 # Post languages in the order they appear: label in the embed, embed colour.
 # Post languages: embed colour. Posts are English; a channel can name others ("langs").
@@ -77,14 +81,14 @@ LAYOUT = [
          "topic": "What this is and how we work"},
         {"name": "rules", "old": ["sa-rules"], "readonly": True, "posts": ["rules"],
          "topic": "Rules"},
-        {"name": "announcements", "old": ["sa-announcements"], "readonly": True,
+        {"name": "announcements", "old": ["sa-announcements"], "readonly": True, "type": NEWS,
          "topic": "News, merges and progress"},
     ]),
     ("💬 COMMUNITY", ["🚗 SA-UNREAL · COMMUNITY"], [
         {"name": "general-en", "old": ["general", "sa-general"], "topic": "General chat in English"},
         {"name": "general-ru", "topic": "Общий чат на русском"},
         {"name": "general-pt", "topic": "Chat geral em português"},
-        {"name": "showcase", "old": ["sa-screenshots"],
+        {"name": "showcase", "old": ["sa-screenshots"], "type": FORUM, "tags": ["frame", "video", "comparison"],
          "topic": "Frames and videos of the port"},
     ]),
     # Tasks and pull requests live on GitHub (issues, PRs); Discord keeps bug reports from players
@@ -95,8 +99,9 @@ LAYOUT = [
          "tags": ["new", "confirmed", "in progress", "fixed", "not a bug", "like the original"],
          "reaction": "👍", "guide": {"key": "bugs-guide", "title": "How to report a bug",
                                     "old": ["How to report a bug · Как сообщить о баге · Como relatar um bug"]}},
-        {"name": "help", "old": ["agents-and-tools", "sa-help"],
-         "topic": "Help: build, agents, prompts, the sa-exe MCP, Ghidra, oracles"},
+        {"name": "help", "old": ["agents-and-tools", "sa-help"], "type": FORUM,
+         "topic": "One question per post: what you ran, what you expected, what happened. Mark it solved when it is.",
+         "tags": ["solved", "build", "step 0", "agent", "oracles", "game"]},
         {"name": "github", "old": ["sa-github"], "readonly": True, "webhook": True,
          "topic": "GitHub commits, pull requests and issues"},
     ]),
@@ -107,9 +112,28 @@ LAYOUT = [
 # The server's name; the bot's own name ("gta-sa-unreal bot") is set once in the developer portal
 # or through PATCH /users/@me.
 SERVER_NAME = "gta-sa-unreal"
+# 2: members need an account older than five minutes before they can talk (cuts raid bots).
+VERIFICATION_LEVEL = 2
+# AutoMod: the project's legal line (no game files, no unofficial copies) kept by the server itself.
+INVITE = "discord.gg/HjSBQMXbyy"
+AUTOMOD = [
+    {"name": "No game files or unofficial copies", "trigger_type": 1, "trigger_metadata": {
+        "keyword_filter": ["*.torrent*", "*torrent*", "*rutracker*", "*mega.nz*", "*mediafire*",
+                           "*gta3.img*", "*gta_int.img*", "*gta_sa.exe download*", "*repack*",
+                           "*free download gta*", "*скачать gta*", "*скачать гта*", "*baixar gta*"],
+        "allow_list": []},
+     "message": "Game files and unofficial copies are not allowed here: everyone brings their own copy."},
+    {"name": "No other server invites", "trigger_type": 1, "trigger_metadata": {
+        "keyword_filter": ["*discord.gg/*", "*discord.com/invite/*"],
+        "allow_list": [f"*{INVITE}*"]},
+     "message": "Invites to other servers are not allowed."},
+    {"name": "Spam content", "trigger_type": 3, "trigger_metadata": {},
+     "message": None},
+]
 # Server settings: the Community rules and updates channels and where join messages go.
-# A Community server must name an updates channel; without a staff channel it is #announcements.
-GUILD_CHANNELS = {"rules_channel_id": "rules", "public_updates_channel_id": "announcements",
+# A Community server must name an updates channel, a text one: #rules (read-only); #announcements
+# is an announcement channel others can follow, which Discord does not accept there.
+GUILD_CHANNELS = {"rules_channel_id": "rules", "public_updates_channel_id": "rules",
                   "system_channel_id": "general-en"}
 
 
@@ -239,11 +263,29 @@ def main() -> None:
 
     channels = dc.call("GET", f"/guilds/{gid}/channels")
     by_key = {(c["name"], c["type"]): c for c in channels}
+    me = dc.call("GET", "/users/@me")
 
     def find(name: str, old: list[str], kind: int):
-        return next((by_key[(n, kind)] for n in [name, *old] if (n, kind) in by_key), None)
+        exact = next((by_key[(n, kind)] for n in [name, *old] if (n, kind) in by_key), None)
+        if exact or kind == CATEGORY:
+            return exact
+        # The same channel under another type: convert it in place where Discord allows that,
+        # otherwise replace it while nobody has written there.
+        other = next((c for c in channels if c["name"] in [name, *old] and c["type"] not in (CATEGORY,)
+                      and c["type"] != kind), None)
+        if not other:
+            return None
+        if (other["type"], kind) in CONVERTIBLE:
+            if not args.dry_run:
+                dc.call("PATCH", f"/channels/{other['id']}", {"type": kind})
+            print(f"  #{other['name']}: type {other['type']} -> {kind}")
+            return other
+        if written_by_people(dc, other, me["id"]):
+            sys.exit(f"#{other['name']} must become type {kind}, but people wrote there; move it by hand")
+        dc.call("DELETE", f"/channels/{other['id']}")
+        print(f"  #{other['name']}: deleted to be made again as type {kind}")
+        return None
 
-    me = dc.call("GET", "/users/@me")
     channel_ids: dict[str, str] = {}
     keep: set[str] = set()
     post_jobs: list[tuple[str, list[tuple[str, str]]]] = []
@@ -261,16 +303,16 @@ def main() -> None:
             kind = item.get("type", TEXT)
             body = {"name": item["name"], "type": kind, "parent_id": cat["id"], "position": pos,
                     "permission_overwrites": overwrites(item)}
-            if kind in (TEXT, FORUM) and item.get("topic"):
+            if kind in (TEXT, NEWS, FORUM, MEDIA) and item.get("topic"):
                 body["topic"] = item["topic"]
-            if kind == FORUM:
+            if kind in (FORUM, MEDIA):
                 body["available_tags"] = [{"name": t} for t in item.get("tags", [])]
                 if item.get("reaction"):
                     body["default_reaction_emoji"] = {"emoji_id": None, "emoji_name": item["reaction"]}
             ch = find(item["name"], item.get("old", []), kind)
             if ch:
                 body.pop("type")
-                if kind == FORUM:
+                if kind in (FORUM, MEDIA):
                     # Keep the ids of existing tags: replacing them would untag every post.
                     have = {t["name"]: t for t in ch.get("available_tags", [])}
                     body["available_tags"] = [have.get(t, {"name": t}) for t in item.get("tags", [])]
@@ -281,7 +323,7 @@ def main() -> None:
                 print(f"  #{item['name']}: created")
             keep.add(ch["id"])
             channel_ids[item["name"]] = ch["id"]
-            if kind == TEXT:
+            if kind in (TEXT, NEWS):
                 # Language blocks in LANGS order; a channel without posts gets its old ones removed.
                 langs = item.get("langs", ["en"])
                 post_jobs.append((ch["id"], [(k, l) for l in langs for k in item.get("posts", [])]))
@@ -292,9 +334,11 @@ def main() -> None:
 
     settings = {k: channel_ids[v] for k, v in GUILD_CHANNELS.items() if v in channel_ids}
     settings["name"] = SERVER_NAME
+    settings["verification_level"] = VERIFICATION_LEVEL
     if settings and not args.dry_run:
         dc.call("PATCH", f"/guilds/{gid}", settings)
         print("server settings: rules, updates and join-message channels set")
+    sync_automod(dc, gid, args.dry_run)
 
     # Posts before pruning, so <#channel> links resolve and the new pins exist.
     for channel_id, jobs in post_jobs:
@@ -390,6 +434,28 @@ def sync_posts(dc: Discord, channel_id: str, jobs: list[tuple[str, str]], bot_id
         print(f"    post {key}.{lang}: posted and pinned")
     if channel_id != "dry-run" and jobs:
         remove_pin_notices(dc, channel_id, dc.call("GET", f"/channels/{channel_id}/messages?limit=50") or [], bot_id)
+
+
+def sync_automod(dc: Discord, gid: str, dry: bool) -> None:
+    """AUTOMOD rules by name: created when missing, updated otherwise; other rules are left alone."""
+    have = {r["name"]: r for r in (dc.call("GET", f"/guilds/{gid}/auto-moderation/rules") if not dry else [])}
+    for rule in AUTOMOD:
+        action = {"type": 1}
+        if rule["message"]:
+            action["metadata"] = {"custom_message": rule["message"]}
+        body = {"name": rule["name"], "event_type": 1, "trigger_type": rule["trigger_type"],
+                "actions": [action], "enabled": True}
+        if rule["trigger_metadata"]:
+            body["trigger_metadata"] = rule["trigger_metadata"]
+        if dry:
+            print(f"  automod '{rule['name']}': would sync")
+        elif rule["name"] in have:
+            body.pop("trigger_type")
+            dc.call("PATCH", f"/guilds/{gid}/auto-moderation/rules/{have[rule['name']]['id']}", body)
+            print(f"  automod '{rule['name']}': updated")
+        else:
+            dc.call("POST", f"/guilds/{gid}/auto-moderation/rules", body)
+            print(f"  automod '{rule['name']}': created")
 
 
 PINNED_THREAD = 1 << 1   # channel flag PINNED: the post stays on top of its forum

@@ -41,7 +41,7 @@ First-time installs, not measured here (typical figures, they depend mostly on t
 | Git, GitHub CLI, CMake (if not from the Build Tools) | 150 MB | 400 MB | 3 min |
 | Optional: `sa-exe` MCP (Ghidra 12.2, JDK 25, venv, one analysis of the exe) | 0.8 GB | 1.5 GB | 30–45 min |
 
-So: about 30–60 minutes once, most of it the Build Tools download; then a small port with an
+So: about 30 minutes once, most of it the Build Tools download; then a small port with an
 oracle is typically 20–60 minutes of agent time. A first task including setup fits in an evening.
 
 Converting the game without Unreal (`tools\setup_content.ps1 -Game <game> -SkipImport
