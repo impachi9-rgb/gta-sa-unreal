@@ -139,11 +139,15 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--seed', type=int, default=3)
     args = parser.parse_args()
+    recordings = args.content / 'recordings'
+    numbers = [n for n in RECORDINGS if (recordings / f'carrec{n:03d}.rrr').is_file()]
+    if not numbers:
+        parser.error(f'no supported recordings in {recordings} (expected carrecNNN.rrr)')
+
     oracle = RecordingOracle(args.exe)
     rng = random.Random(args.seed)
     oracle.write(REPLAY_MODE, '<B', 0)
     lines, data = [], {}
-    numbers = [n for n in RECORDINGS if (args.content / 'recordings' / f'carrec{n:03d}.rrr').exists()]
     ids = {n: oracle.register(n) for n in numbers}
     lines.append('files %d' % oracle.read(NUM_FILES, '<i')[0])
     for number in numbers:

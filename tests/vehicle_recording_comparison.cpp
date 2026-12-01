@@ -164,7 +164,10 @@ std::vector<std::uint8_t> ReadFile(const std::string& path) {
 
 void FixtureChecks(const std::string& fixture) {
     std::ifstream in(fixture);
-    Check(in.good(), "fixture " + fixture);
+    if (!in) {
+        Check(false, "cannot read fixture " + fixture);
+        return;
+    }
     sa::VehicleRecording rec;
     rec.Init();
     std::map<int, std::string> files;
@@ -244,6 +247,7 @@ void FixtureChecks(const std::string& fixture) {
             }
         }
     }
+    Check(scenarios > 0 && steps > 0, "fixture contains no playback scenarios or frames: " + fixture);
     std::cout << "vehicle recording fixture: " << scenarios << " scenarios, " << steps << " frames\n";
 }
 
