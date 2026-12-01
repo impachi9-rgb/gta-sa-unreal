@@ -35,6 +35,8 @@ The code here is written mostly by AI agents (Claude Code, Codex) driven by cont
 repository in your agent and say: **"Read ONBOARDING.md and help me contribute."** The agent asks
 which path you want, sets up the machine, helps you pick and claim an issue, follows
 [`AGENTS.md`](AGENTS.md) and opens the pull request. Proof is the oracle, not the agent's word.
+The rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md); chat and questions on Discord:
+https://discord.gg/HjSBQMXbyy
 
 There are two paths; the measured times are in [`docs/setup-times.md`](docs/setup-times.md).
 
