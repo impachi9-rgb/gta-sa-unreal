@@ -263,8 +263,8 @@ const TCHAR* SaCommandLine()
     }
     // per-process: the composed lines, kept so that a pointer returned earlier stays valid.
     static TArray<TUniquePtr<FString>> Composed;
-    static const TCHAR* ComposedBase = nullptr;
-    static FString ComposedSwitches;
+    static const TCHAR* ComposedBase = nullptr; // per-process, with Composed
+    static FString ComposedSwitches; // per-process, with Composed
     if (Composed.IsEmpty() || ComposedBase != Base || ComposedSwitches != Switches || !Composed.Last()->StartsWith(Base))
     {
         Composed.Add(MakeUnique<FString>(FString::Printf(TEXT("%s %s"), Base, *Switches)));

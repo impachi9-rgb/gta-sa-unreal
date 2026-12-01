@@ -3299,6 +3299,54 @@
       ]
     },
     {
+      "name": "graphics-screen",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaGfxMenu -SaGfxKeys=next,next,next,down,down,right,down -SaBootstrapCapture -SaCaptureHud -SaCaptureName=graphics-screen",
+      "expect": [
+        "Graphics screen: opened \\(-SaGfxMenu\\), mode modern, modern preset High",
+        "Graphics screen: scripted right"
+      ],
+      "forbid": [
+        "Graphics screen: -SaGfxKeys item"
+      ],
+      "covers": [
+        "Source/*Graphics*",
+        "Source/*ScenarioSequence*"
+      ]
+    },
+    {
+      "name": "graphics-original-switch",
+      "kind": "logic",
+      "seconds": 30,
+      "args": "-SaPed -SaMenu=33 -SaMenuAt=6 -SaMenuKeys=down,down,down,down,enter -SaGfxKeys=enter,apply,back",
+      "expect": [
+        "Graphics settings: mode modern, modern preset High \\(",
+        "Graphics screen: opened \\(pause menu\\)",
+        "Graphics screen: applied \\(-SaGfxKeys\\), mode original, modern preset High; after a restart: .*lodfade",
+        "Graphics settings: saved, mode original",
+        "Graphics screen: closed"
+      ],
+      "covers": [
+        "Source/*Graphics*",
+        "Source/*FrontendMenu*",
+        "Source/*Frontend*"
+      ]
+    },
+    {
+      "name": "graphics-original-switches",
+      "kind": "logic",
+      "seconds": 20,
+      "args": "-SaPed -SaGfx=mode:original",
+      "expect": [
+        "Graphics settings: mode original, modern preset High, -SaGfx overrides \\(.*switches -SaNoOutputDither -SaSkyLinear -SaExeTextureSteps -SaNeonExe -SaLightsStepped -SaWeaponAlphaBlend -SaNoHd -SaStreamExe -SaLodFadeExe -SaCarFadeExe -SaPlantsExe\\."
+      ],
+      "covers": [
+        "Source/*Graphics*",
+        "Source/*ScenarioSequence*"
+      ]
+    },
+    {
       "name": "pause-stats",
       "kind": "visual",
       "seconds": 20,
