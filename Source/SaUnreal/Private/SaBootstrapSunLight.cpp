@@ -75,7 +75,9 @@ struct FSunState
 
 FSunState& State()
 {
-    static FSunState S;
+    // Never destroyed: its object pointers must not be released after the object system is gone
+    // (Reset empties them with the world).
+    static FSunState& S = *new FSunState;
     return S;
 }
 
@@ -161,7 +163,7 @@ UMaterialInterface* LitBase(const UMaterial* Base, bool bTwoSided)
     if (bKnown)
     {
         // /Game/SaMaterials/World/M_GtaWorld.M_GtaWorld -> .../M_GtaWorld_Lit[_TwoSided].M_GtaWorld_Lit[_TwoSided]
-        const FString Package = FPackageName::GetLongPackagePath(Base->GetOutermost()->GetName());
+        const FString Package = FPackageName::GetLongPackagePath(Base->GetPackage()->GetName());
         const FString LitName = Name + (bTwoSided ? TEXT("_Lit_TwoSided") : TEXT("_Lit"));
         Found = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), *Package, *LitName, *LitName),
             nullptr, LOAD_NoWarn | LOAD_Quiet);
