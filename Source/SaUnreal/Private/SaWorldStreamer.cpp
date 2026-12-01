@@ -29,6 +29,7 @@
 #include "ColModel.h"
 #include "MapData.h"
 #include "ObjectData.h"
+#include "SaSunLight.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSaStreaming, Log, All);
 
@@ -686,6 +687,12 @@ UInstancedStaticMeshComponent* FSaWorldStreamer::ComponentFor(int32 Model, int32
         if (Model < 0)
         {
             ApplyLayerAlpha(*Component, Model);
+        }
+        // The Modern sun (SaSunLight.h): the drawn set takes the lit copies of its materials while
+        // the option is on; the fading set keeps its blended unlit ones.
+        if (SetIndex != SetFading)
+        {
+            SaSunLight::Track(*Component);
         }
         Component->SetupAttachment(Root->GetRootComponent());
         Component->RegisterComponent();

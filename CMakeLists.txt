@@ -1809,6 +1809,13 @@ else()
     set_tests_properties(stencil_shadows_executable_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
 endif()
 
+# The "Modern" sun and its raster shadows (SunLight.h, docs/notes/sun-light.ru.md, ADR 0155): a
+# deviation behind an option, not a port, so behaviour checks only.
+target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/SunLight.cpp)
+add_executable(sun_light_behavior tests/sun_light_behavior.cpp)
+target_link_libraries(sun_light_behavior PRIVATE SaGameCore)
+add_test(NAME sun_light_behavior COMMAND sun_light_behavior)
+
 # Peds walking round cars (PedGeometry.h, PedWalkRoundCar.h, docs/notes/ped-avoidance.ru.md),
 # with an optional executable oracle.
 target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/PedGeometry.cpp

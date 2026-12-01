@@ -7,6 +7,7 @@
 #include "SaBootstrapGameMode.h"
 #include "SaProfileSystems.h"
 #include "SaScenarioSequence.h"
+#include "SaSunLight.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -303,7 +304,8 @@ void ASaBootstrapGameMode::StepStencilShadows()
         StencilShadowHost->bSerial = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowsSerial"));
     }
     FStencilShadowHost& Host = *StencilShadowHost;
-    if (Host.bDisabled || !TimeCycleLoaded)
+    // The Modern sun's cascaded shadows replace the volumes (SaSunLight.h, ADR 0155): no pool work.
+    if (Host.bDisabled || !TimeCycleLoaded || SaSunLight::ReplacesExeShadows())
     {
         return;
     }
@@ -450,6 +452,16 @@ void ASaBootstrapGameMode::DrawStencilShadows()
         Host.Extension->bFullScreen = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowFullScreen"));
     }
     FStencilShadowFrame Frame;
+    if (SaSunLight::ReplacesExeShadows())
+    {
+        // An empty frame: nothing is counted in the stencil and nothing darkened.
+        ENQUEUE_RENDER_COMMAND(SaStencilShadowFrame)(
+            [Extension = Host.Extension, Frame = MoveTemp(Frame)](FRHICommandListImmediate&) mutable
+            {
+                Extension->SetFrame_RenderThread(MoveTemp(Frame));
+            });
+        return;
+    }
     const sa::ColourSet& Colours = TimeCycle.Current();
     Frame.Alpha = sa::stencil::DarkeningAlpha(Colours.shadowStrength, Colours.lightShadowStrength);
     const auto ToUnreal = [Origin = GtaOrigin](const sa::Vector3& P)

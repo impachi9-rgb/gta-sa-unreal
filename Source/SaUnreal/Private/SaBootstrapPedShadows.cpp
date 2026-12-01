@@ -32,6 +32,7 @@
 #include "SaVehicleSession.h"
 #include "SaProfile.h"
 #include "SaRenderOnly.h"
+#include "SaSunLight.h"
 
 #include <array>
 
@@ -263,6 +264,26 @@ void ASaBootstrapGameMode::DrawPedShadows()
         PedShadowHost = MakeShared<FPedShadowHost>();
     }
     FPedShadowHost& Host = *PedShadowHost;
+    // The Modern sun's cascaded shadows draw the peds' shadows (SaSunLight.h, ADR 0155): the blobs
+    // and the real-time shadows would darken the ground a second time.
+    if (SaSunLight::ReplacesExeShadows())
+    {
+        for (FPedShadowHost::FProjector& Blob : Host.Blobs)
+        {
+            if (UStaticMeshComponent* Mesh = Blob.Mesh.Get())
+            {
+                Mesh->SetVisibility(false);
+            }
+        }
+        for (FPedShadowHost::FCapture& Capture : Host.Captures)
+        {
+            if (UStaticMeshComponent* Mesh = Capture.Projector.Mesh.Get())
+            {
+                Mesh->SetVisibility(false);
+            }
+        }
+        return;
+    }
     if (!TimeCycleLoaded || !Host.Load(GetWorld()))
     {
         return;

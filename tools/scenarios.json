@@ -2891,6 +2891,26 @@
       ]
     },
     {
+      "name": "sun-light-grove",
+      "kind": "visual",
+      "seconds": 30,
+      "args": "-SaSunLight -SaNoScripts -SaNoPopulation -SaVehicle=greenwoo -SaVehicleAt=2508,-1666,50,14.2 -SaCamera=2500,-1676,17 -SaLookAt=2508,-1666,13 -SaClock=12:00 -SaFreezeClock -SaBootstrapCapture -SaCaptureName=sun-light-grove",
+      "expect": [
+        "Sun light: on \\(share 0\\.40, direction stencil shadows, shadows to 120 m in 3 cascades\\)",
+        "Sun light: travel -?\\d\\.\\d+ -?\\d\\.\\d+ -0\\.\\d+ \\(stencil\\), intensity 1\\.\\d+, shadow 0\\.\\d+ \\(strength [1-9]\\d*\\), share 0\\.40; [1-9]\\d* of [1-9]\\d* tracked components lit, [1-9]\\d* slots swapped, \\d+ kept unlit, [1-9]\\d* shared copies; exe shadows off"
+      ],
+      "forbid": [
+        "is not cooked \\(tools/ue_lit_materials\\.py\\)",
+        "Sun light: the directional light could not be spawned",
+        "Stencil shadows: fx"
+      ],
+      "covers": [
+        "Source/*SunLight*",
+        "Source/SaUnreal/Private/SaWorldStreamer.cpp",
+        "tools/ue_lit_materials.py"
+      ]
+    },
+    {
       "name": "watts-towers-lattice-183",
       "kind": "visual",
       "seconds": 30,
