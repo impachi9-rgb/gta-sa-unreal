@@ -1,4 +1,4 @@
-# Contributing to SA-Unreal
+# Contributing
 
 Start here: open the repository in your AI agent (Claude Code, Codex, …) and say
 **"Read ONBOARDING.md and help me contribute."** [`ONBOARDING.md`](ONBOARDING.md) walks the agent

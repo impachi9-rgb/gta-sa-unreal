@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SA-Unreal Progress</title>
-<meta name="description" content="SA-Unreal ports GTA San Andreas to Unreal Engine 5 from gta_sa.exe itself, proven bit for bit. How far it is, counted from the repository, and how to help.">
+<title>GTA San Andreas on Unreal Engine 5</title>
+<meta name="description" content="A port of GTA San Andreas to Unreal Engine 5 from gta_sa.exe itself, proven bit for bit. How far it is, counted from the repository, and how to help.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="theme-color" content="#f3f4f6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Ctext x='16' y='21.5' font-family='Arial,Helvetica,sans-serif' font-weight='700' font-size='15' fill='%23fff' text-anchor='middle'%3ESA%3C/text%3E%3C/svg%3E">
@@ -51,10 +51,10 @@ code { font: 0.88em var(--mono); background: var(--surface2); border: 1px solid 
 .hero { position: relative; }
   -webkit-text-stroke: clamp(4px, .9vw, 10px) #100816; paint-order: stroke fill; text-shadow: clamp(4px, .8vw, 9px) clamp(5px, .9vw, 10px) 0 rgba(16,8,22,.55); }
 
-.lead-card { position: relative; margin-top: 40px; background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow); padding: clamp(20px, 3.4vw, 36px); display: grid; gap: 26px; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
-@media (max-width: 860px) { .lead-card { grid-template-columns: minmax(0, 1fr); margin-top: 16px; } }
+.lead-card { position: relative; margin-top: clamp(40px, 6vw, 72px); background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow); padding: clamp(20px, 3.4vw, 36px); display: grid; gap: 26px; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 860px) { .lead-card { grid-template-columns: minmax(0, 1fr); margin-top: 40px; } }
 h1 { font: 700 clamp(28px, 4.2vw, 44px)/1.08 var(--head); margin: 0 0 14px; text-wrap: balance; letter-spacing: -.005em; }
-h1.name { font: 400 clamp(56px, 9vw, 112px)/.92 var(--display); margin: 0 0 12px; letter-spacing: .01em; }
+h1.name { font: 400 clamp(40px, 6vw, 76px)/1.02 var(--display); margin: 0 0 12px; letter-spacing: .01em; }
 .subtitle { font: 600 clamp(20px, 2.6vw, 28px)/1.2 var(--head); margin: 0 0 14px; text-wrap: balance; color: var(--ink); }
 .lead { color: var(--muted); margin: 0; max-width: 60ch; }
 .ctas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
@@ -191,7 +191,7 @@ footer p { margin: 0; max-width: 90ch; }
     <div class="wrap">
       <div class="lead-card">
         <div>
-          <h1 class="name">SA-Unreal</h1>
+          <h1 class="name" data-t="heroName"></h1>
           <p class="subtitle" data-t="heroTitle"></p>
           <p class="lead" data-t="heroLead"></p>
           <div class="ctas">
@@ -308,8 +308,9 @@ const T = {
     locale: "en-US",
     navCoverage: "Coverage", navMissions: "Missions", navLive: "Live", navJoin: "Contribute", navMethod: "Method",
     tagline: "San Andreas on Unreal Engine 5",
-    heroTitle: "GTA San Andreas on Unreal Engine 5, ported from gta_sa.exe function by function.",
-    heroLead: "Each piece of gameplay is read in gta_sa.exe, rewritten in portable C++ and proven against the original by running both on the same inputs, bit for bit. You bring your own copy of the game: the project ships no game assets.",
+    heroName: "GTA San Andreas on Unreal Engine 5",
+    heroTitle: "Ported from gta_sa.exe function by function and checked against the original bit for bit.",
+    heroLead: "Each function is rewritten in portable C++ and run next to the original on the same inputs: the results must match. You bring your own copy of the game: the project ships no game assets.",
     ctaStart: "Start contributing", ctaGithub: "Code on GitHub", ctaDiscord: "Discord",
     gaugeWhat: "of the game functions in gta_sa.exe are ported",
     gaugeSub: "{cited} of {total} functions", delta: "+{n} since {date}",
@@ -370,15 +371,16 @@ const T = {
       "<b>Bugs and decisions.</b> Counted from the maintainer's bug list and docs/adr/.",
       "<b>Live numbers.</b> Read from the GitHub API in your browser; when it refuses, from a snapshot taken at the site's daily deploy.",
     ],
-    footer1: "SA-Unreal is a fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive and contains no game assets: you need your own copy of GTA San Andreas. The artwork on this page is original.",
+    footer1: "This is a fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive and contains no game assets: you need your own copy of GTA San Andreas. The artwork on this page is original.",
     footer2: "Generated by tools/progress_report.py from commit {commit}. Code and issues: <a href=\"{gh}\">{repo}</a> · Discord: <a href=\"{dc}\">{dcs}</a>",
   },
   ru: {
     locale: "ru-RU",
     navCoverage: "Покрытие", navMissions: "Миссии", navLive: "GitHub", navJoin: "Участвовать", navMethod: "Методика",
     tagline: "San Andreas на Unreal Engine 5",
-    heroTitle: "GTA San Andreas на Unreal Engine 5, перенесённая из gta_sa.exe функция за функцией.",
-    heroLead: "Каждый кусок геймплея читается в gta_sa.exe, переписывается на переносимом C++ и сверяется с оригиналом: обе версии запускаются на одних входах и обязаны совпасть бит в бит. Игру вы приносите свою: проект не распространяет файлы игры.",
+    heroName: "GTA San Andreas на Unreal Engine 5",
+    heroTitle: "Перенесена из gta_sa.exe функция за функцией и сверена с оригиналом бит в бит.",
+    heroLead: "Каждая функция переписывается на переносимом C++ и запускается рядом с оригиналом на одних входах: результаты обязаны совпасть. Игру вы приносите свою: проект не распространяет файлы игры.",
     ctaStart: "Как помочь", ctaGithub: "Код на GitHub", ctaDiscord: "Discord",
     gaugeWhat: "игровых функций gta_sa.exe перенесено",
     gaugeSub: "{cited} из {total} функций", delta: "+{n} с {date}",
@@ -439,15 +441,16 @@ const T = {
       "<b>Баги и решения.</b> Из списка багов мейнтейнера и docs/adr/.",
       "<b>Живые числа.</b> Из GitHub API в вашем браузере; когда он отказывает — из снимка, сделанного при ежедневной публикации сайта.",
     ],
-    footer1: "SA-Unreal — фанатский проект. Он не связан с Rockstar Games или Take-Two Interactive и не одобрен ими, ресурсов игры не содержит: нужна своя копия GTA San Andreas. Рисунки на этой странице оригинальные.",
+    footer1: "Это фанатский проект. Он не связан с Rockstar Games или Take-Two Interactive и не одобрен ими, ресурсов игры не содержит: нужна своя копия GTA San Andreas. Рисунки на этой странице оригинальные.",
     footer2: "Сгенерировано tools/progress_report.py по коммиту {commit}. Код и задачи: <a href=\"{gh}\">{repo}</a> · Discord: <a href=\"{dc}\">{dcs}</a>",
   },
   pt: {
     locale: "pt-BR",
     navCoverage: "Cobertura", navMissions: "Missões", navLive: "GitHub", navJoin: "Contribuir", navMethod: "Método",
     tagline: "San Andreas na Unreal Engine 5",
-    heroTitle: "GTA San Andreas na Unreal Engine 5, portado do gta_sa.exe função por função.",
-    heroLead: "Cada parte da jogabilidade é lida no gta_sa.exe, reescrita em C++ portável e comparada com o original rodando os dois com as mesmas entradas, bit a bit. Você usa a sua própria cópia do jogo: o projeto não distribui nenhum arquivo do jogo.",
+    heroName: "GTA San Andreas na Unreal Engine 5",
+    heroTitle: "Portado do gta_sa.exe função por função e conferido com o original bit a bit.",
+    heroLead: "Cada função é reescrita em C++ portável e executada ao lado do original com as mesmas entradas: os resultados precisam bater. Você usa a sua própria cópia do jogo: o projeto não distribui nenhum arquivo do jogo.",
     ctaStart: "Como contribuir", ctaGithub: "Código no GitHub", ctaDiscord: "Discord",
     gaugeWhat: "das funções de jogo do gta_sa.exe já portadas",
     gaugeSub: "{cited} de {total} funções", delta: "+{n} desde {date}",
@@ -508,7 +511,7 @@ const T = {
       "<b>Bugs e decisões.</b> Contados da lista de bugs do mantenedor e de docs/adr/.",
       "<b>Números ao vivo.</b> Lidos da API do GitHub no seu navegador; quando ela recusa, de um snapshot feito na publicação diária do site.",
     ],
-    footer1: "SA-Unreal é um projeto de fãs. Não é afiliado nem endossado pela Rockstar Games ou pela Take-Two Interactive e não contém recursos do jogo: você precisa da sua própria cópia do GTA San Andreas. A arte desta página é original.",
+    footer1: "Este é um projeto de fãs. Não é afiliado nem endossado pela Rockstar Games ou pela Take-Two Interactive e não contém recursos do jogo: você precisa da sua própria cópia do GTA San Andreas. A arte desta página é original.",
     footer2: "Gerado por tools/progress_report.py a partir do commit {commit}. Código e issues: <a href=\"{gh}\">{repo}</a> · Discord: <a href=\"{dc}\">{dcs}</a>",
   },
 };

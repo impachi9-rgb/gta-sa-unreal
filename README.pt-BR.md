@@ -1,4 +1,4 @@
-# SA-Unreal
+# GTA San Andreas na Unreal Engine 5
 
 [English](README.md) · [Русский](README.ru.md) · **Português (Brasil)**
 
@@ -16,12 +16,12 @@ Unreal cuida dos gráficos, dos controles, da saída de áudio e do streaming.
 
 ## Você precisa da sua própria cópia do jogo
 
-O SA-Unreal **não contém nenhum arquivo de Grand Theft Auto: San Andreas**: nada de modelos,
+O projeto **não contém nenhum arquivo de Grand Theft Auto: San Andreas**: nada de modelos,
 texturas, sons, scripts, código ou tabelas do executável. Ele lê esses arquivos da sua cópia
 instalada do GTA San Andreas 1.0 US e nunca a modifica. As tabelas que o port precisa do executável
 são lidas do seu `gta_sa.exe` quando o jogo inicia.
 
-O SA-Unreal é um projeto de fãs. Ele não é afiliado, endossado nem ligado à Rockstar Games ou à
+Este é um projeto de fãs. Ele não é afiliado, endossado nem ligado à Rockstar Games ou à
 Take-Two Interactive. Grand Theft Auto e San Andreas são marcas delas. Não compartilhe arquivos do
 jogo, conteúdo convertido ou links para cópias não oficiais em issues, pull requests ou chats.
 
@@ -70,5 +70,5 @@ cenários e tudo o que precisa ser visto no jogo pedem o caminho completo.
 
 ## Licença
 
-O código próprio do SA-Unreal é licenciado sob a [GNU General Public License v3.0](LICENSE). Código
+O código próprio do projeto é licenciado sob a [GNU General Public License v3.0](LICENSE). Código
 de terceiros mantém a própria licença e atribuição: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

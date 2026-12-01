@@ -1,4 +1,4 @@
-# SA-Unreal
+# GTA San Andreas на Unreal Engine 5
 
 [English](README.md) · **Русский** · [Português (Brasil)](README.pt-BR.md)
 
@@ -15,12 +15,12 @@
 
 ## Нужна своя копия игры
 
-В SA-Unreal **нет файлов Grand Theft Auto: San Andreas**: ни моделей, ни текстур, ни звуков, ни
+В проекте **нет файлов Grand Theft Auto: San Andreas**: ни моделей, ни текстур, ни звуков, ни
 скриптов, ни кода или таблиц из исполняемого файла. Порт читает их из вашей установленной копии GTA
 San Andreas 1.0 US и ничего в ней не меняет. Таблицы, которые порту нужны из исполняемого файла,
 читаются из вашего `gta_sa.exe` при запуске игры.
 
-SA-Unreal — фанатский проект. Он не связан с Rockstar Games и Take-Two Interactive и не одобрен
+Это фанатский проект. Он не связан с Rockstar Games и Take-Two Interactive и не одобрен
 ими. Grand Theft Auto и San Andreas — их товарные знаки. Не выкладывайте файлы игры,
 сконвертированный контент и ссылки на неофициальные копии в issues, pull requests и чатах.
 
@@ -67,5 +67,5 @@ https://discord.gg/HjSBQMXbyy
 
 ## Лицензия
 
-Собственный код SA-Unreal распространяется под [GNU General Public License v3.0](LICENSE). Чужой код
+Собственный код проекта распространяется под [GNU General Public License v3.0](LICENSE). Чужой код
 сохраняет свою лицензию и атрибуцию: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

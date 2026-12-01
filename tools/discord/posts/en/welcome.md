@@ -1,4 +1,4 @@
-# SA-Unreal — GTA San Andreas on Unreal Engine 5
+# GTA San Andreas on Unreal Engine 5
 A port of GTA San Andreas 1.0 US to Unreal Engine 5.8. Gameplay is ported **from `gta_sa.exe` itself**, function by function, and checked against it bit for bit. The code is written mostly by AI agents (Claude Code, Codex) driven by contributors. You need your own copy of the game: no original game files are distributed.
 
 **Everything for development is on GitHub**
