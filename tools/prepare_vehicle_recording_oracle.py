@@ -12,6 +12,8 @@ the world calls they make (RemoveAndAdd, UpdateRw*, collision, trains, entity re
 at once. Only generated numbers are written.
 
 Usage: python tools/prepare_vehicle_recording_oracle.py <gta_sa.exe> <content dir> <fixture.txt>
+       python tools/prepare_vehicle_recording_oracle.py --query-only <gta_sa.exe> <fixture.txt>
+The query fixture calls IsPlaybackGoingOnForCar (0x4594C0) on synthetic playback slots.
 """
 import argparse
 import hashlib
@@ -132,14 +134,57 @@ class RecordingOracle(Oracle):
                 self.read(SLOT_VEHICLE + 4 * slot, '<I')[0] == VEHICLE]
 
 
+def write_query_fixture(oracle, output):
+    # The scenarios in QueryChecks use the recording API to set up the equivalent slot states.
+    other = VEHICLE + 0x1000
+    record_id_offset = 0x424
+    oracle.write(other + record_id_offset, '<B', 0)  # unrelated car with slot 0 in its recording id
+    rows = []
+
+    def record(label, car=VEHICLE):
+        going = oracle.call(IS_GOING_ON, car) & 0xFF
+        if going not in (0, 1):
+            raise ValueError(f"{label}: expected a boolean, got {going}")
+        rows.append(f'{label} {going}')
+
+    oracle.uc.mem_write(SLOT_GOING, bytes(16))
+    oracle.uc.mem_write(SLOT_PAUSED, bytes(16))
+    oracle.uc.mem_write(SLOT_VEHICLE, bytes(16 * 4))
+
+    oracle.write(VEHICLE + record_id_offset, '<B', 0xFF)
+    record('empty')
+    cars = [VEHICLE] + [VEHICLE + 0x4000 + 0x800 * slot for slot in range(1, 16)]
+    for slot, car in enumerate(cars):
+        oracle.write(car + record_id_offset, '<B', slot)
+        oracle.write(SLOT_VEHICLE + 4 * slot, '<I', car)
+        oracle.write(SLOT_GOING + slot, '<B', 1)
+    record('active-first')
+    record('unrelated', other)
+    oracle.write(SLOT_PAUSED + 15, '<B', 1)
+    record('paused-last', cars[-1])
+    oracle.write(SLOT_GOING, '<B', 0)
+    oracle.write(SLOT_VEHICLE, '<I', 0)
+    oracle.write(VEHICLE + record_id_offset, '<B', 0xFF)
+    record('stopped-first')
+    output.write_text('\n'.join(rows) + '\n', encoding='ascii')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('exe', type=Path)
-    parser.add_argument('content', type=Path)
+    parser.add_argument('content', nargs='?', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--seed', type=int, default=3)
+    parser.add_argument('--query-only', action='store_true')
     args = parser.parse_args()
+    if args.query_only and args.content is not None:
+        parser.error('--query-only does not take a content directory')
+    if not args.query_only and args.content is None:
+        parser.error('the playback fixture needs a content directory')
     oracle = RecordingOracle(args.exe)
+    if args.query_only:
+        write_query_fixture(oracle, args.output)
+        return
     rng = random.Random(args.seed)
     oracle.write(REPLAY_MODE, '<B', 0)
     lines, data = [], {}
