@@ -227,14 +227,15 @@ What a maintainer feature session checks, beyond the contributor rules:
   `tools/scenarios.json` is resolved with `python tools/merge_scenarios.py`.
 - After each batch of merges, before the push, run `tools\publish_progress.ps1`: it recounts
   `site/progress.json`, commits it and posts what grew to Discord (docs/bootstrap.md).
-- Then publish: `tools\publish_public.ps1 -Message "<what the batch did>"` copies main's tree to
-  the public repository `sonochiwa/gta-sa-unreal` as one commit (audit first, the owner's
-  noreply address, no private history). The public repository is where contributors' issues and
-  pull requests live; `sonochiwa/sa-unreal` stays the private development history.
-- The only off-machine copy is the private GitHub repository
-  `sonochiwa/sa-unreal` (`origin`): push `main` after each batch of merges
-  (`git push origin main`), and new branches with `git push origin --all`.
-  `Content/` and packages are not in Git.
+- Development happens in the public repository `sonochiwa/gta-sa-unreal` (`origin`, since
+  2026-12-02): run `python tools/public_audit.py --tree` before each push (CI runs it too,
+  `.github/workflows/audit.yml`), then push `main` (`git push origin main`). Commits in this
+  checkout are signed with the owner's GitHub noreply address (`git config user.email`); never
+  commit with a personal address. Session branches are not pushed: they are merged locally.
+  Outside contributors' pull requests are merged on GitHub or locally with `--no-ff`; pull `main`
+  before each batch. The private `sonochiwa/sa-unreal` (`archive`, local branch `archive-main`)
+  keeps the history up to 2026-12-02 and is not pushed to any more; `tools\publish_public.ps1` is
+  obsolete. `Content/` and packages are not in Git.
 - Never merge while a build is running: the build fails. After a merge that
   changes headers, delete `Intermediate\Build\Win64\UnrealGame\Inc\SaUnreal\UHT`
   before building.

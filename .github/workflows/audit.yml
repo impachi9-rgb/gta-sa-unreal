@@ -1,0 +1,25 @@
+# The public repository must never carry game files, data copied out of gta_sa.exe, code adapted
+# from unlicensed sources, personal paths or secrets (docs/notes/public-audit.ru.md). This runs the
+# same check the maintainer runs locally on every push and pull request.
+name: Audit
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tree:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Audit the working tree
+        run: python tools/public_audit.py --tree
