@@ -1,0 +1,47 @@
+name: Bug
+description: Something in the port behaves differently from GTA San Andreas 1.0 US, or breaks.
+labels: [bug, new]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One issue per bug. Do not attach game files, converted content or links to unofficial copies.
+        Questions ("how do I build", "it doesn't start") go to Discussions, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you see in the port, in a few sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: original
+    attributes:
+      label: What the original does
+      description: The same place and moment in GTA San Andreas 1.0 US. A frame of the original helps most.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Coordinates (x, y, z), or the mission and the moment.
+    validations:
+      required: true
+  - type: textarea
+    id: frames
+    attributes:
+      label: Frames or video
+      description: Drag images or a short video here; the port and, if you have it, the original.
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: The commit (`git rev-parse --short HEAD`) or the date of your package.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Launch options, settings, mods in the game folder, the log line if there is one.

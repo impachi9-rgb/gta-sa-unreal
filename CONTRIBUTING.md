@@ -7,7 +7,7 @@ through setup, picking an issue and opening the pull request. The full rules are
 [`docs/backlog.md`](docs/backlog.md); measured setup times are in
 [`docs/setup-times.md`](docs/setup-times.md).
 
-Chat, questions and bug reports from players: Discord, https://discord.gg/HjSBQMXbyy
+Questions: [Discussions](https://github.com/sonochiwa/gta-sa-unreal/discussions). Bugs: a new issue with the Bug form. Chat: Discord, https://discord.gg/HjSBQMXbyy
 
 ## Two ways in
 

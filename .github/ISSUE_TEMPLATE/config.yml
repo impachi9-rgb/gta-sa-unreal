@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help with setup
+    url: https://github.com/sonochiwa/gta-sa-unreal/discussions
+    about: "Building, step 0, your agent, the oracles: ask in Discussions."
+  - name: Pick a task to work on
+    url: https://github.com/sonochiwa/gta-sa-unreal/issues?q=is%3Aissue+is%3Aopen+label%3Afree
+    about: "The backlog. Comment /claim on a free issue (docs/backlog.md)."
+  - name: Chat on Discord
+    url: https://discord.gg/HjSBQMXbyy
+    about: "General chat in English, Russian and Portuguese."
