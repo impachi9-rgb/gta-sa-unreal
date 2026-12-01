@@ -1,5 +1,7 @@
 # SA-Unreal
 
+**English** · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md)
+
 A port of **GTA San Andreas 1.0 US** to **Unreal Engine 5.8**. The gameplay is ported from
 `gta_sa.exe` itself, function by function, and checked against it automatically: an oracle runs the
 original function in the Unicorn emulator on the same inputs, and the port must match it bit for bit.
