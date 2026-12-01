@@ -37,7 +37,13 @@ if (-not $Content) { $Content = Join-Path $Game 'content' }
 $hasContent = Test-Path -LiteralPath (Join-Path $Content 'data')
 $content = Slash $Content
 $data = "$content/data"
-if (-not (Test-Path -LiteralPath $exe)) { throw "no executable $exe" }
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "no executable $exe" }
+$expectedHash = '237DCD1B36CB3B552F8B9968FD3E6478C6B6F724A71BD4F70DF409ED2EF0E059'
+$actualHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+if ($actualHash -ne $expectedHash) {
+    throw ("Unsupported executable at {0}. Expected GTA San Andreas 1.0 US (SHA-256 {1}), found {2}. " +
+        'Point -Game at the folder containing the supported gta_sa.exe.') -f $exe, $expectedHash, $actualHash
+}
 if (-not $hasContent) { Write-Host "no converted content at $content`: content and data options stay empty" }
 if (-not $Pinned) { Write-Host 'no pinned gta-reversed (SA_GTA_REVERSED_ROOT): the upstream differential test stays off' }
 
