@@ -68,11 +68,22 @@ private:
     bool bCapturedMaxFps = false;
     float OriginalVSync = 0.f;
     bool bCapturedVSync = false;
+    float OriginalScreenPercentage = 0.f;
+    bool bCapturedScreenPercentage = false;
+    float OriginalDynamicResMode = 0.f;
+    bool bCapturedDynamicResMode = false;
+    float OriginalDynamicResBudget = 0.f;
+    bool bCapturedDynamicResBudget = false;
+    float OriginalDynamicResMin = 0.f;
+    bool bCapturedDynamicResMin = false;
+    float OriginalDynamicResMax = 0.f;
+    bool bCapturedDynamicResMax = false;
     // The live frame and GPU times shown in the menu's title, averaged over half a second.
     double WindowSeconds = 0.0;
     int32 WindowFrames = 0;
     double WindowGpuMs = 0.0;
     FString LiveText;
+    float LoggedAutoFraction = -1.f;
     // -SaGfxBench.
     struct FBenchState
     {

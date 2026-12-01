@@ -8,6 +8,7 @@
 #include "Engine/Font.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/World.h"
+#include "DynamicResolutionState.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
@@ -41,11 +42,15 @@ enum : int32
     Vignette,
     FilmGrain,
     Fringe,
+    // Render below the output resolution and upscale (docs/adr/0151-render-scale.ru.md).
+    RenderScale,
     // Bug 280: frame pacing, the player's choice only (off: the frame rate is not limited).
     FrameLimit,
     VSync,
     OptionCount
 };
+// The first "Auto" value of the render scale option (dynamic resolution).
+constexpr int32 FirstAutoScale = 6;
 
 double GpuFrameMs()
 {
@@ -162,6 +167,14 @@ void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
     Options[Vignette] = {TEXT("vignette"), TEXT("Vignette"), {TEXT("Off"), TEXT("On")}, {TEXT(""), TEXT("+0.10 ms")}};
     Options[FilmGrain] = {TEXT("filmgrain"), TEXT("Film grain"), {TEXT("Off"), TEXT("On")}, {TEXT(""), TEXT("~0 ms")}};
     Options[Fringe] = {TEXT("fringe"), TEXT("Chromatic aberration"), {TEXT("Off"), TEXT("On")}, {TEXT(""), TEXT("~0 ms")}};
+    // r.ScreenPercentage: the scene renders at this share of the output's width and height, the
+    // upscale follows the anti-aliasing option (docs/adr/0151-render-scale.ru.md); the HUD and
+    // menus draw after it at the output resolution. "Auto": dynamic resolution between 50 and
+    // 100 % to keep the GPU frame under the budget. Not benchmarked by -SaGfxBench (the frame
+    // and the cost depend on the screen, not on the scene): tools\perf_routes.ps1 measures it.
+    Options[RenderScale] = {TEXT("scale"), TEXT("Render scale"),
+        {TEXT("100 %"), TEXT("85 %"), TEXT("77 %"), TEXT("67 %"), TEXT("58 %"), TEXT("50 %"), TEXT("Auto 60 FPS"), TEXT("Auto 120 FPS")},
+        {TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT("")}};
     // t.MaxFPS and r.VSync (docs/notes/frame-evenness.ru.md): not effects, so not benchmarked.
     Options[FrameLimit] = {TEXT("framelimit"), TEXT("Frame limit"),
         {TEXT("Off"), TEXT("60"), TEXT("120"), TEXT("144"), TEXT("165"), TEXT("240")}, {TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT(""), TEXT("")}};
@@ -209,7 +222,7 @@ void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
         BenchStates.Add({});
         for (int32 Round = 0; Round < FMath::Max(Rounds, 1); ++Round)
         {
-            for (int32 Option = 0; Option < FrameLimit; ++Option)
+            for (int32 Option = 0; Option < RenderScale; ++Option)
             {
                 for (int32 Value = 1; Value < Options[Option].Values.Num(); ++Value)
                 {
@@ -257,6 +270,20 @@ void FSaGraphicsOptions::Apply()
     ApplyConsoleVariable(TEXT("t.MaxFPS"), Options[FrameLimit].Value != 0, FrameLimits[Options[FrameLimit].Value], OriginalMaxFps,
         bCapturedMaxFps);
     ApplyConsoleVariable(TEXT("r.VSync"), Options[VSync].Value != 0, 1.f, OriginalVSync, bCapturedVSync);
+    // Render scale: a fixed share sets r.ScreenPercentage; "Auto" lets dynamic resolution
+    // choose it every frame from the GPU time against the budget (r.DynamicRes.OperationMode 2:
+    // regardless of the game user settings), between 50 and 100 %.
+    static constexpr float ScreenPercentages[] = {100.f, 85.f, 77.f, 67.f, 58.f, 50.f, 100.f, 100.f};
+    static constexpr float FrameBudgets[] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 1000.f / 60.f, 1000.f / 120.f};
+    const int32 Scale = Options[RenderScale].Value;
+    const bool bAutoScale = FrameBudgets[Scale] > 0.f;
+    ApplyConsoleVariable(TEXT("r.ScreenPercentage"), Scale != 0 && !bAutoScale, ScreenPercentages[Scale], OriginalScreenPercentage,
+        bCapturedScreenPercentage);
+    ApplyConsoleVariable(TEXT("r.DynamicRes.OperationMode"), bAutoScale, 2.f, OriginalDynamicResMode, bCapturedDynamicResMode);
+    ApplyConsoleVariable(TEXT("r.DynamicRes.FrameTimeBudget"), bAutoScale, FrameBudgets[Scale], OriginalDynamicResBudget,
+        bCapturedDynamicResBudget);
+    ApplyConsoleVariable(TEXT("r.DynamicRes.MinScreenPercentage"), bAutoScale, 50.f, OriginalDynamicResMin, bCapturedDynamicResMin);
+    ApplyConsoleVariable(TEXT("r.DynamicRes.MaxScreenPercentage"), bAutoScale, 100.f, OriginalDynamicResMax, bCapturedDynamicResMax);
 
     for (const FVolume& Entry : Volumes)
     {
@@ -391,8 +418,9 @@ void FSaGraphicsOptions::Save() const
 
 bool FSaGraphicsOptions::ParseCommandLine()
 {
-    // -SaGfx=aa:tsr,bloom:soft,... (value names as in the menu, without spaces: "gamemenu(msaa)"
-    // is not needed, value 0 is the default anyway; an index works too: bloom:2).
+    // -SaGfx=aa:tsr,bloom:soft,scale:67,... (value names as in the menu, without spaces:
+    // "gamemenu(msaa)" is not needed, value 0 is the default anyway; an index works too:
+    // bloom:2; a percentage without its sign: scale:67).
     FString List;
     if (!FParse::Value(SaCommandLine(), TEXT("SaGfx="), List, false))
     {
@@ -415,8 +443,10 @@ bool FSaGraphicsOptions::ParseCommandLine()
             {
                 continue;
             }
+            // Without spaces, and without the percent sign: scale:67 is "67 %".
             int32 Index = Option.Values.IndexOfByPredicate([&](const TCHAR* Name) {
-                return FString(Name).Replace(TEXT(" "), TEXT("")).Equals(Value, ESearchCase::IgnoreCase); });
+                const FString Compact = FString(Name).Replace(TEXT(" "), TEXT(""));
+                return Compact.Equals(Value, ESearchCase::IgnoreCase) || Compact.Replace(TEXT("%"), TEXT("")).Equals(Value, ESearchCase::IgnoreCase); });
             if (Index < 0 && Value.IsNumeric())
             {
                 Index = FCString::Atoi(*Value);
@@ -443,6 +473,19 @@ void FSaGraphicsOptions::Frame(APlayerController* Player, float DeltaSeconds)
     if (WindowSeconds >= 0.5)
     {
         LiveText = FString::Printf(TEXT("frame %.2f ms   GPU %.2f ms"), WindowSeconds * 1000.0 / WindowFrames, WindowGpuMs / WindowFrames);
+        if (GEngine && Options[RenderScale].Value >= FirstAutoScale)
+        {
+            // "Auto": the share dynamic resolution chose (an approximation, read off the render thread).
+            FDynamicResolutionStateInfos Infos;
+            GEngine->GetDynamicResolutionCurrentStateInfos(Infos);
+            const float Fraction = Infos.ResolutionFractionApproximations[GDynamicPrimaryResolutionFraction];
+            LiveText += FString::Printf(TEXT("   scale %.0f %%"), Fraction * 100.f);
+            if (FMath::Abs(Fraction - LoggedAutoFraction) >= 0.05f)
+            {
+                LoggedAutoFraction = Fraction;
+                UE_LOG(LogSaGraphics, Display, TEXT("Unreal graphics: auto render scale %.0f %%."), Fraction * 100.f);
+            }
+        }
         WindowSeconds = 0.0;
         WindowGpuMs = 0.0;
         WindowFrames = 0;
