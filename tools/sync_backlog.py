@@ -4,7 +4,11 @@ The backlog is one issue per gta-reversed file (a class or a system), split into
 CHUNK unported functions; files with only a few unported functions are bundled per directory and
 area. Each issue lists the exe functions as a checklist that this script ticks from the port's
 citations (tools/port_coverage.py), and carries a size (S/M/L by bytes of unported x86 code), a
-path (`quick`: core and oracle only; `full`: needs the Unreal host or rendering) and an area.
+path and an area. The path follows what an oracle for the functions needs: `quick` when it runs
+gta_sa.exe alone; `full` when it reads converted content (CONTENT_SYSTEMS; the body says which) or
+the system needs the Unreal host (AREAS). Existing oracle scripts are split the same way from their
+sa_add_oracle blocks (oracle_needs), and a quick issue only suggests the exe-only ones. A function
+that is a `jmp` into the copy-protected section is sized by the body the jump leads to.
 
 The script only touches the issues it wrote: they carry a `<!-- sa-backlog:... -->` marker in the
 body and were opened by the account running it. It creates missing issues, rewrites bodies and
@@ -24,7 +28,9 @@ Usage:
   python tools/sync_backlog.py --dry-run --offline     the plan as if the repository had no issues
   python tools/sync_backlog.py --dry-run --show KEY    also print the body of one planned issue
   python tools/sync_backlog.py --limit 20              apply: create at most 20 new issues
-  python tools/sync_backlog.py --bugs                  also import open bugs of docs/bugs.ru.md
+  python tools/sync_backlog.py --bugs --allow-russian-bugs
+                                                       also import open bugs of docs/bugs.ru.md; not for
+                                                       the public backlog yet (see main())
   --repo OWNER/NAME   (default sonochiwa/gta-sa-unreal)
 """
 from __future__ import annotations
@@ -54,7 +60,8 @@ SIZE_BYTES = ((1500, "S"), (6000, "M"))   # bytes of unported x86 code; above is
 BACKLOG_LABEL = "backlog"
 MANAGED_PREFIXES = ("size:", "area:")
 MANAGED_NAMES = {"quick", "full"}
-CREATE_PAUSE = 2.0  # seconds between content-creating requests (GitHub's secondary rate limit)
+CREATE_PAUSE = 7.5  # seconds between content-creating requests: GitHub allows about 500 an hour
+RATE_LIMIT_WAIT = 120  # seconds to wait when GitHub still answers with its secondary rate limit
 
 # gta-reversed path (without "source/") -> area and path. First match wins.
 FULL, QUICK = "full", "quick"
@@ -117,14 +124,41 @@ AREAS: list[tuple[str, str, str]] = [
 ]
 AREA_RULES = [(re.compile(p), a, w) for p, a, w in AREAS]
 
+# Systems whose functions work on data the game loads from its files (collision models, path
+# nodes, animations, zone and surface tables): an oracle for them runs the executable's own loader
+# on the player's converted content, so the issue needs step 0 without Unreal. `full` with the
+# reason in the body. Matched like AREAS, against the gta-reversed path without "source/". Only
+# systems where that holds for most functions: CShopping or CWeaponInfo also load a .dat file, but
+# most of their functions can be fed a few entries in emulated memory, so they stay `quick`.
+CONTENT_SYSTEMS: list[tuple[str, str]] = [
+    (r"^game_sa/Collision/", "collision models (`content/collision`)"),
+    (r"^game_sa/Animation/", "animations (`content/anims`, `data/animgrp.dat`)"),
+    (r"^game_sa/PathFind\.cpp$", "path nodes (`content/paths`)"),
+    (r"^game_sa/(CutsceneMgr|Cutscene\w*)\.cpp$", "cutscene data (`content/cutscene`)"),
+    (r"^game_sa/WaterLevel\.cpp$", "`water.dat`"),
+    (r"^game_sa/cHandlingDataMgr\.cpp$", "`handling.cfg`"),
+    (r"^game_sa/(TheZones|Zone)\.cpp$", "`map.zon` and `info.zon`"),
+    (r"^game_sa/PopCycle\.cpp$", "`popcycle.dat`, `pedgrp.dat`, `cargrp.dat`"),
+    (r"^game_sa/SurfaceInfos_c\.cpp$", "`surfinfo.dat`"),
+    (r"^game_sa/ClothesBuilder\.cpp$", "player clothes models (`content/peds`)"),
+]
+CONTENT_RULES = [(re.compile(p), why) for p, why in CONTENT_SYSTEMS]
+# What a part needs, from least to most: only gta_sa.exe, converted content, the Unreal host.
+EXE, CONTENT, HOST = "exe", "content", "host"
+
 
 def classify(file: str) -> tuple[str, str]:
-    """(area, path) of a gta-reversed file."""
+    """(area, path) of a gta-reversed file by its folder (AREAS); plan_parts refines the path."""
     short = file.removeprefix("source/")
     for pattern, area, path in AREA_RULES:
         if pattern.search(short):
             return area, path
     raise AssertionError("the last rule matches everything")
+
+
+def content_reason(file: str) -> str | None:
+    short = file.removeprefix("source/")
+    return next((why for pattern, why in CONTENT_RULES if pattern.search(short)), None)
 
 
 @dataclass
@@ -135,6 +169,7 @@ class Func:
     size: int            # bytes from the Ghidra ranges, 0 when unknown
     cited: bool
     cited_in: list[str] = field(default_factory=list)   # "Source/...:line"
+    protected: int | None = None   # jump target in the copy-protected section, if it is one
 
 
 @dataclass
@@ -146,6 +181,8 @@ class Part:
     area: str
     path: str
     files: list[str]             # gta-reversed files covered
+    needs: str = EXE             # EXE, CONTENT or HOST
+    content: list[str] = field(default_factory=list)   # what converted content, when CONTENT
 
     @property
     def unported(self) -> list[Func]:
@@ -167,27 +204,186 @@ class Part:
 # Coverage data
 
 
+PROTECTED = (0x1556000, 0x1577000)   # .HOODLUM, the copy-protected section of gta_sa.exe 1.0 US
+
+
+def protected_body_size(image, target: int) -> int:
+    """Bytes of the code reached from `target` inside the protected section.
+
+    Ghidra has no functions there, so the body is walked with Capstone: every branch that stays in
+    the section is followed, calls are stepped over, and the walk ends at a `ret` or a jump out of
+    the section (back into .text). The protection's inline stubs (`push ss`/`pop ss` helpers
+    behind a computed `call eax`) are counted with the body; they are a few dozen bytes."""
+    import capstone
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
+    md.detail = True
+    seen: set[int] = set()
+    size = 0
+    pending = [target]
+    while pending and size < 0x10000:
+        address = pending.pop()
+        while PROTECTED[0] <= address < PROTECTED[1] and address not in seen:
+            try:
+                code = image.read(address, 16)
+            except ValueError:
+                break
+            insn = next(md.disasm(code, address), None)
+            if insn is None:
+                break
+            seen.add(address)
+            size += insn.size
+            address += insn.size
+            if insn.mnemonic in ("ret", "retf", "iretd", "int3", "hlt"):
+                break
+            if insn.group(capstone.CS_GRP_JUMP):
+                op = insn.operands[0] if insn.operands else None
+                destination = op.imm if op is not None and op.type == capstone.x86.X86_OP_IMM else None
+                if insn.mnemonic == "jmp":
+                    if destination is None:
+                        break
+                    address = destination
+                elif destination is not None:
+                    pending.append(destination)
+    return size
+
+
+IMAGE_START, IMAGE_END = 0x401000, 0x1577000  # .text up to the end of .HOODLUM
+
+
 def load_functions() -> list[Func]:
-    """Every named exe function with its size and whether the port cites it (port_coverage)."""
+    """Every named exe function with its size and whether the port cites it (port_coverage).
+
+    A function that is only a `jmp` into the copy-protected section has no Ghidra range; it is
+    sized by the jump target's body (protected_body_size) when the executable can be read."""
     import port_coverage
     names, ranges = port_coverage.load()
     _, cited = port_coverage.citations()
     sizes = {start: end - start + 1 for start, end in ranges}
+    image = exe_image()
     funcs = []
     for address, entry in sorted(names.items()):
+        if not IMAGE_START <= address < IMAGE_END:
+            continue  # gta-reversed's placeholder for an unknown address (0xDEADBEEF)
         places = [p for p in cited.get(address, []) if p.startswith("Source/")]
-        funcs.append(Func(address, entry["name"], entry["file"], sizes.get(address, 0),
-                          address in cited, places))
+        func = Func(address, entry["name"], entry["file"], sizes.get(address, 0),
+                    address in cited, places)
+        target = protected_target(image, address) if image is not None else None
+        if target is not None:
+            func.protected = target
+            func.size = 5 + protected_body_size(image, target)
+        funcs.append(func)
     return funcs
 
 
-def oracle_index() -> dict[str, Counter]:
-    """gta-reversed file -> Counter of oracle scripts (tools/*oracle*.py) citing its functions."""
+def exe_image():
+    """The maintainer's gta_sa.exe (SA_EXE) as a tools/exe_disasm.py Image, or None."""
+    import sa_paths
+    path = sa_paths.sa_path_or("SA_EXE")
+    if path is None or not Path(path).is_file():
+        print("note: SA_EXE not found; functions in the protected section stay unsized")
+        return None
+    from exe_disasm import Image
+    return Image(Path(path))
+
+
+def protected_target(image, address: int) -> int | None:
+    """Where `address` jumps when its first instruction is a `jmp` into the protected section."""
+    try:
+        code = image.read(address, 5)
+    except ValueError:
+        return None
+    if len(code) < 5 or code[0] != 0xE9:
+        return None
+    target = (address + 5 + int.from_bytes(code[1:5], "little", signed=True)) & 0xFFFFFFFF
+    return target if PROTECTED[0] <= target < PROTECTED[1] else None
+
+
+# What an oracle script needs besides gta_sa.exe, read from its sa_add_oracle block in the CMake
+# files: a content or data option (SA_*_DATA, _CONTENT, _DIR, _DAT), or a content/ folder next to
+# the executable. Those oracles are not built on the quick path (tools/configure_oracles.ps1).
+CONTENT_OPTION = re.compile(r"\bSA_\w+_(?:DATA|CONTENT|DIR|DAT)\b|/content\b")
+NOT_CONTENT = {"SA_GTA_REVERSED_ROOT"}
+
+
+def oracle_needs() -> dict[str, str]:
+    """Oracle script name -> "exe" (gta_sa.exe alone) or "content" (also converted content or
+    the game's data folders), from every sa_add_oracle call in CMakeLists.txt and cmake/*.cmake.
+
+    The text that decides is the call itself and its enclosing if() blocks up to the call (the
+    variables set there, such as a content path next to the executable). Script names made from
+    a foreach variable are expanded over the loop's values."""
+    needs: dict[str, str] = {}
+    paths = [ROOT / "CMakeLists.txt", *sorted((ROOT / "cmake").glob("*.cmake"))]
+    # tools/configure_oracles.ps1 also leaves an SA_<X>_EXE empty when a content option shares
+    # its prefix (SA_WEAPON_EXE and SA_WEAPON_DATA) or is paired with it in `if(EXE AND OTHER)`.
+    every = "\n".join(p.read_text(encoding="utf-8") for p in paths)
+    content_options = {m for m in re.findall(r"set\((SA_\w+) \"\" CACHE", every)
+                       if CONTENT_OPTION.fullmatch(m) and m not in NOT_CONTENT}
+    paired = {exe for exe, other in re.findall(r"if\((SA_\w+_EXE) AND (SA_\w+)\)", every)
+              if other in content_options}
+    tied = paired | {o for o in re.findall(r"set\((SA_\w+_EXE) \"\" CACHE", every)
+                     if any(c.startswith(o[:-3]) for c in content_options)}
+    for path in paths:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        blocks: list[int] = []                    # line index of each open if()
+        loops: list[tuple[str, list[str]]] = []   # open foreach(var values...)
+        i = 0
+        while i < len(lines):
+            stripped = lines[i].split("#", 1)[0].strip()
+            lower = stripped.lower()
+            if lower.startswith("if("):
+                blocks.append(i)
+            elif lower.startswith("endif(") and blocks:
+                blocks.pop()
+            elif lower.startswith(("elseif(", "else(")) and blocks:
+                blocks[-1] = i
+            elif lower.startswith("foreach("):
+                words = stripped[8:].rstrip(")").split()
+                loops.append((words[0], words[1:] if words[1:2] != ["IN"] else []))
+            elif lower.startswith("endforeach(") and loops:
+                loops.pop()
+            elif lower.startswith("sa_add_oracle("):
+                end = i
+                depth = 0
+                while True:
+                    text = lines[end].split("#", 1)[0]
+                    depth += text.count("(") - text.count(")")
+                    if depth <= 0:
+                        break
+                    end += 1
+                call = "\n".join(lines[i:end + 1])
+                start = blocks[-1] if blocks else i
+                context = "\n".join(l.split("#", 1)[0] for l in lines[start:end + 1])
+                found = [m for m in CONTENT_OPTION.findall(context) if m not in NOT_CONTENT]
+                found += [m for m in re.findall(r"\bSA_\w+_EXE\b", call) if m in tied]
+                script = re.search(r"SCRIPT\s+tools/(\S+\.py)", call)
+                if script:
+                    names = [script.group(1)]
+                    if "${" in names[0] and loops and loops[-1][1]:
+                        # tools/prepare_${x_lower}_oracle.py over foreach(x A B): a, b
+                        names = [re.sub(r"\$\{\w+\}", v.lower(), names[0]) for v in loops[-1][1]]
+                    # "_DATA}" catches the options named through a loop variable (SA_${x}_DATA).
+                    need = "content" if found or "_DATA}" in context else "exe"
+                    for name in names:
+                        # Any call of a script that needs only the exe makes it exe-only.
+                        if needs.get(name) != "exe":
+                            needs[name] = need
+                i = end
+            i += 1
+    return needs
+
+
+def oracle_index(registered: dict[str, str]) -> dict[str, Counter]:
+    """gta-reversed file -> Counter of oracle scripts citing its functions. Only scripts registered
+    with sa_add_oracle count; shared emulation modules (tools/*_oracle.py imported by them) are
+    not oracles of their own."""
     import port_coverage
     names, ranges = port_coverage.load()
     starts = [s for s, _ in ranges]
     index: dict[str, Counter] = defaultdict(Counter)
-    for script in sorted(HERE.glob("*oracle*.py")):
+    for script in sorted(HERE.glob("prepare_*.py")):
+        if script.name not in registered:
+            continue
         seen = set()
         for match in port_coverage.ADDRESS.finditer(script.read_text(encoding="utf-8", errors="replace")):
             address = int(match.group(1), 16)
@@ -246,8 +442,9 @@ def make_title(group: str, funcs: list[Func], index: int) -> str:
     return f"Port {shown} ({folder}, {area}): {unported} functions"
 
 
-def plan_parts(funcs: list[Func], existing: dict[str, set[int]]) -> list[Part]:
-    """Parts to keep in the backlog. `existing` maps an issue's marker key to its addresses."""
+def plan_parts(funcs: list[Func], existing: dict[str, list[int]]) -> list[Part]:
+    """Parts to keep in the backlog. `existing` maps an issue's marker key to its addresses, in
+    the order of its checklist."""
     by_address = {f.address: f for f in funcs}
     taken = set().union(*existing.values()) if existing else set()
     parts: dict[str, Part] = {}
@@ -255,16 +452,23 @@ def plan_parts(funcs: list[Func], existing: dict[str, set[int]]) -> list[Part]:
     def part(key: str, members: list[Func]) -> Part:
         group, index = key.rsplit("#", 1)
         files = sorted({f.file for f in members})
-        area, path = classify(files[0])
+        area, _ = classify(files[0])
+        reasons = sorted({r for r in map(content_reason, files) if r})
         if any(classify(f)[1] == FULL for f in files):
-            path = FULL
-        return Part(key, group, make_title(group, members, int(index)), members, area, path, files)
+            needs = HOST
+        elif reasons:
+            needs = CONTENT
+        else:
+            needs = EXE
+        path = QUICK if needs == EXE else FULL
+        return Part(key, group, make_title(group, members, int(index)), members, area, path, files,
+                    needs, reasons)
 
     # Existing issues keep their functions (those gta-reversed still names).
     for key, addresses in existing.items():
         if not key.startswith(("file:", "bundle:")):
             continue
-        members = [by_address[a] for a in sorted(addresses) if a in by_address]
+        members = [by_address[a] for a in addresses if a in by_address]
         if members:
             parts[key] = part(key, members)
 
@@ -308,8 +512,33 @@ def priority(p: Part, file_ratio: dict[str, float]) -> tuple:
 # Bodies
 
 
-def body_for(p: Part, repo: str, oracles: dict[str, Counter], places: dict[str, Counter]) -> str:
+PROTECTED_NOTE = "protected (see ONBOARDING: push ss/pop ss)"
+NEW_ORACLE = ("a new pair `tools/prepare_<feature>_oracle.py` + `tests/<feature>_comparison.cpp` "
+              "with its own `cmake/<Feature>.cmake` and a single `SA_<FEATURE>_EXE` option, "
+              "registered with `sa_add_oracle` (`cmake/Oracles.cmake`); follow `money` "
+              "(`tools/prepare_money_oracle.py`, `cmake/Money.cmake`), or `pickup_shot` for "
+              "functions that need a few game objects set up in emulated memory")
+
+
+def path_line(p: Part) -> str:
+    if p.needs == EXE:
+        return ("only your `gta_sa.exe`: the core and an oracle that runs the executable alone; "
+                "no Unreal, no converted content")
+    if p.needs == CONTENT:
+        return ("**needs converted content** for the oracle: " + "; ".join(p.content)
+                + ". No Unreal: convert the game once with `tools\\setup_content.ps1 -Game <game> "
+                "-SkipImport -SkipPackage` (about 15 minutes, 3 GB) and rerun "
+                "`tools\\configure_oracles.ps1 -Content <its content folder>` (ONBOARDING, "
+                "\"What the quick path cannot check\")")
+    return ("needs the Unreal host or rendering (`Source/SaUnreal`), so Unreal Engine 5.8 and "
+            "your converted, imported content (step 0)")
+
+
+def body_for(p: Part, repo: str, oracles: dict[str, Counter], places: dict[str, Counter],
+             needs: dict[str, str]) -> str:
     unported = p.unported
+    unported_bytes = sum(f.size for f in unported)
+    protected = [f for f in unported if f.protected is not None]
     lines = [f"<!-- sa-backlog:{p.key} -->",
              "Port these functions of `gta_sa.exe` 1.0 US into the portable core "
              "(`Source/SaGameCore`) and prove them with an oracle. The executable is the source of "
@@ -317,11 +546,10 @@ def body_for(p: Part, repo: str, oracles: dict[str, Counter], places: dict[str, 
              "",
              f"- **System:** {', '.join(f'`{f}`' for f in p.files)} (gta-reversed "
              + ("files)" if len(p.files) > 1 else "file)"),
-             f"- **Area:** `area:{p.area}` · **Path:** `{p.path}` "
-             + ("(core and oracle only; no Unreal needed)" if p.path == QUICK
-                else "(needs the Unreal host or rendering, and your converted content)"),
-             f"- **Size:** `size:{p.size_label}` ({sum(f.size for f in unported)} bytes of x86 "
-             f"code unported)",
+             f"- **Area:** `area:{p.area}` · **Path:** `{p.path}`: {path_line(p)}",
+             f"- **Size:** `size:{p.size_label}` ({unported_bytes} bytes of x86 code unported"
+             + (f"; {len(protected)} of the functions are in the copy-protected section and are "
+                "sized by the body their `jmp` leads to" if protected else "") + ")",
              "",
              "### Functions",
              ""]
@@ -329,6 +557,9 @@ def body_for(p: Part, repo: str, oracles: dict[str, Counter], places: dict[str, 
         mark = "x" if f.cited else " "
         where = f" — cited in `{f.cited_in[0]}`" if f.cited and f.cited_in else ""
         size = f" ({f.size} bytes)" if f.size else ""
+        if f.protected is not None:
+            size = (f" ({f.size} bytes; `jmp 0x{f.protected:X}`, {PROTECTED_NOTE})" if f.size
+                    else f" (`jmp 0x{f.protected:X}`, {PROTECTED_NOTE})")
         lines.append(f"- [{mark}] `0x{f.address:X}` `{f.name}`{size}{where}")
     done = len(p.funcs) - len(unported)
     lines += ["", f"{done} of {len(p.funcs)} cited by the port. The list is ticked by "
@@ -343,18 +574,45 @@ def body_for(p: Part, repo: str, oracles: dict[str, Counter], places: dict[str, 
     scripts = Counter()
     for file in p.files:
         scripts.update(oracles.get(file, Counter()))
-    if scripts:
-        hints = []
-        for script, count in scripts.most_common(2):
-            feature = re.sub(r"^prepare_|_oracle\.py$", "", script)
-            test = ROOT / "tests" / f"{feature}_comparison.cpp"
-            pair = f"`tools/{script}`" + (f" + `tests/{test.name}`" if test.exists() else "")
-            hints.append(f"{pair} (already runs {count} functions of this system)")
-        lines.append("- Suggested oracle: extend " + "; or ".join(hints) + ".")
+
+    def pair(script: str, count: int, need: str = "") -> str:
+        feature = re.sub(r"^prepare_|_oracle\.py$", "", script)
+        test = ROOT / "tests" / f"{feature}_comparison.cpp"
+        return (f"`tools/{script}`" + (f" + `tests/{test.name}`" if test.exists() else "")
+                + f" ({need}already runs {count} function{'s' if count != 1 else ''} of this "
+                "system)")
+
+    exe_only = [(s, c) for s, c in scripts.most_common() if needs.get(s) == EXE]
+    with_content = [(s, c) for s, c in scripts.most_common() if needs.get(s) != EXE]
+    if p.needs == EXE:
+        if exe_only:
+            lines.append("- Suggested oracle (needs only `gta_sa.exe`): extend "
+                         + "; or ".join(pair(s, c) for s, c in exe_only[:2]) + ".")
+        else:
+            lines.append(f"- Suggested oracle (needs only `gta_sa.exe`): {NEW_ORACLE}.")
+        if with_content:
+            shown = with_content[:2]
+            lines.append("- Not on the quick path: "
+                         + " and ".join(f"`tools/{s}`" for s, _ in shown)
+                         + (" also runs functions of this system but reads" if len(shown) == 1
+                            else " also run functions of this system but read")
+                         + " converted content, so a build with `gta_sa.exe` alone leaves "
+                         + ("it" if len(shown) == 1 else "them") + " out. Set up the state "
+                         "these functions read in emulated memory instead.")
+    elif scripts:
+        ranked = scripts.most_common(2)
+        lines.append("- Suggested oracle: extend " + "; or ".join(
+            pair(s, c, "reads converted content; " if needs.get(s) != EXE else
+                 "needs only `gta_sa.exe`; ") for s, c in ranked) + ".")
     else:
-        lines.append("- Suggested oracle: a new pair `tools/prepare_<feature>_oracle.py` + "
-                     "`tests/<feature>_comparison.cpp`, registered with `sa_add_oracle` "
-                     "(`cmake/Oracles.cmake`); follow `money` (`cmake/Money.cmake`).")
+        lines.append(f"- Suggested oracle: {NEW_ORACLE}"
+                     + ("; it also reads the converted content named above" if p.needs == CONTENT
+                        else "") + ".")
+    if protected:
+        lines.append(f"- {len(protected)} function{'s are' if len(protected) > 1 else ' is'} only "
+                     "a `jmp` into the copy-protected section (0x156xxxx): read the body at the "
+                     "jump target. The protection's helper there runs `push ss`/`pop ss`, which "
+                     "Unicorn cannot execute; the oracle steps over that pair (ONBOARDING, step 4).")
     first = unported[0] if unported else p.funcs[0]
     lines += [f"- Read each function in your own `gta_sa.exe`, starting at `0x{first.address:X}`: "
               f"`python tools/exe_disasm.py <gta_sa.exe> 0x{first.address:X}` (Capstone only), or "
@@ -462,8 +720,15 @@ class GitHub:
             command += ["--paginate", "--slurp"]
         if body is not None:
             command += ["--input", "-"]
-        out = subprocess.run(command, input=json.dumps(body) if body is not None else None,
-                             capture_output=True, text=True, encoding="utf-8")
+        for attempt in range(10):
+            out = subprocess.run(command, input=json.dumps(body) if body is not None else None,
+                                 capture_output=True, text=True, encoding="utf-8")
+            # A request refused by a rate limit did nothing, so it is safe to send again.
+            if out.returncode and "rate limit" in out.stderr.lower() and attempt < 9:
+                print(f"rate limited ({method} {path}); waiting {RATE_LIMIT_WAIT} s", flush=True)
+                time.sleep(RATE_LIMIT_WAIT)
+                continue
+            break
         if out.returncode:
             raise RuntimeError(f"gh api {method} {path}: {out.stderr.strip()}")
         data = json.loads(out.stdout) if out.stdout.strip() else None
@@ -479,8 +744,14 @@ class GitHub:
                          paginate=True)
         return [i for i in items if "pull_request" not in i]
 
-    def labels(self) -> set[str]:
-        return {l["name"] for l in self.api(f"repos/{self.repo}/labels?per_page=100", paginate=True)}
+    def labels(self) -> dict[str, str]:
+        """Label name -> description."""
+        return {l["name"]: l.get("description") or ""
+                for l in self.api(f"repos/{self.repo}/labels?per_page=100", paginate=True)}
+
+    def describe_label(self, name: str, description: str):
+        self.api(f"repos/{self.repo}/labels/{name.replace(' ', '%20')}", "PATCH",
+                 {"description": description})
 
     def create_label(self, name: str, color: str, description: str):
         self.api(f"repos/{self.repo}/labels", "POST",
@@ -503,8 +774,8 @@ LABELS = {  # name -> (colour, description); the claim workflow uses the same na
     "claimed": ("fbca04", "Someone works on it (/unclaim releases it)"),
     "in review": ("1d76db", "A pull request that closes it is open"),
     "bug": ("d73a4a", "Something the port does differently from the original"),
-    QUICK: ("c2e0c6", "Core and oracle only: no Unreal, no converted content"),
-    FULL: ("f9d0c4", "Needs the Unreal host or rendering and converted content"),
+    QUICK: ("c2e0c6", "Only gta_sa.exe: core and an exe-only oracle; no Unreal, no converted content"),
+    FULL: ("f9d0c4", "Needs converted content (the body says which) or the Unreal host"),
     "size:S": ("ededed", "Under 1.5 KB of x86 code to port"),
     "size:M": ("bfdadc", "1.5 to 6 KB of x86 code to port"),
     "size:L": ("7f8c8d", "Over 6 KB of x86 code to port"),
@@ -547,8 +818,11 @@ def own_issues(issues: list[dict], me: str | None) -> dict[str, dict]:
 
 
 def plan(funcs: list[Func], issues: dict[str, dict], repo: str, oracles: dict[str, Counter],
-         bugs: dict[int, Bug] | None) -> list[Action]:
-    existing = {k: {int(a, 16) for a in CHECK_LINE.findall(i.get("body") or "")}
+         bugs: dict[int, Bug] | None, needs: dict[str, str] | None = None) -> list[Action]:
+    needs = needs or {}
+    # The checklist order of an issue's body is kept: sorting it would rewrite every issue whose
+    # functions were grouped by file when it was created.
+    existing = {k: list(dict.fromkeys(int(a, 16) for a in CHECK_LINE.findall(i.get("body") or "")))
                 for k, i in issues.items()}
     file_totals: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for f in funcs:
@@ -562,7 +836,7 @@ def plan(funcs: list[Func], issues: dict[str, dict], repo: str, oracles: dict[st
     actions: list[Action] = []
     parts = plan_parts(funcs, existing)
     for p in sorted(parts, key=lambda p: priority(p, ratio)):
-        body = body_for(p, repo, oracles, places)
+        body = body_for(p, repo, oracles, places, needs)
         issue = issues.get(p.key)
         all_done = not p.unported
         if issue is None:
@@ -625,7 +899,10 @@ def report(actions: list[Action], limit: int | None) -> None:
         funcs = sum(len(p.unported) for p in parts)
         print(f"open function issues: {len(parts)}, {funcs} unported functions in them")
         print("  size: " + ", ".join(f"{k} {v}" for k, v in sorted(Counter(p.size_label for p in parts).items())))
-        print("  path: " + ", ".join(f"{k} {v}" for k, v in sorted(Counter(p.path for p in parts).items())))
+        print("  path: " + ", ".join(f"{k} {v}" for k, v in sorted(Counter(p.path for p in parts).items()))
+              + " (needs: " + ", ".join(f"{k} {v}" for k, v in sorted(Counter(p.needs for p in parts).items())) + ")")
+        protected = [f for p in parts for f in p.unported if f.protected is not None]
+        print(f"  protected-section functions: {len(protected)}, {sum(f.size for f in protected)} bytes")
         areas = Counter(p.area for p in parts)
         print("  area: " + ", ".join(f"{k} {v}" for k, v in areas.most_common()))
         kinds_of = Counter(p.key.split(":")[0] for p in parts)
@@ -645,10 +922,16 @@ def report(actions: list[Action], limit: int | None) -> None:
 def apply(gh: GitHub, actions: list[Action], limit: int | None) -> None:
     have = gh.labels()
     needed = {l for a in actions for l in a.labels}
-    for name in sorted(needed - have):
+    for name in sorted(needed - set(have)):
         colour, description = LABELS.get(name, ("c5def5", "Area of the port" if name.startswith("area:") else ""))
         gh.create_label(name, colour, description)
         print(f"label {name}")
+    # Descriptions of the backlog's own labels follow the table above; `bug` is GitHub's default
+    # label, which people's issues use too, so its description is left as it is.
+    for name, (_, description) in LABELS.items():
+        if name != "bug" and name in have and have[name] != description:
+            gh.describe_label(name, description)
+            print(f"label {name}: {description}")
     created = 0
     for a in actions:
         if a.kind == "create":
@@ -656,7 +939,7 @@ def apply(gh: GitHub, actions: list[Action], limit: int | None) -> None:
                 continue
             number = gh.create(a.title, a.body, a.labels)
             created += 1
-            print(f"created #{number} {a.title}")
+            print(f"created #{number} {a.title}", flush=True)
             time.sleep(CREATE_PAUSE)
         elif a.kind == "update":
             gh.update(a.number, title=a.title, body=a.body, labels=a.labels)
@@ -676,14 +959,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--offline", action="store_true", help="do not read GitHub (implies --dry-run)")
     parser.add_argument("--limit", type=int, help="create at most N new issues")
     parser.add_argument("--bugs", action="store_true", help="also sync open bugs of docs/bugs.ru.md")
+    parser.add_argument("--allow-russian-bugs", action="store_true",
+                        help="needed with --bugs outside --dry-run")
     parser.add_argument("--show", metavar="KEY", help="print the planned body of one issue key")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if args.offline:
         args.dry_run = True
+    if args.bugs and not args.dry_run and not args.allow_russian_bugs:
+        # 2026-12-02, the coordinator: the rows of docs/bugs.ru.md are in Russian, cite the owner's
+        # screenshots and local paths, often have no repro steps, and the performance ones depend
+        # on the owner's machine. Public bug issues are written by hand, in English, with repro
+        # steps; --bugs stays for a dry run and for a private mirror.
+        parser.error("--bugs is not for the public backlog: bug issues are written by hand in "
+                     "English (docs/backlog.md). Use --dry-run, or add --allow-russian-bugs.")
 
     funcs = load_functions()
-    oracles = oracle_index()
+    needs = oracle_needs()
+    oracles = oracle_index(needs)
     bugs = load_bugs() if args.bugs else None
     gh = GitHub(args.repo)
     issues: dict[str, dict] = {}
@@ -694,7 +987,7 @@ def main(argv: list[str] | None = None) -> int:
             if not args.dry_run:
                 raise
             print(f"note: could not read {args.repo} ({error}); planning as if it had no issues")
-    actions = plan(funcs, issues, args.repo, oracles, bugs)
+    actions = plan(funcs, issues, args.repo, oracles, bugs, needs)
     report(actions, args.limit)
     if args.show:
         match = [a for a in actions if a.key == args.show]
