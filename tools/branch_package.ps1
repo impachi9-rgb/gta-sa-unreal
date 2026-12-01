@@ -38,11 +38,15 @@ if (-not $Name) {
     else {
         $free = @($pool | Where-Object { -not (Test-Path $_) -or -not (Get-PoolOwner $_) })
         if (-not $free) {
-            # A folder whose branch is merged into main (or deleted) is free.
+            # A folder whose branch is merged into main (or deleted) is free. Branches merged before
+            # 2026-12-02 live in the private history (local branch archive-main), not in main's.
+            $merged = @(git -C $repo branch --merged main --format '%(refname:short)')
+            git -C $repo rev-parse --verify --quiet refs/heads/archive-main | Out-Null
+            if ($LASTEXITCODE -eq 0) { $merged += @(git -C $repo branch --merged archive-main --format '%(refname:short)') }
             $free = @($pool | Where-Object {
                 $owner = Get-PoolOwner $_
                 git -C $repo rev-parse --verify --quiet "refs/heads/$owner" | Out-Null
-                ($LASTEXITCODE -ne 0) -or ((git -C $repo branch --merged main --format '%(refname:short)') -contains $owner)
+                ($LASTEXITCODE -ne 0) -or ($merged -contains $owner)
             })
         }
         if (-not $free) {
