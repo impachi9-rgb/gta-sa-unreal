@@ -14,6 +14,8 @@ public class SaUnreal : ModuleRules
         PrivateDependencyModuleNames.Add("Renderer");
         // UGameMapsSettings: the map of a Shipping build's command line (SaUnrealModule.cpp).
         PrivateDependencyModuleNames.Add("EngineSettings");
+        // The modern graphics screen: a UMG widget built in code (SaGraphicsScreen.cpp).
+        PrivateDependencyModuleNames.AddRange(new[] { "UMG", "Slate", "SlateCore" });
         // The editor loads Engine as a DLL, which does not export FSimpleElementPS: its passes draw
         // with SaEditorShaders' copy (SaElementPixelShader.h, ADR 0146).
         if (Target.Type == TargetType.Editor)

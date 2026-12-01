@@ -2,42 +2,54 @@
 
 #include "CoreMinimal.h"
 #include "Engine/Scene.h"
+#include "GraphicsSettings.h"
+#include "UObject/StrongObjectPtr.h"
 
 class APlayerController;
 class APostProcessVolume;
-class UCanvas;
 class UWorld;
+class USaGraphicsScreenWidget;
+struct FSaGraphicsScreenView;
 
-// "Unreal graphics" (docs/notes/ue-graphics.ru.md): Unreal post effects the executable does not
-// have, offered for fun on an overlay menu (F10). Every option is off by default, and off means
-// the level's post process volume and the project's console variables exactly as they were, so
-// the executable's look stays the reference. A deliberate deviation, only when the player turns
-// it on. Only effects that change a picture of unlit materials are offered; the note lists the
-// rest and why.
+// The port's graphics options in the game (docs/notes/graphics-settings.ru.md,
+// docs/notes/ue-graphics.ru.md): applies the live options of the graphics settings
+// (SaGraphicsSettings.h) and runs the modern graphics screen (SaGraphicsScreen.h).
 //
-// The choice is kept in the port's own file (SaUnrealGraphics.ini in the user files), not in
-// gta_sa.set. Unattended options: -SaGfx=<key>:<value>,... sets options for one run without
-// saving them; -SaGfxMenu opens the menu at start (for a capture with -SaCaptureHud);
-// -SaGfxBench[=<seconds per state>] steps through every option's values after a warm-up and
-// logs the frame and GPU time of each (written to Saved/SaGfxBench.txt).
+// The live options are Unreal's: post effects the executable does not have, anti-aliasing,
+// render scale, upscalers, frame pacing. Each value 0 is the level's post process volume and the
+// project's console variables exactly as they were, so the executable's look stays the
+// reference; "Original" sets them all to it. The options read at start reach their systems as
+// switches (SaGraphicsSettings::RunSwitches).
+//
+// F10 opens and closes the screen; the pause menu's "Graphics" entry opens it too. While it is
+// open the game is paused and the screen takes the keyboard and the pad. Unattended options:
+// -SaGfx=<id>:<value>,... sets options for one run without saving them; -SaGfxMenu opens the
+// screen at start (for a capture with -SaCaptureHud); -SaGfxKeys=<key>,... presses the screen's
+// keys one by one after it opens; -SaGfxBench[=<seconds per state>] steps through every effect's
+// values after a warm-up and logs the frame and GPU time of each (Saved/SaGfxBench.txt).
 class FSaGraphicsOptions
 {
 public:
+    FSaGraphicsOptions();
+    ~FSaGraphicsOptions();
+
     void Start(UWorld* World, const FString& UserFilesDirectory);
-    // Every drawn frame, before the game reads its input: F10 opens and closes the menu, the
-    // arrows and Enter change options while it is open.
+    // Every drawn frame, before the game reads its input: F10, the screen's keys, the bench.
     void Frame(APlayerController* Player, float DeltaSeconds);
-    void Draw(UCanvas* Canvas) const;
-    // The menu takes the keyboard while it is open.
-    bool IsOpen() const { return bOpen; }
+    // The screen is open: the game is paused and its input goes to the screen.
+    bool IsOpen() const;
+    // The screen has the input this frame (open, or closed by this frame's key).
+    bool TakesInput() const { return IsOpen() || bClosedThisFrame; }
+    // The pause menu's entry: the mode, its switch and the screen.
+    bool IsModern() const;
+    void SetMode(sa::gfx::Mode Mode, const TCHAR* Why);
+    void OpenScreen(APlayerController* Player, const TCHAR* Why);
 
 private:
     struct FOption
     {
-        const TCHAR* Key;
-        const TCHAR* Label;
-        TArray<const TCHAR*> Values; // value 0 is "as the game is"
-        TArray<const TCHAR*> Costs;  // measured off screen per value (docs/notes/ue-graphics.ru.md)
+        FString Key;
+        TArray<FString> Values;
         int32 Value = 0;
     };
     struct FVolume
@@ -46,29 +58,41 @@ private:
         FPostProcessSettings Original;
     };
 
+    // The profile's values in effect, then ApplyValues.
     void Apply();
+    void ApplyValues();
     void ApplyConsoleVariable(const TCHAR* Name, bool bSet, float Value);
     // False for a vendor upscaler or frame generation whose plugin is not loaded.
     bool IsAvailable(int32 Option, int32 Value) const;
-    void Load();
-    void Save() const;
-    bool ParseCommandLine();
     void BenchFrame(float DeltaSeconds);
+    void ScreenFrame(APlayerController* Player, float DeltaSeconds);
+    void PressScreenKey(sa::gfx::ScreenKey Key, const TCHAR* Source);
+    void CloseScreen();
+    void ShowScreen();
+    void FillView(FSaGraphicsScreenView& View) const;
 
     TArray<FOption> Options;
     TArray<FVolume> Volumes;
-    FString SettingsPath;
-    bool bSaving = true;
-    bool bOpen = false;
-    int32 Selected = 0;
-    // The console variables' values before an option changed them, restored when it is off.
     TMap<FString, float> Originals;
-    // The live frame and GPU times shown in the menu's title, averaged over half a second.
+    // The live frame and GPU times shown on the screen, averaged over half a second.
     double WindowSeconds = 0.0;
     int32 WindowFrames = 0;
     double WindowGpuMs = 0.0;
     FString LiveText;
     float LoggedAutoFraction = -1.f;
+    // The modern screen.
+    TUniquePtr<sa::gfx::ScreenModel> Screen;
+    TStrongObjectPtr<USaGraphicsScreenWidget> Widget;
+    TWeakObjectPtr<APlayerController> ScreenPlayer;
+    bool bClosedThisFrame = false;
+    bool bOpenAtStart = false;
+    // Held arrows repeat (real time: the same at any frame rate).
+    sa::gfx::ScreenKey HeldKey = sa::gfx::ScreenKey::Up;
+    bool bHeld = false;
+    double HeldSeconds = 0.0;
+    // -SaGfxKeys=.
+    TArray<FString> ScriptKeys;
+    double ScriptClock = 0.0;
     // -SaGfxBench.
     struct FBenchState
     {

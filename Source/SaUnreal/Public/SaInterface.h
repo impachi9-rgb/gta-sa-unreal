@@ -109,6 +109,8 @@ public:
     // frame rate) with the input polled since the tick before; the game pauses while it is active.
     void ProcessMenu(APlayerController* Controller, const FPlayer& Player);
     bool MenuActive() const { return Menu.Active(); }
+    // The menu itself, for the port's graphics entry (FrontendMenu::EnableGraphicsEntry).
+    sa::ui::FrontendMenu& FrontendMenuState() { return Menu; }
     // -SaMenu=<screen>: open the pause menu at a screen on the first frame (captures).
     int32 OpenMenuAtStart{-1};
     // -SaMenuAt=<seconds>: the -SaMenu= screen opens once the game's clock (CTimer) passes this

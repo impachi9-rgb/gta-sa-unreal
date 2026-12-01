@@ -251,8 +251,6 @@ public:
     bool PhotoHidesHud() const { return Photo.takePhoto || !PhotoPendingFile.IsEmpty(); }
     // -SaFps: the frame rate panel in the top-left corner, over the game's interface.
     void DrawFpsOverlay(UCanvas* Canvas) const;
-    // F10: the "Unreal graphics" overlay (SaGraphicsOptions.cpp, docs/notes/ue-graphics.ru.md).
-    void DrawGraphicsOptions(UCanvas* Canvas) const;
     void PrepareHelpBox();
     void InitPlayerStats();
     void SyncPlayerStatsInputs();
