@@ -107,6 +107,8 @@ def depth_clips(material):
 
 
 def describe(path):
+    if not unreal.EditorAssetLibrary.does_asset_exist(path):
+        return None, f"{path}: missing (made by another tools/ue_*.py; nothing to copy)"
     material = unreal.EditorAssetLibrary.load_asset(path)
     if material is None:
         return None, f"{path}: missing"
