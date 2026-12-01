@@ -19,11 +19,15 @@ param(
     [string]$Off = '',
     [string]$Extra = '-SaNoScripts -SaNoPopulation',
     [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT),
+    [string]$GameDir = (& "$PSScriptRoot\sa_path.ps1" SA_GAME_DIR -Optional),
     [int]$Seconds = 20,
     [int]$Burst = 1,
     [string]$Region = '',
     [switch]$Spectator
 )
+# The gta_sa.exe whose tables the port reads (sounds, animation groups, menus): the converted
+# content need not sit inside the game folder (docs/visual-checks.md).
+$gameDirArg = if ($GameDir) { "`"-SaGameDir=$GameDir`"" } else { '' }
 $root = Split-Path -Parent $PSScriptRoot
 $packageRoot = if ([System.IO.Path]::IsPathRooted($Package)) { $Package } else { Join-Path $root $Package }
 $game = Join-Path $packageRoot 'Windows\SaUnreal.exe'
@@ -38,7 +42,7 @@ foreach ($shot in $Shots) {
         $log = Join-Path $outDir "$name-$mode.log"
         $arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$clock -SaWeather=0 -RenderOffscreen -windowed -ResX=1280 -ResY=720 " +
             "-nosound -unattended $Extra $(if ($Spectator) { "-SaCamera=$eye -SaLookAt=$look" } else { "-SaCaptureEye=$eye -SaCaptureLookAt=$look -SaCaptureBurst=$Burst" }) -SaBootstrapCapture " +
-            "-SaCaptureName=$capture $switch `"-SaContentRoot=$Content`" " +
+            "-SaCaptureName=$capture $switch `"-SaContentRoot=$Content`" $gameDirArg " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
             "-SaBootstrapSmokeSeconds=$Seconds `"-abslog=$log`""
         if (Test-Path $shotsDir) { Get-ChildItem $shotsDir -Filter "${capture}_burst_*.png" | Remove-Item -Force -Confirm:$false }

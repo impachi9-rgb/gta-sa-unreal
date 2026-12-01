@@ -13,12 +13,16 @@ param(
     [string]$LookAt = '1000,-1700,20',
     [string]$Clock = '12:00',
     [string]$Extra = '',
-    [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT)
+    [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT),
+    [string]$GameDir = (& "$PSScriptRoot\sa_path.ps1" SA_GAME_DIR -Optional)
 )
+# The gta_sa.exe whose tables the port reads (sounds, animation groups, menus): the converted
+# content need not sit inside the game folder (docs/visual-checks.md).
+$gameDirArg = if ($GameDir) { "`"-SaGameDir=$GameDir`"" } else { '' }
 $game = Join-Path $Package 'Windows\SaUnreal\Binaries\Win64\SaUnreal.exe'
 $log = Join-Path $Package "$Name.log"
 $arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=1920 -ResY=1080 " +
-    "-nosound -unattended `"-SaContentRoot=$Content`" " +
+    "-nosound -unattended `"-SaContentRoot=$Content`" $gameDirArg " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
     "-SaBootstrapSmokeSeconds=25 -SaBootstrapCapture -SaCaptureName=$Name `"-SaCamera=$Camera`" `"-SaLookAt=$LookAt`" " +
     "-SaNoScripts `"-abslog=$log`" $Extra"

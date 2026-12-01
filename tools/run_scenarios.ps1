@@ -46,6 +46,7 @@ param(
     [string]$Kind = '',
     [int]$Seconds = 0,
     [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT),
+    [string]$GameDir = (& "$PSScriptRoot\sa_path.ps1" SA_GAME_DIR -Optional),
     [string]$Package = 'build\package-play',
     [string]$Extra = '',
     [int]$Parallel = -1,
@@ -60,6 +61,9 @@ param(
     [switch]$NoSequence,
     [int]$SequenceSize = 12
 )
+# The gta_sa.exe whose tables the port reads (sounds, animation groups, menus): the converted
+# content need not sit inside the game folder (docs/visual-checks.md).
+$gameDirArg = if ($GameDir) { "`"-SaGameDir=$GameDir`"" } else { '' }
 # Whether scenarios share launches without -Sequence or -NoSequence (measured:
 # docs/notes/testing-flow.ru.md).
 $sequenceDefault = $false
@@ -111,7 +115,7 @@ function Get-RunLine($scenario, [string]$userFiles) {
     # {root} in a scenario's arguments is the repository (forward slashes).
     $scenarioArgs = $scenario.args.Replace('{root}', $root.Replace('\', '/'))
     $rhi = if ($scenario.runNoGpu) { ' -nullrhi' } else { '' }
-    "$($config.common)$rhi $scenarioArgs $Extra `"-SaContentRoot=$Content`" " +
+    "$($config.common)$rhi $scenarioArgs $Extra `"-SaContentRoot=$Content`" $gameDirArg " +
         "`"-SaUserFiles=$userFiles`" " +
         "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`""
 }
@@ -161,7 +165,7 @@ function Start-RunJob($job) {
         # The process's own line: the engine's options, the content and the user files (the same
         # for every scenario of the sequence), the sequence and the log.
         $rhi = if ($job.NoGpu) { ' -nullrhi' } else { '' }
-        $arguments = "$($config.common)$rhi $Extra `"-SaContentRoot=$Content`" `"-SaUserFiles=$userFiles`" " +
+        $arguments = "$($config.common)$rhi $Extra `"-SaContentRoot=$Content`" $gameDirArg `"-SaUserFiles=$userFiles`" " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
             "`"-SaScenarioSequence=$file`" `"-abslog=$log`""
         # Each scenario's own time and the reopening of the level, the engine's start and exit.

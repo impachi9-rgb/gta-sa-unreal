@@ -18,6 +18,23 @@
 
 $script:SaUserFilesDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GTA San Andreas User Files'
 
+# The scripts write into the original's folder (scripts\, userfiles\, frame_capture.txt): it must
+# be a copy of its own, never the installation step 0 reads (SA_GAME_DIR), and it needs an ASI
+# loader, whose plugins live in scripts\ (docs/visual-checks.md, "Frames of the original").
+function Assert-OriginalCopy([string]$Game) {
+    if (-not $Game -or -not (Test-Path (Join-Path $Game 'gta_sa.exe'))) {
+        throw "No gta_sa.exe in '$Game': set SA_ORIGINAL_DIR to your separate copy of the original (docs/visual-checks.md)."
+    }
+    $gameDir = & (Join-Path $PSScriptRoot 'sa_path.ps1') SA_GAME_DIR -Optional
+    if ($gameDir -and (Test-Path $gameDir) -and
+            (Resolve-Path $Game).Path.TrimEnd('\') -eq (Resolve-Path $gameDir).Path.TrimEnd('\')) {
+        throw "'$Game' is SA_GAME_DIR, the read-only installation step 0 reads. Frames of the original need a separate copy that may be modified (docs/visual-checks.md)."
+    }
+    if (-not (Test-Path (Join-Path $Game 'scripts'))) {
+        throw "No scripts folder in '$Game': install an ASI loader there first (docs/visual-checks.md, 'Frames of the original')."
+    }
+}
+
 function Get-OriginalProcess([string]$Game) {
     $prefix = (Resolve-Path $Game).Path.TrimEnd('\') + '\'
     @(Get-Process gta_sa -ErrorAction SilentlyContinue |
@@ -38,6 +55,7 @@ function Stop-OriginalGame([string]$Game) {
 }
 
 function Start-OriginalGuard([string]$Game) {
+    Assert-OriginalCopy $Game
     $root = Split-Path -Parent $PSScriptRoot
     $asi = Join-Path $root 'build\frame-capture\FrameCapture.asi'
     if (-not (Test-Path $asi)) { & (Join-Path $PSScriptRoot 'frame-capture\build.ps1') | Out-Null }

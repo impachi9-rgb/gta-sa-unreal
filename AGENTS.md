@@ -130,6 +130,8 @@ What a contributor checks, and what it does not:
   passes under `-nullrhi`, and `covers` (path globs of the systems it proves). See
   `docs/notes/testing-flow.ru.md`.
 - An unattended launch of the game for a check is `-RenderOffscreen`: it never opens a window.
+  To look at the game (frames of the port, a place, time and weather, frames of the original and
+  comparing them), see [`docs/visual-checks.md`](docs/visual-checks.md).
 - UnrealBuildTool allows one instance per machine. On `ConflictingInstance` wait and retry; it is
   not a code error.
 - When the same approach has failed three times, stop and report what was tried instead of a
