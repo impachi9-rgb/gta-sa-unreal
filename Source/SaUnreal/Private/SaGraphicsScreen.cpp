@@ -341,7 +341,7 @@ void USaGraphicsScreenWidget::Show(const FSaGraphicsScreenView& View)
     ButtonBox->ClearChildren();
     for (int32 Index = 0; Index < View.Buttons.Num(); ++Index)
     {
-        UHorizontalBoxSlot* ItemSlot = ButtonBox->AddChildToHorizontalBox(Pill(View.Buttons[Index], Index == View.ColButton, true, FMargin(22.f, 10.f)));
+        UHorizontalBoxSlot* ItemSlot = ButtonBox->AddChildToHorizontalBox(Pill(View.Buttons[Index], Index == View.Button, true, FMargin(22.f, 10.f)));
         ItemSlot->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
     }
     HintText->SetText(FText::FromString(View.Hints));
