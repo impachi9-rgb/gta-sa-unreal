@@ -7,7 +7,8 @@ AddWheelDirtAndWater, the Fx_c wheel emitters, Fx_c::AddSparks, FindWheelWidth a
 surface queries; AddExhaustParticles (0x6DE240); AddDamagedVehicleParticles (0x6D2A80);
 AddWaterSplashParticles (0x6DDF60) on a generated collision model; CAutomobile::PreRender from
 the forward speed to AddDamagedVehicleParticles (0x6AADCF..0x6AB350); and CBike::PreRender's
-wheel loop (0x6BD1E2..0x6BD39F) with CBike's FindWheelWidth slot (0x6B8940).
+wheel loop (0x6BD1E2..0x6BD39F) with CBike's FindWheelWidth slot (0x6B8940), and CBmx::PreRender's
+(0x6C0962..0x6C0B10) with CBmx's (0x6C0550).
 Stubs that record their arguments: rand, FxSystem_c::AddParticle (which takes one rand),
 CreateFxSystem / Play / Kill / SetConstTime / SetVelAdd, CAudioEngine::ReportCollision,
 CCamera::IsSphereVisible, CWaterLevel::GetWaterLevel, FindPlayerPed /
@@ -31,6 +32,7 @@ REGISTER, UPDATE, RENDER = 0x720930, 0x7205C0, 0x720640
 WHEEL, EXHAUST, DAMAGED, RAIN = 0x6DE880, 0x6DE240, 0x6D2A80, 0x6DDF60
 PRERENDER_FROM, PRERENDER_TO = 0x6AADCF, 0x6AB350
 BIKE_WHEELS_FROM, BIKE_WHEELS_TO = 0x6BD1E2, 0x6BD39F
+BMX_WHEELS_FROM, BMX_WHEELS_TO = 0x6C0962, 0x6C0B10
 AUTOMOBILE_WHEEL_WIDTH, BIKE_WHEEL_WIDTH, BMX_WHEEL_WIDTH = 0x6A6090, 0x6B8940, 0x6C0550
 MARKS = 0xC79AA8
 MARK_FMT = '<48f16f16f5IhBB'
@@ -254,12 +256,13 @@ class Oracle(ped.PedOracle):
     def bike_after(self):
         return ' '.join(str(b) for b in self.read(VEH + 0x74C, '<2B'))
 
-    def run_bike_wheels(self):
+    def run_bike_wheels(self, bmx=False):
+        start, end = (BMX_WHEELS_FROM, BMX_WHEELS_TO) if bmx else (BIKE_WHEELS_FROM, BIKE_WHEELS_TO)
         self.uc.reg_write(UC_X86_REG_ESP, FRAME_ESP)
         self.uc.reg_write(UC_X86_REG_ESI, VEH)
         self.uc.reg_write(ped.UC_X86_REG_FPCW, 0x7F)
-        self.uc.emu_start(BIKE_WHEELS_FROM, BIKE_WHEELS_TO, count=20_000_000)
-        if self.uc.reg_read(UC_X86_REG_EIP) != BIKE_WHEELS_TO:
+        self.uc.emu_start(start, end, count=20_000_000)
+        if self.uc.reg_read(UC_X86_REG_EIP) != end:
             raise RuntimeError('bike wheel block did not finish')
 
     def vehicle_after(self):
@@ -491,7 +494,7 @@ def main():
     with args.fixture.open('w', newline='\n') as out:
         out.write(f'# vehicle fx oracle: exe sha256 {ped.EXE_HASH}, unicorn {UNICORN_VERSION}, seed {args.seed}\n')
         index = 0
-        for kind in ('register', 'update', 'render', 'wheel', 'exhaust', 'damaged', 'prerender', 'rain', 'bike'):
+        for kind in ('register', 'update', 'render', 'wheel', 'exhaust', 'damaged', 'prerender', 'rain', 'bike', 'bmx'):
             for _ in range(args.cases):
                 index += 1
                 v = random_vehicle(rng, surfaces)
@@ -503,6 +506,9 @@ def main():
                 if kind == 'bike':
                     v['subClass'] = 9
                     v['model'] = rng.choice([461, 462, 463, 468, 521, 522, 523, 581, 586])
+                elif kind == 'bmx':
+                    v['subClass'] = 10
+                    v['model'] = rng.choice([481, 509, 510])
                 oracle.begin(c, index)
                 oracle.write_vehicle(v)
                 ids = [VEH + w for w in range(7)] + [0x77000 + rng.randrange(4)]
@@ -571,10 +577,10 @@ def main():
                     oracle.run(DAMAGED, ecx=VEH)
                 elif kind == 'rain':
                     oracle.run(RAIN, ecx=VEH)
-                elif kind == 'bike':
+                elif kind in ('bike', 'bmx'):
                     b = random_bike(rng, v, surfaces)
                     oracle.write_bike(b)
-                    oracle.run_bike_wheels()
+                    oracle.run_bike_wheels(bmx=kind == 'bmx')
                     extra = bike_tokens(b)
                     after = oracle.bike_after() + ' 0 0 ' + oracle.vehicle_after().split()[-1]
                 else:

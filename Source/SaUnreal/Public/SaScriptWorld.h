@@ -117,6 +117,10 @@ public:
     bool CameraView(FVector& Location, FRotator& Rotation, float& Fov) const;
     // The entities radar blips point at, by script handle (CRadar::DrawEntityBlip).
     const sa::ui::RadarWorld* RadarWorld() const;
+    // What CRadar::Draw3dMarkers (0x585BF0) reads of a blipped script car besides its position:
+    // its model index and its CColModel bounding box max.z; false when the handle names no car
+    // with a vehicle actor.
+    bool CarBlipShape(std::int32_t Handle, std::int32_t& Model, float& BoxMaxZ) const;
     // The script handle of the player's ped (CPools::GetPedRef of FindPlayerPed).
     static constexpr std::int32_t kPlayerPed = 1;
     // CPedGroups and the player's group (null before the scripts made it), for the player's gang
@@ -176,6 +180,7 @@ private:
     sa::Vector3 JackTestPosition{};
     float JackTestHeading{};
     bool bJackTestPassenger{};
+    bool bJackTestDriveBy{};
     uint32 LastPositionLog{};
     // The script's own sprites and text (CTheScripts::IntroRectangles / IntroTextLines): logged
     // when a script starts and stops drawing them (the arcade games, bug 306).

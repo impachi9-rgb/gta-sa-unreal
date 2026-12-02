@@ -351,6 +351,26 @@
       ]
     },
     {
+      "name": "bike-jump-off",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=pcj600 -SaDrive -SaVehicleAt=1450,-2493,270,14 -SaVehiclePushAt=10,0.5 -SaKeyPress=10.3:F:8000",
+      "expect": [
+        "Car exit: jump out at [1-9][0-9][.][0-9]+ m/s",
+        "Car exit: out of the car at",
+        "Car exit: rolled off the bike to"
+      ],
+      "forbid": [
+        "getting up [(]GETUP"
+      ],
+      "covers": [
+        "Source/*LeaveCar*",
+        "Source/*CarEnterExit*",
+        "Source/*Bike*"
+      ]
+    },
+    {
       "name": "traffic",
       "kind": "logic",
       "nogpu": true,
@@ -552,6 +572,29 @@
         "Source/*CarJack*",
         "Source/*CarEnterExit*",
         "Source/SaUnreal/Private/SaScriptPeds.cpp"
+      ]
+    },
+    {
+      "name": "script-driveby-player",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaScriptJackCarAt=18500:2491,-1662,90,passenger,driveby",
+      "expect": [
+        "Scripts: -SaScriptJackCarAt: passenger [0-9]+ drives by at the player",
+        "Script drive-by: ped [0-9]+ in car [0-9]+ seat 0 at ped 1,",
+        "Weapons: script ped [0-9]+'s MICRO_UZI shot, clip [0-9]+, ammo [0-9]+, line .+, hit -?[0-9]+ \\(kind [0-9]\\)\\.",
+        "Weapons: script ped [0-9]+'s audio event 0x91 of MICRO_UZI",
+        "Bullet traces: a ped's shot .+: trace added",
+        "Shot damage: script ped [0-9]+ shoots the player, MICRO_UZI, damage [0-9]+"
+      ],
+      "covers": [
+        "Source/*BulletTraces*",
+        "Source/*GangDriveBy*",
+        "Source/*WeaponFire*",
+        "Source/SaUnreal/Private/SaScriptPedDriveBy.cpp",
+        "Source/SaUnreal/Private/SaBootstrapShotDamage.cpp",
+        "Source/SaUnreal/Private/SaAudio.cpp"
       ]
     },
     {
@@ -2085,6 +2128,25 @@
       ]
     },
     {
+      "name": "bike-off-at-wall",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed=cj \"-SaPedAt=969.5,-1107.5,180\" -SaVehicle=bmx \"-SaVehicleAt=971.0,-1107.5,180,22.9\" -SaDrive -SaKeyPress=8:F",
+      "expect": [
+        "Car exit [(]bike[)]: out of collision by door 10",
+        "Bike exit check: 1 s after getting off CJ is at"
+      ],
+      "forbid": [
+        ", (1[.][5-9]|[2-9][.]|[1-9][0-9]+[.])[0-9]* m above the bike's centre at the exit"
+      ],
+      "covers": [
+        "Source/*PedOutOfCollision*",
+        "Source/*LeaveCar*",
+        "Source/*Bike*"
+      ]
+    },
+    {
       "name": "engine-damage-sound",
       "kind": "logic",
       "nogpu": true,
@@ -2112,6 +2174,18 @@
       "covers": [
         "Source/*AudioBicycle*",
         "Source/*AudioVehicleSkid*"
+      ]
+    },
+    {
+      "name": "bmx-skidmarks",
+      "kind": "logic",
+      "seconds": 35,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed=cj -SaVehicle=bmx -SaDrive -SaKeyPress=4:W:8000,12:S:3000",
+      "expect": [
+        "VehicleFx: [0-9]+ particles so far, [1-9][0-9]* skidmarks \\([1-9][0-9]* parts\\), [0-9]+ smoking engines, 1 vehicles"
+      ],
+      "covers": [
+        "Source/*VehicleFx*"
       ]
     },
     {
@@ -2626,6 +2700,27 @@
         "Source/*ScriptNamedAnim*",
         "Source/*ScriptPeds*",
         "Source/*Clothes*"
+      ]
+    },
+    {
+      "name": "shop-binco-changing-room-door",
+      "kind": "logic",
+      "seconds": 200,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaEntryExitOpenAt=59000:CSCHP \"-SaBrainsPlaceAt=60000:2244.48,-1662.0,15.48,180;61500:2244.47,-1665.36,15.48,180;72000:217.47,-98.19,1004.3,90\"",
+      "expect": [
+        "Script objects: CREATE_OBJECT_NO_OFFSET [0-9]+ \\(model 2877, CJ_BINCO_DOOR, 1 frames",
+        "Script objects: object [0-9]+ plays CLO_POSE_OUT_O of CLOTHES"
+      ],
+      "forbid": [
+        "memory fault",
+        "not implemented by the host: Objects::Create",
+        "not implemented by the host: ShopScripts::PlayObjectAnim",
+        "Script objects: model [0-9]+ is not drawn"
+      ],
+      "covers": [
+        "Source/*ScriptObjects*",
+        "Source/*Brains*",
+        "Source/*Shop*"
       ]
     },
     {
@@ -3194,6 +3289,24 @@
         "Source/*PedBuoyancy*",
         "Source/*PedFallEvents*",
         "Source/*WaterLevel*"
+      ]
+    },
+    {
+      "name": "stat-box-327",
+      "kind": "visual",
+      "seconds": 14,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=1530.1,-1692.8,13.3 -SaStat=21:185 -SaStatMessage=21:-:25:11 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=stat-box-327",
+      "expect": [
+        "Stats: help  stat=21 increase=0 difference=25\\.0000 maximum=1000\\.0",
+        "Stats: -SaStatMessage stat 21 -25, value 185\\.000"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*Stats*",
+        "Source/*HelpBox*",
+        "Source/SaUnreal/Private/SaInterface.cpp"
       ]
     },
     {
@@ -4094,6 +4207,21 @@
         "Source/*SaBootstrapVehicle*",
         "Source/*SaBootstrapTrains*",
         "Source/*Train*"
+      ]
+    },
+    {
+      "name": "look-back-cars",
+      "kind": "visual",
+      "seconds": 20,
+      "args": "-SaNoScripts -SaControlsDefault -SaPed -SaVehicle=greenwoo -SaDrive -SaVehicleAt=2082,-1831.4,90,14 -SaKeyPress=20.05:MMB:4000 -SaCameraCutLog -SaBootstrapCapture -SaCaptureName=look-back-cars -SaCaptureBurst=6",
+      "expect": [
+        "Traffic: car [0-9]+ starts fading in [0-9.]+ m from the camera, out of view \\(drawn whole within the high-detail distance",
+        "Camera cut [0-9]+ \\(look behind or aside\\)"
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaLocalPlayer.cpp",
+        "Source/*VehicleFade*",
+        "Source/*SaBootstrapTraffic*"
       ]
     }
   ]

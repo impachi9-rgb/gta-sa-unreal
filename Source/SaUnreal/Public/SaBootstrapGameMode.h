@@ -34,6 +34,7 @@
 #include "ThrowProjectile.h"
 #include "Fight.h"
 #include "SaPickups.h"
+#include "SaScriptObjects.h"
 #include "SaGarages.h"
 #include "SaWaterState.h"
 #include "SaWanted.h"
@@ -57,6 +58,7 @@
 #include "CollisionWorld.h"
 #include "BulletInfo.h"
 #include "MouseTarget.h"
+#include "BulletTraces.h"
 #include "PlayerGroup.h"
 #include "SpeedFx.h"
 #include "CameraZoom.h"
@@ -221,6 +223,16 @@ public:
     float DrawAspectRatio() const;
     // The drawn camera's near clip plane in metres (RwCameraSetNearClipPlane), 0 for Unreal's own.
     float DrawNearClip() const { return DrawnNearClip; }
+    // Bug 336, ADR 0173: an instant jump of the drawn camera (RestoreWithJumpCut, the look behind
+    // or aside and its release). The next drawn view is a camera cut (USaLocalPlayer): Unreal
+    // ignores the last frame's occlusion and temporal history for it. Why is a string literal.
+    void RequestCameraCut(const TCHAR* Why) { PendingCameraCut = Why; }
+    const TCHAR* TakeCameraCut()
+    {
+        const TCHAR* Why = PendingCameraCut;
+        PendingCameraCut = nullptr;
+        return Why;
+    }
     // -SaWindowAspect: the view window follows the game window's shape (see DrawAspectRatio).
     bool bWindowAspect{};
     // -SaMouseUniform: the aim camera's vertical mouse turn follows the menu's sensitivity (see
@@ -256,6 +268,9 @@ public:
     void InitPlayerStats();
     void SyncPlayerStatsInputs();
     void ApplyPlayerStats(bool HealthChanged=false);
+    float HelpBoxStatValue(std::uint16_t Id);
+    void TickStatMessageOption();
+    bool StatMessageOptionDone = false;
     void StepPlayerStats();
     void IncrementPlayerStat(std::int32_t Stat,float Amount);
     void SetPlayerStat(std::int32_t Stat,float Value);
@@ -435,6 +450,7 @@ private:
         std::int32_t LastTaskType{-1};
         // The reactions (SaBootstrapPedReactions.cpp).
         float HeadingChangeRate{7.5f};          // CPedStats::m_fHeadingChangeRate, degrees per time step
+        float HeadingTurnFactor{0.1f};          // CPed +0x564 (0.1 from CPed::CPed, 0x5E8238): the turn's ramping share (bug 320)
         std::uint32_t LastResponses{};          // PedIntelligence::responses already logged
         bool bReacting{};                       // a response task of the reactions is the active task
         std::int32_t ReactionRoot{-1};
@@ -535,6 +551,9 @@ private:
     // spheres other than Self's, the nearest hit wins; CarId is the entity the route goes round.
     sa::pedgeometry::LineHit PedLineOfSight(const sa::Vector3& Start, const sa::Vector3& End, std::int32_t CarId,
         const sa::PedPhysicsState* Self);
+    // CPed::CalculateNewVelocity's heading turn (sa::CalculateNewHeading, 0x5E4C50) of an ambient
+    // ped: the current heading towards the aiming one at the stats' rate times RateMultiplier.
+    void TurnAmbientPedHeading(FAmbientPedPhysics& Physics, float RateMultiplier);
     bool StepAmbientPedWalkRound(FAmbientPedPhysics& Physics, const sa::PopulationPed& Ped, float StepSeconds,
         float& WalkX, float& WalkY);
     // The walk round another ped (SaBootstrapPedAvoidance.cpp, bug 247): the ped scanner's 16
@@ -573,6 +592,7 @@ private:
         sa::VehicleHorn Horn;       // the car's horn counter, pattern and timer (CarHorn.h)
         const void* AudioKey{};     // its CAEVehicleAudioEntity in FSaAudio (the actor it was made for)
         sa::VehicleFade Fade;       // its clump alpha (VehicleFade.h, docs/notes/car-fade.ru.md)
+        bool bFadeStartedInView{}; // its fade-in began on screen: only then the smooth fade shows at every distance (bug 336)
     };
     // -SaCaptureCarFade (diagnostic): while the watched car fades in, the camera looks at it from
     // 12 m, front left, so the frame series shows it (the game's own camera before and after).
@@ -807,6 +827,10 @@ private:
     TMap<int32, int32> AmbientAlphaScratch;
     UPROPERTY(Transient)
     TObjectPtr<class UMaterialInterface> PedFadeMaterial;
+    // The player's vehicle (SaBootstrapVehicle.cpp). Kept here, before the class passes 64 KB:
+    // UHT stores a property's offset in 16 bits (FPropertyParamsBaseWithOffset::Offset).
+    UPROPERTY()
+    TObjectPtr<ASaVehicle> Vehicle;
     bool bPedFadeMaterialMissingLogged{};
     void LoadInterface();
     FSaInterface::FPlayer InterfacePlayer() const;
@@ -993,6 +1017,30 @@ private:
     sa::Vector3 ScriptPickupCoordinates(std::int32_t Handle) const;
     void ScriptPickupMoneyPerDay(std::int32_t Handle, std::uint16_t Money);
     TUniquePtr<FSaPickupState> PickupState; // on the heap: UHT property offsets are 16-bit
+    // Script objects (SaBootstrapScriptObjects.cpp, docs/notes/script-objects.ru.md): what
+    // CREATE_OBJECT makes, drawn from its glb, its clump turned by PLAY_OBJECT_ANIM. Handles are
+    // CObjectPool-like references above the map objects' 350 slots.
+public:
+    static bool IsScriptObjectHandle(std::int32_t Handle) { return (Handle >> 8) >= 350; }
+    std::int32_t ScriptObjectCreate(int32 Model, const sa::Vector3& At, bool bNoOffset);
+    bool ScriptObjectExists(std::int32_t Handle) const;
+    void ScriptObjectDelete(std::int32_t Handle);
+    const sa::Matrix* ScriptObjectMatrix(std::int32_t Handle) const;
+    int32 ScriptObjectModel(std::int32_t Handle) const;
+    void ScriptObjectSetPosition(std::int32_t Handle, const sa::Vector3& At);
+    void ScriptObjectSetHeading(std::int32_t Handle, float Degrees);
+    void ScriptObjectSetArea(std::int32_t Handle, int32 Area);
+    void ScriptObjectSetVisible(std::int32_t Handle, bool bVisible);
+    bool ScriptObjectPlayAnim(std::int32_t Handle, const std::string& Anim, const std::string& Block, float Delta, bool bLoop,
+        bool bPlayOnce);
+    bool ScriptObjectIsPlayingAnim(std::int32_t Handle, const std::string& Anim) const;
+    float ScriptObjectAnimTime(std::int32_t Handle, const std::string& Anim) const;
+    void ScriptObjectNotPorted(const FString& What);
+private:
+    void StepScriptObjects();
+    void DrawScriptObjects(float Alpha);
+    void ClearScriptObjects();
+    TUniquePtr<FSaScriptObjectState> ScriptObjectState;
     // Vehicles (SaBootstrapVehicle.cpp): -SaVehicle=<name> places one automobile.
     void SpawnVehicle();
     // Trains (SaBootstrapTrains.cpp): sa::Trains on the step, one ASaVehicle per carriage.
@@ -1350,6 +1398,15 @@ private:
     // CPhysical state); after it: what the peds' collision changed back into the cars.
     void SyncPedVehicles();
     void ApplyPedVehicles();
+public:
+    // CTaskSimpleCarSetPedOut::PositionPedOutOfCollision (0x6479B0) for the player leaving the
+    // player's vehicle by Door (bug 317, PedOutOfCollision.h): the ped is moved out of a wall.
+    // With KnockedOff, CPed::PositionPedOutOfCollision (0x5E0820) of that ped state alone
+    // (CEventKnockOffBike::SetPedSafePosition); returns whether it placed the ped.
+    bool PositionPlayerOutOfVehicleCollision(int32 Door, const TCHAR* Source,
+        sa::PedPhysicsState* KnockedOff = nullptr, bool bFindClosestNode = false);
+private:
+    bool bOutOfCollisionBoatWarned{};
     // A vehicle knocks the ped down (docs/notes/car-hits-ped.ru.md): the collision event scan of
     // CPedIntelligence::ProcessFirst, the vehicles' own collision passes against the ped
     // (CPed::KillPedWithCar from their tail, the ped's passes again once a vehicle moved it), and
@@ -1518,6 +1575,17 @@ private:
     sa::MouseTargetState PedMouseTarget;
     void ComputePedMouseTarget(const sa::ShotCamera& Camera, std::int32_t Type, std::int32_t Skill);
     void DrawPedMouseTarget();             // Game::RenderEffects' DrawTriangleForMouseRecruitPed
+    // CBulletTraces (SaBootstrapBulletTraces.cpp, docs/notes/bullet-traces.ru.md, bug 319):
+    // DoBulletImpact's AddTrace of every instant-hit shot, CSpecialFX::Update's Update once a
+    // 30 FPS frame, and CSpecialFX::Render's streaks every frame.
+    sa::BulletTraces BulletTraceState;
+    void AddShotTrace(const sa::Vector3& Start, const sa::Vector3& End, bool bPlayerFirer);
+    void StepBulletTraces();
+    void DrawBulletTraces(float Alpha);
+    TWeakObjectPtr<AActor> BulletTraceActor;
+    TWeakObjectPtr<UProceduralMeshComponent> BulletTraceMesh;
+    int32 BulletTracesAdded{};
+    int32 BulletPassSounds{};
     // The player's gang (SaBootstrapPlayerGroup.cpp, docs/notes/player-group.ru.md): recruiting
     // ambient peds into the scripts' player group, the follow and wait orders, the followers'
     // CTaskComplexGangFollower, their seats in the player's car and the attack order.
@@ -1719,6 +1787,8 @@ private:
     // docs/notes/camera-transition.ru.md).
     sa::CameraTransition CamTransition;    // TheCamera's transition fields
     bool bCameraJustSwitched{};            // TheCamera.m_bJust_Switched of the last camera step (audio Doppler)
+    bool bCameraLookingAway{};             // the last pushed pose looked behind or aside (FollowCameraOutputs::lookBehind)
+    const TCHAR* PendingCameraCut{};       // RequestCameraCut's reason until the next drawn view takes it
     int16 ActiveCameraMode{-1};            // Cams[0].m_nMode of the last camera step (-1: none yet)
     sa::CameraTransitionCam ActiveCameraView; // that camera's own view after its step
     float ActiveCameraBeta{};              // and its m_fHorizontalAngle
@@ -1813,9 +1883,9 @@ private:
     int32 FadingEntities{};
     int32 DirtyBatchUpdates{};
     FSaFrameRecorder Recorder;
-    // The player's vehicle and the driving state (SaBootstrapVehicle.cpp).
-    UPROPERTY()
-    TObjectPtr<ASaVehicle> Vehicle;
+    // The player's vehicle and the driving state (SaBootstrapVehicle.cpp). The UPROPERTY itself
+    // is declared near the top of the private section: UHT keeps property offsets in 16 bits,
+    // and this class is larger than 64 KB.
     bool PlayerInVehicle{};
     // -SaStoryPilot (FSaScriptWorld): the enter button pressed once at the next step.
     bool ScriptPilotEnterPress{};
@@ -1989,7 +2059,7 @@ private:
     // player's own stick and buttons.
     sa::PadInput CarEnterPad;
     bool bCarQuitFireWarned{};             // CVehicle::m_pFire is not read by the quit check
-    bool bLeaveBySpeedWarned{};            // the exit by speed is ported for automobiles only
+    bool bLeaveBySpeedWarned{};            // the exit by speed is ported for automobiles and bikes only
     bool bLineUpAnimWarned{};              // a car anim the line-up is not ported for (logged once)
     bool bDoorRouteWarned{};               // CTaskComplexFollowPointRoute's own go-to tasks (logged once)
     bool bCrawlAnimWarned{};               // the crawl anim id differs from the exe's

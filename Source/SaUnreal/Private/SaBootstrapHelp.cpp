@@ -8,6 +8,8 @@ void ASaBootstrapGameMode::PrepareHelpBox()
     {
         Interface->HelpBlockers.cutsceneRunning=CutscenePlayer && CutscenePlayer->IsRunning();
         Interface->HelpBlockers.cutsceneProcessing=CutscenePlayer && CutscenePlayer->IsProcessing();
+        if (!Interface->HelpStatValueOf)
+            Interface->HelpStatValueOf=[this](uint16 Id) { return HelpBoxStatValue(Id); };
     }
 }
 

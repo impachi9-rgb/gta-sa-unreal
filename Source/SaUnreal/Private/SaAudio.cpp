@@ -244,6 +244,7 @@ void FSaAudio::Shutdown()
     PedSpeeches.Reset();
     for (auto& Pair : OtherPeds)
     {
+        Pair.Value->Weapon.Reset();
         Pair.Value->Entity.Terminate();
     }
     OtherPeds.Reset();
@@ -764,6 +765,49 @@ void FSaAudio::UpdatePedAudio(int32 PedId, const sa::Vector3& Position)
     }
 }
 
+bool FSaAudio::PedWeaponAudio(int32 PedId, const sa::Vector3& Position, std::int32_t WeaponType, std::int32_t Event,
+    FString* Detail)
+{
+    SA_SYSTEM_SCOPE(Audio);
+    // CAEPedWeaponAudioEntity::AddAudioEvent (0x4E69F0) of the ped's own entity, as
+    // PlayerWeaponAudio does for the player's.
+    if (!Engine.Initialised() || WeaponType == 0)
+    {
+        return false;
+    }
+    TUniquePtr<FOtherPed>& Ped = OtherPeds.FindOrAdd(PedId);
+    if (!Ped)
+    {
+        Ped = MakeUnique<FOtherPed>();
+        Ped->Entity.Initialise(Engine, Ped.Get());
+    }
+    if (!Ped->bWeaponInitialised)
+    {
+        Ped->Weapon.Initialise(Engine); // CAEPedWeaponAudioEntity::Initialise (0x503450)
+        Ped->bWeaponInitialised = true;
+    }
+    Ped->State.position = Position;
+    Ped->LastUpdateMs = Engine.Clock().timeMs;
+    if (Event == sa::audio_event::kWeaponFire)
+    {
+        Ped->Weapon.WeaponFire(WeaponType, Ped.Get(), Event);
+        return true;
+    }
+    if (Event != sa::audio_event::kWeaponReloadA && Event != sa::audio_event::kWeaponReloadB)
+    {
+        return false;
+    }
+    const sa::AudioWeaponReloadPlan Plan = Ped->Weapon.WeaponReload(WeaponType, Ped.Get(), Event);
+    if (Detail)
+    {
+        *Detail = Plan.action == sa::AudioWeaponReloadAction::Play
+            ? FString::Printf(TEXT("bank slot %d sound %d"), Plan.bankSlot, Plan.soundId)
+            : Plan.action == sa::AudioWeaponReloadAction::LoadBank ? FString(TEXT("the weapon bank is being loaded"))
+            : FString(TEXT("the weapon has none"));
+    }
+    return Plan.action == sa::AudioWeaponReloadAction::Play;
+}
+
 bool FSaAudio::AddPedSpeech(int32 PedId, sa::AudioPedVoice& Voice, int32 PedType, const sa::Vector3& Position)
 {
     if (!Engine.Initialised())
@@ -1058,6 +1102,7 @@ void FSaAudio::Tick(const FFrame& Frame)
     {
         if (Frame.Clock.timeMs - It.Value()->LastUpdateMs > 5000)
         {
+            It.Value()->Weapon.Reset();
             It.Value()->Entity.Terminate();
             It.RemoveCurrent();
         }

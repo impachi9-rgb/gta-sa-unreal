@@ -179,9 +179,10 @@ Follow [`AGENTS.md`](AGENTS.md): the executable is the source of truth, the core
 proves it, then the host (full path only). In short, for a core port:
 
 1. Read the function in the executable (MCP or `tools/exe_disasm.py`). gta-reversed
-   (https://github.com/gta-reversed/gta-reversed) helps with names and where to look, but never copy
-   its code or translate it: it has no license. Write from the exe's instructions. Projects whose
-   code you may use (MTA:SA, plugin-sdk, SilentPatch…) and how: `docs/sources.md`. Some functions are only a `jmp` into the copy-protected section at
+   (https://github.com/gta-reversed/gta-reversed), re3/reVC and the other projects in
+   `docs/sources.md` may be used directly: adapt their code, record where it came from (project,
+   revision, file) and keep their attribution (ADR 0174). The executable stays the source of truth:
+   the oracle proves the result against it. Some functions are only a `jmp` into the copy-protected section at
    0x156xxxx; follow the jump. Code there may call a protection helper that runs `push ss` /
    `pop ss`, which Unicorn cannot execute: step over that pair in the oracle (the trap flag is
    clear in a normal run) and say so in the note.

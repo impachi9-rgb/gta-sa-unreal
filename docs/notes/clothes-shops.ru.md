@@ -61,14 +61,9 @@ GET_CHAR_ANIM_CURRENT_TIME игрока станет 1.0 (`clothes.scm` 0x0D24..
 - CLEAR_CHAR_TASKS (не немедленный) хост и раньше вёл как немедленный; для игрока так же.
 - Полный (не partial) клип при отмене: exe смешивает ANIM_IDLE группы движения на 1000; скрипты
   дают только partial, хост пишет в лог.
-- Скриптовые объекты хоста: CREATE_OBJECT(_NO_OFFSET), DELETE_OBJECT, SET_OBJECT_HEADING,
-  PLAY_OBJECT_ANIM / IS_OBJECT_PLAYING_ANIM / GET_OBJECT_ANIM_CURRENT_TIME — у хоста нет объектов,
-  созданных скриптом (только объекты карты). Значит, нет шторки/двери кабинки (`clothes.scm`,
-  `wardrobe.scm`, анимации `CLO_POSE_*_O`) и кресла тату-салона с мастером на нём
-  (`tattoo.scm`, ATTACH_CHAR_TO_OBJECT, `TAT_*_O`). Скрипты проверяют DOES_OBJECT_EXIST и идут
-  дальше без них. Для exe: CREATE_OBJECT (0x46976F) при z ≤ −100 берёт землю
-  (`FindGroundZForCoord`), прибавляет `GetDistanceFromCentreOfMassToBaseOfModel` (0x536BE0: −min.z
-  коллизии), тип объекта 2 (миссия) или 6 (внешний скрипт); 0x029B (0x47F4F1) — без прибавки.
+- Объекты скрипта (CREATE_OBJECT, PLAY_OBJECT_ANIM: дверь кабинки `CLO_POSE_*_O`) перенесены —
+  `docs/notes/script-objects.ru.md` (баг 326). Мастер тату на кресле (ATTACH_CHAR_TO_OBJECT,
+  `TAT_*_O` у педа) — нет.
 - Спрайты тату-салона (LD_TATT, DRAW_SPRITE/DRAW_RECT), DISPLAY_RADAR — значения по умолчанию.
 - Скриптовые педы (не игрок) по-прежнему ставят клип с флагами Playing|Looped
   (`SaScriptPeds.cpp`), а не `PlayAnimScriptFlags`; перевод их на флаги exe меняет уже проверенный

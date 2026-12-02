@@ -1,7 +1,9 @@
-// The named clip of TASK_PLAY_ANIM (ScriptNamedAnim.h): behaviour on a small clump, and with a
-// fixture of tools/prepare_script_anim_oracle.py the flags against the executable's own
-// PlayAnimScriptCommand block, bit for bit.
+// The named clip of TASK_PLAY_ANIM (ScriptNamedAnim.h) and the script objects' clips and
+// placement (ScriptObjects.h): behaviour on a small clump, and with a fixture of
+// tools/prepare_script_anim_oracle.py the flags against the executable's own
+// PlayAnimScriptCommand and PLAY_OBJECT_ANIM blocks, bit for bit.
 #include "ScriptNamedAnim.h"
+#include "ScriptObjects.h"
 
 #include "AnimBlendHierarchy.h"
 
@@ -30,6 +32,18 @@ int Compare(const char* path) {
     while (std::getline(in, line)) {
         std::istringstream row(line);
         std::string tag;
+        if (line.rfind("O ", 0) == 0) {
+            int objectLoop, playOnce;
+            unsigned objectExpected;
+            if (row >> tag >> objectLoop >> playOnce >> objectExpected) {
+                const unsigned got = sa::PlayObjectAnimFlags(objectLoop != 0, playOnce != 0);
+                ++cases;
+                if (got != objectExpected && ++mismatches <= 10) {
+                    std::printf("MISMATCH %s: port %u\n", line.c_str(), got);
+                }
+            }
+            continue;
+        }
         int command, loop, lockX, lockY, lockFinal, time;
         unsigned expected;
         if (!(row >> tag >> command >> loop >> lockX >> lockY >> lockFinal >> time >> expected) || tag != "F") {
@@ -94,6 +108,55 @@ int main(int argc, char** argv) {
     fading.blendDelta = -8.0f;
     ReleaseNamedAnim(fading, false);
     Check(fading.blendDelta == -8.0f, "already fading: its delta stays");
+
+    // Script objects (ScriptObjects.h). The wardrobe's and clothes shops' door: PLAY_OBJECT_ANIM
+    // CLO_POSE_OUT_O with loop 0, play once 1 -> no flags; loop and hold -> 2 | 8.
+    Check(PlayObjectAnimFlags(false, true) == 0, "object clip played once: no flags");
+    Check(PlayObjectAnimFlags(true, false) == (kAnimLooped | 8), "object clip looped and held");
+    Check(EntityAreaVisible(kScriptObjectAreaCode, 14) && EntityAreaVisible(kScriptObjectAreaCode, 0),
+          "a script object (area 13) is drawn in every area");
+    Check(EntityAreaVisible(14, 14) && !EntityAreaVisible(0, 14) && !EntityAreaVisible(14, 0), "other areas: only their own");
+    Check(ScriptObjectType(false, 0xFF) == kObjectTypeMission && ScriptObjectType(true, 0xFF) == kObjectTypeExternalScript &&
+              ScriptObjectType(false, 3) == kObjectTypeExternalScript,
+          "object type 2 for a mission, 6 for an external script or a brain");
+    int groundCalls = 0;
+    const auto ground = [&groundCalls](float, float) { ++groundCalls; return 12.5f; };
+    Check(ScriptObjectZ(1.f, 2.f, 1002.2f, true, -0.5f, ground) == 1002.2f && groundCalls == 0, "NO_OFFSET keeps z");
+    Check(ScriptObjectZ(1.f, 2.f, 10.0f, false, -0.75f, ground) == 10.75f, "CREATE_OBJECT adds minus the box's min z");
+    Check(ScriptObjectZ(1.f, 2.f, -100.0f, true, -0.5f, ground) == 12.5f && groundCalls == 1, "-100 takes the ground");
+    Check(ScriptObjectZ(1.f, 2.f, -99.9f, true, -0.5f, ground) == -99.9f && groundCalls == 1, "above -100 does not");
+    Check(ScriptObjectZ(1.f, 2.f, -1000.0f, false, -0.5f, ground) == 13.0f && groundCalls == 2, "ground plus offset");
+
+    Check(ScriptObjectHeadingRadians(90.0f) == 90.0f * 0.017453292f, "heading in radians");
+    Check(ScriptObjectHeadingRadians(-90.0f) == 270.0f * 0.017453292f, "below 0: +360");
+    Check(ScriptObjectHeadingRadians(450.0f) == 90.0f * 0.017453292f, "above 360: -360");
+    Check(ScriptObjectHeadingRadians(360.0f) == 360.0f * 0.017453292f, "360 is kept");
+
+    // A door clump: one frame "DOOR" below the clump frame, a two-key clip that turns it.
+    ScriptObjectClump door;
+    door.nodes.push_back({"DOOR", -1, {0.f, 0.f, 0.f}});
+    Check(!IsObjectPlayingAnim(door, "CLO_POSE_OUT_O"), "uninitialised clump plays nothing");
+    AnimBlendHierarchy open;
+    open.name = "CLO_Pose_Out_O";
+    open.totalTime = 1.0f;
+    AnimBlendSequence sequence;
+    sequence.name = "DOOR";
+    sequence.nameKey = UppercaseKey("DOOR");
+    sequence.hasTranslation = true;
+    sequence.frames.push_back({{0.f, 0.f, 0.f, 1.f}, 0.0f, {0.f, 0.f, 0.f}});
+    sequence.frames.push_back({{0.f, 0.f, 0.70710677f, 0.70710677f}, 1.0f, {0.5f, 0.f, 0.f}});
+    open.sequences.push_back(sequence);
+    AnimManager anims;
+    AnimBlendAssociation* played = PlayObjectAnim(anims, door, open, 4.0f, false, true);
+    Check(played != nullptr && door.initialised && !door.clump.extractMovement, "first clip initialises the clump");
+    Check(IsObjectPlayingAnim(door, "clo_pose_out_o") && !IsObjectPlayingAnim(door, "CLO_POSE_IN_O"), "playing by name");
+    for (int step = 0; step < 60; ++step) {
+        UpdateObjectAnim(door, 1.0f, true); // 60 steps of 20 ms
+    }
+    Check(ObjectAnimCurrentTime(door, "CLO_POSE_OUT_O") == 1.0f, "held at its end after 1.2 s");
+    Check(door.clump.frames.size() == 1 && door.clump.frames[0].translation.x == 0.5f,
+          "the root frame takes the clip's translation (no velocity extraction on an object)");
+    Check(ObjectAnimCurrentTime(door, "CLO_POSE_IN_O") == 0.0f, "another clip: 0");
 
     if (argc > 1 && Compare(argv[1]) != 0) {
         ++failures;

@@ -102,6 +102,54 @@ auto-remove и `blendDelta = -1000`, затем `BlendAnimation(группа п�
 Выход из перевёрнутой машины (ползком, CAR_crawloutRHS) и место педа во время выхода
 (`CTaskUtilityLineUpPedWithCar`) — docs/notes/car-line-up.ru.md.
 
+## Баг 317: после выхода с байка у стены CJ оказался на крыше
+
+Причина (порт): при сходе с байка хост ставил педа в точку двери
+(`GetPositionToOpenCarDoor`) и сразу возвращал его в мир. Байк стоял левым боком к стене,
+точка левой двери оказывалась внутри здания, и сдвиг из коллизии педа выталкивал CJ вверх, на
+крышу (972.7, -1108.2, 30.5 при байке на высоте ~23.9). Поиск земли тут ни при чём: в exe его в
+этом пути нет.
+
+Что делает exe (`CTaskSimpleCarSetPedOut::ProcessPed`, 0x647D10, вызов 0x647D65):
+`CTaskSimpleCarSetPedOut::PositionPedOutOfCollision` (0x6479B0) поворачивает педа по курсу
+машины и проверяет две сферы 0.4 на 0.2 ниже и выше педа (`TestSphereAgainstWorld`, машина
+игнорируется, попадание в `m_pAttachedTo` не считается) и линию от центра машины до педа. Если
+что-то мешает — `CPed::PositionPedOutOfCollision` (0x5E0820, `findClosestNode` = 1):
+точка двери; у байка при двери 10/11 — другая сторона (8/9); затем место педа, перенесённое на
+боковую плоскость коробки (`|right.z|·max(-min.z, max.z) + min.x - 0.355`, для дверей 8/9
+`max.x + 0.355`); четыре точки вдоль этого бока; сзади и спереди (`min.y - 0.355`,
+`max.y + 0.355`); две точки с другого бока; у автомобиля — на крыше (`max.z` по `up` + 1).
+Каждая точка — `CPhysical::CheckCollision` педа (без `bUsesCollision`, с
+`bForceHitReturnFalse`) и чистая линия от машины (`CWorld::pIgnoreEntity` = машина). Найдено —
+скорости педа обнуляются, у машины (кроме байка без `findClosestNode`) скорость (0, 0, -0.05).
+Не найдено — ближайший узел путей (пеший, затем автомобильный, если он ближе в плоскости),
+`CPedPlacement::FindZCoorForPed`, курс машины; скорость машины (0, 0, 0.02).
+`CVehicle::IsOnItsSide` (0x6D1DD0) — `|right.z| >= 0.8`; у лежащей на боку машины (не байка)
+первая проба — над машиной. `bDonePositionOutOfCollision` (+0x474 бит 0) снимает
+`CPed::ProcessControl` каждый шаг (0x5E8FDF); в порте флаг снимается перед вызовом.
+
+Порт: `Source/SaGameCore/Public/PedOutOfCollision.h` (`PositionPedOutOfCollision`,
+`CarSetPedOutPositionPedOutOfCollision`, `VehicleIsOnItsSide`, `CheckPedCollision`), хост —
+`ASaBootstrapGameMode::PositionPlayerOutOfVehicleCollision` (`SaBootstrapVehicle.cpp`). Вызывается
+при сходе с байка, при выходе из машины (`SetPedOut`), при выпрыгивании (0x64DEE0 зовёт тот же
+`ProcessPed`), при выходе по скрипту (`CLEAR_CHAR_TASKS_IMMEDIATELY`: там хост по-прежнему сначала
+ставит педа на землю у двери) и из `CEventKnockOffBike::SetPedSafePosition` (раньше заглушка).
+Лог: `Car exit (<путь>): out of collision by door N, до -> после (K tests)`; через секунду после
+схода с байка — `Bike exit check: ... m above the bike's centre at the exit`.
+
+Оракул: `tools/prepare_ped_out_of_collision_oracle.py` → `tests/ped_out_of_collision_comparison.cpp`
+(CMake `SA_PED_OUT_OF_COLLISION_EXE`). Exe 0x5E0820 и 0x6479B0 исполняются в Unicorn, проверки мира,
+двери, узлы путей и `FindZCoorForPed` отвечают ответами случая и записываются; сравниваются
+матрица педа, флаги, скорости педа и машины, курс и последовательность всех запросов мира.
+12000 случаев (seed 0x317), 0 расхождений. Нарочные поломки: 7 из 7 пойманы (зазор 0.355,
+выбор другой двери байка, число точек вдоль бока, скорость машины, сравнение узлов, высота
+сферы, +1 над крышей). Возвращаемое значение 0x6479B0 не сравнивается: функция `void`.
+
+Не перенесено: ветка лодки в 0x6479B0 (пед встаёт на лодку, лог один раз);
+`CTaskComplexEnterCar::CreateSubTask` (0x63E1C1, 0x63E6A0) — отказ от посадки не зовёт эту
+функцию. Сценарий `bike-off-at-wall` (logic): BMX левым боком у стены в месте из баг-репорта,
+выход; падает, если через секунду CJ выше центра байка на 1.5 м и больше.
+
 ## Что не перенесено (пишется в лог один раз)
 
 - Байки, лодки, вертолёты, самолёты: правило скорости в хосте только для автомобилей,
@@ -112,8 +160,9 @@ auto-remove и `blendDelta = -1000`, затем `BlendAnimation(группа п�
 - Часть `CTaskSimpleGetUp`, которая держит педа под машиной (`IsPositionClearOfCars`,
   `bStuckUnderCar`) — в этом пути не перенесена.
 - `CTaskSimpleCarDriveTimed(0)` как отдельный кадр: ожидание начинается со следующего шага.
-- `bKnockedOffBike` после кувырка остаётся поднятым (как и в exe, где его снимает
-  `CTaskSimpleCarSetPedOut`, который в порте не перенесён).
+- `bKnockedOffBike` после кувырка остаётся поднятым (в exe его снимает остальная часть
+  `CTaskSimpleCarSetPedOut::ProcessPed`, которая в порте не перенесена; перенесён только
+  `PositionPedOutOfCollision`, баг 317).
 
 ## Частота шага
 
@@ -149,3 +198,38 @@ auto-remove и `blendDelta = -1000`, затем `BlendAnimation(группа п�
     убран, пед у двери. Промежуточной сидячей позы у двери больше нет.
 - Не проверено: сравнение с кадрами оригинала (дальность кувырка, вид вставания), байки и
   прочие машины, выход через пассажирскую дверь, машина на боку после удара, полный `ctest`.
+
+## Баг 332: с движущегося байка CJ спрыгивал стоя, без кувырка
+
+Причина: для байков порт пропускал `CPlayerInfo::Process` / `CTaskComplexLeaveCar` и на любой
+скорости запускал `CAR_getout_LHS`. Кроме того, `JumpOutVehicleOf` давал BMX тип 10, а у exe
+`m_nVehicleType` BMX — 9 (`CBike`), 10 — это `m_nVehicleSubType`.
+
+Что делает exe:
+
+- `CVehicle::CanPedJumpOutCar` (0x6D2039): у байка прыжок, если квадрат скорости по земле не
+  меньше 0.07 (≈13 м/с), иначе `CTaskSimpleCarWaitToSlowDown` ждёт и ездок сходит.
+- `CTaskSimpleCarJumpOut::StartAnim` (0x64BF00): `CAR_rollout_LHS/RHS` (0x180/0x181) в группе
+  `CVehicleAnimGroup::GetGroup`, blend 8, как у машины.
+- `ProcessPed` (0x64DD60): скорость затухает до времени анимации 0.7333 у байка и квадроцикла
+  (0.45 у автомобиля), ездок покидает байк после 0.35 (у машины 0.07, у самолёта 0.15);
+  `ProcessOpenDoor` только для типа 0. Педу передаётся скорость байка, ставится `bKnockedOffBike`.
+- `CTaskSimpleCarJumpOut::SetPedPosition` (0x647590): z тянется к земле за первые 0.27 с у байка.
+- `CTaskComplexLeaveCar::CreateNextSubTask` (0x641DB0): после прыжка с байка или квадроцикла
+  задача кончается, `CTaskComplexGetUpAndStandStill` не создаётся (у автомобиля — вставание).
+- Урона в этом пути exe не считает.
+- Пока ездок ждёт и прыгает, `CBike::ProcessRiderAnims` (его вызывает задача езды) не работает:
+  байк едет без анимаций ездока.
+
+Что в порте (`SaBootstrapVehicle.cpp`): байки идут через `DecidePlayerExit` и
+`WaitToSlowDown`; медленный байк — прежний `CAR_getout_LHS` из группы байка; быстрый — `JumpOut`
+с типами байка в `JumpOutSpeedDecays` / `JumpOutLeaveTime` / `JumpOutPulledZ` (арифметика уже
+сверена оракулом `leave_car`); после кувырка — пешком без вставания. Ездок ставится на байк после
+шага байка в `SetPedPositionInCarAfterStep` (`PlaceBikeRider`).
+
+Не перенесено и не проверено:
+
+- автоматический тормоз байка, пока ездок ждёт (`LeaveCarAutomaticHandbrake` подключён только
+  к автомобилям; путь `CBike::ProcessControlInputs` не сверялся);
+- проверка места у двери (`IsRoomForPedToLeaveCar`), как и у машины;
+- сценарий `bike-jump-off` и сборка Unreal на момент коммита не запускались.

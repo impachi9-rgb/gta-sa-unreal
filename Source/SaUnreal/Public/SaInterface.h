@@ -231,7 +231,9 @@ public:
     std::string GarageMessageKey;
     int32 GarageMessageA{-1}, GarageMessageB{-1};
     float HelpBoxWidth{200.f};
-    float HelpStatValue{}; // CStats value of Help.data.statId, supplied each step
+    // CHud::DrawHelpText reads the stat of a stat update box on every drawn frame (0x58BD7B:
+    // CStats::GetStatValue, or the player group's member count for stat 0x150).
+    TFunction<float(uint16)> HelpStatValueOf;
 
 
     void AddReferencedObjects(FReferenceCollector& Collector) override;

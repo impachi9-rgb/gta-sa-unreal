@@ -48,7 +48,56 @@ bool Running();
 // The frame that just ended is a hitch: keep its samples. Returns how many were taken.
 int32 KeepLastFrame(const FHitchInfo& Info);
 // Stops the sampler, resolves the stacks and writes Saved/Perf/<Name>-hitchstacks.json; returns
-// a summary (empty when not running). ScopeName names an ESaSystem value. An empty Name or no
-// ScopeName stops the sampler and drops the samples.
+// a summary (empty when not running for -SaHitchLog). ScopeName names an ESaSystem value. An
+// empty Name or no ScopeName stops the sampler and drops the samples.
 FString Finish(const FString& Name, const TCHAR* (*ScopeName)(uint8));
+
+// The hitch-mark key (SaHitchMark.h, ADR 0175). The sampler keeps the long frames of the last
+// twelve seconds in a ring as well; without -SaHitchLog it runs for the mark alone, from FromMs.
+// With -SaHitchLog the mark gets the frames the hitch log keeps.
+void StartMark(const TCHAR* CommandLine, float FromMs);
+// The sampler runs for -SaHitchLog (KeepLastFrame takes the frames, KeepLastFrameForMark does nothing).
+bool HitchLogSampling();
+// The frame that just ended (at EndSeconds, FPlatformTime::Seconds) was long: into the mark's ring.
+int32 KeepLastFrameForMark(const FHitchInfo& Info, double EndSeconds);
+
+struct FSamplerFigures
+{
+    float FromMs{};
+    float EveryMs{};
+    TArray<FString> Threads;
+    int64 Wakes{};
+    int64 Captures{};
+    int64 Failed{};
+    double MeanUs{};
+    double MaxUs{};
+};
+
+// A copy of the mark's ring, safe to hand to a worker thread.
+struct FMarkStacks
+{
+    struct FSample
+    {
+        uint8 Thread{};
+        uint8 Scope{0xFF};
+        int16 PsoPrecompiles{};
+        float AtMs{};
+        TArray<uint64> Pcs; // leaf first
+    };
+    struct FFrame
+    {
+        FHitchInfo Info;
+        double EndSeconds{};
+        TArray<FSample> Samples;
+    };
+    FSamplerFigures Sampler;
+    TArray<FFrame> Frames;
+};
+
+// The long frames that ended at or after SinceSeconds; null when the mark is not sampling.
+TSharedPtr<FMarkStacks> CopyMark(double SinceSeconds);
+// On any thread: resolves the stacks, writes JsonPath in the layout of a run's hitchstacks.json
+// (tools/hitch_report.py reads it) and appends a short text per long frame (the stacks met most
+// often per thread) to Lines. Returns a one-line summary.
+FString WriteMark(const FMarkStacks& Mark, const FString& JsonPath, const TCHAR* (*ScopeName)(uint8), TArray<FString>& Lines);
 }

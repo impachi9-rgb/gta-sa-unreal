@@ -45,3 +45,7 @@ bug 296
 # Antialiasing of car windows at night: a parked lit Admiral, the camera 8 m off its side.
 car-aa-2300 2486 -1672 15 2480 -1666 13.5 23 0 0 car=445,2480,-1666,-200,270
 car-aa-1200 2486 -1672 15 2480 -1666 13.5 12 0 0 car=445,2480,-1666,-200,270
+bug 327
+# stat-box-327: the stat update box of "Fat -" (CHud::SetHelpMessageStatUpdate(0, 21, 25, 1000)) over the
+# save's own fat value, where the user saw the port's box (CJ 1530.1 -1692.8 13.3, scenario stat-box-327).
+stat-box-327 1530.9 -1697.5 14.0 1529.5 -1680 14.5 12 0 0 hud player=1530.1,-1692.8,13.3,10 stat=21,0,25

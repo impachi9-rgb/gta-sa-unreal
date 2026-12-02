@@ -1,5 +1,6 @@
 #include "SaProfileSystems.h"
 
+#include "SaHitchMark.h"
 #include "SaHitchStacks.h"
 
 #include "Components/SceneComponent.h"
@@ -133,6 +134,8 @@ struct FHitchState
 
 // per-process: Start (each run's BeginPlay) stops and resets it.
 FHitchState GHitch;
+// The hitch-mark key (SaHitchMark.h) keeps the scopes' times of every frame.
+bool GMarkScopes = false;
 
 void WriteHitchLine(const FString& Line)
 {
@@ -331,7 +334,7 @@ void HitchFrame(float DeltaSeconds)
             Systems += FString::Printf(TEXT("%s %.2f, "), kNames[Cost.Value], Cost.Key);
         }
         int32 StackSamples = 0;
-        if (SaHitchStacks::Running())
+        if (SaHitchStacks::HitchLogSampling())
         {
             SaHitchStacks::FHitchInfo Info;
             Info.TimeSeconds = GHitch.Elapsed;
@@ -428,6 +431,8 @@ void Start(const TCHAR* CommandLine, const FString& Name)
     }
     GState = FState();
     StartHitchLog(CommandLine, Name);
+    SaHitchMark::Start(CommandLine);
+    GMarkScopes = SaHitchMark::Enabled();
     StartConsoleAt(CommandLine);
     FString List;
     const bool bValue = FParse::Value(CommandLine, TEXT("SaProfileSystems="), List);
@@ -483,9 +488,15 @@ bool Hidden(ESaSystem System)
 void Frame(float DeltaSeconds)
 {
     ConsoleAtFrame(DeltaSeconds);
+    SaHitchMark::Frame(DeltaSeconds, GState.FrameCpu, kCount, GHitch.Steps, GHitch.Components);
     if (GHitch.bEnabled)
     {
         HitchFrame(DeltaSeconds);
+    }
+    else
+    {
+        GHitch.Steps = 0;
+        GHitch.Components = 0;
     }
     if (!GState.bEnabled)
     {
@@ -657,7 +668,7 @@ FString Finish()
 FSaSystemScope::FSaSystemScope(ESaSystem InSystem)
     : System(InSystem)
 {
-    if ((!GState.bEnabled && !GHitch.bEnabled) || !IsInGameThread())
+    if ((!GState.bEnabled && !GHitch.bEnabled && !GMarkScopes) || !IsInGameThread())
     {
         System = ESaSystem::Count;
         return;

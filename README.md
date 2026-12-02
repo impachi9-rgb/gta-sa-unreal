@@ -54,8 +54,9 @@ Rules: [`CONTRIBUTING.md`](CONTRIBUTING.md). Chat: https://discord.gg/HjSBQMXbyy
 
 ## Acknowledgements
 
-[gta-reversed](https://github.com/gta-reversed/gta-reversed) is the map of names we read the
-executable by. [plugin-sdk](https://github.com/DK22Pac/plugin-sdk),
+[gta-reversed](https://github.com/gta-reversed/gta-reversed) and re3/reVC are where we find the
+game's names and code, which we adapt and prove against the executable (ADR 0174).
+[plugin-sdk](https://github.com/DK22Pac/plugin-sdk),
 [MTA:SA](https://github.com/multitheftauto/mtasa-blue),
 [SilentPatch](https://github.com/CookiePLMonster/SilentPatch) and
 [librw](https://github.com/aap/librw) taught us much about the game's internals. What may be

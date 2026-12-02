@@ -166,8 +166,8 @@ void ASaBootstrapGameMode::StepVehicleFx()
         }
         sa::VehiclePhysicsState& Physics = Car->Physics();
         const std::int32_t Sub = SubClassOf(Physics);
-        // Helicopters, planes and boats have PreRenders of their own (not part of this port); a
-        // BMX has no engine.
+        // Helicopters, planes and boats have PreRenders of their own (not part of this port). A
+        // BMX runs CBmx::PreRender's wheel loop only (no engine).
         if (Sub == 3 || Sub == 4 || Sub == 5)
         {
             continue;
@@ -208,7 +208,7 @@ void ASaBootstrapGameMode::StepVehicleFx()
             }
             return Created;
         };
-        sa::vehfx::Vehicle V{Physics, Model, State, Sub == 9 ? Car->RiderChassisMatrix() : Physics.matrix};
+        sa::vehfx::Vehicle V{Physics, Model, State, (Sub == 9 || Sub == 10) ? Car->RiderChassisMatrix() : Physics.matrix};
         if (!Rate.Tick())
         {
         }
@@ -216,7 +216,11 @@ void ASaBootstrapGameMode::StepVehicleFx()
         {
             sa::vehfx::BikePreRenderParticles(V, W);
         }
-        else if (Sub != 10)
+        else if (Sub == 10)
+        {
+            sa::vehfx::BmxWheelParticles(V, W);
+        }
+        else
         {
             sa::vehfx::AutomobilePreRenderParticles(V, W);
         }

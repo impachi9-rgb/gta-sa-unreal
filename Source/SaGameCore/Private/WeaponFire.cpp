@@ -113,7 +113,9 @@ void Find3rdPersonCamTargetVector(const ShotCamera& camera, float range, const V
 }
 
 float TargetWeaponRangeMultiplier(const ShotEntity* target, bool ownerIsPed, bool ownerIsPlayer, std::int16_t camMode) {
-    if (!target || target->id < 0) { return 1.0f; }
+    // A null target pointer in the exe; the host's ids of peds are negative (the player's is -2),
+    // so only -1 means none (bug 319).
+    if (!target || target->id == -1) { return 1.0f; }
     if (target->kind == ShotEntityKind::Vehicle && !target->isBike) { return 3.0f; }
     if (target->kind == ShotEntityKind::Ped && (target->pedInCarNotBike || target->pedAttachedToCarNotBike)) { return 3.0f; }
     if (!ownerIsPed || !ownerIsPlayer) { return 1.0f; }
@@ -131,7 +133,9 @@ InstantHitResult FireInstantHit(const WeaponInfo& info, std::int32_t weaponType,
     Vector3 o = origin;
     Vector3 t{};
     float f = 0.0f;
-    const bool hasTarget = targetEntity && targetEntity->id >= 0;
+    // targetEntity != nullptr; -1 is the host's "none", any other id an entity (bug 319: the
+    // player's ped, -2, read as none sent a script ped's drive-by along its own forward vector).
+    const bool hasTarget = targetEntity && targetEntity->id != -1;
     // The accuracy factor (0x73FBFD): (100 − m_nWeaponAccuracy) / accuracy, halved when a
     // player ducks.
     {

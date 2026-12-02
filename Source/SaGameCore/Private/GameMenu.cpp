@@ -1058,7 +1058,8 @@ std::vector<Row> GameMenu::LanguageRows() {
         row.id = language == kLanguageAmerican ? "english" : "spanish";
         row.kind = RowKind::Toggle;
         row.label = Gxt(key);
-        row.value = settings_->language == language ? English("*") : English("");
+        // The chosen language says so; the other is chosen by Enter or a click (no arrows).
+        row.value = settings_->language == language ? English("Selected") : English("");
         row.restart = true;
         row.description = "The game's text in this language (its GXT file). The port changes it at the next start.";
         row.enabled = context_.languages[language];
@@ -1419,6 +1420,9 @@ void GameMenu::Mouse(const Input& input) {
             const std::vector<Row> rows = Rows();
             if (hit.index < static_cast<std::int32_t>(rows.size()) && rows[static_cast<std::size_t>(hit.index)].kind != RowKind::Header) {
                 selected_ = hit.index;
+                // CMenuManager::UserInput (0x57FD70, call at 0x57FFCD): the pointer moving the
+                // entry to another one reports AE_FRONTEND_HIGHLIGHT, as the keys do (bug 329).
+                Sound(kAudioFrontendHighlight);
                 if (view_ == View::Stats) {
                     statsPage_ = hit.index;
                 }
