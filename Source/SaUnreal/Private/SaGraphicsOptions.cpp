@@ -1,6 +1,7 @@
 #include "SaGraphicsOptions.h"
 #include "SaGraphicsSettings.h"
 #include "SaScenarioSequence.h"
+#include "SaSunLight.h"
 #include "SaUserFiles.h"
 
 #include "Engine/Engine.h"
@@ -57,6 +58,9 @@ enum : int32
 const TCHAR* const OptionIds[OptionCount] = {TEXT("aa"), TEXT("bloom"), TEXT("lensflares"), TEXT("motionblur"), TEXT("sharpen"),
     TEXT("tonecurve"), TEXT("vivid"), TEXT("vignette"), TEXT("filmgrain"), TEXT("fringe"), TEXT("scale"), TEXT("upscaler"),
     TEXT("framegen"), TEXT("framelimit"), TEXT("vsync"), TEXT("lowlatency")};
+// The "light" option's "Sun RT" value (GraphicsSettingsCatalog.cpp; the option itself is a restart
+// option the sun host reads, SaSunLight.h).
+constexpr int32 LightSunRayTraced = 2;
 // The first "Auto" value of the render scale option (dynamic resolution).
 constexpr int32 FirstAutoScale = 6;
 // The upscaler's values; the vendor ones follow VendorPlugins' order.
@@ -645,6 +649,12 @@ void FSaGraphicsOptions::ProfileApplied(const TCHAR* Why)
 
 bool FSaGraphicsOptions::IsValueAvailable(const sa::gfx::Setting& Setting, int32 Value) const
 {
+    // ADR 0180: the sun with ray-traced shadows ("light" value "Sun RT") only where the run can
+    // trace rays; a saved "Sun RT" elsewhere falls back to the cascades (SaBootstrapSunLight.cpp).
+    if (Setting.id == "light" && Value == LightSunRayTraced)
+    {
+        return SaSunLight::RayTracingAvailable();
+    }
     for (int32 Index = 0; Index < Options.Num(); ++Index)
     {
         if (Options[Index].Key.Equals(UTF8_TO_TCHAR(Setting.id.c_str())))

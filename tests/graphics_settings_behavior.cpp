@@ -93,6 +93,25 @@ void CatalogIsComplete() {
     Check(categories.size() == static_cast<std::size_t>(kCategoryCount), "every category has options");
 }
 
+void SunRayTracedShadows() {
+    // ADR 0180: "Sun RT" is the sun with ray-traced shadows; Original and the modern default stay off,
+    // Ultra keeps the cascaded sun.
+    const Registry registry = Builtin();
+    const Setting* light = registry.Find("light");
+    Check(light != nullptr && light->values.size() == 3, "light has Off, Sun, Sun RT");
+    if (!light || light->values.size() != 3) {
+        return;
+    }
+    Check(light->values[2].name == "Sun RT", "value 2 is Sun RT");
+    Check(light->values[2].switches == "-SaSunLight -SaSunRayTraced", "Sun RT turns the sun on and traces its shadows");
+    Check(light->values[1].switches == "-SaSunLight", "Sun keeps the cascades");
+    Check(Registry::FindValue(*light, "sunrt") == 2 && Registry::FindValue(*light, "sun") == 1, "-SaGfx=light:sunrt finds it");
+    Check(light->original == 0 && light->modern == 0, "Original and the modern default stay off");
+    Check(light->presets[3] == 1, "Ultra keeps the cascaded sun");
+    Check(light->applies == Applies::Restart, "read at start");
+    Check(light->values[2].note.find("Direct3D 12") != std::string::npos, "Sun RT says what it needs");
+}
+
 void AntiAliasingIsDeferredOnly() {
     // ADR 0159: no MSAA value; the enum the host maps to r.AntiAliasingMethod names the catalog's order.
     const Registry registry = Builtin();
@@ -404,6 +423,7 @@ int main() {
     ValueNames();
     CatalogIsComplete();
     AntiAliasingIsDeferredOnly();
+    SunRayTracedShadows();
     ModernDefaultsAreThePortsDefaults();
     OriginalIsTheExecutablesLook();
     WorldFadeFollowsTheAntiAliasing();

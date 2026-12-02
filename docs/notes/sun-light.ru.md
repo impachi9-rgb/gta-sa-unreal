@@ -78,11 +78,18 @@
 `-SaSunLight` или `-SaGfx=light:sun` (старое меню F10 на main это значение не знает и пишет
 предупреждение `not an option` — безвредно). Живое переключение — `SaSunLight::SetOn(bool)`.
 
+### RT-тени («Sun RT», ADR 0180)
+
+Третье значение опции `light` — `Sun RT` (`-SaSunLight -SaSunRayTraced`, `-SaGfx=light:sunrt`):
+то же солнце, тени трассируются (без каскадов, до 300 м, полутень по угловому размеру солнца), если
+запуск умеет RT (D3D12, карта с DXR, пакет с `r.RayTracing=1`); иначе каскады и строка в логе.
+План следующих RT-этапов — `ray-tracing.ru.md`.
+
 ### В реестре настроек графики (ADR 0154)
 
-Опция `light` в категории Quality (`GraphicsSettingsCatalog.cpp`), значения `Off` и `Sun`. Значение
-`Sun` добавляет к запуску `-SaSunLight`, поэтому применяется после перезапуска: машины, созданные до
-включения на ходу, остались бы unlit.
+Опция `light` в категории Quality (`GraphicsSettingsCatalog.cpp`), значения `Off`, `Sun` и `Sun RT`
+(ADR 0180). Значение `Sun` добавляет к запуску `-SaSunLight`, `Sun RT` — ещё `-SaSunRayTraced`,
+поэтому применяется после перезапуска: машины, созданные до включения на ходу, остались бы unlit.
 - По умолчанию (Modern и пресет High) — Off.
 - Пресет Ultra — Sun.
 - «Original» — Off.

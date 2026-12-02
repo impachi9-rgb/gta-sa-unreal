@@ -139,6 +139,7 @@ if(Python3_FOUND)
 endif()
 
 include(cmake/Oracles.cmake)
+include(cmake/TimerControl.cmake)
 
 # The CClock comparison's fixture (clock_exe_comparison is declared with clock_behavior).
 set(SA_CLOCK_EXE "" CACHE FILEPATH "Reviewed local gta_sa.exe for the clock comparison")
@@ -2271,8 +2272,10 @@ include(cmake/PlayerGroup.cmake)
 include(cmake/Interiors.cmake)
 include(cmake/CoreGeometry.cmake)
 include(cmake/PoolSlots.cmake)
+include(cmake/TypedPools.cmake)
 include(cmake/BuildingLifecycle.cmake)
 include(cmake/InputDeviceState.cmake)
+include(cmake/PadSupport.cmake)
 include(cmake/FurnitureSubgroups.cmake)
 
 # Clothes shops, barbers, tattoo parlours, wardrobes. cmake/ClothesShops.cmake.
