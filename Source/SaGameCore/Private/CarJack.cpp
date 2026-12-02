@@ -421,7 +421,9 @@ std::int32_t VehicleAnimGroupForAnim(const VehicleAnimationGroup& group, std::in
     } else {
         mask = 1u << kBits[index];
     }
-    return (group.animationFlags & mask) != 0 ? group.secondGroup : group.firstGroup;
+    const auto selected = (group.animationFlags & mask) != 0 ? group.secondGroup : group.firstGroup;
+    // Both original return paths use MOVSX, even though the stored IDs are bytes.
+    return selected < 128 ? selected : static_cast<std::int32_t>(selected) - 256;
 }
 
 std::int32_t SlowDragPedOutAnim(std::int32_t door) {
