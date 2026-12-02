@@ -4136,6 +4136,21 @@
         "Source/*SaBootstrapTrains*",
         "Source/*Train*"
       ]
+    },
+    {
+      "name": "look-back-cars",
+      "kind": "visual",
+      "seconds": 20,
+      "args": "-SaNoScripts -SaControlsDefault -SaPed -SaVehicle=greenwoo -SaDrive -SaVehicleAt=2082,-1831.4,90,14 -SaKeyPress=20.05:MMB:4000 -SaCameraCutLog -SaBootstrapCapture -SaCaptureName=look-back-cars -SaCaptureBurst=6",
+      "expect": [
+        "Traffic: car [0-9]+ starts fading in [0-9.]+ m from the camera, out of view \\(drawn whole within the high-detail distance",
+        "Camera cut [0-9]+ \\(look behind or aside\\)"
+      ],
+      "covers": [
+        "Source/SaUnreal/Private/SaLocalPlayer.cpp",
+        "Source/*VehicleFade*",
+        "Source/*SaBootstrapTraffic*"
+      ]
     }
   ]
 }

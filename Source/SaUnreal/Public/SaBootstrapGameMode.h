@@ -222,6 +222,16 @@ public:
     float DrawAspectRatio() const;
     // The drawn camera's near clip plane in metres (RwCameraSetNearClipPlane), 0 for Unreal's own.
     float DrawNearClip() const { return DrawnNearClip; }
+    // Bug 336, ADR 0173: an instant jump of the drawn camera (RestoreWithJumpCut, the look behind
+    // or aside and its release). The next drawn view is a camera cut (USaLocalPlayer): Unreal
+    // ignores the last frame's occlusion and temporal history for it. Why is a string literal.
+    void RequestCameraCut(const TCHAR* Why) { PendingCameraCut = Why; }
+    const TCHAR* TakeCameraCut()
+    {
+        const TCHAR* Why = PendingCameraCut;
+        PendingCameraCut = nullptr;
+        return Why;
+    }
     // -SaWindowAspect: the view window follows the game window's shape (see DrawAspectRatio).
     bool bWindowAspect{};
     // -SaMouseUniform: the aim camera's vertical mouse turn follows the menu's sensitivity (see
@@ -581,6 +591,7 @@ private:
         sa::VehicleHorn Horn;       // the car's horn counter, pattern and timer (CarHorn.h)
         const void* AudioKey{};     // its CAEVehicleAudioEntity in FSaAudio (the actor it was made for)
         sa::VehicleFade Fade;       // its clump alpha (VehicleFade.h, docs/notes/car-fade.ru.md)
+        bool bFadeStartedInView{}; // its fade-in began on screen: only then the smooth fade shows at every distance (bug 336)
     };
     // -SaCaptureCarFade (diagnostic): while the watched car fades in, the camera looks at it from
     // 12 m, front left, so the frame series shows it (the game's own camera before and after).
@@ -1738,6 +1749,8 @@ private:
     // docs/notes/camera-transition.ru.md).
     sa::CameraTransition CamTransition;    // TheCamera's transition fields
     bool bCameraJustSwitched{};            // TheCamera.m_bJust_Switched of the last camera step (audio Doppler)
+    bool bCameraLookingAway{};             // the last pushed pose looked behind or aside (FollowCameraOutputs::lookBehind)
+    const TCHAR* PendingCameraCut{};       // RequestCameraCut's reason until the next drawn view takes it
     int16 ActiveCameraMode{-1};            // Cams[0].m_nMode of the last camera step (-1: none yet)
     sa::CameraTransitionCam ActiveCameraView; // that camera's own view after its step
     float ActiveCameraBeta{};              // and its m_fHorizontalAngle

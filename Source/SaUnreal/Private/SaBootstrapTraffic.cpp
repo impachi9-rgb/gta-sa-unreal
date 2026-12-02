@@ -294,7 +294,11 @@ void ASaBootstrapGameMode::UpdateTraffic(const sa::RendererInputs& Inputs)
                 const float FromCamera = std::sqrt((Position.x - Camera.x) * (Position.x - Camera.x) +
                     (Position.y - Camera.y) * (Position.y - Camera.y) + (Position.z - Camera.z) * (Position.z - Camera.z));
                 UE_LOG(LogSaTraffic, Display, TEXT("Traffic: car %d starts fading in %.1f m from the camera, %s."),
-                    Streamed->TrafficCars[Index].Id, FromCamera, OnScreen ? TEXT("in view") : TEXT("out of view"));
+                    Streamed->TrafficCars[Index].Id, FromCamera,
+                    OnScreen ? TEXT("in view")
+                    : SaRunParam(TEXT("SaCarFadeOutOfView")) ? TEXT("out of view (faded at every distance, -SaCarFadeOutOfView)")
+                    : TEXT("out of view (drawn whole within the high-detail distance, as the executable)"));
+                Streamed->TrafficCars[Index].bFadeStartedInView = OnScreen;
                 Streamed->CarsFadeStartedInView += OnScreen ? 1 : 0;
                 if (OnScreen && Streamed->FadeCaptureCar < 0 && Streamed->FadeCaptureShots == 0 &&
                     FParse::Param(SaCommandLine(), TEXT("SaCaptureCarFade")))
@@ -1126,7 +1130,13 @@ void ASaBootstrapGameMode::DrawTraffic(float Alpha)
             Car->DrawVisual(Alpha);
             const sa::Vector3& P = Car->Physics().matrix.position;
             const float DistanceSquared = (P.x - View.x) * (P.x - View.x) + (P.y - View.y) * (P.y - View.y) + (P.z - View.z) * (P.z - View.z);
-            Car->SetClumpAlpha(sa::VehicleDrawnAlpha(Entry.Fade.alpha, DistanceSquared, 1.f, !SaCarFadeExe()));
+            // Bug 336: a car created out of view (CCarCtrl's 38-45 m ring, mostly behind the
+            // player) fades in where the executable draws it opaque (its high detail ignores the
+            // clump alpha below ~99 m). The smooth fade at every distance (ADR 0027) is kept for
+            // the cars whose fade began in view; the others take the executable's rule, or a look
+            // back showed them half transparent, part by part. -SaCarFadeOutOfView: as before.
+            const bool bAllDistances = !SaCarFadeExe() && (Entry.bFadeStartedInView || SaRunParam(TEXT("SaCarFadeOutOfView")));
+            Car->SetClumpAlpha(sa::VehicleDrawnAlpha(Entry.Fade.alpha, DistanceSquared, 1.f, bAllDistances));
             // -SaCaptureCarFade: a picture whenever the watched car's drawn alpha changes, the
             // frame series of its fade (Saved/Screenshots/<capture name>_carfade_NN.png).
             if (Entry.Id == Streamed->FadeCaptureCar && Car->ClumpAlpha() != Streamed->FadeCaptureAlpha &&
