@@ -1112,6 +1112,7 @@ include(cmake/HeliSearchLight.cmake)
 include(cmake/ObbeCamera.cmake)
 # Taking an occupied car (CCarEnterExit door choice, slow pull-out). cmake/CarJack.cmake.
 include(cmake/CarJack.cmake)
+include(cmake/DummyLifecycle.cmake)
 include(cmake/SaveGame.cmake)
 
 # Cutscenes (Cutscene.h): CCutsceneMgr, the .cut/.dat files and the FlyBy spline camera. With
