@@ -2466,14 +2466,51 @@
       "seconds": 45,
       "args": "-SaNoScripts -SaFadeDither -SaFlythrough=30 \"-SaFlyRoute=2250,-1620,45;1900,-1500,45\" -SaCaptureName=world-fade-dither -SaCaptureEvery=5",
       "expect": [
-        "World fade: -SaFadeDither, model .* dithers its fade \\(its own materials\\)\\.",
-        "World fade: -SaFadeDither, model .* fades blended \\(alpha-tested material, base M_GtaWorld_AlphaTest(Opaque)?\\)\\."
+        "World fade: dithered \\(-SaFadeDither, r\\.AntiAliasingMethod [0-9]+\\)\\.",
+        "World fade: model .* dithers its fade \\(its own materials\\)\\.",
+        "World fade: model .* (dithers its fade \\(alpha-tested, dithered clip\\)|fades blended \\(alpha-tested material, base M_GtaWorld_AlphaTest(Opaque)?\\))\\."
       ],
       "forbid": [
         "has no blended fade; it fades as its material does"
       ],
       "covers": [
         "Source/*WorldStreamer*"
+      ]
+    },
+    {
+      "name": "world-fade-temporal",
+      "kind": "visual",
+      "seconds": 45,
+      "args": "-SaNoScripts -SaFlythrough=30 \"-SaFlyRoute=2250,-1620,45;1900,-1500,45\" -SaCaptureName=world-fade-temporal -SaCaptureEvery=5",
+      "expect": [
+        "World fade: dithered \\(temporal anti-aliasing, deviation; -SaFadeAlpha blends, r\\.AntiAliasingMethod 4\\)\\.",
+        "World fade: model .* dithers its fade \\(its own materials\\)\\."
+      ],
+      "forbid": [
+        "has no blended fade; it fades as its material does",
+        "World fade: blended"
+      ],
+      "covers": [
+        "Source/*WorldStreamer*",
+        "Source/SaGameCore/*GraphicsSettings*"
+      ]
+    },
+    {
+      "name": "world-fade-smaa",
+      "kind": "logic",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaFlythrough=30 \"-SaFlyRoute=2250,-1620,45;1900,-1500,45\" -SaGfx=aa:SMAA",
+      "expect": [
+        "World fade: blended \\(no temporal anti-aliasing, the executable's, r\\.AntiAliasingMethod 5\\)\\."
+      ],
+      "forbid": [
+        "World fade: dithered",
+        "World fade: model .* dithers its fade"
+      ],
+      "covers": [
+        "Source/*WorldStreamer*",
+        "Source/SaGameCore/*GraphicsSettings*",
+        "Source/*GraphicsOptions*"
       ]
     },
     {
@@ -3388,7 +3425,8 @@
       "seconds": 20,
       "args": "-SaPed -SaGfx=mode:original",
       "expect": [
-        "Graphics settings: mode original, modern preset High, -SaGfx overrides \\(.*switches -SaNoOutputDither -SaSkyLinear -SaExeTextureSteps -SaNeonExe -SaLightsStepped -SaWeaponAlphaBlend -SaNoHd -SaStreamExe -SaLodFadeExe -SaCarFadeExe -SaPlantsExe\\."
+        "Graphics settings: mode original, modern preset High, -SaGfx overrides \\(.*switches -SaNoOutputDither -SaSkyLinear -SaExeTextureSteps -SaNeonExe -SaLightsStepped -SaWeaponAlphaBlend -SaNoHd -SaStreamExe -SaLodFadeExe -SaFadeAlpha -SaCarFadeExe -SaPlantsExe\\.",
+        "World fade: blended \\(-SaFadeAlpha, the executable's, r\\.AntiAliasingMethod [05]\\)\\."
       ],
       "covers": [
         "Source/*Graphics*",

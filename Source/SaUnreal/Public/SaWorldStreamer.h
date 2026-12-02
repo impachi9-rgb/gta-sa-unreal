@@ -181,9 +181,18 @@ private:
     void CreateDeferred(bool bAll);
     // The alpha-blended material a fading instance draws a world material with.
     UMaterialInterface* FadeMaterial(UMaterialInterface* Source);
-    // -SaFadeDither: the model's own materials can dither the fade (no alpha-tested slot, whose
-    // test would cut the faded alpha off instead); such a model keeps its fading instances drawn.
+    // This frame's fade (ADR 0162, sa::gfx::ChooseWorldFade): dithered under a temporal
+    // anti-aliasing, blended otherwise or with -SaFadeAlpha; -SaFadeDither dithers with any. Read
+    // from r.AntiAliasingMethod each frame, so it follows the "aa" option live; logs each change.
+    bool FadesDither();
+    // The model's own materials can dither the fade: opaque, blended or additive ones, and the
+    // alpha-tested ones whose clip dithers (tools/ue_world_alphatest_dither.py); an alpha-tested
+    // material without it would cut the faded alpha off instead. Such a model keeps its fading
+    // instances drawn while the fade dithers.
     bool ModelDithersFade(int32 Key);
+    // An alpha-tested parent dithers its clip: tools/ue_world_alphatest_dither.py gave it the
+    // scalar parameter SaFadeDithers = 1.
+    bool BaseDithersClip(const UMaterial& Base);
     // Component keys: a model id, or LayerKey(entity) for an entity drawn with its own layer alpha.
     static int32 LayerKey(int32 Entity) { return -2 - Entity; }
     int32 KeyModel(int32 Key) const;
@@ -219,6 +228,9 @@ private:
     TMap<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInterface>> FadeMaterials; // world -> blended
     TObjectPtr<UMaterialInterface> BlendedParent;      // M_GtaWorld_Alpha
     TMap<int32, bool> DitherModels;                     // model -> ModelDithersFade's answer
+    TMap<FString, bool> DitherClipBases;                // alpha-tested parent -> BaseDithersClip's answer
+    bool bFadeDither{};                                 // FadesDither, once per Draw
+    int32 LoggedFadeDither{-1};                         // the last fade FadesDither logged
     TMap<FString, int32> ColModelByName;                // upper-case model name -> collision model
     TMap<int32, int32> ColModelOfModel;                 // model -> ColModelByName's answer, -1 none (bug 280)
     TArray<sa::ColModel> ColModels;

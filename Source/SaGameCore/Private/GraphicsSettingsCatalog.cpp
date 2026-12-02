@@ -202,13 +202,20 @@ void AddBuiltinSettings(Registry& registry) {
         Add(registry, std::move(s));
     }
     {
+        // Two deviations in one option: the fade per entity (ADR 0013) and, under a temporal
+        // anti-aliasing, drawn dithered instead of blended (ADR 0162; the dither follows the "aa"
+        // option live, sa::gfx::ChooseWorldFade). Value names are saved, so the order is free;
+        // "Original" stays the second for the ini files and -SaGfx=lodfade:1 written before.
         Setting s = Make("lodfade", "Level-of-detail fade", Category::ViewDistance,
-                         {{"Per object", "", ""}, {"Original", "", "-SaLodFadeExe"}},
-                         "Each object fades between its detailed and low-detail model by itself. Original fades a whole "
-                         "model type at once, as the executable does.");
+                         {{"Per object", "", ""}, {"Original", "", "-SaLodFadeExe -SaFadeAlpha"},
+                          {"Per object blended", "", "-SaFadeAlpha"}},
+                         "Each object fades between its detailed and low-detail model by itself, dithered under a "
+                         "temporal anti-aliasing (TSR, TAA, DLAA) so it stays lit and shadowed while it fades. "
+                         "Blended fades it alpha-blended as the executable does. Original fades a whole model type "
+                         "at once, blended, as the executable does.");
         s.original = 1;
         s.applies = Applies::Restart;
-        s.reference = "docs/adr/0013-lod-fade-per-entity.ru.md";
+        s.reference = "docs/adr/0162-lod-fade-dither-temporal.ru.md";
         Add(registry, std::move(s));
     }
     {

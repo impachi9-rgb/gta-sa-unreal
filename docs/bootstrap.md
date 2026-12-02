@@ -1012,9 +1012,7 @@ of a traffic car and an ambient ped creation per scope (`SaProfile.h`). Diagnost
 that keep the old paths for such comparisons: `-SaCarProceduralMeshes` (each car builds its
 own procedural meshes), `-SaFadeRenderState` (a fade change rebuilds the instanced
 component's render state), `-SaPlantsProceduralMesh` (the grass is a procedural mesh recreated
-whenever the step's plant list changes, as before bug 152), and `-SaFadeDither` (fading world models keep their
-material, which dithers the fade, instead of drawing alpha-blended; models with an alpha-tested material still
-fade blended, since their test would cut the faded alpha off) — `toolsade_dither_bench.ps1` measures it against the blend (ADR 0152). A world instance the renderer leaves out of
+whenever the step's plant list changes, as before bug 152), and `-SaFadeAlpha` / `-SaFadeDither` (ADR 0162: by default a fading world model keeps its own material, which dithers the fade by a noise moving with the temporal jitter, whenever `r.AntiAliasingMethod` is temporal (TSR, TAA; DLAA and the vendor upscalers run on TSR's), and draws alpha-blended as the executable does otherwise (SMAA, FXAA, none), switching live with the `aa` option; `-SaFadeAlpha`, which the `lodfade` values Original and Per object blended add, always blends; `-SaFadeDither` always dithers. Models with an alpha-tested material dither only once `tools/ue_world_alphatest_dither.py` made their parent dither its clip, else they fade blended; the log says `World fade: dithered (...)` or `blended (...)` at each change. `toolsade_dither_bench.ps1` measures the two, CPU-bound and at render scale 200 %). A world instance the renderer leaves out of
 its lists keeps its place in the component with a zero scale, so no pass draws it (bugs 79, 87,
 93); `-SaHiddenInstancesKeepScale` keeps the old way, where only the fade mask hid it and the depth
 prepass still wrote its depth. The `-SaCaptureBurst` log lines also list the entities drawn
