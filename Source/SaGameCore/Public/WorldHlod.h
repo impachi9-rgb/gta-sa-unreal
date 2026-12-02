@@ -32,6 +32,7 @@ struct HlodCell {
     Vector3 pivot{};       // the mesh origin, GTA metres
     std::int32_t instances{};
     std::int32_t sections{};
+    std::int32_t triangles{}; // of the merged mesh (bug 278: LOD0 sources give ~2x a LOD3 merge)
 };
 
 class SA_CORE_API WorldHlod {

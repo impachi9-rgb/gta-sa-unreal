@@ -110,10 +110,9 @@ bool WorldHlod::Load(std::string_view registry, std::string_view lods, std::stri
         float box[4]{};
         float pivot[3]{};
         std::int32_t models = 0;
-        std::int32_t triangles = 0;
         if (columns.size() < 11 || !ParseInt(columns[0], cell.x) || !ParseInt(columns[1], cell.y) ||
             !ParseInt(columns[3], cell.instances) || !ParseInt(columns[4], models) ||
-            !ParseInt(columns[5], cell.sections) || !ParseInt(columns[6], triangles) ||
+            !ParseInt(columns[5], cell.sections) || !ParseInt(columns[6], cell.triangles) ||
             !ParseFloats(columns[7], box, 4) || !ParseFloats(columns[8], pivot, 3)) {
             return fail("HlodRegistry.txt line " + std::to_string(lineNumber) + " is malformed");
         }
