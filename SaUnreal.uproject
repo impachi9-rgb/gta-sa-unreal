@@ -40,6 +40,13 @@
             "Enabled": true
         },
         {
+            "Name": "Reflex",
+            "Enabled": true,
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
             "Name": "AISupport",
             "Enabled": true,
             "TargetAllowList": [

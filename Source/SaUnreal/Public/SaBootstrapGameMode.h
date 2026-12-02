@@ -1128,6 +1128,9 @@ private:
     // CTimer of the drawn frames: the camera's time step and clock (UpdateFixed with the frame's length).
     sa::GameTimer FrameTimer;
     float FrameMouseX{}, FrameMouseY{};    // raw counts since the last drawn frame's camera
+    // The game mode reads PlayerInput after the player controller has folded this frame's input
+    // into it (a tick prerequisite, ADR 0168); -SaInputBeforeController keeps the engine's order.
+    bool bInputAfterController{};
     float FrameMouseWheel{};               // wheel delta since then, 120 a notch
     // The aim camera of this drawn frame set the ped's heading (Process_AimWeapon's SetHeading):
     // the drawn ped turns with it at once.
