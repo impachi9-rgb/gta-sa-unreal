@@ -16,6 +16,9 @@ public class SaUnreal : ModuleRules
         PrivateDependencyModuleNames.Add("EngineSettings");
         // Slate: the game window's settings (UGameUserSettings) for the game menu's display mode.
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore" });
+        // IPlatformInputDeviceMapper and FNullPlatformApplicationMisc (SaInputLatency.cpp, ADR 0171):
+        // the monolithic game links them anyway, the editor's DLL needs the module named.
+        PrivateDependencyModuleNames.Add("ApplicationCore");
         // The editor loads Engine as a DLL, which does not export FSimpleElementPS: its passes draw
         // with SaEditorShaders' copy (SaElementPixelShader.h, ADR 0146).
         if (Target.Type == TargetType.Editor)
