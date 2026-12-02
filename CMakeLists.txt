@@ -1099,6 +1099,7 @@ include(cmake/Shops.cmake)
 include(cmake/Garages.cmake)
 include(cmake/Brains.cmake)
 include(cmake/ScriptDrawing.cmake)
+include(cmake/Scripted2dEffects.cmake)
 # Wanted level: CWanted. cmake/Wanted.cmake.
 include(cmake/Wanted.cmake)
 # Police cars, cops, chases and the arrest. cmake/Police.cmake.
