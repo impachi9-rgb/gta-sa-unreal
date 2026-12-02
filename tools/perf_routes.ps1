@@ -8,6 +8,10 @@
 #   tools\perf_routes.ps1 -Game <exe> -Label dev -Routes fly,park -Runs 2
 #   -Pgo   a PGO-instrumented binary (tools\pgo.ps1): no measurement, the runs only train it; its
 #          .pgc files are written beside the exe when each run exits.
+#   -Insights  also records an Unreal Insights trace of each run (cpu, gpu, frame, rhicommands; stat
+#          scopes as named events) and ranks the game, render, RHI and GPU threads' timers after the
+#          warm-up (tools/insights_report.py, <name>-insights\insights.txt). Named events cost time:
+#          compare -Insights runs only with each other.
 # Then: python tools\perf_routes_report.py build\perf-routes\dev build\perf-routes\ship ...
 #
 # Routes (the same start every run):
@@ -35,6 +39,8 @@ param(
     [int]$Runs = 1,
     [string]$Extra = '',
     [switch]$Pgo,
+    [switch]$Insights,
+    [string]$UnrealInsights = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealInsights.exe',
     [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT)
 )
 $ErrorActionPreference = 'Stop'
@@ -85,6 +91,11 @@ for ($i = 1; $i -le $Runs; $i++) {
         $perf = if ($Pgo) { '' } else { "-SaPerf=$name -SaPerfWarmup=$($r.Warmup) -SaPerfFrames" }
         $smoke = if ($r.Args -match '-SaFlythrough=') { '' } else { "-SaBootstrapSmokeSeconds=$($r.Seconds)" }
         $arguments = "$common $($r.Args) $perf $smoke $Extra"
+        $utrace = Join-Path $out "$name.utrace"
+        if ($Insights) {
+            Remove-Item $utrace -Force -ErrorAction SilentlyContinue
+            $arguments += " -trace=cpu,gpu,frame,rhicommands -statnamedevents `"-tracefile=$utrace`""
+        }
         foreach ($dir in @($packageSaved, $userSaved)) { Remove-Item (Join-Path $dir "Perf\$name.*"), (Join-Path $dir "Perf\$name-*") -Force -ErrorAction SilentlyContinue }
         Wait-SaUserGame
         $started = Get-Date
@@ -109,6 +120,24 @@ for ($i = 1; $i -le $Runs; $i++) {
         foreach ($suffix in @('-present.csv', '-hitches.csv', '-hitchstacks.json')) {
             $side = Join-Path (Split-Path $json) "$name$suffix"
             if (Test-Path $side) { Move-Item $side (Join-Path $out "$name$suffix") -Force }
+        }
+        if ($Insights -and (Test-Path $utrace)) {
+            # As tools\run_frame_profile.ps1 -Insights: UnrealInsights 5.8 runs exports without UI only from a
+            # response file and only to paths without spaces, so they go to TEMP first.
+            $stage = Join-Path ([IO.Path]::GetTempPath()) "sa-insights-$name"
+            $dest = Join-Path $out "$name-insights"
+            New-Item -ItemType Directory -Force $stage, $dest | Out-Null
+            $groups = [ordered]@{ game = 'GameThread'; render = 'RenderThread*'; rhi = 'RHIThread'; gpu = 'GPU*' }
+            $commands = foreach ($group in $groups.Keys) {
+                "TimingInsights.ExportTimerStatistics $stage\timers-$group.csv -threads=$($groups[$group]) -startTime=$($r.Warmup + 5)"
+            }
+            Set-Content -Encoding ascii (Join-Path $stage 'commands.txt') $commands
+            $insightsArgs = "-OpenTraceFile=`"$utrace`" -ABSLOG=`"$dest\insights.log`" -AutoQuit -NoUI -unattended " +
+                "-ExecOnAnalysisCompleteCmd=`"@=$stage\commands.txt`" -log"
+            Start-Process -FilePath $UnrealInsights -ArgumentList $insightsArgs -WindowStyle Hidden -Wait
+            Get-ChildItem $stage -Filter 'timers-*.csv' | Move-Item -Destination $dest -Force
+            Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+            python "$PSScriptRoot\insights_report.py" $dest | Set-Content -Encoding utf8 (Join-Path $dest 'insights.txt')
         }
         $w = (Get-Content (Join-Path $out "$name.json") -Raw | ConvertFrom-Json).warm
         Write-Output ("{0} - {1:N0} s; warm frames {2}, p50 {3:N2} p99 {4:N2} p99.9 {5:N2} max {6:N1} ms, >8 ms {7}" -f $name, $took, $w.frames,

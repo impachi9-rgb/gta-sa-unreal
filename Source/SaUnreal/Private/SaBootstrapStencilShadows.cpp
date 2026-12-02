@@ -66,8 +66,16 @@ public:
     {
     }
 
-    void SetFrame_RenderThread(FStencilShadowFrame&& Frame) { Current = MoveTemp(Frame); }
+    void SetFrame_RenderThread(FStencilShadowFrame&& Frame)
+    {
+        // Shared with the frame's pass lambdas, which may run after the next frame's data came.
+        Vertices = MakeShared<const TArray<FVector>, ESPMode::ThreadSafe>(MoveTemp(Frame.Vertices));
+        Alpha = Frame.Alpha;
+    }
     bool bFullScreen{};     // -SaStencilShadowFullScreen: the darkening and the reset over the whole view
+    // -SaStencilShadowsSetupOnRenderThread: the volume's vertices and screen bounds made on the
+    // render thread while the passes are set up, as before ADR 0164 (diagnostic, A/B runs).
+    bool bSetupOnRenderThread{};
 
     void SetupViewFamily(FSceneViewFamily&) override {}
     void SetupView(FSceneViewFamily&, FSceneView&) override {}
@@ -76,7 +84,7 @@ public:
     void PostRenderBasePassDeferred_RenderThread(FRDGBuilder& GraphBuilder, FSceneView& View,
         const FRenderTargetBindingSlots& RenderTargets, TRDGUniformBufferRef<FSceneTextureUniformParameters>) override
     {
-        if (Current.Vertices.Num() < 3 || Current.Alpha == 0)
+        if (!Vertices.IsValid() || Vertices->Num() < 3 || Alpha == 0)
         {
             return;
         }
@@ -92,26 +100,39 @@ public:
         // Translated world positions (the view's pre-view translation added in double) and the
         // matching projection, as the batched elements draw them.
         const FVector PreView = View.ViewMatrices.GetPreViewTranslation();
-        TArray<FSimpleElementVertex> Volume;
-        Volume.Reserve(Current.Vertices.Num());
-        for (const FVector& V : Current.Vertices)
-        {
-            Volume.Emplace(FVector4f(FVector3f(V + PreView), 1.0f), FVector2D::ZeroVector, FLinearColor::White, FColor::Black);
-        }
         const FMatrix TranslatedWorldToClip = View.ViewMatrices.GetTranslatedViewProjectionMatrix();
-        const FLinearColor Shade(0.0f, 0.0f, 0.0f, Current.Alpha / 255.0f);
+        const FLinearColor Shade(0.0f, 0.0f, 0.0f, Alpha / 255.0f);
         // The view's rectangle in the scene textures (the project renders at 100 %, so the
         // unscaled rectangle is the one the base pass drew).
         const FIntRect Rect = View.UnscaledViewRect.IsEmpty() ? FIntRect(FIntPoint::ZeroValue, SceneColor->Desc.Extent)
                                                               : View.UnscaledViewRect;
+        // ADR 0164: the per-vertex work (~30 000 vertices in downtown Los Santos: the vertex format
+        // and the screen bounds) runs in the passes' lambdas, which RDG's parallel execution runs
+        // on worker threads, not on the render thread while it sets the frame up. Each lambda
+        // reads the frame's shared vertices; the results are those of the setup-time code.
+        // -SaStencilShadowsSetupOnRenderThread prepares both here, as before.
+        const TSharedRef<FVolumeWork, ESPMode::ThreadSafe> Work = MakeShared<FVolumeWork, ESPMode::ThreadSafe>();
+        Work->World = Vertices;
+        Work->PreView = PreView;
+        Work->ToClip = TranslatedWorldToClip;
+        Work->Rect = Rect;
         // Where the volumes can touch the stencil: the screen bounds of their triangles clipped to
         // the near side of the camera. The darkening and the stencil reset cover only that
         // rectangle (a scissor); outside it the stencil is 0 and both change nothing, so the
-        // picture is that of the full-screen passes RenderStencilShadows draws.
-        const FIntRect Bounds = bFullScreen ? Rect : VolumeBounds(Volume, TranslatedWorldToClip, Rect);
-        if (Bounds.Area() <= 0)
+        // picture is that of the full-screen passes RenderStencilShadows draws. Empty bounds: no
+        // triangle reaches the view, the volume pass rasterises nothing and the shade pass is skipped.
+        if (bFullScreen)
         {
-            return;
+            Work->Bounds = Rect;
+            Work->bBoundsReady = true;
+        }
+        if (bSetupOnRenderThread)
+        {
+            Work->Prepare();
+            if (Work->Bounds.Area() <= 0)
+            {
+                return;
+            }
         }
         const ERHIFeatureLevel::Type FeatureLevel = View.GetFeatureLevel();
         const auto Bind = [&](ERenderTargetLoadAction StencilLoad)
@@ -158,10 +179,16 @@ public:
             // winding increment (D3DSTENCILOP_INCR, wrapping) and of the other decrement. The
             // stencil is cleared to 0 (FClearValueBinding::DepthFar's stencil) for the count.
             RDG_EVENT_SCOPE_STAT(GraphBuilder, SaStencilShadowVolumes, "SaStencilShadowVolumes");
-            GraphBuilder.AddPass(RDG_EVENT_NAME("SaStencilShadowVolumes %d triangles", Volume.Num() / 3),
+            GraphBuilder.AddPass(RDG_EVENT_NAME("SaStencilShadowVolumes %d triangles", Vertices->Num() / 3),
                 Bind(ERenderTargetLoadAction::EClear), ERDGPassFlags::Raster,
-                [Volume = MoveTemp(Volume), TranslatedWorldToClip, Rect, Setup, Parameters](FRHICommandList& RHICmdList)
+                [Work, TranslatedWorldToClip, Rect, Setup, Parameters](FRHICommandList& RHICmdList)
                 {
+                    TArray<FSimpleElementVertex> Converted;
+                    if (!Work->bVolumeReady)
+                    {
+                        Converted = Work->MakeVolume();
+                    }
+                    const TArray<FSimpleElementVertex>& Volume = Work->bVolumeReady ? Work->Volume : Converted;
                     RHICmdList.SetViewport(Rect.Min.X, Rect.Min.Y, 0.0f, Rect.Max.X, Rect.Max.Y, 1.0f);
                     FGraphicsPipelineStateInitializer Pso;
                     Setup(RHICmdList, Pso);
@@ -184,10 +211,15 @@ public:
             // the stencil is 0 already. The executable's reset is a separate pass; one pass leaves
             // the same picture and stencil (bug 254: one full-screen multisampled pass less).
             RDG_EVENT_SCOPE_STAT(GraphBuilder, SaStencilShadowShade, "SaStencilShadowShade");
-            GraphBuilder.AddPass(RDG_EVENT_NAME("SaStencilShadowShade %dx%d", Bounds.Width(), Bounds.Height()),
+            GraphBuilder.AddPass(RDG_EVENT_NAME("SaStencilShadowShade"),
                 Bind(ERenderTargetLoadAction::ELoad), ERDGPassFlags::Raster,
-                [Shade, Rect, Bounds, Setup, Parameters, DrawScreen](FRHICommandList& RHICmdList)
+                [Work, Shade, Rect, Setup, Parameters, DrawScreen](FRHICommandList& RHICmdList)
                 {
+                    const FIntRect Bounds = Work->bBoundsReady ? Work->Bounds : Work->MakeBounds();
+                    if (Bounds.Area() <= 0)
+                    {
+                        return;
+                    }
                     RHICmdList.SetViewport(Rect.Min.X, Rect.Min.Y, 0.0f, Rect.Max.X, Rect.Max.Y, 1.0f);
                     RHICmdList.SetScissorRect(true, Bounds.Min.X, Bounds.Min.Y, Bounds.Max.X, Bounds.Max.Y);
                     FGraphicsPipelineStateInitializer Pso;
@@ -205,10 +237,48 @@ public:
     }
 
 private:
+    // One view's volume: the frame's vertices and what the passes make of them, either while the
+    // passes are set up (Prepare, on the render thread) or in their lambdas.
+    struct FVolumeWork
+    {
+        TSharedPtr<const TArray<FVector>, ESPMode::ThreadSafe> World;
+        FVector PreView;
+        FMatrix ToClip;
+        FIntRect Rect;
+        TArray<FSimpleElementVertex> Volume;
+        FIntRect Bounds;
+        bool bVolumeReady{};
+        bool bBoundsReady{};
+
+        // The batched elements' vertices: translated world positions rounded to float.
+        TArray<FSimpleElementVertex> MakeVolume() const
+        {
+            TArray<FSimpleElementVertex> Out;
+            Out.Reserve(World->Num());
+            for (const FVector& V : *World)
+            {
+                Out.Emplace(FVector4f(FVector3f(V + PreView), 1.0f), FVector2D::ZeroVector, FLinearColor::White, FColor::Black);
+            }
+            return Out;
+        }
+        FIntRect MakeBounds() const { return VolumeBounds(*World, PreView, ToClip, Rect); }
+        void Prepare()
+        {
+            Volume = MakeVolume();
+            bVolumeReady = true;
+            if (!bBoundsReady)
+            {
+                Bounds = MakeBounds();
+                bBoundsReady = true;
+            }
+        }
+    };
+
     // The pixel rectangle of the view the triangles cover: every vertex in front of the camera
     // projected, and for an edge that crosses the plane w = MinW its point on that plane (a volume
     // that reaches behind the camera widens the rectangle as far as its visible part does).
-    static FIntRect VolumeBounds(const TArray<FSimpleElementVertex>& Triangles, const FMatrix& ToClip, const FIntRect& Rect)
+    static FIntRect VolumeBounds(const TArray<FVector>& Triangles, const FVector& PreView, const FMatrix& ToClip,
+        const FIntRect& Rect)
     {
         constexpr double MinW = 1e-3;
         FVector2D Min(TNumericLimits<double>::Max()), Max(-TNumericLimits<double>::Max());
@@ -223,9 +293,8 @@ private:
             FVector4 C[3];
             for (int32 K = 0; K < 3; ++K)
             {
-                // The vertex position is a double-float (FDFVector4): high plus low part.
-                const FDFVector4& D = Triangles[T + K].Position;
-                const FVector4 P = FVector4(D.High) + FVector4(D.Low);
+                // The position the volume pass draws: translated, rounded to float (MakeVolume).
+                const FVector P(FVector3f(Triangles[T + K] + PreView));
                 C[K] = ToClip.TransformFVector4(FVector4(P.X, P.Y, P.Z, 1.0));
             }
             for (int32 K = 0; K < 3; ++K)
@@ -265,7 +334,8 @@ private:
         return FIntRect(Rect.Min.X + X0, Rect.Min.Y + Y0, Rect.Min.X + X1, Rect.Min.Y + Y1);
     }
 
-    FStencilShadowFrame Current;
+    TSharedPtr<const TArray<FVector>, ESPMode::ThreadSafe> Vertices;  // the latest frame's, three per triangle
+    uint8 Alpha{};
 
 };
 }
@@ -450,6 +520,7 @@ void ASaBootstrapGameMode::DrawStencilShadows()
     {
         Host.Extension = FSceneViewExtensions::NewExtension<FSaStencilShadowExtension>(GetWorld());
         Host.Extension->bFullScreen = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowFullScreen"));
+        Host.Extension->bSetupOnRenderThread = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowsSetupOnRenderThread"));
     }
     FStencilShadowFrame Frame;
     if (SaSunLight::ReplacesExeShadows())
