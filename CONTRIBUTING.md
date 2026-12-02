@@ -29,7 +29,8 @@ Questions: [Discussions](https://github.com/sonochiwa/gta-sa-unreal/discussions)
 6. Proof is the oracle, not the agent's word: every ported function cites its exe address and
    matches the executable bit for bit; the agent breaks the port on purpose and shows that the
    oracle catches it.
-7. The executable is the source of truth. gta-reversed, re3/reVC and the other projects in
+7. The executable is the source of truth. Start from gtasa-pc-matching (the byte-matching
+   decompilation, ADR 0181), then gta-reversed, re3/reVC and the other projects in
    [`docs/sources.md`](docs/sources.md) may be used directly: adapt their code, record where it
    came from (project, revision, file) and keep their attribution; the oracle proves the result
    against the executable.

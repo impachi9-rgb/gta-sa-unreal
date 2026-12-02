@@ -43,7 +43,17 @@ Where things are:
 - The executable: `gta_sa.exe` 1.0 US (SHA-256 `237dcd1b…e0e059`), the contributor's own copy,
   `%SA_GAME_DIR%\gta_sa.exe`. A virtual address in `.text` is at file offset `VA - 0x400C00`.
   The game folder and the converted content are read-only.
-- Use the existing reverse-engineering work directly (the owner's decision, 2026-12-02, ADR 0174):
+- **Start every port from gtasa-pc-matching** (https://github.com/Almamu/gtasa-pc-matching, GPL-3.0;
+  a local clone is `%SA_REFS_DIR%\gtasa-pc-matching`; the owner's decision, 2026-12-03, ADR 0181).
+  It is a byte-matching decompilation of GTA SA 1.0 PC: C++ sources that compile with the original
+  compiler (VS.NET 2002) back into the executable byte for byte, every function (about 18 600,
+  game and RenderWare) in the original file layout, with names for functions and data. That makes
+  it stronger than gta-reversed: its code is the exe's own logic by construction, not a
+  reimplementation, so read it first, and use it as the main source of names, structure and code
+  to adapt. Its base is the 1.0 **compact** executable, not our 1.0 US `gta_sa.exe`: addresses
+  differ, so map an address between them with `tools/compact_map.py` before citing it; the port
+  cites the 1.0 US address, as always.
+- Use the other reverse-engineering work directly as well (ADR 0174):
   gta-reversed (https://github.com/gta-reversed/gta-reversed; a local clone is
   `%SA_REFS_DIR%\gta-reversed`), re3/reVC, plugin-sdk, MTA:SA, SilentPatch and the others in
   [`docs/sources.md`](docs/sources.md). Their code, structure and expressions may be read, adapted
@@ -67,8 +77,9 @@ Where things are:
 
 # Porting a feature
 
-The executable is the source of truth. gta-reversed, re3/reVC and the other
-reverse-engineered projects give you names, structure and code to adapt; when they
+The executable is the source of truth. Read the function in gtasa-pc-matching first (the
+byte-matching decompilation, ADR 0181), then gta-reversed, re3/reVC and the other
+reverse-engineered projects: they give you names, structure and code to adapt; when they
 and the executable disagree, the executable wins and the note says so. Read the function in the executable before writing it: decompile it for
 the structure, then confirm float widths, rounding and the order of operations
 in the instructions. To find code nobody has named, go from a string or a

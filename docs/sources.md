@@ -13,6 +13,7 @@ from another project is still written to match the exe and proven by an oracle, 
 
 | Project | License | Good for |
 | --- | --- | --- |
+| [Almamu/gtasa-pc-matching](https://github.com/Almamu/gtasa-pc-matching) | GPL-3.0 | **the first source for every port** (ADR 0181): a byte-matching decompilation of GTA SA 1.0 PC (compact exe), every function and its data named, sources in the original file layout; it compiles back into the exe byte for byte, so it is stronger than gta-reversed. Addresses are the compact exe's: map them to 1.0 US with `tools/compact_map.py` |
 | [multitheftauto/mtasa-blue](https://github.com/multitheftauto/mtasa-blue) (MTA:SA) | GPL-3.0 | GTA SA internals: game classes, structures, addresses (`Client/game_sa`, `Client/multiplayer_sa`) |
 | [DK22Pac/plugin-sdk](https://github.com/DK22Pac/plugin-sdk) | Zlib | GTA SA classes and structures with addresses |
 | [CookiePLMonster/SilentPatch](https://github.com/CookiePLMonster/SilentPatch) | MIT | fixes of the original's bugs (the port enables them by default, ADR 0019 and others) |
@@ -20,7 +21,7 @@ from another project is still written to match the exe and proven by an oracle, 
 | [cleolibrary/CLEO5](https://github.com/cleolibrary/CLEO5) | MIT | script opcodes and the script engine's extensions |
 | [aap/librw](https://github.com/aap/librw) | MIT | RenderWare formats (dff, txd); already in `converter/vendor` |
 | [rwengine/openrw](https://github.com/rwengine/openrw) | GPL-3.0 | a clean reimplementation of the GTA III engine: file formats and loaders |
-| [gta-reversed/gta-reversed](https://github.com/gta-reversed/gta-reversed) | none | GTA SA functions reversed by name and address: the first place to start a port from |
+| [gta-reversed/gta-reversed](https://github.com/gta-reversed/gta-reversed) | none | GTA SA functions reversed by name and address (1.0 US): second after gtasa-pc-matching, handy for its 1.0 US addresses and its hooks |
 | re3 / reVC | none (taken down by Take-Two, DMCA 2021) | GTA III and Vice City engine code shared with SA: the code SA inherited |
 
 How to use one:

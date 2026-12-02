@@ -54,8 +54,10 @@ Rules: [`CONTRIBUTING.md`](CONTRIBUTING.md). Chat: https://discord.gg/HjSBQMXbyy
 
 ## Acknowledgements
 
-[gta-reversed](https://github.com/gta-reversed/gta-reversed) and re3/reVC are where we find the
-game's names and code, which we adapt and prove against the executable (ADR 0174).
+[gtasa-pc-matching](https://github.com/Almamu/gtasa-pc-matching), the byte-matching decompilation
+of GTA SA, is our first source of the game's names and code (ADR 0181);
+[gta-reversed](https://github.com/gta-reversed/gta-reversed) and re3/reVC come next. We adapt their
+code and prove it against the executable (ADR 0174).
 [plugin-sdk](https://github.com/DK22Pac/plugin-sdk),
 [MTA:SA](https://github.com/multitheftauto/mtasa-blue),
 [SilentPatch](https://github.com/CookiePLMonster/SilentPatch) and
