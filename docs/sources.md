@@ -13,7 +13,7 @@ from another project is still written to match the exe and proven by an oracle, 
 
 | Project | License | Good for |
 | --- | --- | --- |
-| [Almamu/gtasa-pc-matching](https://github.com/Almamu/gtasa-pc-matching) | GPL-3.0 | **the first source for every port** (ADR 0181): a byte-matching decompilation of GTA SA 1.0 PC (compact exe), every function and its data named, sources in the original file layout; it compiles back into the exe byte for byte, so it is stronger than gta-reversed. Addresses are the compact exe's: map them to 1.0 US with `tools/compact_map.py` |
+| [Almamu/gtasa-pc-matching](https://github.com/Almamu/gtasa-pc-matching) | GPL-3.0 | **the first source for every port** (ADR 0181): a byte-matching decompilation of GTA SA 1.0 PC (compact exe), every function and its data named, sources in the original file layout; it compiles back into the exe byte for byte, so it is stronger than gta-reversed. Its compact-exe addresses are our 1.0 US addresses (same section layout; `data/compact-to-us.txt`, `tools/compact_map.py`); `tools/matching_source.py <address\|name>` prints a function's source |
 | [multitheftauto/mtasa-blue](https://github.com/multitheftauto/mtasa-blue) (MTA:SA) | GPL-3.0 | GTA SA internals: game classes, structures, addresses (`Client/game_sa`, `Client/multiplayer_sa`) |
 | [DK22Pac/plugin-sdk](https://github.com/DK22Pac/plugin-sdk) | Zlib | GTA SA classes and structures with addresses |
 | [CookiePLMonster/SilentPatch](https://github.com/CookiePLMonster/SilentPatch) | MIT | fixes of the original's bugs (the port enables them by default, ADR 0019 and others) |

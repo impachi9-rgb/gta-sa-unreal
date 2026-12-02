@@ -5,6 +5,9 @@ agent what a function at an address is called there and which file to open besid
 executable. It reads the hook registrations (`RH_ScopedInstall(Name, 0x...)` and its variants
 under `RH_ScopedClass(CClass)`) and the `// 0x...` comments above definitions.
 
+--find looks first in gtasa-pc-matching's names (data/compact-to-us.txt, tools/compact_map.py;
+the first source of every port, ADR 0181), then in this index.
+
 Usage: python tools/exe_names.py <gta-reversed> [output.json]
        python tools/exe_names.py --find <text or 0xADDRESS> [index.json]
 """
@@ -68,15 +71,36 @@ def main() -> int:
         print(__doc__)
         return 2
     if arguments[0] == "--find":
-        index = json.loads(Path(arguments[2] if len(arguments) > 2 else default_index()).read_text(encoding="utf-8"))
         text = arguments[1]
         try:
             wanted = str(int(text, 16)) if text.lower().startswith("0x") else None
         except ValueError:
             wanted = None
+        # gtasa-pc-matching first (ADR 0181): its names come from the committed
+        # data/compact-to-us.txt, so they are there without SA_TOOLS_DIR.
+        import compact_map
+        if wanted is not None:
+            entry = compact_map.at(int(wanted))
+            matching = [entry] if entry else []
+        else:
+            matching = compact_map.find(text)
+        for entry in matching[:200]:
+            print(entry.describe())
+        if len(matching) > 200:
+            print(f"... {len(matching) - 200} more gtasa-pc-matching names")
+        index_path = Path(arguments[2]) if len(arguments) > 2 else None
+        if index_path is None:
+            try:
+                index_path = default_index()
+            except (KeyError, SystemExit, OSError):
+                index_path = None
+        if index_path is None or not index_path.exists():
+            print("(no gta-reversed index: build it with python tools/exe_names.py <gta-reversed>)")
+            return 0
+        index = json.loads(index_path.read_text(encoding="utf-8"))
         for address, entry in index.items():
             if address == wanted or (wanted is None and text.lower() in entry["name"].lower()):
-                print(f"0x{int(address):X}  {entry['name']}  {entry['file']}:{entry['line']}")
+                print(f"0x{int(address):X}  {entry['name']}  [gta-reversed {entry['file']}:{entry['line']}]")
         return 0
     root = Path(arguments[0])
     output = Path(arguments[1]) if len(arguments) > 1 else default_index()

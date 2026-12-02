@@ -21,7 +21,8 @@ Categories:
                  of it or a game data file: a table copied from the executable or the game data
                (reviewed exceptions, each with its reason, are in ALLOWED_TABLES; every file under
                  data/ is checked whatever its extension, and the one list of exe addresses there is
-                 allowed by ADDRESS_LISTS only while it holds nothing but address pairs;
+                 allowed by ADDRESS_LISTS only while it holds nothing but address pairs, the
+                 map of gtasa-pc-matching's names by COMPACT_MAPS only while it holds its rows;
                  reviewed paths and addresses that are not personal are in ALLOWED_PERSONAL)
   secret         tokens, keys, private keys and webhook URLs
   third-party    files that THIRD_PARTY_NOTICES.md says adapt gta-reversed, and files that carry
@@ -155,6 +156,17 @@ ADDRESS_LISTS = {
         "can count the port's coverage without the analysis (tools/export_exe_functions.py)",
 }
 ADDRESS_PAIR = re.compile(r"([0-9A-F]{8}) ([0-9A-F]{8})")
+# The one list of addresses with names (ADR 0181): gtasa-pc-matching's functions and named
+# variables at their 1.0 US addresses. The names and source paths are that GPL-3.0 project's, not
+# the game's; the file is allowed only while each line is an address pair, a size, a kind, an
+# optional address, a source path and an identifier-like name (scan_compact_map), so the
+# allowance never covers a value, a byte or a string of the game.
+COMPACT_MAPS = {
+    "data/compact-to-us.txt":
+        "gtasa-pc-matching's names and source files for 1.0 US addresses (tools/compact_map.py)",
+}
+COMPACT_LINE = re.compile(r"[0-9A-F]{8} [0-9A-F]{8} [0-9A-F]{1,8} (?:(?:same|patched|moved)[?!]?|data) "
+                          r"(?:[0-9A-F]{8}|-) [\w./+-]+ [\w:<>,~`'*&\[\]()+=!/%^|.?@${} -]+")
 
 # --- third-party ---------------------------------------------------------------------------
 # The attribution header as Plugin-SDK and gta-reversed write it: a comment line of its own,
@@ -266,9 +278,21 @@ def scan_address_list(text: str) -> list[tuple[int, str, str]]:
     return out
 
 
+def scan_compact_map(text: str) -> list[tuple[int, str, str]]:
+    """A COMPACT_MAPS file: every line that is not a "#" comment must be one of
+    tools/compact_map.py's rows; anything else is reported."""
+    out = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.startswith("#") and not COMPACT_LINE.fullmatch(line):
+            out.append((number, "not a row of the compact-to-us map", line[:80]))
+    return out
+
+
 def scan_tables(path: str, text: str) -> list[tuple[int, str, str]]:
     if path in ADDRESS_LISTS:
         return scan_address_list(text)
+    if path in COMPACT_MAPS:
+        return scan_compact_map(text)
     # Every file under data/ is data, whatever its extension.
     if Path(path).suffix.lower() not in TEXT_EXT_TABLES and not path.startswith("data/"):
         return []

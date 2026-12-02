@@ -179,8 +179,8 @@ Follow [`AGENTS.md`](AGENTS.md): the executable is the source of truth, the core
 proves it, then the host (full path only). In short, for a core port:
 
 1. Read the function in gtasa-pc-matching first (https://github.com/Almamu/gtasa-pc-matching, the
-   byte-matching decompilation, ADR 0181; its addresses are the compact exe's, map them with
-   `tools/compact_map.py`), then in the executable (MCP or `tools/exe_disasm.py`). gta-reversed
+   byte-matching decompilation, ADR 0181; its compact-exe addresses are our 1.0 US addresses,
+   `tools/matching_source.py <address|name>` prints the source), then in the executable (MCP or `tools/exe_disasm.py`). gta-reversed
    (https://github.com/gta-reversed/gta-reversed), re3/reVC and the other projects in
    `docs/sources.md` may be used directly: adapt their code, record where it came from (project,
    revision, file) and keep their attribution (ADR 0174). The executable stays the source of truth:

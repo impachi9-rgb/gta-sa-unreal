@@ -2,7 +2,9 @@
 
 The executable is the source of truth of this project; this server lets an agent read it
 without hand-computing file offsets: decompile a function, list who calls it, read a constant.
-Names come from gta-reversed (tools/exe_names.py) and are a map only, never behaviour.
+Names come from gtasa-pc-matching first (data/compact-to-us.txt, tools/compact_map.py; ADR 0181)
+and from gta-reversed (tools/exe_names.py); `matching_source` prints a function's
+gtasa-pc-matching source. Names are a map; the executable stays the reference for behaviour.
 
 One-time preparation (about ten minutes, writes the Ghidra project beside Ghidra):
     python tools/exe_names.py <gta-reversed>
@@ -32,6 +34,7 @@ import sys
 import tempfile
 
 from sa_paths import sa_path
+import compact_map
 
 TOOLS = sa_path("SA_TOOLS_DIR")
 
@@ -341,9 +344,12 @@ def _address(text):
         value = int(text, 16)
     except ValueError:
         wanted = text.lower()
-        exact = [a for a, e in _names().items() if e["name"].lower() == wanted]
+        # gtasa-pc-matching's names first (ADR 0181), then gta-reversed's
+        exact = [e.us for e in compact_map.find(text, data=False) if e.name.lower() == wanted]
+        exact += [a for a, e in _names().items() if e["name"].lower() == wanted]
         if not exact:
-            partial = [f"0x{a:X} {e['name']}" for a, e in _names().items() if wanted in e["name"].lower()][:20]
+            partial = [f"0x{e.us:X} {e.name}" for e in compact_map.find(text, data=False)][:20]
+            partial += [f"0x{a:X} {e['name']}" for a, e in _names().items() if wanted in e["name"].lower()][:20]
             raise ValueError(f"no function named {text!r}" + (": did you mean\n" + "\n".join(partial) if partial else ""))
         value = exact[0]
     return program.getAddressFactory().getDefaultAddressSpace().getAddress(value)
@@ -352,22 +358,40 @@ def _address(text):
 def _describe(function) -> str:
     value = function.getEntryPoint().getOffset()
     entry = _names().get(value)
-    source = f"  [gta-reversed {entry['file']}:{entry['line']}]" if entry else ""
+    matching = compact_map.functions().get(value) or compact_map.containing(value)
+    if matching and value not in (matching.us, matching.body):
+        matching = None
+    names = []
+    if matching:
+        moved = f", code in .HOODLUM at 0x{matching.body:X}" if matching.body else ""
+        names.append(f"  [gtasa-pc-matching {matching.unit}{moved}]")
+    if entry:
+        names.append(f"  [gta-reversed {entry['file']}:{entry['line']}]")
     # The index is rebuilt daily from gta-reversed; the names inside the Ghidra project are those
     # of the day it was analysed.
-    return f"0x{value:X} {entry['name'] if entry else function.getName(True)}{source}"
+    name = matching.name if matching else entry["name"] if entry else function.getName(True)
+    shown = matching.us if matching else value
+    return f"0x{shown:X} {name}{''.join(names)}"
 
 
 def _function(text):
     address = _address(text)
-    function = _program().getFunctionManager().getFunctionContaining(address)
+    # The crack moved 500 functions into .HOODLUM and left a jmp at the entry: read the code.
+    manager = _program().getFunctionManager()
+    moved = compact_map.functions().get(address.getOffset())
+    if moved and moved.body and manager.getFunctionContaining(address.getNewAddress(moved.body)) is not None:
+        address = address.getNewAddress(moved.body)
+    function = manager.getFunctionContaining(address)
     if function is None:
-        raise ValueError(f"no function at 0x{address.getOffset():X}")
+        hint = (f"; its code is at 0x{moved.body:X} in .HOODLUM, which the analysis has no function for: "
+                f"disassemble 0x{moved.body:X}, or read matching_source") if moved and moved.body else ""
+        raise ValueError(f"no function at 0x{address.getOffset():X}{hint}")
     return function
 
 
 def decompile(function: str) -> str:
-    """Decompiles the function that contains an address (hexadecimal) or has a gta-reversed name.
+    """Decompiles the function that contains an address (hexadecimal) or has a gtasa-pc-matching
+    or gta-reversed name. Read its gtasa-pc-matching source first (matching_source).
 
     The C text is Ghidra's reading of the machine code: use it to see structure, then confirm
     float widths, rounding and operation order with `disassemble` before porting.
@@ -475,8 +499,30 @@ def read_data(address: str, count: int = 1, kind: str = "u32") -> str:
     return "\n".join(lines)
 
 
+def matching_source(function: str) -> str:
+    """Prints the gtasa-pc-matching source (ADR 0181: the first source of every port, C++ that
+    compiles back into the exe byte for byte) of the function or variable at a 1.0 US address
+    (hexadecimal) or with a name, with the comment block above it. Needs no Ghidra."""
+    import contextlib
+    import io
+    import matching_source as source
+    text = str(function).strip()
+    out = io.StringIO()
+    saved = sys.argv
+    try:
+        sys.argv = ["matching_source.py", text]
+        with contextlib.redirect_stdout(out):
+            source.main()
+    except SystemExit:
+        pass
+    finally:
+        sys.argv = saved
+    return out.getvalue().rstrip() or f"nothing for {text!r}"
+
+
 def find_name(text: str, limit: int = 60) -> str:
-    """Finds functions by part of a gta-reversed name, or names the function at an address."""
+    """Finds functions and variables by part of a gtasa-pc-matching or gta-reversed name, or names
+    the function at an address."""
     text = str(text).strip()
     try:
         return _describe(_function(text)) if text.lower().startswith("0x") else _find(text, limit)
@@ -486,8 +532,9 @@ def find_name(text: str, limit: int = 60) -> str:
 
 def _find(text: str, limit: int) -> str:
     wanted = text.lower()
-    found = [f"0x{a:X}  {e['name']}  [gta-reversed {e['file']}:{e['line']}]"
-             for a, e in sorted(_names().items()) if wanted in e["name"].lower()]
+    found = [e.describe() for e in compact_map.find(text)]
+    found += [f"0x{a:X}  {e['name']}  [gta-reversed {e['file']}:{e['line']}]"
+              for a, e in sorted(_names().items()) if wanted in e["name"].lower()]
     extra = f"\n... {len(found) - limit} more" if len(found) > limit else ""
     return "\n".join(found[:limit]) + extra if found else f"nothing named like {text!r}"
 
@@ -546,7 +593,8 @@ def port_status(function: str) -> str:
     return "\n".join(lines)
 
 
-TOOL_FUNCTIONS = (decompile, disassemble, xrefs_to, calls_from, read_data, find_name, find_string, port_status)
+TOOL_FUNCTIONS = (decompile, disassemble, xrefs_to, calls_from, read_data, find_name, find_string, port_status,
+                  matching_source)
 
 
 def serve() -> int:
@@ -555,8 +603,10 @@ def serve() -> int:
         "sa-exe",
         instructions=(
             "Reads gta_sa.exe 1.0 US through a Ghidra analysis. Addresses are hexadecimal virtual "
-            "addresses; names are gta-reversed's and are a map only. The first call starts Ghidra "
-            "and takes about half a minute."),
+            "addresses; names are gtasa-pc-matching's (the byte-matching decompilation, the first "
+            "source of every port, ADR 0181) and gta-reversed's. matching_source prints a "
+            "function's gtasa-pc-matching C++ and needs no Ghidra. The first Ghidra call starts "
+            "Ghidra and takes about half a minute."),
     )
     for function in TOOL_FUNCTIONS:
         server.tool()(function)

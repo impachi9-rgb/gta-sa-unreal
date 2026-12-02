@@ -11,6 +11,10 @@ Usage:
   python tools/port_coverage.py CPad               every named function of a class or file
   python tools/port_coverage.py --missing CCamera  only the functions nothing cites
   python tools/port_coverage.py --where 0x540390   where the port cites a function
+  python tools/port_coverage.py --units [--missing] [Ped]
+      the same per gtasa-pc-matching source file (src/Game/...; ADR 0181), every function of the
+      game's code with its slot from data/compact-to-us.txt: needs no Ghidra analysis
+A class lists gtasa-pc-matching's names too where gta-reversed has none.
 """
 import bisect
 import json
@@ -73,8 +77,52 @@ def citations(root: Path = ROOT, names=None, ranges=None):
     return names, cited
 
 
+def matching_names():
+    """gtasa-pc-matching's functions (data/compact-to-us.txt, ADR 0181) in citations()' shapes:
+    address -> {"name", "file", "line"} and their slots as (entry, last address) ranges. They
+    cover every function of the game's code, named or not by gta-reversed, and need neither the
+    Ghidra analysis nor a gta-reversed checkout."""
+    import compact_map
+    entries = [e for e in compact_map.load() if e.function]
+    names = {e.us: {"name": e.name, "file": e.unit, "line": 0} for e in entries}
+    return names, sorted((e.us, e.us + e.size - 1) for e in entries)
+
+
+def by_units(only_missing: bool, wanted: str | None) -> int:
+    """Coverage per gtasa-pc-matching source file (src/Game/...), or the functions of one."""
+    names, ranges = matching_names()
+    names, cited = citations(names=names, ranges=ranges)
+    game = {a: e for a, e in names.items() if e["file"].startswith("src/Game/")
+            and not e["name"].startswith(("eh_", "`", "sub_", "nullsub", "dummy_"))}
+    if wanted:
+        rows = sorted((a, e) for a, e in game.items()
+                      if Path(e["file"]).stem.lower() == wanted.lower() or e["name"].lower().startswith(wanted.lower() + "::"))
+        print(f"{wanted}: {sum(1 for a, _ in rows if a in cited)} of {len(rows)} gtasa-pc-matching functions cited")
+        for address, entry in rows:
+            places = cited.get(address)
+            if only_missing and places:
+                continue
+            print(f"0x{address:X}  {entry['name']:<60} {places[0] if places else '-'}")
+        return 0
+    files = {}
+    for address, entry in game.items():
+        total, done = files.get(entry["file"], (0, 0))
+        files[entry["file"]] = (total + 1, done + (address in cited))
+    print(f"{sum(d for _, d in files.values())} of {len(game)} gtasa-pc-matching game functions cited "
+          f"(src/Game, without EH funclets and unnamed ones), {len(files)} source files")
+    for file, (total, done) in sorted(files.items(), key=lambda item: (-item[1][1], item[0])):
+        if done or only_missing:
+            print(f"{done:4d} / {total:4d}  {file}")
+    return 0
+
+
 def main() -> int:
     arguments = sys.argv[1:]
+    if arguments[:1] == ["--units"]:
+        rest = arguments[1:]
+        only_missing = rest[:1] == ["--missing"]
+        rest = rest[1:] if only_missing else rest
+        return by_units(only_missing, rest[0] if rest else None)
     names, cited = citations()
     if arguments[:1] == ["--where"]:
         for place in cited.get(int(arguments[1], 16), []) or ["not cited"]:
@@ -87,6 +135,11 @@ def main() -> int:
         wanted = arguments[0].lower()
         rows = [(a, e) for a, e in sorted(names.items())
                 if e["name"].lower().startswith(wanted + "::") or Path(e["file"]).stem.lower() == wanted]
+        # Functions gta-reversed has no name for, by gtasa-pc-matching's name (ADR 0181).
+        known = {a for a, _ in rows}
+        rows += [(a, e) for a, e in matching_names()[0].items()
+                 if a not in known and a not in names and e["name"].lower().startswith(wanted + "::")]
+        rows.sort(key=lambda row: row[0])
         done = sum(1 for a, _ in rows if a in cited)
         print(f"{arguments[0]}: {done} of {len(rows)} named functions cited")
         for address, entry in rows:

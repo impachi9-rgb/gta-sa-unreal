@@ -24,12 +24,13 @@ worktree):
 
 | Вызов | Что возвращает |
 | --- | --- |
-| `decompile(function)` | C-текст функции по адресу или имени gta-reversed |
+| `matching_source(function)` | Исходник функции или переменной из gtasa-pc-matching по адресу 1.0 US или имени, с комментарием над ней; Ghidra не нужна |
+| `decompile(function)` | C-текст функции по адресу или имени gtasa-pc-matching либо gta-reversed |
 | `disassemble(address, instructions)` | Инструкции с именами вызываемых функций и глобалов |
 | `xrefs_to(address)` | Кто вызывает функцию или читает глобал |
 | `calls_from(function)` | Что вызывает функция, по порядку |
 | `read_data(address, count, kind)` | Константы из образа: `u8…i32`, `f32`, `f64`, `str` |
-| `find_name(text)` | Поиск по именам gta-reversed либо имя функции по адресу |
+| `find_name(text)` | Поиск по именам gtasa-pc-matching (функции и переменные) и gta-reversed либо имя функции по адресу |
 | `find_string(text)` | Строки образа и функции, которые ими пользуются |
 | `port_status(function)` | Где порт уже цитирует функцию и каждую вызываемую ею, а что не цитирует никто |
 
@@ -43,7 +44,13 @@ Ghidra запускается при первом вызове (около по�
 ```
 "%SA_TOOLS_DIR%\exe-mcp-venv\Scripts\python.exe" tools\exe_mcp.py --call decompile 0x540390
 python tools\exe_names.py --find MeleeAttackJustDown
+python tools\matching_source.py 0x540390
 ```
+
+Имена в выводе — сначала gtasa-pc-matching (из закоммиченной `data/compact-to-us.txt`, без
+Ghidra), затем gta-reversed. 500 функций, которые crack перенёс в секцию `.HOODLUM`, Ghidra не
+разбирает ни по адресу входа, ни по телу: для них `matching_source` и `disassemble` по адресу
+тела, который печатает `find_name`.
 
 Пересобрать проект Ghidra (минут десять; нужно только после смены версии Ghidra или если
 понадобились новые имена внутри декомпилированного текста):
@@ -90,7 +97,12 @@ python tools\exe_types.py "%SA_REFS_DIR%\plugin-sdk"
 python tools\port_coverage.py                    сводка по файлам gta-reversed
 python tools\port_coverage.py --missing CCamera  функции класса, которых порт не касался
 python tools\port_coverage.py --where 0x540390   где порт цитирует функцию
+python tools\port_coverage.py --units [--missing] [Ped]   по файлам gtasa-pc-matching, без Ghidra
 ```
+
+`--units` считает все функции кода игры (`src/Game`, без EH-фрагментов и безымянных) с границами
+из `data/compact-to-us.txt`: на 2026-12-03 процитировано 3509 из 15 420 в 362 файлах. Для класса
+без `--units` функции, у которых нет имени в gta-reversed, добавляются по имени gtasa-pc-matching.
 
 «Процитировано» — почти, но не точно «перенесено»: адрес может стоять и в комментарии о том,
 что функция не перенесена. На 2026-11-15 процитировано 1533 из 9235 именованных функций.
@@ -130,7 +142,8 @@ python tools\port_coverage.py --where 0x540390   где порт цитируе�
 
 | Репозиторий | Чем полезен |
 | --- | --- |
-| `_refs\gta-reversed` | Разобранные функции SA с именами и адресами: с них начинается порт, код можно брать и адаптировать (ADR 0174, `docs/sources.md`); результат сверяется с exe оракулом |
+| `_refs\gtasa-pc-matching` | Побайтовая декомпиляция SA 1.0 (GPL-3.0): с неё начинается каждый порт (ADR 0181). Адреса её exe compact совпадают с нашими 1.0 US; имя и файл исходника по адресу — `tools/matching_source.py`, MCP `matching_source`, таблица `data/compact-to-us.txt` (`docs/notes/gtasa-pc-matching.ru.md`) |
+| `_refs\gta-reversed` | Разобранные функции SA с именами и адресами, второй источник после gtasa-pc-matching; код можно брать и адаптировать (ADR 0174, `docs/sources.md`); результат сверяется с exe оракулом |
 | `_refs\plugin-sdk` | Второй источник адресов 1.0 US, раскладки структур и перечисления. Удобен, когда в gta-reversed функция не разобрана |
 | `_refs\RW36` | Исходники RenderWare 3.6: что на самом деле делают функции RW, которые вызывает игра (матрицы, RpHAnim, чтение текстур и клампов, состояния отрисовки) |
 | `<sa-resource-system checkout>` | Конвейер, которым получено содержимое `content`, читаемое портом. Объясняет формат glb и манифестов. Не изменять |

@@ -50,9 +50,12 @@ Where things are:
   game and RenderWare) in the original file layout, with names for functions and data. That makes
   it stronger than gta-reversed: its code is the exe's own logic by construction, not a
   reimplementation, so read it first, and use it as the main source of names, structure and code
-  to adapt. Its base is the 1.0 **compact** executable, not our 1.0 US `gta_sa.exe`: addresses
-  differ, so map an address between them with `tools/compact_map.py` before citing it; the port
-  cites the 1.0 US address, as always.
+  to adapt. Its base is the 1.0 **compact** executable, made from our cracked 1.0 US `gta_sa.exe`
+  with the same section layout, so its addresses are our 1.0 US addresses (500 functions the
+  crack moved keep their entry and have their code in `.HOODLUM`). `tools/matching_source.py
+  <address|name>` prints a function's source; `data/compact-to-us.txt` (`tools/compact_map.py`,
+  docs/notes/gtasa-pc-matching.ru.md) has every name and source file. The port cites the 1.0 US
+  address, as always.
 - Use the other reverse-engineering work directly as well (ADR 0174):
   gta-reversed (https://github.com/gta-reversed/gta-reversed; a local clone is
   `%SA_REFS_DIR%\gta-reversed`), re3/reVC, plugin-sdk, MTA:SA, SilentPatch and the others in
