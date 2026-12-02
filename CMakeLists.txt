@@ -835,6 +835,7 @@ endif()
 # The interface: CFont, CHud, CRadar and the pause menu (CMenuManager) as 2D draw lists.
 target_sources(SaGameCore PRIVATE
     Source/SaGameCore/Private/UiDraw.cpp
+    Source/SaGameCore/Private/UiMips.cpp
     Source/SaGameCore/Private/GxtText.cpp
     Source/SaGameCore/Private/Font.cpp
     Source/SaGameCore/Private/Radar.cpp
@@ -876,6 +877,11 @@ else()
 endif()
 
 # CRadar::DrawBlips and the blips (0x588050, 0x586D60, 0x587000): docs/notes/radar-blips.ru.md.
+# Bug 308: mip maps for the HD radar textures (ADR 0168).
+add_executable(ui_mips_behavior tests/ui_mips_behavior.cpp)
+target_link_libraries(ui_mips_behavior PRIVATE SaGameCore)
+add_test(NAME ui_mips_behavior COMMAND ui_mips_behavior)
+
 add_executable(radar_blips_comparison tests/radar_blips_comparison.cpp)
 target_link_libraries(radar_blips_comparison PRIVATE SaGameCore)
 add_test(NAME radar_blips_behavior COMMAND radar_blips_comparison)

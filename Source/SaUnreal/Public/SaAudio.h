@@ -198,8 +198,10 @@ private:
     {
         uint32 Due{};
         sa::AudioPlayParams Sound;
+        bool bVictimPed{};
     };
     std::vector<FMeleeSound> MeleeSounds;
+    void LogMeleeSound(const sa::AudioPlayParams& Sound, bool bPlaying, bool bVictimPed) const;
     // CJ's CAEPedSpeechAudioEntity and the ped state it reads.
     struct FSpeechSource final : sa::AudioSpeechSource
     {

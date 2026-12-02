@@ -727,6 +727,9 @@ The melee log (`LogSaFight`) writes `Fight: pad command <c> (target button <t>),
 each fire (1) or enter (4) edge, `Fight: task starts, …, pad command <c> …` and `Fight: attack combo
 <s> move <m>, clip <a> of group <g>, <n> ped targets in reach list` for each new attack; scenarios
 `fight-kick` (target button and enter, as the executable's kick command 12) and `fight-air` (no peds).
+With `-SaAudioLog` every melee sound handed to the sound manager is logged as `Audio: melee event
+0x<e> on a ped|an entity, slot <s> sound <n>, volume <v> dB: playing|refused by the sound manager`
+(bug 268: the ground kick is event 0x40, sound 82 of slot 5); scenario `ground-kick`.
 
 The keyboard and mouse reach the game through the executable's action table
 (CControllerConfigManager, docs/notes/controls.ru.md): its default keys and mouse buttons, then the
@@ -1734,6 +1737,8 @@ The vehicles need `tools/ue_car_vertex_material.py`, the other peds `tools/ue_pe
   `weapons/<model>/*icon.png` / `*crosshair.png` and `data/fonts.dat` there are read instead of
   the content's. `-SaNoHd` ignores the folder. Log category `LogSaHd`
   (docs/notes/hd-assets.ru.md).
+- `-SaHdRadarNoMips`: the HD radar blips and tiles without mip maps, sampled bilinearly as before
+  bug 308 (by default they get a mip chain and trilinear filtering, ADR 0168).
 - `-SaOvalHud`: the executable's horizontal stretch for the radar, its blips, the gun crosshair
   and the sniper scope / camera viewfinder (ovals on a wide screen). By default they are round,
   as the user's sa-aspect-ratio-fixes draws them (a deviation, docs/notes/hd-assets.ru.md).

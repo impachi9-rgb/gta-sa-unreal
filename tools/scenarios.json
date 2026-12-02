@@ -277,10 +277,11 @@
       "kind": "logic",
       "nogpu": true,
       "seconds": 50,
-      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488,-1664,180 -SaTestPedDecisionMaker=3 -SaPedFight",
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestPedAt=2488,-1664,180 -SaTestPedDecisionMaker=3 -SaPedFight -SaAudioLog",
       "expect": [
         "Fight: hit ped -1000, weapon 0, combo \\d+ move \\d+, damage [0-9.]+, health [0-9.]+ -> 0.0, death",
-        "Fight: hit sound 0x40 on ped -?\\d+, [12] sounds"
+        "Fight: hit sound 0x40 on ped -?\\d+, [12] sounds",
+        "Audio: melee event 0x40 on a ped, slot 5 sound 82, volume -?[0-9.]+ dB: playing"
       ],
       "covers": [
         "Source/*Fight*",
