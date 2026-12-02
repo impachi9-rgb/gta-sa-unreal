@@ -318,7 +318,8 @@ For each line the plugin moves the hidden player to the camera, loads the scene 
 camera, holds the clock and the weather, switches off peds, traffic and the HUD, waits, and writes
 `frame-capture\<name>.bmp`. `wait N` is the number of game frames to wait per shot: use `wait 6000`
 or more. With the frame limiter off the game runs hundreds of frames a second, and a short wait
-captures a black screen. Flags after the weather (all in the comment at the top of
+captures a black screen (the plugin's own default is 150 frames; `capture_original.ps1` adds
+`wait 6000` to a shot list that has no `wait` line). Flags after the weather (all in the comment at the top of
 `tools/frame-capture/FrameCapture.cpp` and in `docs/notes/frame-capture.ru.md`):
 
 - `hud` keeps the HUD; `noload` lets the world stream in as after a teleport, instead of loading
@@ -341,6 +342,13 @@ human's `Documents\GTA San Andreas User Files\gta_sa.set`; writes `frame_capture
 game; waits until `FrameCapture.log` says `Done:` (at most `-TimeoutSeconds`, 600); converts each
 frame to PNG at `-Width` (1280) in `-Out`; stops the game; restores `CheatMenu.asi`; checks that
 the user's `gta_sa.set` is unchanged and restores it if it is not.
+
+Resolution: `-Resolution native` (the default) starts the game in the desktop's own video mode,
+`-Resolution 2560x1440` in that one. The plugin selects the mode when the game starts, whatever
+the copy's `userfiles\gta_sa.set` holds (the game then saves it there), and logs `Resolution WxH:
+video mode N`. A game that is already running keeps its mode. `-Width` only sets the width of the
+PNGs in `-Out`: it downscales them (1280 by default; `-Width 0` keeps the full size). The BMPs in
+`<copy>\frame-capture\` always have the game's full resolution.
 
 It prints the plugin's log lines and `frame <path>` or `missing <name>` for each shot. A `missing`
 shot, or no `Done:` before the timeout, means the plugin did not get there: read
@@ -371,8 +379,8 @@ tools/frame_pairs.py` then puts each original frame beside the port's frame of t
   each pair the mean absolute difference (0–255), the largest one, and the share of pixels that
   differ by more than the threshold. Frames must have the same size: take the port at 1280x720
   (scenarios, `port_ab_frames.ps1`; `capture_view.ps1` is 1920x1080) and the original with
-  `-Width 1280` (or 1920), with the original's resolution set to the same aspect ratio in its own
-  menu, or resize first.
+  `-Width 1280` (or 1920), with the original at the same aspect ratio (`-Resolution`), or resize
+  first.
   Off-screen port frames are not bit-stable (anti-aliasing, streaming), so first diff **two runs
   of the same port binary** at the same shot: that is the noise floor. A change is real only well
   above it.
