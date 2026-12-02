@@ -684,9 +684,9 @@ plants.ru.md); `-SaNoWeatherFx` and `-SaNoPlants` switch them off, `-SaWeatherFx
 <n> particles` and `Plants: <n> triangles, <n> plants near …`. The grain and heat haze need `M_GtaWeatherPost`
 (`tools/ue_weather_materials.py`). The last `-SaWeather=N` on the command line counts (a scenario's overrides
 the common one). Scenarios `weather-rain`, `weather-fog-sf`, `weather-sandstorm`, `weather-heat-haze`, `plants-grass`.
-The grass is drawn further than in the executable by default (a deviation, docs/notes/plants.ru.md: full to
-100 m, gone at 120 m, triangles within 140 m, a pool of 1024, each new triangle fading in over 16 frames, fewer
-plants beyond 60 m, each fading by its own distance); `-SaPlantsExe` restores the executable's 60/80/100 m and 256
+The grass is drawn further than in the executable by default (a deviation, docs/notes/plants.ru.md, the
+graphics option `grass` "Far": full to 150 m, gone at 170 m, triangles within 190 m, a pool of 2048, each new
+triangle fading in over 16 frames, fewer plants beyond 60 m, each fading by its own distance; ADR 0026, 0168); `-SaPlantsExe` restores the executable's 60/80/100 m and 256
 triangles drawn at once, `-SaPlantsFar=<m>`, `-SaPlantsPool=<n>` and `-SaPlantsThin=<m>` change the distance
 (triangles within it + 40 m), the pool and where the thinning starts (0: none). `-SaPlantsPopLog` logs every
 300 steps `Plants pop: <n> triangles appeared (mean <d> m away, <n> inside the full-alpha distance), <n> at half their alpha or more (<n> in view); pool most
@@ -694,8 +694,11 @@ triangles drawn at once, `-SaPlantsFar=<m>`, `-SaPlantsPool=<n>` and `-SaPlantsT
 With it, `Plants seen: <n> plants in view a step (alpha-weighted), mean <d> m, 90 % within <d> m, 99 % within <d> m;
 per 10 m ring: ...` measures how far the drawn grass is seen: the plants of every bucket inside the drawn camera's
 frustum, each weighted by its alpha (bug 195). The plants of triangles outside the view are not generated
-(`CPlantMgr::Render`'s `IsSphereVisible`): the drawn camera's frustum widened by `-SaPlantsCullMargin=<deg>` (15) a
-side; `-SaPlantsNoCull` draws every triangle near the camera, as before.
+(`CPlantMgr::Render`'s `IsSphereVisible`): the drawn camera's frustum widened by `-SaPlantsCullMargin=<deg>` (25) a
+side; `-SaPlantsNoCull` draws every triangle near the camera, as before. The plants are built and uploaded once per
+30 FPS frame, as the executable draws them (ADR 0169); `-SaPlantsEveryStep` builds them at every simulation step.
+`USaImmediateMeshComponent` (the grass, the weather mesh) writes a section that fits its GPU buffers into them in
+place; `-SaImmediateMeshRecreate` makes new buffers of the exact size at every update, as before.
 The plant buckets share one bounds box and draw in a fixed order (bug 312); `-SaPlantsSortByDistance` sorts each by
 its own box as before, and `-SaPlantsOrderLog` logs every 300 frames how often the buckets' sort order changed.
 `tools\port_ab_frames.ps1 -Burst N [-Region x0,y0,x1,y1]` takes bursts of both sides and measures their flicker.
@@ -866,7 +869,8 @@ packaging is slower while packaging processes finish; compare alternating runs.
 
 `-SaProfileSystems[=grass,haze,...]` measures the frame's cost per system (bug 154): exclusive game thread time of
 streaming, HLOD, grass, haze, weather, stencil and ped shadows, coronas, peds, traffic, water, sky, scripts and audio
-(the audio entities, `CAudioEngine::Service` and the mix hand-over on the game thread; bug 275),
+(the audio entities, `CAudioEngine::Service` and the mix hand-over on the game thread; bug 275), and `hud` (the
+interface's canvas items: built every frame, not submitted while hidden; ADR 0170),
 and, after `-SaProfileSystemsWarmup=` seconds (8), windows of `-SaProfileSystemsWindow=` seconds (1.5) that hide
 one drawable system in turn between windows with everything drawn; the drop of the frame, render thread and GPU
 medians against the neighbouring windows is that system's whole cost. Only drawing is hidden; the simulation runs
@@ -1949,4 +1953,9 @@ camera heading) and the centre of every radar blip sprite. `python tools/hud_mot
 markers|radar <log> [--skip N] [--frames 60] [--sprite S] [--print]` fits a smooth curve through
 60 frames and prints the jitter (RMS and largest residual) and the frames that repeat the one
 before. Scenario `intro-marker-radar-log`.
+
+The interface's draw cost (ADR 0170): the HUD, radar, text and menus are drawn as runs of triangles with one
+texture each, one canvas item (one batch, one draw call) per run. CSV counters `HudBatches` and `HudTriangles`;
+`-SaHudBatchLog` logs every 600 frames `HUD batches: <n> canvas batches (draw calls) a frame, <n> textures among
+them, <n> triangles; most <n> batches in a frame`.
 

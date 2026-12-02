@@ -242,7 +242,7 @@ void AddBuiltinSettings(Registry& registry) {
     {
         Setting s = Make("grass", "Grass distance", Category::ViewDistance,
                          {{"Far", "", ""}, {"Original", "", "-SaPlantsExe"}},
-                         "Grass and plants reach farther and thin out without a hard edge.");
+                         "Grass and plants reach 150 m instead of the executable's 60 m and thin out without a hard edge.");
         s.original = 1;
         s.presets = {1, 0, 0, 0};
         s.applies = Applies::Restart;

@@ -441,7 +441,7 @@ struct FWeatherFxState
     int32 PlantPoolMost{};
     // The grass seen (-SaPlantsPopLog, bug 195): the drawn plants inside the drawn camera's own
     // frustum, by 10 m ring of distance, each weighted by its alpha / 255, summed over the steps.
-    static constexpr int32 PlantRings = 16;
+    static constexpr int32 PlantRings = 20;
     double PlantsSeenRing[PlantRings]{};
     double PlantsSeen{}, PlantsSeenDistance{};
     int64 PlantsSeenSteps{};
@@ -450,7 +450,9 @@ struct FWeatherFxState
     // before the next step (deviation: the executable's frustum is the frame's own).
     // -SaPlantsNoCull draws every triangle near the camera, as before.
     bool bPlantsCull{true};
-    float PlantCullMargin{15.0f};
+    float PlantCullMargin{25.0f};
+    // -SaPlantsEveryStep: the plants built at every step, not once per 30 FPS frame (ADR 0169).
+    bool bPlantsEveryStep{};
     FString ContentRoot;
     TSet<FString> Logged;
 
@@ -638,9 +640,11 @@ void Init(FWeatherFxState& S, const sa::SurfaceInfos& Surfaces, sa::CollisionWor
             const bool bExe = FParse::Param(SaCommandLine(), TEXT("SaPlantsExe"));
             if (!bExe)
             {
-                Options.farDist = 100.0f;
-                Options.poolDistance = 140.0f;
-                Options.poolSize = 1024;
+                // "Far" of the grass option (ADR 0026, 0168): full to 150 m, gone at 170 m, triangles
+                // within 190 m, and a pool big enough for them; thinned from 60 m as before.
+                Options.farDist = 150.0f;
+                Options.poolDistance = 190.0f;
+                Options.poolSize = 2048;
                 Options.fadeIn = true;
                 Options.thinFrom = 60.0f;
             }
@@ -661,6 +665,10 @@ void Init(FWeatherFxState& S, const sa::SurfaceInfos& Surfaces, sa::CollisionWor
             S.bPlantsCull = !FParse::Param(SaCommandLine(), TEXT("SaPlantsNoCull"));
             FParse::Value(SaCommandLine(), TEXT("SaPlantsCullMargin="), S.PlantCullMargin);
             S.PlantCullMargin = FMath::Clamp(S.PlantCullMargin, 0.0f, 60.0f);
+            S.bPlantsEveryStep = FParse::Param(SaCommandLine(), TEXT("SaPlantsEveryStep"));
+            UE_LOG(LogSaWeatherFx, Display, TEXT("Plants: built %s."), S.bPlantsEveryStep
+                ? TEXT("at every step (-SaPlantsEveryStep)")
+                : TEXT("once per 30 FPS frame, as Game::RenderScene draws them (deviation from building at every step: -SaPlantsEveryStep)"));
             UE_LOG(LogSaWeatherFx, Display, TEXT("Plants: %s."), S.bPlantsCull
                 ? *FString::Printf(TEXT("triangles outside the view not drawn (IsSphereVisible, %.0f degrees of margin a side; -SaPlantsNoCull draws all)"), S.PlantCullMargin)
                 : TEXT("every triangle near the camera drawn (-SaPlantsNoCull)"));
@@ -858,191 +866,198 @@ void ASaBootstrapGameMode::StepWeatherFx()
             S.Plants.StepAppear();
         }
         S.Plants.Update(Camera, S.PlantWorld, S.Surfaces, Timer.State().timeInMilliseconds, W.wind, CurrArea, Random);
-        sa::plants::RenderInputs In;
-        In.fxQuality = MenuSettings.fxQuality;
-        In.dnBalance = DNBalance;
-        // CPlantMgr::Render asks TheCamera.IsSphereVisible(centre, radius) of every triangle: the
-        // drawn camera's frustum (the one on screen), widened by a margin for the frames drawn
-        // with these plants before the next step while the camera turns in real time.
-        const APlayerController* ViewPlayer = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
-        const float ViewFov = ViewPlayer && ViewPlayer->PlayerCameraManager ? ViewPlayer->PlayerCameraManager->GetFOVAngle() : 70.0f;
-        const sa::Vector3 ViewForward = DrawnCameraSet ? DrawnCameraForward : Forward;
-        const sa::Vector3 ViewUp = DrawnCameraSet ? DrawnCameraUp : Up;
-        const sa::Vector3 ViewRight{ViewForward.y * ViewUp.z - ViewForward.z * ViewUp.y,
-            ViewForward.z * ViewUp.x - ViewForward.x * ViewUp.z, ViewForward.x * ViewUp.y - ViewForward.y * ViewUp.x};
-        const sa::Vector3 ViewPosition = DrawnCameraSet ? GtaCamera(nullptr) : Camera;
-        const int32 ViewW = FMath::Max(1, FMath::FloorToInt(Viewport.X)), ViewH = FMath::Max(1, FMath::FloorToInt(Viewport.Y));
-        const sa::CameraFrustum CullFrustum = sa::CameraFrustum::Make(ViewPosition, ViewRight, ViewForward, ViewUp,
-            FMath::Min(ViewFov + 2.0f * S.PlantCullMargin, 170.0f), ViewW, ViewH, 0.0f, 100000.0f);
-        if (S.bPlantsCull)
+        // Fewer rebuilds (bug 195, ADR 0169): CPlantMgr::Render runs once a frame of the executable
+        // (Game::RenderScene at 30 FPS), the step at SimHz (60 by default). The plants are built and
+        // uploaded once a 30 FPS frame (StepRate::Tick), not at every step: the wind bend and the fades
+        // advance as often as the executable draws them. -SaPlantsEveryStep builds them every step.
+        if (S.bPlantsEveryStep || Rate.Tick())
         {
-            In.sphereVisible = [&CullFrustum](const sa::Vector3& Centre, float Radius) { return CullFrustum.IsSphereVisible(Centre, Radius); };
-        }
-        std::vector<sa::plants::TriPlant> Tris;
-        S.Plants.TriPlants(In, Tris);
-        if (S.PlantBuckets.IsEmpty())
-        {
-            S.PlantBuckets.SetNum(1);
-            S.PlantFarBuckets = 0;
-        }
-        // CPlantMgr::Render's batches over the triangles (RenderTris: the same plants and the same
-        // generator state); each patch's plants go to its bucket, or nowhere while a far bucket
-        // that is not regenerated this step still holds it.
-        const int32 FarBuckets = S.PlantFarBuckets;
-        const int32 Turn = FarBuckets > 0 ? 1 + static_cast<int32>(S.PlantFarTurn++ % static_cast<uint32>(FarBuckets)) : 0;
-        const float NearSq = S.PlantNearDist * S.PlantNearDist;
-        std::vector<sa::plants::PlantInstance> NearList, TurnList;
-        TSet<uint64> TurnKeys;
-        const auto PatchKey = [](const sa::plants::TriPlant& T) {
-            return (static_cast<uint64>(static_cast<uint16>(T.locTri)) << 48) ^
-                (static_cast<uint64>(GetTypeHash(T.center.x) ^ GetTypeHash(T.center.y) * 31u) << 16) ^
-                (static_cast<uint64>(T.modelId) << 8) ^ static_cast<uint64>(T.uvOffset);
-        };
-        S.Plants.RenderTris(In, Tris, S.RenderRandom, [&](std::size_t K) -> std::vector<sa::plants::PlantInstance>* {
-            const sa::plants::TriPlant& T = Tris[K];
-            if (FarBuckets <= 0 || T.locTri < 0)
+            sa::plants::RenderInputs In;
+            In.fxQuality = MenuSettings.fxQuality;
+            In.dnBalance = DNBalance;
+            // CPlantMgr::Render asks TheCamera.IsSphereVisible(centre, radius) of every triangle: the
+            // drawn camera's frustum (the one on screen), widened by a margin for the frames drawn
+            // with these plants before the next step while the camera turns in real time.
+            const APlayerController* ViewPlayer = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+            const float ViewFov = ViewPlayer && ViewPlayer->PlayerCameraManager ? ViewPlayer->PlayerCameraManager->GetFOVAngle() : 70.0f;
+            const sa::Vector3 ViewForward = DrawnCameraSet ? DrawnCameraForward : Forward;
+            const sa::Vector3 ViewUp = DrawnCameraSet ? DrawnCameraUp : Up;
+            const sa::Vector3 ViewRight{ViewForward.y * ViewUp.z - ViewForward.z * ViewUp.y,
+                ViewForward.z * ViewUp.x - ViewForward.x * ViewUp.z, ViewForward.x * ViewUp.y - ViewForward.y * ViewUp.x};
+            const sa::Vector3 ViewPosition = DrawnCameraSet ? GtaCamera(nullptr) : Camera;
+            const int32 ViewW = FMath::Max(1, FMath::FloorToInt(Viewport.X)), ViewH = FMath::Max(1, FMath::FloorToInt(Viewport.Y));
+            const sa::CameraFrustum CullFrustum = sa::CameraFrustum::Make(ViewPosition, ViewRight, ViewForward, ViewUp,
+                FMath::Min(ViewFov + 2.0f * S.PlantCullMargin, 170.0f), ViewW, ViewH, 0.0f, 100000.0f);
+            if (S.bPlantsCull)
             {
-                return &NearList;
+                In.sphereVisible = [&CullFrustum](const sa::Vector3& Centre, float Radius) { return CullFrustum.IsSphereVisible(Centre, Radius); };
             }
-            const int32 Bucket = 1 + T.locTri % FarBuckets;
-            const uint64 Key = PatchKey(T);
-            if (Bucket == Turn)
+            std::vector<sa::plants::TriPlant> Tris;
+            S.Plants.TriPlants(In, Tris);
+            if (S.PlantBuckets.IsEmpty())
             {
-                const float Dx = T.center.x - Camera.x, Dy = T.center.y - Camera.y, Dz = T.center.z - Camera.z;
-                // A triangle fading in changes its alpha every 30 FPS frame: it stays near.
-                if (Dx * Dx + Dy * Dy + Dz * Dz >= NearSq && T.alpha == T.baseAlpha)
+                S.PlantBuckets.SetNum(1);
+                S.PlantFarBuckets = 0;
+            }
+            // CPlantMgr::Render's batches over the triangles (RenderTris: the same plants and the same
+            // generator state); each patch's plants go to its bucket, or nowhere while a far bucket
+            // that is not regenerated this step still holds it.
+            const int32 FarBuckets = S.PlantFarBuckets;
+            const int32 Turn = FarBuckets > 0 ? 1 + static_cast<int32>(S.PlantFarTurn++ % static_cast<uint32>(FarBuckets)) : 0;
+            const float NearSq = S.PlantNearDist * S.PlantNearDist;
+            std::vector<sa::plants::PlantInstance> NearList, TurnList;
+            TSet<uint64> TurnKeys;
+            const auto PatchKey = [](const sa::plants::TriPlant& T) {
+                return (static_cast<uint64>(static_cast<uint16>(T.locTri)) << 48) ^
+                    (static_cast<uint64>(GetTypeHash(T.center.x) ^ GetTypeHash(T.center.y) * 31u) << 16) ^
+                    (static_cast<uint64>(T.modelId) << 8) ^ static_cast<uint64>(T.uvOffset);
+            };
+            S.Plants.RenderTris(In, Tris, S.RenderRandom, [&](std::size_t K) -> std::vector<sa::plants::PlantInstance>* {
+                const sa::plants::TriPlant& T = Tris[K];
+                if (FarBuckets <= 0 || T.locTri < 0)
                 {
-                    TurnKeys.Add(Key);
-                    return &TurnList;
+                    return &NearList;
                 }
-                return &NearList;
-            }
-            return S.PlantBuckets[Bucket].Keys.Contains(Key) ? nullptr : &NearList;
-        });
-        const auto Store = [](FWeatherFxState::FPlantBucket& B, std::vector<sa::plants::PlantInstance>&& List) {
-            uint32 Hash = static_cast<uint32>(List.size());
-            for (const sa::plants::PlantInstance& P : List)
-            {
-                Hash = HashCombineFast(Hash, GetTypeHash(P.position.x) ^ GetTypeHash(P.position.y) * 31u);
-                Hash = HashCombineFast(Hash, GetTypeHash(P.bend) ^ (static_cast<uint32>(P.alpha) << 8) ^ P.red);
-            }
-            if (Hash != B.Hash || List.size() != B.List.size())
-            {
-                B.Hash = Hash;
-                B.List = std::move(List);
-                B.bDirty = true;
-            }
-        };
-        Store(S.PlantBuckets[0], std::move(NearList));
-        S.bPlantsDirty |= S.PlantBuckets[0].bDirty;
-        if (Turn > 0)
-        {
-            S.PlantBuckets[Turn].Keys = MoveTemp(TurnKeys);
-            Store(S.PlantBuckets[Turn], std::move(TurnList));
-        }
-        S.PlantsTotal = 0;
-        for (const FWeatherFxState::FPlantBucket& B : S.PlantBuckets)
-        {
-            S.PlantsTotal += static_cast<int32>(B.List.size());
-        }
-        CSV_CUSTOM_STAT(SaUnreal, PlantsNear, static_cast<int32>(S.PlantBuckets[0].List.size()), ECsvCustomStatOp::Set);
-        if (S.bPopLog)
-        {
-            // A triangle's plants appear at the alpha it is first drawn with: low when it comes in
-            // through the distance fade (or the fade-in), half its plants.dat alpha or more when it
-            // pops in. In view: within
-            // 45 degrees of the camera's forward direction.
-            // Every triangle near the camera, as without the view test, so that the counts do not
-            // depend on where the camera looks.
-            std::vector<sa::plants::TriPlant> AllTris;
-            if (In.sphereVisible)
-            {
-                sa::plants::RenderInputs All = In;
-                All.sphereVisible = nullptr;
-                S.Plants.TriPlants(All, AllTris);
-            }
-            TMap<uint64, int32> Shown;
-            for (const sa::plants::TriPlant& T : In.sphereVisible ? AllTris : Tris)
-            {
-                const int32 A = sa::plants::TriPlantAlpha(T, In.fxQuality, Camera, S.Plants.farDist);
-                if (A <= 0)
+                const int32 Bucket = 1 + T.locTri % FarBuckets;
+                const uint64 Key = PatchKey(T);
+                if (Bucket == Turn)
                 {
-                    continue;
+                    const float Dx = T.center.x - Camera.x, Dy = T.center.y - Camera.y, Dz = T.center.z - Camera.z;
+                    // A triangle fading in changes its alpha every 30 FPS frame: it stays near.
+                    if (Dx * Dx + Dy * Dy + Dz * Dz >= NearSq && T.alpha == T.baseAlpha)
+                    {
+                        TurnKeys.Add(Key);
+                        return &TurnList;
+                    }
+                    return &NearList;
                 }
-                const uint64 Key = (static_cast<uint64>(GetTypeHash(T.center.x) ^ GetTypeHash(T.center.y) * 31u) << 32) |
-                    (static_cast<uint64>(GetTypeHash(T.center.z)) ^ (static_cast<uint64>(T.modelId) << 16) ^ T.uvOffset);
-                Shown.Add(Key, A);
-                if (S.PlantsShown.Contains(Key))
+                return S.PlantBuckets[Bucket].Keys.Contains(Key) ? nullptr : &NearList;
+            });
+            const auto Store = [](FWeatherFxState::FPlantBucket& B, std::vector<sa::plants::PlantInstance>&& List) {
+                uint32 Hash = static_cast<uint32>(List.size());
+                for (const sa::plants::PlantInstance& P : List)
                 {
-                    continue;
+                    Hash = HashCombineFast(Hash, GetTypeHash(P.position.x) ^ GetTypeHash(P.position.y) * 31u);
+                    Hash = HashCombineFast(Hash, GetTypeHash(P.bend) ^ (static_cast<uint32>(P.alpha) << 8) ^ P.red);
                 }
-                const float Dx = T.center.x - Camera.x, Dy = T.center.y - Camera.y, Dz = T.center.z - Camera.z;
-                const float Distance = std::sqrt(Dx * Dx + Dy * Dy + Dz * Dz);
-                const bool InView = Distance > 0.f && (Dx * Forward.x + Dy * Forward.y + Dz * Forward.z) / Distance > 0.7071f;
-                ++S.PlantsAppeared;
-                S.PlantsAppearDistance += Distance;
-                S.PlantsAppearedNear += Distance < S.Plants.farDist ? 1 : 0;
-                // Popped: first drawn at half its plants.dat alpha or more.
-                if (A * 2 >= T.baseAlpha)
+                if (Hash != B.Hash || List.size() != B.List.size())
                 {
-                    ++S.PlantsPopped;
-                    S.PlantsPoppedInView += InView ? 1 : 0;
+                    B.Hash = Hash;
+                    B.List = std::move(List);
+                    B.bDirty = true;
                 }
+            };
+            Store(S.PlantBuckets[0], std::move(NearList));
+            S.bPlantsDirty |= S.PlantBuckets[0].bDirty;
+            if (Turn > 0)
+            {
+                S.PlantBuckets[Turn].Keys = MoveTemp(TurnKeys);
+                Store(S.PlantBuckets[Turn], std::move(TurnList));
             }
-            S.PlantsShown = MoveTemp(Shown);
-            // What is seen: the plants of every bucket (what the meshes hold now) inside the drawn
-            // camera's own frustum, alpha-weighted by 10 m ring from the camera.
-            const sa::CameraFrustum SeenFrustum = sa::CameraFrustum::Make(ViewPosition, ViewRight, ViewForward, ViewUp,
-                ViewFov, ViewW, ViewH, 0.0f, 100000.0f);
+            S.PlantsTotal = 0;
             for (const FWeatherFxState::FPlantBucket& B : S.PlantBuckets)
             {
-                for (const sa::plants::PlantInstance& P : B.List)
+                S.PlantsTotal += static_cast<int32>(B.List.size());
+            }
+            CSV_CUSTOM_STAT(SaUnreal, PlantsNear, static_cast<int32>(S.PlantBuckets[0].List.size()), ECsvCustomStatOp::Set);
+            if (S.bPopLog)
+            {
+                // A triangle's plants appear at the alpha it is first drawn with: low when it comes in
+                // through the distance fade (or the fade-in), half its plants.dat alpha or more when it
+                // pops in. In view: within
+                // 45 degrees of the camera's forward direction.
+                // Every triangle near the camera, as without the view test, so that the counts do not
+                // depend on where the camera looks.
+                std::vector<sa::plants::TriPlant> AllTris;
+                if (In.sphereVisible)
                 {
-                    if (!SeenFrustum.IsSphereVisible(P.position, 0.5f))
+                    sa::plants::RenderInputs All = In;
+                    All.sphereVisible = nullptr;
+                    S.Plants.TriPlants(All, AllTris);
+                }
+                TMap<uint64, int32> Shown;
+                for (const sa::plants::TriPlant& T : In.sphereVisible ? AllTris : Tris)
+                {
+                    const int32 A = sa::plants::TriPlantAlpha(T, In.fxQuality, Camera, S.Plants.farDist);
+                    if (A <= 0)
                     {
                         continue;
                     }
-                    const float Dx = P.position.x - ViewPosition.x, Dy = P.position.y - ViewPosition.y, Dz = P.position.z - ViewPosition.z;
+                    const uint64 Key = (static_cast<uint64>(GetTypeHash(T.center.x) ^ GetTypeHash(T.center.y) * 31u) << 32) |
+                        (static_cast<uint64>(GetTypeHash(T.center.z)) ^ (static_cast<uint64>(T.modelId) << 16) ^ T.uvOffset);
+                    Shown.Add(Key, A);
+                    if (S.PlantsShown.Contains(Key))
+                    {
+                        continue;
+                    }
+                    const float Dx = T.center.x - Camera.x, Dy = T.center.y - Camera.y, Dz = T.center.z - Camera.z;
                     const float Distance = std::sqrt(Dx * Dx + Dy * Dy + Dz * Dz);
-                    const double Weight = P.alpha / 255.0;
-                    S.PlantsSeenRing[FMath::Clamp(static_cast<int32>(Distance / 10.0f), 0, FWeatherFxState::PlantRings - 1)] += Weight;
-                    S.PlantsSeen += Weight;
-                    S.PlantsSeenDistance += Weight * Distance;
+                    const bool InView = Distance > 0.f && (Dx * Forward.x + Dy * Forward.y + Dz * Forward.z) / Distance > 0.7071f;
+                    ++S.PlantsAppeared;
+                    S.PlantsAppearDistance += Distance;
+                    S.PlantsAppearedNear += Distance < S.Plants.farDist ? 1 : 0;
+                    // Popped: first drawn at half its plants.dat alpha or more.
+                    if (A * 2 >= T.baseAlpha)
+                    {
+                        ++S.PlantsPopped;
+                        S.PlantsPoppedInView += InView ? 1 : 0;
+                    }
                 }
-            }
-            ++S.PlantsSeenSteps;
-            ++S.PlantSteps;
-            S.PlantStepsPoolFull += S.Plants.unusedLocTri < 0 ? 1 : 0;
-            S.PlantPoolMost = FMath::Max(S.PlantPoolMost, S.Plants.UsedLocTris());
-            if (S.PlantSteps % 300 == 0)
-            {
-                UE_LOG(LogSaWeatherFx, Display,
-                    TEXT("Plants pop: %lld triangles appeared (mean %.1f m away, %lld inside the full-alpha distance), %lld at half their alpha or more (%lld in view); pool most %d of %d, full in %lld of %lld steps."),
-                    S.PlantsAppeared, S.PlantsAppeared ? S.PlantsAppearDistance / S.PlantsAppeared : 0.0, S.PlantsAppearedNear, S.PlantsPopped,
-                    S.PlantsPoppedInView, S.PlantPoolMost, S.Plants.Options().poolSize, S.PlantStepsPoolFull, S.PlantSteps);
-                // The seen grass per step: the mean alpha-weighted plants in view, their mean
-                // distance, the distance within which 90 % and 99 % of them stand, and per ring.
-                FString Rings;
-                double Within = 0.0, D90 = 0.0, D99 = 0.0;
-                for (int32 R = 0; R < FWeatherFxState::PlantRings; ++R)
+                S.PlantsShown = MoveTemp(Shown);
+                // What is seen: the plants of every bucket (what the meshes hold now) inside the drawn
+                // camera's own frustum, alpha-weighted by 10 m ring from the camera.
+                const sa::CameraFrustum SeenFrustum = sa::CameraFrustum::Make(ViewPosition, ViewRight, ViewForward, ViewUp,
+                    ViewFov, ViewW, ViewH, 0.0f, 100000.0f);
+                for (const FWeatherFxState::FPlantBucket& B : S.PlantBuckets)
                 {
-                    const double Ring = S.PlantsSeenRing[R] / FMath::Max<int64>(1, S.PlantsSeenSteps);
-                    Rings += FString::Printf(TEXT("%s%.0f"), R ? TEXT(" ") : TEXT(""), Ring);
-                    const double Before = Within;
-                    Within += S.PlantsSeenRing[R];
-                    const auto Cross = [&](double Fraction, double& Out) {
-                        if (Out == 0.0 && S.PlantsSeen > 0.0 && Within >= Fraction * S.PlantsSeen)
+                    for (const sa::plants::PlantInstance& P : B.List)
+                    {
+                        if (!SeenFrustum.IsSphereVisible(P.position, 0.5f))
                         {
-                            Out = 10.0 * (R + (Fraction * S.PlantsSeen - Before) / FMath::Max(1e-9, S.PlantsSeenRing[R]));
+                            continue;
                         }
-                    };
-                    Cross(0.9, D90);
-                    Cross(0.99, D99);
+                        const float Dx = P.position.x - ViewPosition.x, Dy = P.position.y - ViewPosition.y, Dz = P.position.z - ViewPosition.z;
+                        const float Distance = std::sqrt(Dx * Dx + Dy * Dy + Dz * Dz);
+                        const double Weight = P.alpha / 255.0;
+                        S.PlantsSeenRing[FMath::Clamp(static_cast<int32>(Distance / 10.0f), 0, FWeatherFxState::PlantRings - 1)] += Weight;
+                        S.PlantsSeen += Weight;
+                        S.PlantsSeenDistance += Weight * Distance;
+                    }
                 }
-                UE_LOG(LogSaWeatherFx, Display,
-                    TEXT("Plants seen: %.0f plants in view a step (alpha-weighted), mean %.1f m, 90 %% within %.1f m, 99 %% within %.1f m; per 10 m ring: %s."),
-                    S.PlantsSeen / FMath::Max<int64>(1, S.PlantsSeenSteps), S.PlantsSeen > 0.0 ? S.PlantsSeenDistance / S.PlantsSeen : 0.0,
-                    D90, D99, *Rings);
+                ++S.PlantsSeenSteps;
+                ++S.PlantSteps;
+                S.PlantStepsPoolFull += S.Plants.unusedLocTri < 0 ? 1 : 0;
+                S.PlantPoolMost = FMath::Max(S.PlantPoolMost, S.Plants.UsedLocTris());
+                if (S.PlantSteps % 300 == 0)
+                {
+                    UE_LOG(LogSaWeatherFx, Display,
+                        TEXT("Plants pop: %lld triangles appeared (mean %.1f m away, %lld inside the full-alpha distance), %lld at half their alpha or more (%lld in view); pool most %d of %d, full in %lld of %lld steps."),
+                        S.PlantsAppeared, S.PlantsAppeared ? S.PlantsAppearDistance / S.PlantsAppeared : 0.0, S.PlantsAppearedNear, S.PlantsPopped,
+                        S.PlantsPoppedInView, S.PlantPoolMost, S.Plants.Options().poolSize, S.PlantStepsPoolFull, S.PlantSteps);
+                    // The seen grass per step: the mean alpha-weighted plants in view, their mean
+                    // distance, the distance within which 90 % and 99 % of them stand, and per ring.
+                    FString Rings;
+                    double Within = 0.0, D90 = 0.0, D99 = 0.0;
+                    for (int32 R = 0; R < FWeatherFxState::PlantRings; ++R)
+                    {
+                        const double Ring = S.PlantsSeenRing[R] / FMath::Max<int64>(1, S.PlantsSeenSteps);
+                        Rings += FString::Printf(TEXT("%s%.0f"), R ? TEXT(" ") : TEXT(""), Ring);
+                        const double Before = Within;
+                        Within += S.PlantsSeenRing[R];
+                        const auto Cross = [&](double Fraction, double& Out) {
+                            if (Out == 0.0 && S.PlantsSeen > 0.0 && Within >= Fraction * S.PlantsSeen)
+                            {
+                                Out = 10.0 * (R + (Fraction * S.PlantsSeen - Before) / FMath::Max(1e-9, S.PlantsSeenRing[R]));
+                            }
+                        };
+                        Cross(0.9, D90);
+                        Cross(0.99, D99);
+                    }
+                    UE_LOG(LogSaWeatherFx, Display,
+                        TEXT("Plants seen: %.0f plants in view a step (alpha-weighted), mean %.1f m, 90 %% within %.1f m, 99 %% within %.1f m; per 10 m ring: %s."),
+                        S.PlantsSeen / FMath::Max<int64>(1, S.PlantsSeenSteps), S.PlantsSeen > 0.0 ? S.PlantsSeenDistance / S.PlantsSeen : 0.0,
+                        D90, D99, *Rings);
+                }
             }
         }
         if (S.bLog)

@@ -4,6 +4,8 @@
 #include "SaHdOverrides.h"
 #include "SaControls.h"
 #include "SaGraphicsSettings.h"
+#include "SaProfile.h"
+#include "SaProfileSystems.h"
 #include "PauseMapZones.h"
 #include "UiMips.h"
 
@@ -778,6 +780,7 @@ void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
     {
         Font.Initialise(Screen);
         HudInitialised = true;
+        bHudBatchLog = SaRunParam(TEXT("SaHudBatchLog"));
     }
     Font.SetScreen(Screen);
     // Deviation by default (the user's decision, bug 126): SilentPatch's text background padding
@@ -1078,10 +1081,15 @@ void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
         BigHud.resetZoneNameRequested = false;
     }
 
-    // One canvas item per run of fans with the same texture, in draw order.
+    // One canvas item per run of fans with the same texture, in draw order: FCanvas makes each a
+    // batch of its own (a draw call in an RDG pass of its own). ADR 0170 counts them (HudBatches,
+    // HudTriangles, -SaHudBatchLog; -SaProfileSystems=hud skips the submission in its windows).
     FCanvas* Target = Canvas->Canvas;
     TArray<FCanvasUVTri> Triangles;
     int32 RunTexture = INDEX_NONE - 1;
+    const bool bSubmit = !SaProfileSystems::Hidden(ESaSystem::Hud);
+    int32 Batches = 0, TriangleCount = 0;
+    TArray<const FTexture*, TInlineAllocator<64>> Distinct;
     const auto Flush = [&]() {
         if (Triangles.Num() == 0)
         {
@@ -1089,9 +1097,15 @@ void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
         }
         UTexture2D* Tex = RunTexture >= 0 ? Texture(RunTexture) : nullptr;
         const FTexture* Resource = Tex && Tex->GetResource() ? Tex->GetResource() : GWhiteTexture;
-        FCanvasTriangleItem Item(Triangles, Resource);
-        Item.BlendMode = SE_BLEND_Translucent;
-        Target->DrawItem(Item);
+        ++Batches;
+        TriangleCount += Triangles.Num();
+        Distinct.AddUnique(Resource);
+        if (bSubmit)
+        {
+            FCanvasTriangleItem Item(Triangles, Resource);
+            Item.BlendMode = SE_BLEND_Translucent;
+            Target->DrawItem(Item);
+        }
         Triangles.Reset();
     };
     for (const sa::ui::Primitive& P : List.Primitives())
@@ -1115,6 +1129,26 @@ void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
         }
     }
     Flush();
+    CSV_CUSTOM_STAT(SaUnreal, HudBatches, Batches, ECsvCustomStatOp::Set);
+    CSV_CUSTOM_STAT(SaUnreal, HudTriangles, TriangleCount, ECsvCustomStatOp::Set);
+    if (bHudBatchLog)
+    {
+        // The draw calls the interface costs (ADR 0170): canvas batches (texture runs), the
+        // textures among them (an atlas could bring the batches down to about that many at best,
+        // order kept), the triangles, the most in one frame.
+        ++HudLogFrames;
+        HudLogBatches += Batches;
+        HudLogTextures += Distinct.Num();
+        HudLogTriangles += TriangleCount;
+        HudLogMostBatches = FMath::Max(HudLogMostBatches, Batches);
+        if (HudLogFrames % 600 == 0)
+        {
+            UE_LOG(LogSaInterface, Display,
+                TEXT("HUD batches: %.1f canvas batches (draw calls) a frame, %.1f textures among them, %.0f triangles; most %d batches in a frame (%lld frames)."),
+                static_cast<double>(HudLogBatches) / HudLogFrames, static_cast<double>(HudLogTextures) / HudLogFrames,
+                static_cast<double>(HudLogTriangles) / HudLogFrames, HudLogMostBatches, HudLogFrames);
+        }
+    }
 }
 
 void FSaInterface::ProcessPlaceName(const sa::Vector3& Position, int32 CurrArea)
