@@ -346,28 +346,29 @@ UMaterialParameterCollection* Collection()
 }
 
 // Ray tracing runs only while the sun traces its shadows: r.RayTracing.Enable (0 from the device
-// profile) is set at the game's override level, so a -dpcvars or console value still wins. A
-// change recreates every component's render state (the engine's own delegate): once at the start
-// of a run with "Sun RT", and again only when the option is switched by hand.
-void ApplyRayTracing(bool bWanted)
+// profile) is set at the game's override level, so an [ConsoleVariables] line, the command line or
+// the console still win. A change recreates every component's render state (the engine's own
+// delegate): once at the start of a run with "Sun RT", and again only when the option is switched
+// by hand. Returns whether the variable is now what was wanted.
+bool ApplyRayTracing(bool bWanted)
 {
     FSunState& S = State();
     const int32 Wanted = bWanted ? 1 : 0;
     if (S.AppliedRayTracing == Wanted || (S.AppliedRayTracing < 0 && !bWanted))
     {
-        return; // never set and not wanted: the device profile's 0 stays
+        return true; // never set and not wanted: the device profile's value stays
     }
     IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.Enable"));
     if (!Variable)
     {
-        Once(TEXT("rt cvar"), TEXT("Sun light: no r.RayTracing.Enable in this build; the shadows stay on the cascades."));
-        S.AppliedRayTracing = Wanted;
-        return;
+        S.AppliedRayTracing = 0;
+        return !bWanted;
     }
     Variable->Set(Wanted, ECVF_SetByGameOverride);
-    S.AppliedRayTracing = Wanted;
+    S.AppliedRayTracing = Variable->GetInt() != 0 ? 1 : 0;
     UE_LOG(LogSaSunLight, Display, TEXT("Sun light: ray tracing %s (r.RayTracing.Enable is %d)."), bWanted ? TEXT("on") : TEXT("off"),
         Variable->GetInt());
+    return S.AppliedRayTracing == Wanted;
 }
 
 }
@@ -506,7 +507,10 @@ void ASaBootstrapGameMode::DrawSunLight()
     {
         sa::sunlight::ShadowRequest Request;
         Request.rayTraced = S.bRayTracedAsked;
-        Request.rayTracingAvailable = SaSunLight::RayTracingAvailable();
+        // Ray tracing is switched on before the choice: a run whose r.RayTracing.Enable is held at 0
+        // above the game's level would otherwise get a ray-traced light that traces nothing and,
+        // with no cascades, no shadow at all.
+        Request.rayTracingAvailable = SaSunLight::RayTracingAvailable() && (!Request.rayTraced || ApplyRayTracing(true));
         Request.cascadeDistanceMetres = S.DistanceMetres;
         Request.cascades = S.Cascades;
         Request.rayTracedDistanceMetres = S.RayTracedDistanceMetres;
@@ -514,8 +518,9 @@ void ASaBootstrapGameMode::DrawSunLight()
         S.bShadowsChosen = true;
         if (S.Shadows.fellBack)
         {
-            Once(TEXT("rt fallback"), TEXT("Sun light: ray-traced shadows need a ray tracing card (DXR) on Direct3D 12 and a "
-                "package built with r.RayTracing=1; this run cannot trace rays, so the sun uses cascaded shadow maps."));
+            Once(TEXT("rt fallback"), TEXT("Sun light: ray-traced shadows need a ray tracing card (DXR) on Direct3D 12, a "
+                "package built with r.RayTracing=1 and r.RayTracing.Enable not held at 0; this run cannot trace rays, so the "
+                "sun uses cascaded shadow maps."));
         }
         UE_LOG(LogSaSunLight, Display, TEXT("Sun light: shadows %s to %.0f m (%d cascades)."),
             S.Shadows.method == sa::sunlight::Shadows::RayTraced ? TEXT("ray traced") : TEXT("from cascaded shadow maps"),

@@ -1,0 +1,113 @@
+# Трассировка лучей (RTX): план по этапам
+
+Продолжение `ray-tracing-study.ru.md`. Исследование рекомендовало сначала солнце и растровые тени
+(вариант A, ADR 0155, сделано), а RT — потом и вместе с апскейлом. Теперь рендерер только отложенный,
+D3D12 SM6 (ADR 0159), и главное препятствие исследования (forward + MSAA) снято: RT-эффекты
+включаются на ходу в том же пакете. Владелец (RTX 5070) просит RTX. Всё ниже — **отклонения от
+exe** за опциями Modern graphics: Original и значение Modern по умолчанию дают кадр exe.
+
+Общие правила для всех этапов:
+
+* Опция говорит, что ей нужно (карта с DXR, Direct3D 12) и в меню недоступна, где RT нет
+  (`FSaGraphicsOptions::IsValueAvailable`). Сохранённое значение на такой машине откатывается к
+  растровому варианту и пишет это в лог один раз.
+* Без включённой RT-опции RT ничего не стоит: `r.RayTracing.Enable=0`, BLAS не строятся.
+* Изменения Content и кука делает координатор по командам из ADR этапа: в worktree нет `Content/`.
+* Замеры — короткие (`perf_routes -Routes lscentre,fastdrive -Runs 1..3`), без долгих наборов.
+
+## Этап 1. Поддержка RT и RT-тени солнца (эта ветка, ADR 0180)
+
+Сделано в коде:
+
+1. Проект кукается с `r.RayTracing=True` (`Config/DefaultEngine.ini`) и `r.SkinCache.CompileShaders`
+   (без него движок останавливается фатальной ошибкой при включённом RT; скелетных мешей в порте нет,
+   кэш не работает). `r.RayTracing.EnableOnDemand` по умолчанию 1: режим «dynamic», RT включается
+   переменной `r.RayTracing.Enable`, которая в профиле устройства `Windows` равна **0**
+   (`Config/DefaultDeviceProfiles.ini`; приоритет профиля ниже игрового, так что хост её
+   переопределяет, а строка `[ConsoleVariables]` переопределила бы хост).
+2. Значение **«Sun RT»** опции `light` (`GraphicsSettingsCatalog.cpp`), ключи
+   `-SaSunLight -SaSunRayTraced` (или `-SaGfx=light:sunrt`). Хост солнца
+   (`SaBootstrapSunLight.cpp`) выбирает тени при создании света (`sa::sunlight::ChooseShadows`):
+   RT-затенение направленного света (`CastRaytracedShadow = Enabled`), **0 каскадов** (проход глубины
+   CSM не рисуется), дальность тени 300 м (= `r.RayTracing.Culling.Radius`, дальше отбрасывающих нет
+   в сцене RT; на этой же дальности движок гасит тень направленного света), полутень по угловому
+   размеру солнца 0,5357° (`-SaSunAngle`). Тогда же хост ставит `r.RayTracing.Enable=1`.
+   Если RT в запуске нет (`GetRayTracingMode() == Disabled`: D3D11, карта без DXR, пакет без RT) —
+   каскады ADR 0155 и одна строка в логе.
+3. Lit-покрытие: все непрозрачные и alpha-test родители мира, педов и машин уже имеют lit-копии
+   (ADR 0155). Расширение для RT — в `tools/ue_lit_materials.py`: в копиях дальний клип непрозрачности
+   получает глубину 0 и в трассировке (Ray Tracing Quality Switch), а не только в проходе теней:
+   any-hit шейдер RT-тени считает глубину попадания от камеры.
+
+Дыры покрытия, известные и оставленные (в RT-тени их видно так же, как в CSM, кроме последней):
+
+* Без lit-копий (свет не падает, тень на них не ложится): прокси HLOD за 400 м, разбиваемые объекты,
+  объекты скриптов (ADR 0176), пикапы, объекты кат-сцен, оружие в руках, слой затухания мира.
+  Их хосты вне этой ветки (`SaWorldHlod.cpp`, `SaBootstrapBreakObjects.cpp`,
+  `SaBootstrapScriptObjects.cpp`, `SaBootstrapPickups.cpp`).
+* `M_GtaWorld_Alpha` (модели noZBufferWrite, смешивание): в CSM отбрасывает тень как masked
+  (`CastDynamicShadowAsMasked`), в RT — **нет**: прозрачные материалы в RT-тени не участвуют при
+  `r.RayTracing.Shadows.Translucency=0` (`RayTracingInstanceMask.cpp`,
+  `BlendModeToRayTracingInstanceMask`). Проверка: `-dpcvars=r.RayTracing.Shadows.Translucency=1`
+  («очень дорого» по справке движка).
+
+**Гейт этапа 1** (закрывает координатор; команды — ADR 0180, «Шаги координатора»):
+
+- [x] ядро: `ctest -R "sun_light|graphics_settings"` проходит, 5 намеренных поломок пойманы;
+- [ ] игровой таргет собран `tools\build_branch.ps1` (отчёт сессии);
+- [ ] `ue_lit_materials.py` прогнан в главном checkout без ошибок, копии компилируются в куке;
+- [ ] `tools\package.ps1 -Full -CleanCook` прошёл (RT-шейдеры SM6), затем `tools\record_pso.ps1`;
+- [ ] без опции: в логе `Ray tracing is enabled (dynamic)` и `r.RayTracing.Enable` = 0; кадр и
+      время кадра на `lscentre`/`fastdrive` в пределах шума против пакета до этапа (цена «ничего»);
+      время старта и память (RT-шейдеры создаются при загрузке, `r.CreateShadersOnLoad=1`) записаны;
+- [ ] с `-SaGfx=light:sunrt`: в логе `Sun light: shadows ray traced to 300 m (0 cascades)`, GPU p50
+      и рывки на `lscentre`/`fastdrive` против `light:sun`; первый кадр с RT (сборка RT-пайплайна)
+      записан отдельно;
+- [ ] кадры одного вида: CSM против RT (Грув-стрит 12:00, деревья вида бага 167);
+- [ ] D3D11 (`-d3d11`) с `light:sunrt`: откат к каскадам и строка в логе, без падения.
+
+## Этап 2. RT-отражения: лужи, машины, стекло
+
+Отражения в UE 5.8 — только Lumen Reflections (отдельного `RayTracingReflections` нет), допустим
+режим «standalone» без Lumen GI (`r.Lumen.Reflections.Allow`, `ShouldRenderLumenReflections`).
+
+1. Опция `reflections`: Off / RT (Lumen HW, hit lighting), только при `light=Sun`/`Sun RT`.
+2. Материалы: шероховатость и specular, которых в данных SA нет. Машины — из параметров env-map и
+   блика (`car-envmap.ru.md`): lit-копия `M_GtaCarVertex` получает Specular/Roughness вместо
+   своего env-map, когда отражения включены (иначе два отражения). Мокрый асфальт — от
+   `CWeather::WetRoads` (дорожные материалы по имени текстуры). Стекло машин и окна — смешиваемые
+   слои: нужна lit-копия `M_GtaCarVertex_Alpha` (Surface Forward Shading) и отражения прозрачных
+   (Lumen front-layer translucency).
+3. Вода — отдельно, у неё свой отражённый проход exe (`water.ru.md`).
+
+Гейт: отражения видны на мокрой дороге ночью и на кузове днём, env-map exe не удваивается;
+GPU-цена на `lscentre`/`fastdrive` записана; Original и Modern по умолчанию без изменений.
+
+## Этап 3. Lumen GI
+
+Самое далёкое от exe: GI добавляет свет и уводит палитру timecycle (исследование, «Цвета
+timecycle»). Нужны: доля предосвещения, заменяемая GI (`BaseColor` ближе к чистой текстуре), sky
+light из ambient timecycle вместо ambient в цвете, emissive окон и вывесок ночью, сцена в линейном
+пространстве вместо байтов дисплея (`sky-dither.ru.md`), distance fields или HW RT карточки для
+14 тыс. мешей. Отдельная опция «GI» поверх «Sun RT».
+
+Гейт: палитра суток на кадрах 06:00/12:00/19:00/23:00 против exe в пределах, о которых договорились
+с владельцем; цена GPU; без опции — кадр exe.
+
+## Этап 4. DLSS 4.5 / DLAA
+
+По пути вендорских плагинов ADR 0153 (`docs/notes/upscalers.ru.md`): плагин NVIDIA ставит
+разработчик локально, в репозиторий и пакет он не входит (лицензия). Порт только ставит его
+переменные (`r.NGX.DLSS.Enable`, `r.NGX.DLAA.Enable`); значения `aa:DLAA`, `upscaler:DLSS`,
+`framegen:DLSS` уже есть и выключены, пока плагина нет. Для RT это главный рычаг цены: внутреннее
+разрешение 67 % снимает около половины цены RT-эффектов. С RT нужен и Ray Reconstruction
+(денойзер DLSS) — проверить, есть ли его переменная в плагине для 5.8.
+
+Гейт: имена переменных подтверждены по документации плагина (сейчас — с форума NVIDIA);
+DLAA/DLSS выбираются в меню на машине с плагином; кадр и цена против TSR.
+
+## Что проверено и что нет
+
+См. ADR 0180. Проверено: ядро и каталог (тесты, 5 поломок пойманы), исходники UE 5.8 из установки
+(пути в ADR). **Не проверено:** кук с RT, запуск игры с RT, кадры, цена — для этого нужен полный
+кук главного checkout (шаги координатора в ADR 0180).
