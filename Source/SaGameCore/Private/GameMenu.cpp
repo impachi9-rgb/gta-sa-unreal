@@ -86,7 +86,11 @@ View RootView(Tab tab) {
 }
 
 GameMenu::GameMenu(ui::FrontendMenu& frontend, MenuSettings& settings, ControllerConfig& controls)
-    : frontend_(&frontend), settings_(&settings), controls_(&controls) {}
+    : frontend_(&frontend), settings_(&settings), controls_(&controls) {
+    // The map tab zooms faster and counts every wheel notch (ADR 0166); -SaClassicMenu, which
+    // has no GameMenu, keeps the exe's 28 per notch.
+    frontend_->SetModernMapZoom(true);
+}
 
 std::vector<Tab> GameMenu::Tabs() const {
     if (saveMenu_) {
