@@ -827,6 +827,10 @@ private:
     TMap<int32, int32> AmbientAlphaScratch;
     UPROPERTY(Transient)
     TObjectPtr<class UMaterialInterface> PedFadeMaterial;
+    // The player's vehicle (SaBootstrapVehicle.cpp). Kept here, before the class passes 64 KB:
+    // UHT stores a property's offset in 16 bits (FPropertyParamsBaseWithOffset::Offset).
+    UPROPERTY()
+    TObjectPtr<ASaVehicle> Vehicle;
     bool bPedFadeMaterialMissingLogged{};
     void LoadInterface();
     FSaInterface::FPlayer InterfacePlayer() const;
@@ -1879,9 +1883,9 @@ private:
     int32 FadingEntities{};
     int32 DirtyBatchUpdates{};
     FSaFrameRecorder Recorder;
-    // The player's vehicle and the driving state (SaBootstrapVehicle.cpp).
-    UPROPERTY()
-    TObjectPtr<ASaVehicle> Vehicle;
+    // The player's vehicle and the driving state (SaBootstrapVehicle.cpp). The UPROPERTY itself
+    // is declared near the top of the private section: UHT keeps property offsets in 16 bits,
+    // and this class is larger than 64 KB.
     bool PlayerInVehicle{};
     // -SaStoryPilot (FSaScriptWorld): the enter button pressed once at the next step.
     bool ScriptPilotEnterPress{};

@@ -120,9 +120,9 @@ void ASaBootstrapGameMode::DrawBulletTraces(float Alpha)
     UProceduralMeshComponent* Component = BulletTraceMesh.Get();
     Component->ClearAllMeshSections();
     // The clock between the last two steps, as the world is drawn.
-    const sa::TimerState& Clock = Timer.State();
-    const uint32 Previous = Clock.previousTimeInMilliseconds;
-    const uint32 NowMs = Previous + static_cast<uint32>(static_cast<float>(Clock.timeInMilliseconds - Previous) * Alpha);
+    const sa::TimerState& StepClock = Timer.State();
+    const uint32 Previous = StepClock.previousTimeInMilliseconds;
+    const uint32 NowMs = Previous + static_cast<uint32>(static_cast<float>(StepClock.timeInMilliseconds - Previous) * Alpha);
     TArray<FVector> Positions;
     TArray<FVector2D> Uvs, Night0, Night1;
     TArray<FLinearColor> Colours;
