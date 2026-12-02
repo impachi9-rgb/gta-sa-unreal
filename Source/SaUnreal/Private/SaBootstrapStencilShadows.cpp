@@ -27,7 +27,7 @@
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
 #include "RenderTargetPool.h"
-#include "SceneRendering.h"  // FViewInfo::ViewRect (bug 337)
+#include "FXRenderingUtils.h"  // GetRawViewRectUnsafe (bug 337)
 #include "SceneTexturesConfig.h"
 #include "SceneView.h"
 #include "SceneViewExtension.h"
@@ -153,9 +153,10 @@ public:
         const FMatrix TranslatedWorldToClip = View.ViewMatrices.GetTranslatedViewProjectionMatrix();
         const FLinearColor Shade(0.0f, 0.0f, 0.0f, Alpha / 255.0f);
         // The view's rectangle in the scene textures: the one the base pass drew, at the render
-        // scale (ViewRect; UnscaledViewRect is the output's and overran the scene textures below
-        // 100 %, bug 337), clamped to the textures' extent.
-        const FIntRect Scaled = View.bIsViewInfo ? static_cast<const FViewInfo&>(View).ViewRect : View.UnscaledViewRect;
+        // scale (FViewInfo::ViewRect, read through the Renderer's public GetRawViewRectUnsafe, which
+        // casts to FViewInfo, hence the bIsViewInfo test; UnscaledViewRect is the output's and
+        // overran the scene textures below 100 %, bug 337), clamped to the textures' extent.
+        const FIntRect Scaled = View.bIsViewInfo ? UE::FXRenderingUtils::GetRawViewRectUnsafe(View) : View.UnscaledViewRect;
         const FIntRect Rect = Scaled.IsEmpty()
             ? FIntRect(FIntPoint::ZeroValue, SceneColor->Desc.Extent)
             : FIntRect(Scaled.Min.ComponentMax(FIntPoint::ZeroValue), Scaled.Max.ComponentMin(SceneColor->Desc.Extent));
