@@ -215,6 +215,7 @@ void ASaBootstrapGameMode::CameraRestoreWithJumpCut(const TCHAR* Why)
     CamTransition.State().transitionState = false;
     CameraPrevious.bValid = false;
     CameraCurrent.bValid = false;
+    RequestCameraCut(TEXT("RestoreWithJumpCut"));
     UE_LOG(LogSaCameraTransition, Display, TEXT("Camera: RestoreWithJumpCut (%s): the follow camera restarts behind the player."), Why);
 }
 

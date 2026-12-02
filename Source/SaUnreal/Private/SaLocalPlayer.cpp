@@ -4,7 +4,102 @@
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
 #include "SaBootstrapGameMode.h"
+#include "SaScenarioSequence.h"
 #include "SceneView.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogSaCameraCut, Log, All);
+
+namespace
+{
+struct FCameraCutOptions
+{
+    bool bOff = false;      // -SaNoCameraCut: no cut is signalled (Unreal's own 45/75 degree resets remain)
+    bool bLog = false;      // -SaCameraCutLog: one line per cut
+    double CosDegrees = 0;  // cos of -SaCameraCutDegrees= (30 by default)
+    double Centimetres = 0; // -SaCameraCutMetres= (20 by default), in Unreal units
+};
+
+const FCameraCutOptions& CameraCutOptions()
+{
+    static TSaPerRunOnce<FCameraCutOptions> Once;
+    return Once.Get([]
+    {
+        FCameraCutOptions O;
+        O.bOff = FParse::Param(SaCommandLine(), TEXT("SaNoCameraCut"));
+        O.bLog = FParse::Param(SaCommandLine(), TEXT("SaCameraCutLog"));
+        double Degrees = 30.0, Metres = 20.0;
+        FParse::Value(SaCommandLine(), TEXT("SaCameraCutDegrees="), Degrees);
+        FParse::Value(SaCommandLine(), TEXT("SaCameraCutMetres="), Metres);
+        O.CosDegrees = FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(Degrees, 0.0, 180.0)));
+        O.Centimetres = Metres * 100.0;
+        UE_LOG(LogSaCameraCut, Display, TEXT("Camera cut: %s (a drawn view turned over %.0f degrees or moved over %.1f m since the last one, or a jump the game asked for)."),
+            O.bOff ? TEXT("off (-SaNoCameraCut)") : TEXT("on"), Degrees, Metres);
+        return O;
+    });
+}
+}
+
+FSceneView* USaLocalPlayer::CalcSceneView(FSceneViewFamily* ViewFamily, FVector& OutViewLocation, FRotator& OutViewRotation,
+                                          FViewport* Viewport, FViewElementDrawer* ViewDrawer, int32 StereoViewIndex)
+{
+    FSceneView* View = Super::CalcSceneView(ViewFamily, OutViewLocation, OutViewRotation, Viewport, ViewDrawer, StereoViewIndex);
+    UWorld* World = GetWorld();
+    ASaBootstrapGameMode* Mode = World ? World->GetAuthGameMode<ASaBootstrapGameMode>() : nullptr;
+    if (!View || !Mode)
+    {
+        return View;
+    }
+    // Bug 336: Unreal culls a primitive by the last frame's occlusion (hardware queries, HZB) and
+    // TSR blends in the last frame's picture. It resets both by itself only past 45 degrees
+    // (GEngine->CameraRotationThreshold, occlusion) and 75 degrees or 100 m (TSR and motion
+    // vectors). A jump the game makes in one frame (look behind and its release, a jump cut, a
+    // cutscene's shot change) is marked a camera cut here instead, on that frame only:
+    // everything in the new frustum is drawn and the history starts again. Ordinary turning
+    // stays below the threshold and keeps the history.
+    const FCameraCutOptions& Options = CameraCutOptions();
+    const TCHAR* Asked = Mode->TakeCameraCut();
+    const uint32 Run = SaRunGeneration();
+    if (Run != CutCheckRun)
+    {
+        CutCheckRun = Run;
+        bCutCheckValid = false;
+        CameraCuts = 0;
+    }
+    const FVector Forward = View->ViewRotation.Vector();
+    const FVector Location = View->ViewLocation;
+    const uint64 Frame = View->Family ? View->Family->FrameNumber : GFrameCounter;
+    // Once per drawn frame: a second view of the same frame compares with the same last one.
+    if (Frame != LastCutCheckFrame || !bCutCheckValid)
+    {
+        const double Cos = bCutCheckValid ? FVector::DotProduct(Forward, LastCutCheckForward) : 1.0;
+        const double Moved = bCutCheckValid ? FVector::Distance(Location, LastCutCheckLocation) : 0.0;
+        const TCHAR* Why = Asked;
+        if (!Why && bCutCheckValid && Cos < Options.CosDegrees)
+        {
+            Why = TEXT("turn");
+        }
+        if (!Why && bCutCheckValid && Moved > Options.Centimetres)
+        {
+            Why = TEXT("move");
+        }
+        if (Why && !Options.bOff)
+        {
+            View->bCameraCut = true;
+            ++CameraCuts;
+            if (Options.bLog)
+            {
+                UE_LOG(LogSaCameraCut, Display, TEXT("Camera cut %d (%s): frame %llu, turned %.1f degrees, moved %.2f m."), CameraCuts,
+                    Why, static_cast<unsigned long long>(Frame), FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Cos, -1.0, 1.0))),
+                    Moved / 100.0);
+            }
+        }
+        LastCutCheckFrame = Frame;
+        LastCutCheckForward = Forward;
+        LastCutCheckLocation = Location;
+        bCutCheckValid = true;
+    }
+    return View;
+}
 
 bool USaLocalPlayer::GetProjectionData(FViewport* Viewport, FSceneViewProjectionData& ProjectionData,
                                        int32 StereoViewIndex) const

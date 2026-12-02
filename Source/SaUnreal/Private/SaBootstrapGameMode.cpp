@@ -2672,6 +2672,12 @@ void ASaBootstrapGameMode::PushCameraPose(const sa::FollowCameraOutputs& Out, co
     TraceViewSource = Out.source;
     TraceViewFront = Out.front;
     bCameraJustSwitched = Out.justSwitched;
+    // CCam::LookBehind / LookRight replace the view at once, and so does their release.
+    if (Out.lookBehind != bCameraLookingAway)
+    {
+        bCameraLookingAway = Out.lookBehind;
+        RequestCameraCut(Out.lookBehind ? TEXT("look behind or aside") : TEXT("look forward again"));
+    }
     CameraPrevious = CameraCurrent.bValid ? CameraCurrent : Pose;
     CameraCurrent = Pose;
 }
