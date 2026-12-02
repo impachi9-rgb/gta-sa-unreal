@@ -52,7 +52,7 @@ int32 KeepLastFrame(const FHitchInfo& Info);
 // empty Name or no ScopeName stops the sampler and drops the samples.
 FString Finish(const FString& Name, const TCHAR* (*ScopeName)(uint8));
 
-// The hitch-mark key (SaHitchMark.h, ADR 0170). The sampler keeps the long frames of the last
+// The hitch-mark key (SaHitchMark.h, ADR 0175). The sampler keeps the long frames of the last
 // twelve seconds in a ring as well; without -SaHitchLog it runs for the mark alone, from FromMs.
 // With -SaHitchLog the mark gets the frames the hitch log keeps.
 void StartMark(const TCHAR* CommandLine, float FromMs);

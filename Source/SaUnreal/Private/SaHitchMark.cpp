@@ -23,6 +23,7 @@
 #include "Misc/ScopeLock.h"
 #include "PipelineStateCache.h"
 #include "RHIStats.h"
+#include "RenderCore.h"
 #include "RenderTimer.h"
 #include "DynamicRHI.h"
 #include "UObject/UObjectGlobals.h"

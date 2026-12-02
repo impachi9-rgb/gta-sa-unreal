@@ -4,7 +4,7 @@
 
 class UCanvas;
 
-// The hitch-mark key (bug 335, docs/adr/0170-ped-spawn-budget-hitch-mark.ru.md, docs/bootstrap.md):
+// The hitch-mark key (bug 335, docs/adr/0175-hitch-mark-ped-spawn.ru.md, docs/bootstrap.md):
 // while playing, F9 writes what the last ten seconds did to Saved/Hitches/<local time>.txt (and a
 // .json in the layout of tools/hitch_report.py): every frame's time, each frame over the
 // threshold with its SA_SYSTEM_SCOPE times and the call stacks the ADR 0161 sampler took of the
