@@ -395,6 +395,12 @@ full rendering resolution:
 build/package-play/Play.cmd "<converted content>"
 ```
 
+Usage: `Play.cmd ["<converted content>"] [options...]`. A first argument that starts with `-` is an
+option, not the content folder, which then comes from `SA_CONTENT_ROOT` or `paths.json`
+(`Play.cmd -SaSunLight`; PowerShell drops an empty `""`, so `Play.cmd "" -SaSunLight` arrives the
+same way). Every option after it reaches the game as typed, any number of them, `=` included
+(`-SaGfx=aa:smaa,bloom:soft`).
+
 A development package of one area (docs/notes/dev-region.ru.md) cooks only the world models that
 can be seen from there instead of the whole `/Game/WorldProbe`. In the main checkout:
 
