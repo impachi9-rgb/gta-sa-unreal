@@ -34,3 +34,14 @@ else()
     add_test(NAME mission_audio_executable_comparison COMMAND "${CMAKE_COMMAND}" -E echo "SKIP: SA_MISSION_AUDIO_EXE is empty")
     set_tests_properties(mission_audio_executable_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
 endif()
+
+set(SA_ENTRY_EXIT_CARRIED_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for carried object transitions")
+if(SA_ENTRY_EXIT_CARRIED_EXE)
+    set(carried_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_carried.txt")
+    sa_add_oracle(entry_exit_carried SCRIPT tools/prepare_entry_exit_carried_oracle.py
+        OUTPUT "${carried_fixture}"
+        ARGS "${SA_ENTRY_EXIT_CARRIED_EXE}" "${carried_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_CARRIED_EXE}" FOR entry_exit_behavior)
+    add_test(NAME entry_exit_carried_comparison
+        COMMAND entry_exit_behavior --carried "${carried_fixture}")
+endif()

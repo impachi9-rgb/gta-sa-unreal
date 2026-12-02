@@ -75,6 +75,17 @@ struct EntryExitTeleport {
     float fadeInSeconds{1.0f};    // TheCamera.Fade(1.0, FADE_OUT): back to the picture
 };
 
+// Fields read by CEntryExit::ProcessStealableObjects (0x43E990).
+struct EntryExitCarriedObject {
+    std::uint8_t entityType{};
+    std::uint32_t objectFlags{};
+    std::uint8_t objectType{};
+    std::uint8_t areaCode{};
+};
+// Return the boolean argument for the carry-object manager call, when one is required.
+SA_CORE_API std::optional<bool> ProcessStealableObject(EntryExitCarriedObject* object,
+                                                       std::uint8_t destinationArea, bool registered);
+
 // What the host does in the step of CEntryExitManager::Update.
 struct EntryExitFrame {
     // C3dMarkers::PlaceMarkerCone(id, centre + (0, 0, 1), 2.0, 255, 255, 0, 255, 1024, 1.0, 5, 0)

@@ -323,7 +323,30 @@ int InitComparison(const char* fixture) {
     return failures == 0 ? 0 : 1;
 }
 
+int CarriedObjectComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    unsigned present, entityType, flags, objectType, area, destination, registered, expectedArea;
+    int expectedCall, cases = 0;
+    while (in >> present >> entityType >> flags >> objectType >> area >> destination
+              >> registered >> expectedArea >> expectedCall) {
+        sa::EntryExitCarriedObject object{static_cast<std::uint8_t>(entityType), flags,
+            static_cast<std::uint8_t>(objectType), static_cast<std::uint8_t>(area)};
+        const auto call = sa::ProcessStealableObject(present ? &object : nullptr,
+            static_cast<std::uint8_t>(destination), registered != 0);
+        Check(object.areaCode == expectedArea, "carried object area matches the executable");
+        Check((call ? (*call ? 1 : 0) : -1) == expectedCall,
+              "carried object service call matches the executable");
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete carried object fixture");
+    std::printf("carried objects: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--carried") {
+        return CarriedObjectComparison(argv[2]);
+    }
     if (argc == 2) {
         return InitComparison(argv[1]);
     }

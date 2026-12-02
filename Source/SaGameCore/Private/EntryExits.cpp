@@ -37,6 +37,25 @@ bool TimeInRange(std::uint8_t hours, std::uint8_t on, std::uint8_t off) {
 
 }
 
+std::optional<bool> ProcessStealableObject(EntryExitCarriedObject* object,
+                                          std::uint8_t destinationArea, bool registered) {
+    // 0x43E990: ped's held entity, type 4 and object flag 0x2000.
+    if (!object || (object->entityType & 7) != 4 || !(object->objectFlags & 0x2000)) {
+        return std::nullopt;
+    }
+    object->areaCode = destinationArea;
+    if (object->objectType == 2 || object->objectType == 6) {
+        return std::nullopt;
+    }
+    if (destinationArea == 0) {
+        return true;
+    }
+    if (registered) {
+        return false;
+    }
+    return std::nullopt;
+}
+
 void EntryExitManager::Init(std::function<bool()> randomHalf) {
     // 0x43F880: compared with the executable's empty pool and reset state.
     pool_.clear();
