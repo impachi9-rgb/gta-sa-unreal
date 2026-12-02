@@ -709,7 +709,9 @@ pass writes the back buffer and copies the frame only in place; `-SaHeatHazeScal
 smaller (a deviation, docs/notes/weather-fx.ru.md).
 Traffic cars fade in after their creation and out before their removal (docs/notes/car-fade.ru.md); by default the
 fade shows at every distance and the occupants take their car's alpha (deviations); `-SaCarFadeExe` is the
-executable's (the fade only beyond the high-detail distance of ~99 m, occupants opaque). `-SaCaptureCarFade`
+executable's (the fade only beyond the high-detail distance of ~99 m, occupants opaque). A car created out of view (the
+38-45 m ring, mostly behind the player) is drawn whole within that distance, as the executable draws it, so a look back
+shows no half-transparent car (bug 336); `-SaCarFadeOutOfView` fades it at every distance too, as before. `-SaCaptureCarFade`
 photographs the first car that starts fading in in view at each alpha it is drawn with
 (`<capture name>_carfade_NN.png`, `Traffic: fade capture NN: car <n> drawn at alpha <a>, <d> m from the camera.`). `LogSaTraffic` says `Traffic: car <n> starts fading in <d> m
 from the camera, in view|out of view.`, the smoke log `Traffic fade: ...`. Scenario `traffic-fade`. `python tools/frame_flicker.py <Screenshots folder> <capture name> [--region x0,y0,x1,y1]` measures
@@ -817,6 +819,13 @@ executable's: each frame adds its milliseconds truncated (`CTimer::Update`), so 
 falls behind real time and a camera transition lasts longer (400 ms takes ~550 ms at 360 FPS).
 `-SaCameraSmoothClock` gives the camera the game clock of the drawn moment instead (a deviation,
 off by default): transitions last their time at any frame rate.
+
+An instant jump of the drawn camera is a camera cut for Unreal (bug 336, ADR 0173): the look behind
+or aside and its release, `RestoreWithJumpCut`, and any drawn view that turned over 30 degrees or
+moved over 20 m since the last one. On that frame the last frame's occlusion and TSR history are
+ignored. `-SaNoCameraCut` turns it off (Unreal still resets past 45 degrees for occlusion, 75 degrees
+or 100 m for TSR), `-SaCameraCutDegrees=<d>` and `-SaCameraCutMetres=<m>` set the thresholds,
+`-SaCameraCutLog` writes `Camera cut <n> (<why>): frame <f>, turned <a> degrees, moved <m> m.`
 
 `-SaSimHz=<n>` sets the game's fixed steps per second: 60 by default, 30 for comparisons with
 the executable at its own rate, 120 or any other rate works the same way. Whenever the rate is

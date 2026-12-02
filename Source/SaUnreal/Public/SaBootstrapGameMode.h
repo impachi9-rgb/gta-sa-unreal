@@ -583,6 +583,7 @@ private:
         sa::VehicleHorn Horn;       // the car's horn counter, pattern and timer (CarHorn.h)
         const void* AudioKey{};     // its CAEVehicleAudioEntity in FSaAudio (the actor it was made for)
         sa::VehicleFade Fade;       // its clump alpha (VehicleFade.h, docs/notes/car-fade.ru.md)
+        bool bFadeStartedInView{}; // its fade-in began on screen: only then the smooth fade shows at every distance (bug 336)
     };
     // -SaCaptureCarFade (diagnostic): while the watched car fades in, the camera looks at it from
     // 12 m, front left, so the frame series shows it (the game's own camera before and after).
