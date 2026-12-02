@@ -54,7 +54,7 @@ exe** за опциями Modern graphics: Original и значение Modern �
 **Гейт этапа 1** (закрывает координатор; команды — ADR 0180, «Шаги координатора»):
 
 - [x] ядро: `ctest -R "sun_light|graphics_settings"` проходит, 5 намеренных поломок пойманы;
-- [ ] игровой таргет собран `tools\build_branch.ps1` (отчёт сессии);
+- [x] игровой таргет `SaUnreal Win64 Development` собран `tools\build_branch.ps1` (a6369494);
 - [ ] `ue_lit_materials.py` прогнан в главном checkout без ошибок, копии компилируются в куке;
 - [ ] `tools\package.ps1 -Full -CleanCook` прошёл (RT-шейдеры SM6), затем `tools\record_pso.ps1`;
 - [ ] без опции: в логе `Ray tracing is enabled (dynamic)` и `r.RayTracing.Enable` = 0; кадр и
