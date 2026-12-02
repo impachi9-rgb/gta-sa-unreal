@@ -34,6 +34,7 @@
 #include "ThrowProjectile.h"
 #include "Fight.h"
 #include "SaPickups.h"
+#include "SaScriptObjects.h"
 #include "SaGarages.h"
 #include "SaWaterState.h"
 #include "SaWanted.h"
@@ -1012,6 +1013,30 @@ private:
     sa::Vector3 ScriptPickupCoordinates(std::int32_t Handle) const;
     void ScriptPickupMoneyPerDay(std::int32_t Handle, std::uint16_t Money);
     TUniquePtr<FSaPickupState> PickupState; // on the heap: UHT property offsets are 16-bit
+    // Script objects (SaBootstrapScriptObjects.cpp, docs/notes/script-objects.ru.md): what
+    // CREATE_OBJECT makes, drawn from its glb, its clump turned by PLAY_OBJECT_ANIM. Handles are
+    // CObjectPool-like references above the map objects' 350 slots.
+public:
+    static bool IsScriptObjectHandle(std::int32_t Handle) { return (Handle >> 8) >= 350; }
+    std::int32_t ScriptObjectCreate(int32 Model, const sa::Vector3& At, bool bNoOffset);
+    bool ScriptObjectExists(std::int32_t Handle) const;
+    void ScriptObjectDelete(std::int32_t Handle);
+    const sa::Matrix* ScriptObjectMatrix(std::int32_t Handle) const;
+    int32 ScriptObjectModel(std::int32_t Handle) const;
+    void ScriptObjectSetPosition(std::int32_t Handle, const sa::Vector3& At);
+    void ScriptObjectSetHeading(std::int32_t Handle, float Degrees);
+    void ScriptObjectSetArea(std::int32_t Handle, int32 Area);
+    void ScriptObjectSetVisible(std::int32_t Handle, bool bVisible);
+    bool ScriptObjectPlayAnim(std::int32_t Handle, const std::string& Anim, const std::string& Block, float Delta, bool bLoop,
+        bool bPlayOnce);
+    bool ScriptObjectIsPlayingAnim(std::int32_t Handle, const std::string& Anim) const;
+    float ScriptObjectAnimTime(std::int32_t Handle, const std::string& Anim) const;
+    void ScriptObjectNotPorted(const FString& What);
+private:
+    void StepScriptObjects();
+    void DrawScriptObjects(float Alpha);
+    void ClearScriptObjects();
+    TUniquePtr<FSaScriptObjectState> ScriptObjectState;
     // Vehicles (SaBootstrapVehicle.cpp): -SaVehicle=<name> places one automobile.
     void SpawnVehicle();
     // Trains (SaBootstrapTrains.cpp): sa::Trains on the step, one ASaVehicle per carriage.

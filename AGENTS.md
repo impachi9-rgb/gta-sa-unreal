@@ -10,8 +10,7 @@ Preserve its rules for clear code, attribution and verified claims.
 - The CMake and Unreal builds compile the same gameplay source files.
 - Keep original timing, integer widths and gameplay quirks until measured
   against an explicitly identified reference. Do not silently fix behavior.
-- Record upstream revisions and file hashes for adapted code. Preserve
-  upstream attribution. Do not assign third-party code a new license.
+- Preserve upstream attribution in adapted code. Do not assign third-party code a new license.
 - Never ship original game assets. Read a user's content directory without
   modifying it; derived content and local manifests are ignored by Git.
 - Tests for extracted gameplay cover behavior and edge cases. Distinguish
@@ -44,16 +43,16 @@ Where things are:
 - The executable: `gta_sa.exe` 1.0 US (SHA-256 `237dcd1b…e0e059`), the contributor's own copy,
   `%SA_GAME_DIR%\gta_sa.exe`. A virtual address in `.text` is at file offset `VA - 0x400C00`.
   The game folder and the converted content are read-only.
-- gta-reversed (https://github.com/gta-reversed/gta-reversed; a local clone is
-  `%SA_REFS_DIR%\gta-reversed`) is worth a look for **names**: what a function or class is called,
-  roughly what it does, where to start reading in the executable. It is a name map only, never a
-  source of behaviour, and **never copy its code, structure or expressions**: it has no license, so
-  nothing derived from it may enter this repository (ADR 0136–0144 rewrote every adapted file from
-  the executable). Write each function from the executable's own instructions; `python
-  tools/upstream_similarity.py <file>` shows long runs shared with upstream, and a port must have
-  none. Oracles that pin an upstream revision read the pinned checkout (`SA_GTA_REVERSED_ROOT`).
-  Which other projects' code may be used, and how to attribute it: [`docs/sources.md`](docs/sources.md)
-  (MTA:SA, plugin-sdk, SilentPatch and others with GPL-compatible licenses; re3/reVC never).
+- Use the existing reverse-engineering work directly (the owner's decision, 2026-12-02, ADR 0174):
+  gta-reversed (https://github.com/gta-reversed/gta-reversed; a local clone is
+  `%SA_REFS_DIR%\gta-reversed`), re3/reVC, plugin-sdk, MTA:SA, SilentPatch and the others in
+  [`docs/sources.md`](docs/sources.md). Their code, structure and expressions may be read, adapted
+  and copied into the port; start from them instead of re-deriving a function that is already
+  reversed. No `THIRD_PARTY_NOTICES.md` entry is needed; keep any attribution the upstream code
+  carries and do not give third-party code a new license. The executable stays the reference for behaviour: adapted code keeps the exe's
+  widths and order of operations and is proven by the oracle like any other port; where upstream
+  and the executable disagree, the executable wins and the note says so. Oracles that pin an
+  upstream revision read the pinned checkout (`SA_GTA_REVERSED_ROOT`).
   `docs/references.ru.md` lists the other reference repositories and when each is worth opening.
 - Reading the executable: the MCP server `sa-exe` (`tools/exe_mcp.py`, a Ghidra analysis)
   decompiles a function by address or name, lists references to it, disassembles and reads
@@ -68,9 +67,9 @@ Where things are:
 
 # Porting a feature
 
-The executable is the source of truth. gta-reversed tells you names and where to
-look; when it and the executable disagree, the executable wins and the note says
-so. Read the function in the executable before writing it: decompile it for
+The executable is the source of truth. gta-reversed, re3/reVC and the other
+reverse-engineered projects give you names, structure and code to adapt; when they
+and the executable disagree, the executable wins and the note says so. Read the function in the executable before writing it: decompile it for
 the structure, then confirm float widths, rounding and the order of operations
 in the instructions. To find code nobody has named, go from a string or a
 global to its references and from there to the function. Decompiler output is

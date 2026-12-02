@@ -4234,6 +4234,9 @@ void ASaBootstrapGameMode::SimulationStep()
             sa::ProcessPlayerUpsideDown(PlayerUpsideDown, StepFrameCounter(), nullptr, nullptr);
         }
     }
+    // CEntity::UpdateAnim of the script objects (CWorld::Process, after the scripts):
+    // PLAY_OBJECT_ANIM's clips (SaBootstrapScriptObjects.cpp).
+    StepScriptObjects();
     // CPickups::Update (CGame::Process, after CWorld::Process).
     StepPickups();
     // CGarages::Update (CGame::Process 0x53C0B7, after CPickups::Update).
@@ -4411,6 +4414,7 @@ void ASaBootstrapGameMode::DrawFrame(float Alpha, float DeltaSeconds)
             CSV_SCOPED_TIMING_STAT(SaUnreal, DrawPickups);
             DrawPickups(Alpha);
         }
+        DrawScriptObjects(Alpha);
         DrawTags();
         CSV_SCOPED_TIMING_STAT(SaUnreal, DrawCutscene);
         DrawCutscene(Alpha);
@@ -5139,6 +5143,9 @@ void ASaBootstrapGameMode::EndPlay(const EEndPlayReason::Type Reason)
     // the game mode's destructor, it destroyed them after the world's teardown and the process
     // crashed on exit whenever a cutscene was playing (the intro at a 60 s unattended run).
     CutscenePlayer.Reset();
+    // The script objects' actors go with the world, their state with this game.
+    ClearScriptObjects();
+    ScriptObjectState.Reset();
     // The explosions and their FX hold textures and materials with strong references; they go
     // with the world (Start New Game and Load Game reopen the level).
     ExplosionHost.Reset();

@@ -1872,6 +1872,11 @@ from his clothes (CClothes::RebuildPlayer).` after BUILD_PLAYER_MODEL or a load.
   `Scripts: the player performs a sequence of N task(s).`, `Scripts: the player slides to x y z
   playing ANIM of BLOCK`, `Scripts: the player's task 0x070A plays ANIM of BLOCK` and
   `Scripts: SET_CHAR_HEALTH of the player to N (max M).` (scenario `vending-sprunk-305`).
+- Objects a script creates (docs/notes/script-objects.ru.md, the changing-room door of the clothes
+  shops and wardrobes) log `Script objects: CREATE_OBJECT_NO_OFFSET <handle> (model <m>, <name>, <n>
+  frames, <p> parts) at x y z, area 13.`, `Script objects: object <handle> plays <ANIM> of <BLOCK>
+  (delta d, loop l, once o).` and `Script objects: DELETE_OBJECT <handle>.`; what is not ported
+  logs `Script objects: not ported: ...` once (scenario `shop-binco-changing-room-door`).
 - A script menu opening or closing logs `Shops: a script menu is open (N in use, entry exit NAME).`
   (scenario `shop-ammu-menu`: into the Market Ammu-Nation and to its counter).
 - `-SaScriptWatch=name[,name...]` (checks only) logs every second of game time where those scripts

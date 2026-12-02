@@ -1,6 +1,8 @@
 # The clothes shops, barbers, tattoo parlours and wardrobes: the named clip of TASK_PLAY_ANIM
-# that their scripts play on CJ (docs/notes/clothes-shops.ru.md).
-target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/ScriptNamedAnim.cpp)
+# that their scripts play on CJ (docs/notes/clothes-shops.ru.md), and the objects they make with
+# CREATE_OBJECT and animate with PLAY_OBJECT_ANIM (docs/notes/script-objects.ru.md).
+target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/ScriptNamedAnim.cpp
+    Source/SaGameCore/Private/ScriptObjects.cpp)
 add_executable(script_anim_comparison tests/script_anim_comparison.cpp)
 target_link_libraries(script_anim_comparison PRIVATE SaGameCore)
 add_test(NAME script_anim_behavior COMMAND script_anim_comparison)
