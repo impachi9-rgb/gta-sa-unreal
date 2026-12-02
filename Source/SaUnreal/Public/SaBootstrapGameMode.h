@@ -1594,6 +1594,9 @@ private:
     bool bPedAimShotValid{};
     sa::Vector3 PedAimShotDir{}, PedAimShotFront{};
     int32 PedAimTarget{INDEX_NONE};
+    // The aim is on a target (both errors under 0.01 rad, the crosshair's offset known): with
+    // -SaPedAimAtPed / -SaPedAimAtDriver, -SaPedFire holds the fire button only then.
+    bool bPedAimOnTarget{};
     void AimAtNearestPed(sa::FollowCameraInputs& In, const sa::FollowCameraState& Camera, bool bFirstPerson = false);
     void NoteAimShot(const sa::Vector3& Start, const sa::Vector3& End);
     // Blood (SaBootstrapBlood.cpp, docs/notes/blood.ru.md): Fx_c::AddBlood, the stains of

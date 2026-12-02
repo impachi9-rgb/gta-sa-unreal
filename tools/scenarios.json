@@ -976,7 +976,7 @@
       "name": "shoot-passer-by",
       "kind": "logic",
       "seconds": 60,
-      "args": "-SaNoScripts -SaPed -SaPedAt=1480,-1700,0 -SaWeapons=22:2000 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtPed -SaPedFire",
+      "args": "-SaNoScripts -SaPed -SaPedAt=1480,-1700,180 -SaWeapons=22:2000 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtPed -SaPedFire",
       "expect": [
         "Aim at ped: ped \\d+ \\(model \\d+\\)",
         "Shot damage: ped \\d+ \\(model \\d+\\), PISTOL, damage \\d+, piece \\d+",
@@ -1141,7 +1141,7 @@
       "kind": "logic",
       "nogpu": true,
       "seconds": 100,
-      "args": "-SaNoScripts -SaPed -SaPedAt=1480,-1700,0 -SaWeapons=22:2000 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtPed -SaPedFire -SaPedWalkToBody",
+      "args": "-SaNoScripts -SaPed -SaPedAt=1480,-1700,180 -SaWeapons=22:2000 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtPed -SaPedFire -SaPedWalkToBody",
       "expect": [
         "Ambient ped \\d+ \\(model \\d+\\): dead at",
         "Ambient ped \\d+ \\(model \\d+\\): the body lies without collision",

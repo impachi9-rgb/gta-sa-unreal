@@ -644,6 +644,11 @@ shot traffic driver is dead in the seat (`Controls: -SaPedStopAtDeadDriver lets 
 `dead-driver-jacked` kills a parked car's driver with a headshot, pulls the body out with `-SaKeyPress=50:F`
 and expects `Car jack: population ped … was killed in the seat …` and a body without collision (bug 200).
 `-SaPedAimAtHead` (checks only, with `-SaPedAimAtPed`) aims at the head bone instead of the chest.
+With `-SaPedAimAtPed` or `-SaPedAimAtDriver`, `-SaPedFire` holds the fire button only while the aim is on
+a target (both errors under 0.01 rad and the crosshair's offset known), as a player aims before firing: a shot
+into the air before the camera has turned makes the peds around flee (`CEventGunShot`) before one is hit.
+`shoot-passer-by` and `bloody-footprints` start facing south (`-SaPedAt=1480,-1700,180`), towards the
+population of Pershing Square, so the pistol's arc reaches it.
 In a first-person weapon camera the same switches steer the scope (`CCam::Process_M16_1stPerson`'s
 mouse formula). The sniper rifle fires from the scope through `CWeapon::FireSniper` and
 `CBulletInfo` (`LogSaSniper`: `Sniper: shot from …`, `Sniper: the bullet's line … meets entity …`,
