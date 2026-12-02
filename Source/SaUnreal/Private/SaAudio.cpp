@@ -1074,7 +1074,8 @@ void FSaAudio::Tick(const FFrame& Frame)
     {
         if (static_cast<int32>(Frame.Clock.timeMs - It->Due) >= 0)
         {
-            Engine.Sounds().PlaySound(It->Sound);
+            const bool bPlaying = Engine.Sounds().PlaySound(It->Sound) != nullptr;
+            LogMeleeSound(It->Sound, bPlaying, It->bVictimPed);
             It = MeleeSounds.erase(It);
         }
         else
@@ -1223,11 +1224,24 @@ void FSaAudio::PlayerMeleeAudio(int32 Weapon, int32 Event, float Volume, float, 
         Sound.registerWith = this;
         if (Delay > 0)
         {
-            MeleeSounds.push_back({Engine.Clock().timeMs + static_cast<uint32>(Delay), Sound});
+            MeleeSounds.push_back({Engine.Clock().timeMs + static_cast<uint32>(Delay), Sound, VictimPed});
         }
         else
         {
-            Engine.Sounds().PlaySound(Sound);
+            const bool bPlaying = Engine.Sounds().PlaySound(Sound) != nullptr;
+            LogMeleeSound(Sound, bPlaying, VictimPed);
         }
+    }
+}
+
+void FSaAudio::LogMeleeSound(const sa::AudioPlayParams& Sound, bool bPlaying, bool bVictimPed) const
+{
+    // -SaAudioLog: every melee sound handed to the sound manager (bug 268: the ground kick, event
+    // 0x40, is sound 82 of bank slot 5 at -6 dB on a ped, CAEPedAudioEntity::HandlePedHit 0x4E1F77).
+    if (bLog)
+    {
+        UE_LOG(LogSaAudio, Display, TEXT("Audio: melee event 0x%X on %s, slot %d sound %d, volume %.1f dB: %s."), Sound.event,
+            bVictimPed ? TEXT("a ped") : TEXT("an entity"), Sound.bankSlot, Sound.soundId, Sound.volume,
+            bPlaying ? TEXT("playing") : TEXT("refused by the sound manager"));
     }
 }
