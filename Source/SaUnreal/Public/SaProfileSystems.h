@@ -61,6 +61,8 @@ SAUNREAL_API const TCHAR* Name(ESaSystem System);
 // components the host created, whether a garbage collection ran and the async loads in flight.
 // -SaHitchLogWarmup=<s> (default 0) skips the first seconds; -SaHitchLogMax=<n> (200) caps the log
 // lines (the CSV keeps every row). Works with or without -SaProfileSystems and with Play.cmd.
+// It also samples the call stacks of the game, render and RHI threads during long frames
+// (SaHitchStacks.h, Saved/Perf/<name>-hitchstacks.json, tools/hitch_report.py); -SaHitchLogNoStacks: without.
 SAUNREAL_API bool HitchLogEnabled();
 // The game steps run in this drawn frame.
 SAUNREAL_API void NoteSteps(int32 Steps);

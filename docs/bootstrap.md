@@ -882,6 +882,22 @@ caps the log lines. At the end of a timed run, and when the player quits, `Hitch
 how many hitches each system topped. Works in Play.cmd: `Play.cmd "<content>" -SaHitchLog=6`. Scenario
 `hitch-log-fly`.
 
+With `-SaHitchLog` a sampler thread also records **call stacks** of the long frames (`SaHitchStacks.cpp`;
+`docs/notes/hitch-detector.ru.md`, ADR 0160): once a frame (one `OnBeginFrame` to the next) runs past
+`-SaHitchStacksFrom=<ms>` (half the threshold, at least 1) it captures the stacks of the game, render, `RHIThread`
+and `RHISubmissionThread` every `-SaHitchStacksEvery=<ms>` (1) until the frame ends, with the innermost
+`SA_SYSTEM_SCOPE` of the game thread and the PSO precompiles in flight. A frame the log keeps keeps its samples; the
+function names are resolved once at the end (from the `.pdb` beside the executable) into
+`Saved/Perf/<name>-hitchstacks.json`, and `Hitches: …; stacks: …` says what sampling cost (captures, µs mean and
+max per capture, each capture suspends one thread). The CSV gains `pso_precompiles,stack_samples`.
+`-SaHitchLogNoStacks` turns the sampler off. `python tools\hitch_report.py <json or folder> [--stacks N]` ranks
+the causes: per sampled moment the thread that held the frame (the game thread, else the render thread it waits
+for, else the RHI threads, else the GPU), its category (PSO compile, shader creation, GC, async loading, texture
+streaming, component registration, memory, GPU resource creation, port code, engine) and function, with the port's
+function it came from; per cause hitches, total and worst frame ms. `tools\hitch_route.ps1 -Game <exe> -Route
+flight [-Ms 12] [-Stacks 2]` runs a `perf_routes.ps1` route off screen with the log at 12 ms and prints that report
+(`build\perf-routes\hitch\hitch-<route>-report.md`).
+
 Host budgets against bursts (bugs 20, 168; costs of Unreal the executable does not have, so no deviation of the
 game): `-SaComponentBudgetMs=<ms>` (1.0; 0 = no limit) is the game thread time per drawn frame for new instanced
 components of the streamed world; an entity whose model has no component yet waits for a later frame (LoadScene

@@ -106,7 +106,7 @@ for ($i = 1; $i -le $Runs; $i++) {
         if (-not $json) { Write-Output ("{0} - exit code {1}, {2:N0} s, no report" -f $name, $process.ExitCode, $took); continue }
         Move-Item $json (Join-Path $out "$name.json") -Force
         Move-Item ([IO.Path]::ChangeExtension($json, '.csv')) (Join-Path $out "$name.csv") -Force -ErrorAction SilentlyContinue
-        foreach ($suffix in @('-present.csv', '-hitches.csv')) {
+        foreach ($suffix in @('-present.csv', '-hitches.csv', '-hitchstacks.json')) {
             $side = Join-Path (Split-Path $json) "$name$suffix"
             if (Test-Path $side) { Move-Item $side (Join-Path $out "$name$suffix") -Force }
         }
