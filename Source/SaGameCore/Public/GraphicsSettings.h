@@ -70,6 +70,12 @@ struct SA_CORE_API Value {
     std::string name;      // shown in the menus and written to the ini
     std::string note;      // a short cost or remark, may be empty
     std::string switches;  // command-line switches this value adds at start ("-SaLodFadeExe"), may be empty
+    // The value works only while another setting has one of these values (ray-traced reflections
+    // need the sun's lit materials: "light" Sun or Sun RT). Empty: no condition. The menus skip it
+    // while the condition does not hold; a value chosen anyway (an ini, -SaGfx=) reaches the host,
+    // which falls back and says so.
+    std::string needsSetting;
+    std::vector<std::int32_t> needsValues;
 };
 
 struct SA_CORE_API Setting {
@@ -106,6 +112,11 @@ private:
 // Every option the port has: the Unreal post effects of F10, render scale and upscaling, and the
 // visual deviations from the executable that are otherwise launch switches.
 SA_CORE_API void AddBuiltinSettings(Registry& registry);
+
+class Profile;
+// Whether a value's condition (Value::needsSetting) holds in this profile; true without one, and
+// for an index out of range or a condition on a setting that is not registered.
+SA_CORE_API bool ValueNeedsMet(const Profile& profile, const Setting& setting, std::int32_t value);
 
 // The player's graphics choice. Values are kept by id and value name, so a value of an option not
 // (yet) registered survives a load and a save.

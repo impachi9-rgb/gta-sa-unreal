@@ -1,0 +1,106 @@
+#include "Reflections.h"
+
+#include "CarEnvMap.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <string>
+
+// Ray-traced reflections (Reflections.h). Not a port: a deviation behind an option; the inputs
+// are the executable's own values for the same surfaces.
+namespace sa::reflections {
+
+Setup Choose(const Request& request) {
+    Setup setup;
+    if (!request.asked) {
+        return setup;
+    }
+    if (!request.sunOn) {
+        setup.fallback = Fallback::NoSun;
+        return setup;
+    }
+    if (!request.rayTracingAvailable) {
+        setup.fallback = Fallback::NoRayTracing;
+        return setup;
+    }
+    setup.mode = Mode::RayTraced;
+    return setup;
+}
+
+const char* FallbackText(Fallback fallback) {
+    switch (fallback) {
+    case Fallback::None:
+        return "none";
+    case Fallback::NoSun:
+        return "the sun option is off (reflections need Sun or Sun RT: only its lit materials take them)";
+    case Fallback::NoRayTracing:
+        return "this run cannot trace rays (a DXR card on Direct3D 12, a package with r.RayTracing=1 and "
+               "r.RayTracing.Enable not held at 0)";
+    }
+    return "unknown";
+}
+
+Surface CarSurface(std::uint32_t materialFlags, std::uint8_t shininess, float specularity) {
+    Surface surface;
+    const bool cam = (materialFlags & kCarMaterialShineCam) != 0;
+    const bool wave = (materialFlags & kCarMaterialShineWave) != 0;
+    const bool highlight = (materialFlags & kCarMaterialSpecularity) != 0;
+    if (!cam && !wave && !highlight) {
+        return surface;  // the executable reflects nothing there
+    }
+    // The env map's strength at normal incidence with gSpecIntensity at 1: the camera stage adds
+    // env x shininess / 255 (TFACTOR, 0x5D9B4A), the wave blends env by 24 / 255 (0x5D9CB8; the
+    // wave wins when both are set). A highlight alone is a plain dielectric (F0 0.04).
+    float strength = 0.04f;
+    if (wave) {
+        strength = 24.0f / 255.0f;
+    } else if (cam) {
+        strength = static_cast<float>(shininess) / 255.0f;
+    }
+    surface.specular = std::clamp(strength / kMaxF0, 0.0f, 1.0f);
+    surface.replacesEnvMap = cam || wave;
+    if (highlight && specularity > 0.0f) {
+        const float power = specularity * 100.0f;  // the highlight's D3D power, 0x5D9900
+        const float alpha = std::sqrt(2.0f / (power + 2.0f));
+        surface.roughness = std::clamp(std::sqrt(alpha), kMinRoughness, kMaxTracedRoughness);
+    } else {
+        surface.roughness = kCarEnvRoughness;
+    }
+    return surface;
+}
+
+Surface WetRoadSurface(float wetRoads) {
+    Surface surface;
+    const float wet = std::clamp(wetRoads, 0.0f, 1.0f);
+    if (wet <= 0.0f) {
+        return surface;
+    }
+    surface.specular = kWaterSpecular * wet;
+    surface.roughness = kWetRoughnessDamp + (kWetRoughnessSoaked - kWetRoughnessDamp) * wet;
+    return surface;
+}
+
+bool IsRoadTextureName(std::string_view name) {
+    std::string lower(name);
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto has = [&lower](const char* part) { return lower.find(part) != std::string::npos; };
+    // Not a paved driving surface: unpaved roads and road blends, and the road things that are no
+    // road (signs, walls, verges, kerb edges, rails, tyres).
+    for (const char* unpaved : {"dirt", "grass", "sand", "gravel", "sign", "wall", "verge", "edge", "roadside",
+                                "wideside", "rail", "wheel", "font", "ruff"}) {
+        if (has(unpaved)) {
+            return false;
+        }
+    }
+    for (const char* paved : {"road", "freeway", "hiway", "highway", "tarmac", "asphalt", "junction", "crossing",
+                              "carpark"}) {
+        if (has(paved)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace sa::reflections

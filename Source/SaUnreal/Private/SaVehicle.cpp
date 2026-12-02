@@ -28,6 +28,7 @@
 #include "VehicleModel.h"
 #include "Weather.h"
 #include "SaRenderOnly.h"
+#include "SaReflections.h"
 #include "SaSunLight.h"
 
 #include <cstring>
@@ -836,6 +837,8 @@ void ASaVehicle::BuildMeshes()
             return;
         }
         Material->SetVectorParameterValue(TEXT("SurfaceProps"), FLinearColor(Source.SurfaceAmbient, Source.SurfaceDiffuse, 0.f, 0.f));
+        // ADR 0184: with ray-traced reflections a lit car material reflects in place of its env map.
+        SaReflections::SetCarMaterial(*Material, Source.EnvFlags, Source.Env.shininess, Source.Specularity);
         if ((Source.EnvFlags & (sa::kCarMaterialShineCam | sa::kCarMaterialShineWave)) != 0)
         {
             if (UTexture2D* Texture = EnvTexture(Source, Images))

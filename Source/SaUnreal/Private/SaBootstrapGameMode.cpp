@@ -79,6 +79,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "RemoveBodyPart.h"
 #include "SaRenderOnly.h"
+#include "SaReflections.h"
 #include "SaSunLight.h"
 
 #include <cmath>
@@ -4497,6 +4498,7 @@ void ASaBootstrapGameMode::DrawFrame(float Alpha, float DeltaSeconds)
         SA_SYSTEM_SCOPE(Shadows);
         DrawStencilShadows();
         DrawSunLight();
+        DrawReflections();
     }
     FollowSky();
     {
@@ -5182,6 +5184,7 @@ void ASaBootstrapGameMode::EndPlay(const EEndPlayReason::Type Reason)
     PedShadowHost.Reset();
     // The Modern sun's light actor, cached lit copies and tracked components go with the world.
     SaSunLight::Reset();
+    SaReflections::Reset();
     ReleaseWeatherFx();
     // Bug 206: work this world gave the thread pool must end with it. At exit the engine shuts
     // its modules down (UnloadModulesAtShutdown) before it destroys the thread pool, and a car

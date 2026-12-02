@@ -108,6 +108,23 @@ void AddBuiltinSettings(Registry& registry) {
         Add(registry, std::move(s));
     }
     {
+        // ADR 0184 (docs/notes/ray-tracing.ru.md stage 2): Lumen's hardware ray-traced reflections
+        // without Lumen GI, on the sun's lit materials only (an unlit material takes none), so the
+        // value needs "light" Sun or Sun RT. The host offers it only where the run can trace rays
+        // (FSaGraphicsOptions::IsValueAvailable); elsewhere, or without the sun, -SaReflections
+        // falls back to none and logs it. Not in the presets: their machines may not trace rays.
+        Value traced{"RT", "ray-traced; RTX/DXR card, Direct3D 12, needs Sun", "-SaReflections"};
+        traced.needsSetting = "light";
+        traced.needsValues = {1, 2};
+        Setting s = Make("reflections", "Reflections", Category::Quality, {{"Off", "", ""}, std::move(traced)},
+                         "Ray-traced reflections on wet roads and car bodies, instead of the cars' painted "
+                         "reflection. Needs Sun or Sun RT, a ray tracing card (NVIDIA RTX, AMD RX 6000 or newer) and "
+                         "Direct3D 12.");
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0184-ray-traced-reflections.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
         // Bug 248: RenderStoredShadows (0x70A960) and RenderStencilShadows (0x7113B0) each darken
         // the frame on their own, so a ped's shadow inside a car's stencil shadow darkens twice.
         Setting s = Make("shadowstack", "Overlapping shadows", Category::Quality,

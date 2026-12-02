@@ -92,7 +92,7 @@ RT нет: тени — стенсильные объёмы и тени педо
    ```
    `rt-off` сравнить с последним ночным замером (цена «RT в пакете, выключен»). В логе `sun-rt`:
    `Ray tracing is enabled (dynamic)`, `Sun light: shadows ray traced to 300 m (0 cascades)`,
-   `Sun light: ray tracing on (r.RayTracing.Enable is 1)`.
+   `Ray tracing: asked for sun shadows (r.RayTracing.Enable is 1)` (`LogSaRayTracing`, с ADR 0184; раньше `Sun light: ray tracing on`).
 5. Кадры одного вида, CSM против RT:
    ```
    tools\port_ab_frames.ps1 -Package build\package-play -Out build\frames\rt-shadows -Extra "-SaNoScripts -SaNoPopulation -SaGfx=light:sun" -Off "-SaSunRayTraced" -Shots 'grove-12|12:00|2500,-1676,17|2508,-1666,13','trees-12|12:00|2290,-1362,40|2200,-1380,22','grove-19|19:00|2500,-1676,17|2508,-1666,13'

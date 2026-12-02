@@ -61,6 +61,8 @@ const TCHAR* const OptionIds[OptionCount] = {TEXT("aa"), TEXT("bloom"), TEXT("le
 // The "light" option's "Sun RT" value (GraphicsSettingsCatalog.cpp; the option itself is a restart
 // option the sun host reads, SaSunLight.h).
 constexpr int32 LightSunRayTraced = 2;
+// The "reflections" value "RT" (GraphicsSettingsCatalog.cpp, ADR 0184).
+constexpr int32 ReflectionsRayTraced = 1;
 // The first "Auto" value of the render scale option (dynamic resolution).
 constexpr int32 FirstAutoScale = 6;
 // The upscaler's values; the vendor ones follow VendorPlugins' order.
@@ -652,6 +654,12 @@ bool FSaGraphicsOptions::IsValueAvailable(const sa::gfx::Setting& Setting, int32
     // ADR 0180: the sun with ray-traced shadows ("light" value "Sun RT") only where the run can
     // trace rays; a saved "Sun RT" elsewhere falls back to the cascades (SaBootstrapSunLight.cpp).
     if (Setting.id == "light" && Value == LightSunRayTraced)
+    {
+        return SaSunLight::RayTracingAvailable();
+    }
+    // ADR 0184: ray-traced reflections the same way; their need of the sun is the registry's
+    // (sa::gfx::ValueNeedsMet), checked by the screen against the edited profile.
+    if (Setting.id == "reflections" && Value == ReflectionsRayTraced)
     {
         return SaSunLight::RayTracingAvailable();
     }

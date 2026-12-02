@@ -77,7 +77,7 @@ void CatalogIsComplete() {
     for (const char* id : {"aa", "bloom", "lensflares", "motionblur", "sharpen", "tonecurve", "vivid", "vignette",
                            "filmgrain", "fringe", "scale", "upscaler", "framegen", "framelimit", "vsync", "lowlatency", "viewdist",
                            "lodfade", "carfade", "grass", "skysmooth", "deband", "lightsmooth", "weaponalpha",
-                           "hdtextures", "hlod", "farpose", "light", "shadowstack"}) {
+                           "hdtextures", "hlod", "farpose", "light", "shadowstack", "reflections"}) {
         Check(registry.Find(id) != nullptr, std::string("the catalog registers ") + id);
     }
     std::set<int> categories;
@@ -110,6 +110,76 @@ void SunRayTracedShadows() {
     Check(light->presets[3] == 1, "Ultra keeps the cascaded sun");
     Check(light->applies == Applies::Restart, "read at start");
     Check(light->values[2].note.find("Direct3D 12") != std::string::npos, "Sun RT says what it needs");
+}
+
+void RayTracedReflections() {
+    // ADR 0184: Off / RT, off in Original, the modern default and every preset; RT needs the sun.
+    const Registry registry = Builtin();
+    const Setting* reflections = registry.Find("reflections");
+    Check(reflections != nullptr && reflections->values.size() == 2, "reflections has Off and RT");
+    if (!reflections || reflections->values.size() != 2) {
+        return;
+    }
+    Check(reflections->values[1].switches == "-SaReflections" && reflections->values[0].switches.empty(),
+          "RT adds -SaReflections, Off nothing");
+    Check(reflections->original == 0 && reflections->modern == 0, "Original and the modern default stay off");
+    for (const std::int32_t preset : reflections->presets) {
+        Check(preset == -1, "the presets leave reflections alone");
+    }
+    Check(reflections->applies == Applies::Restart, "read at start");
+    Check(reflections->values[1].needsSetting == "light" && reflections->values[1].needsValues == std::vector<std::int32_t>{1, 2},
+          "RT needs Sun or Sun RT");
+    Check(reflections->values[1].note.find("Direct3D 12") != std::string::npos, "RT says what it needs");
+
+    Profile profile(registry);
+    Check(!ValueNeedsMet(profile, *reflections, 1), "no sun: RT's condition does not hold");
+    Check(ValueNeedsMet(profile, *reflections, 0), "Off has no condition");
+    Check(ValueNeedsMet(profile, *reflections, 7) && ValueNeedsMet(profile, *reflections, -1), "an index out of range has none");
+    profile.SetModernValue("light", 1);
+    Check(ValueNeedsMet(profile, *reflections, 1), "Sun: RT can be chosen");
+    profile.SetModernValue("light", 2);
+    Check(ValueNeedsMet(profile, *reflections, 1), "Sun RT: RT can be chosen");
+    profile.ApplyOverrides("light:off");
+    Check(!ValueNeedsMet(profile, *reflections, 1), "the run's override counts");
+    Profile original(registry);
+    original.SetModernValue("light", 1);
+    original.SetMode(Mode::Original);
+    Check(!ValueNeedsMet(original, *reflections, 1), "Original has no sun, so no RT");
+    // A value chosen anyway stays chosen (the host falls back and logs it).
+    Profile forced(registry);
+    forced.ApplyOverrides("reflections:rt");
+    Check(forced.Value("reflections") == 1 && Contains(forced.Switches(), "-SaReflections"),
+          "-SaGfx=reflections:rt without the sun still asks; the host decides");
+
+    // The screen skips RT while the edited profile has no sun, and offers it once it has.
+    Profile live(registry);
+    ScreenModel screen(registry);
+    screen.Open(live);
+    while (screen.TabCategory() != Category::Quality) {
+        screen.Press(ScreenKey::NextTab, live);
+    }
+    const auto row = [&screen](const char* id) {
+        const auto rows = screen.Rows();
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (rows[i].setting && rows[i].setting->id == id) {
+                return static_cast<std::int32_t>(i);
+            }
+        }
+        return -1;
+    };
+    screen.SelectRow(row("reflections"));
+    screen.Press(ScreenKey::Right, live);
+    Check(screen.Edited().Value("reflections") == 0, "without the sun RT is skipped");
+    screen.SelectRow(row("light"));
+    screen.Press(ScreenKey::Right, live);
+    Check(screen.Edited().Value("light") == 1, "the sun on");
+    screen.SelectRow(row("reflections"));
+    screen.Press(ScreenKey::Right, live);
+    Check(screen.Edited().Value("reflections") == 1, "with the sun RT can be chosen");
+    screen.SetAvailability([](const Setting& setting, std::int32_t value) { return setting.id != "reflections" || value == 0; });
+    screen.Press(ScreenKey::Right, live);
+    screen.Press(ScreenKey::Right, live);
+    Check(screen.Edited().Value("reflections") == 0, "no ray tracing in the run: RT is skipped");
 }
 
 void AntiAliasingIsDeferredOnly() {
@@ -424,6 +494,7 @@ int main() {
     CatalogIsComplete();
     AntiAliasingIsDeferredOnly();
     SunRayTracedShadows();
+    RayTracedReflections();
     ModernDefaultsAreThePortsDefaults();
     OriginalIsTheExecutablesLook();
     WorldFadeFollowsTheAntiAliasing();

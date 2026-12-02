@@ -5,13 +5,14 @@
 #include "SaSunLight.h"
 
 #include "SaBootstrapGameMode.h"
+#include "SaRayTracing.h"
+#include "SaReflections.h"
 #include "SaScenarioSequence.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/MeshComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstance.h"
@@ -19,8 +20,6 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
-#include "RenderResource.h"
-#include "RenderUtils.h"
 #include "UObject/StrongObjectPtr.h"
 
 #include "SunLight.h"
@@ -64,8 +63,6 @@ struct FSunState
     float SourceAngleDegrees = 0.5357f; // the sun's angular diameter, Unreal's default
     sa::sunlight::ShadowSetup Shadows;
     bool bShadowsChosen = false;
-    // r.RayTracing.Enable as this file last set it (-1: never touched).
-    int32 AppliedRayTracing = -1;
 
     TWeakObjectPtr<ADirectionalLight> Light;
     TStrongObjectPtr<UMaterialParameterCollection> Collection;
@@ -274,6 +271,8 @@ UMaterialInterface* LitFor(UMaterialInterface* Material, UObject* Outer)
     }
     UMaterialInstanceDynamic* Copy = UMaterialInstanceDynamic::Create(Lit, bShared ? GetTransientPackage() : Outer);
     CopyParameters(*Copy, *Material);
+    // ADR 0184: a road's copy reflects when the roads are wet (with the reflections option).
+    SaReflections::PrepareLitCopy(*Copy, *Material, *Base);
     if (bShared)
     {
         S.Copies.Add(TWeakObjectPtr<UMaterialInterface>(Material), TStrongObjectPtr<UMaterialInstanceDynamic>(Copy));
@@ -345,32 +344,6 @@ UMaterialParameterCollection* Collection()
     return S.Collection.Get();
 }
 
-// Ray tracing runs only while the sun traces its shadows: r.RayTracing.Enable (0 from the device
-// profile) is set at the game's override level, so an [ConsoleVariables] line, the command line or
-// the console still win. A change recreates every component's render state (the engine's own
-// delegate): once at the start of a run with "Sun RT", and again only when the option is switched
-// by hand. Returns whether the variable is now what was wanted.
-bool ApplyRayTracing(bool bWanted)
-{
-    FSunState& S = State();
-    const int32 Wanted = bWanted ? 1 : 0;
-    if (S.AppliedRayTracing == Wanted || (S.AppliedRayTracing < 0 && !bWanted))
-    {
-        return true; // never set and not wanted: the device profile's value stays
-    }
-    IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.Enable"));
-    if (!Variable)
-    {
-        S.AppliedRayTracing = 0;
-        return !bWanted;
-    }
-    Variable->Set(Wanted, ECVF_SetByGameOverride);
-    S.AppliedRayTracing = Variable->GetInt() != 0 ? 1 : 0;
-    UE_LOG(LogSaSunLight, Display, TEXT("Sun light: ray tracing %s (r.RayTracing.Enable is %d)."), bWanted ? TEXT("on") : TEXT("off"),
-        Variable->GetInt());
-    return S.AppliedRayTracing == Wanted;
-}
-
 }
 
 namespace SaSunLight
@@ -400,9 +373,7 @@ bool ReplacesExeShadows()
 
 bool RayTracingAvailable()
 {
-    // Dynamic: r.RayTracing=1 in the package, a DXR card and driver, D3D12 at SM6. D3D11, the Null
-    // RHI and cards without DXR give Disabled whatever the project says.
-    return GIsRHIInitialized && GetRayTracingMode() != ERayTracingMode::Disabled;
+    return SaRayTracing::Available();
 }
 
 bool RayTracedShadows()
@@ -499,7 +470,7 @@ void ASaBootstrapGameMode::DrawSunLight()
         {
             Light->GetLightComponent()->SetVisibility(false);
         }
-        ApplyRayTracing(false);
+        SaRayTracing::Request(SaRayTracing::EUser::SunShadows, false);
         return;
     }
 
@@ -510,7 +481,7 @@ void ASaBootstrapGameMode::DrawSunLight()
         // Ray tracing is switched on before the choice: a run whose r.RayTracing.Enable is held at 0
         // above the game's level would otherwise get a ray-traced light that traces nothing and,
         // with no cascades, no shadow at all.
-        Request.rayTracingAvailable = SaSunLight::RayTracingAvailable() && (!Request.rayTraced || ApplyRayTracing(true));
+        Request.rayTracingAvailable = SaSunLight::RayTracingAvailable() && (!Request.rayTraced || SaRayTracing::Request(SaRayTracing::EUser::SunShadows, true));
         Request.cascadeDistanceMetres = S.DistanceMetres;
         Request.cascades = S.Cascades;
         Request.rayTracedDistanceMetres = S.RayTracedDistanceMetres;
@@ -527,7 +498,7 @@ void ASaBootstrapGameMode::DrawSunLight()
             S.Shadows.distanceMetres, S.Shadows.cascades);
     }
     const bool bTrace = S.Shadows.method == sa::sunlight::Shadows::RayTraced;
-    ApplyRayTracing(bTrace);
+    SaRayTracing::Request(SaRayTracing::EUser::SunShadows, bTrace);
 
     ADirectionalLight* Light = S.Light.Get();
     if (!Light)

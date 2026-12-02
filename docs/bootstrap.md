@@ -1411,6 +1411,20 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   `LogSaSunLight` logs the options at start and every 5 s
   `Sun light: travel x y z (stencil|sky), intensity, shadow, share; N of M tracked components lit,
   ...; exe shadows off`. Scenario: `sun-light-grove`.
+- `-SaReflections` (or `-SaGfx=reflections:rt`, the "RT" value of the graphics option "Reflections")
+  turns on ray-traced reflections (ADR 0184, docs/notes/ray-tracing.ru.md stage 2): Lumen's
+  hardware ray-traced reflections with hit lighting and without Lumen GI, on the sun's lit materials
+  only, so it needs `-SaSunLight` (or `light:sun` / `light:sunrt`) and a run that can trace rays;
+  otherwise one line `Reflections: ray-traced reflections are off: <why>` and nothing changes.
+  Wet roads reflect by `CWeather::WetRoads` (road textures by name), cars reflect in place of their
+  env map. `-SaReflectionsWet=<0..1>` sets the roads' wetness for the drawing only (a wet road at any
+  weather), `-SaReflectionsNoRoads` / `-SaReflectionsNoCars` leave one of them out. With it the
+  host sets `r.ReflectionMethod=1` and `r.Lumen.Reflections.MaxRoughnessToTrace=0.4` and asks for
+  `r.RayTracing.Enable` (`LogSaRayTracing`: `Ray tracing: asked for reflections`); `LogSaReflections`
+  logs every 5 s `Reflections: on; wet roads W (specular, roughness), N road copies, M car
+  materials.` A check: `-SaGfx=light:sun,reflections:rt -SaWeather=8 -SaClock=23:00` (rain at night)
+  (rain in San Fierro weather; CWeather::WetRoads grows over minutes of rain, so `-SaReflectionsWet=1`
+  is the quick check, also at noon). Car glass and the water are not ported (one line).
 
 Details and what is not ported: `docs/notes/ped-avoidance.ru.md`.
 

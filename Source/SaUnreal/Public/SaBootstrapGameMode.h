@@ -2180,6 +2180,7 @@ private:
     // and 1 with the executable's stacking (-SaShadowsStack) or without stencil shadows.
     UTexture* StencilShadowStackMask(float& OutShade) const;
     void DrawSunLight();                   // the Modern sun's light and lit materials (SaBootstrapSunLight.cpp)
+    void DrawReflections();                // ray-traced reflections, ADR 0184 (SaBootstrapReflections.cpp)
     // Coronas (SaBootstrapCoronas.cpp, docs/notes/lights.ru.md): the sun, the 2dfx lights of
     // the drawn buildings and objects and the vehicle lights as the core's CCoronas, drawn as
     // camera-facing sprites; the headlight beams.

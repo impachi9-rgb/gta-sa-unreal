@@ -211,6 +211,23 @@ std::int32_t Profile::Value(std::string_view id) const {
     return ModernValue(id);
 }
 
+bool ValueNeedsMet(const Profile& profile, const Setting& setting, std::int32_t value) {
+    if (value < 0 || value >= static_cast<std::int32_t>(setting.values.size())) {
+        return true;
+    }
+    const Value& entry = setting.values[static_cast<std::size_t>(value)];
+    if (entry.needsSetting.empty() || !profile.GetRegistry().Find(entry.needsSetting)) {
+        return true;
+    }
+    const std::int32_t other = profile.Value(entry.needsSetting);
+    for (const std::int32_t allowed : entry.needsValues) {
+        if (other == allowed) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool Profile::SetModernValue(std::string_view id, std::int32_t value) {
     const Setting* setting = registry_->Find(id);
     if (!setting || !ValidIndex(*setting, value)) {
