@@ -30,9 +30,14 @@
 
 ### Опции
 
+> С ADR 0159 (2026-12-02) рендер только отложенный (deferred), forward + MSAA снят. Замеры и
+> рассуждения ниже про «MSAA 4×», forward и «смену рендерера» — история той поры; цены
+> FXAA/TAA/TSR в таблице замерены против MSAA 4× в forward. Замер методов в deferred —
+> `tools\perf_aa.ps1`.
+
 | Опция | Значения | Как сделано |
 |---|---|---|
-| Anti-aliasing | Game menu (MSAA) / FXAA / TAA / TSR | `r.AntiAliasingMethod` 3/1/2/4 на уровне `SetByGameOverride`. «Game menu» — как было: MSAA с числом выборок из меню игры (`ApplyAntialiasing`). Остальные разрешают кадр без MSAA |
+| Anti-aliasing | TSR / TAA / SMAA / FXAA / DLAA / Game menu | С ADR 0159 рендер только deferred, MSAA нет. `r.AntiAliasingMethod` 4/2/5/1 на уровне `SetByGameOverride`, ставится всегда. По умолчанию TSR (`kModernAa`, `GraphicsSettings.h`, одна строка). DLAA — плагин DLSS на 100 % поверх TSR (без плагина — TSR с предупреждением). «Game menu» — значение режима Original: уровень сглаживания меню игры, выключен — без сглаживания (0), любой уровень — SMAA (5), как MSAA сглаживает края внутри одного кадра (`ApplyAntialiasing` → `SetMenuAntialiasing`) |
 | Bloom | Off / Soft / Strong | объём: `BloomMethod=SOG`, `BloomIntensity` 0.675 / 2, `BloomThreshold=-1` |
 | Lens flares | Off / On | `LensFlareIntensity` 1, `LensFlareThreshold` 0.6 (стандартный порог 8 сцена в [0,1] не достигает; при 0.85 в полдень бликов не было вовсе), `LensFlareBokehSize` 3 |
 | Motion blur | Off / On / Strong | `MotionBlurAmount` 0.5 / 1, `MotionBlurMax` 5 / 10 |
@@ -100,7 +105,7 @@ DX11, RTX 5070 / Ryzen 7 7800X3D, неподвижная камера старт
   средней яркостью ~0.2 высветляет ночь до дня, а это уже не «эффект», а поломка картинки.
 * **Глубина резкости** — нужна логика фокуса (на CJ, на прицел); без неё размывает весь кадр.
 * **TSR с пониженным разрешением** — теперь есть: опции Render scale / Upscaler / Frame
-  generation, `docs/notes/upscalers.ru.md`, ADR 0153. По умолчанию по-прежнему 100 % и MSAA.
+  generation, `docs/notes/upscalers.ru.md`, ADR 0153. По умолчанию 100 % и TSR (ADR 0159).
 
 ## Путь «lit»: что потребуется для настоящего солнца, теней, Lumen и RT
 

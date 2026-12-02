@@ -57,7 +57,7 @@ flowchart LR
   B --> C["Камера<br/>(часы exe)"]
   C --> D["Хост: позы, тени, трава<br/>на рабочих потоках (ADR 0045)"]
   D --> E["Стример: бюджет создания<br/>1 мс, очередь 256 (ADR 0048)"]
-  E --> F["Рендер Unreal: forward + MSAA 4x,<br/>D3D12, кэш PSO (ADR 0040, 0044)"]
+  E --> F["Рендер Unreal: deferred, TSR,<br/>D3D12 SM6, кэш PSO (ADR 0159, 0044)"]
   F --> G["Ограничитель кадров<br/>по выбору (ADR 0024)"]
 ```
 
@@ -104,7 +104,7 @@ flowchart LR
 | [0029](0029-user-files-isolation.ru.md) | Свои файлы пользователя: сохранения и настройки оригинала не трогаются | принято | нет (постоянное отклонение) |
 | [0030](0030-f10-graphics-menu.ru.md) | Меню графики Unreal по F10 | принято (всё выключено по умолчанию) | всё Off по умолчанию |
 | [0031](0031-world-texture-mips.ru.md) | Mip-уровни для однослойных текстур мира | принято | `-SaWorldMips=source` (инструмент импорта) |
-| [0032](0032-alpha-to-coverage.ru.md) | Alpha to coverage для моделей «рисовать последними» | принято | нет |
+| [0032](0032-alpha-to-coverage.ru.md) | Alpha to coverage для моделей «рисовать последними» | заменено ADR 0159 | нет |
 | [0033](0033-monster-truck-as-car.ru.md) | MONSTERMASH создаёт монстр-трак как обычную машину | принято | `-SaNoMonsterTruckAsCar` |
 | [0117](0117-hlod-held-entity-reach.ru.md) | Сущности в прокси рисуются, пока прокси не непрозрачен (баг 291) | принято | `-SaHlodNoReach` |
 
@@ -118,7 +118,7 @@ flowchart LR
 
 | ADR | Решение | Статус | Ключ / как вернуть |
 |---|---|---|---|
-| [0040](0040-lean-renderer.ru.md) | Лёгкий рендер: forward + MSAA 4x, без Lumen, VSM, RT, Nanite и размытия | принято | F10 (сглаживание), уровни MSAA в меню |
+| [0040](0040-lean-renderer.ru.md) | Лёгкий рендер: forward + MSAA 4x, без Lumen, VSM, RT, Nanite и размытия | заменено ADR 0159 (forward + MSAA) | F10 (сглаживание) |
 | [0041](0041-ism-per-model.ru.md) | Мир — один ISM на модель; пустые компоненты скрыты; альфа — данными экземпляра | принято | `-SaKeepHiddenComponents`, `-SaFadeRenderState` |
 | [0042](0042-unreal-world-lods.ru.md) | LOD Unreal на HD-мешах мира, выбор уровня на GPU | принято | `-SaWorldLods=restore` (инструмент) |
 | [0043](0043-hlod-proxies.ru.md) | HLOD-прокси с 400 м (урок LOD3 и находка «0,12 мс») | принято | `-SaNoHlod`, `-SaHlodLod=3` |
@@ -252,6 +252,7 @@ flowchart LR
 | [0153](0153-render-scale.ru.md) | Масштаб рендера (`r.ScreenPercentage`, Auto — динамическое разрешение), апскейлер (Spatial после MSAA / TSR; Auto ниже 100 % — TSR) и генерация кадров в F10; DLSS/FSR/XeSS только локальным плагином в `Plugins/Vendor` (лицензии не совместимы с GPL), порт лишь ставит их переменные | предложено | F10: 100 %, Auto, Off (по умолчанию) |
 | [0154](0154-graphics-settings.ru.md) | Реестр графических настроек: опция объявляется один раз (ini, `-SaGfx=`, экран), «Graphics: Original / Modern» на странице Options, современный экран UMG (F10) | предложено | `-SaGfx=mode:original`, `-SaNoGraphicsEntry` |
 | [0155](0155-sun-light.ru.md) | Солнце из timecycle (направление стенсильных теней exe, `m_nShadowStrength`, белый свет) с CSM как опция Modern graphics: lit-копии материалов со сплитом `C·(1−k)` + `C·k`, стенсильные тени и тени педов выключены, пока опция включена; по умолчанию выключено | предложено | без `-SaSunLight`; `-SaSunKeepExeShadows` |
-| [0156](0156-deferred-package.ru.md) | Deferred вторым пакетом из того же дерева: профиль `Config/Custom/Deferred` (TAA, SM5 + SM6, без SSAO и DBuffer), `package.ps1 -Renderer Deferred` со своим куком и `Saved`, профиль вшит в загрузчик как `-ini:`, свой кэш PSO, дизеринг затухания по индексу джиттера, замер `perf_renderer.ps1`; собирается по запросу, переход — по замеру | предложено | пакет по умолчанию не изменён |
+| [0156](0156-deferred-package.ru.md) | Deferred вторым пакетом из того же дерева: профиль `Config/Custom/Deferred` (TAA, SM5 + SM6, без SSAO и DBuffer), `package.ps1 -Renderer Deferred` со своим куком и `Saved`, профиль вшит в загрузчик как `-ini:`, свой кэш PSO, дизеринг затухания по индексу джиттера, замер `perf_renderer.ps1`; собирается по запросу, переход — по замеру | заменено ADR 0159 | нет |
 | [0157](0157-occlusion.ru.md) | COcclusion из exe (occl из IPL, обход списков, проекция окклюдеров, `IsEntityOccluded` в четырёх местах `CRenderer`) — по умолчанию, как exe; обход дальнего списка по кадрам 30 FPS; экземпляры мира остаются в ISM (GPU отсекает их по пирамиде), HZB Unreal по экземпляру — опцией до замера; HISM для стримера отвергнут | предложено | `-SaNoOcclusion`; `-SaInstanceOcclusion=0\|1` |
 | [0158](0158-model-oracle-address-bindings.ru.md) | Именованные адресные привязки в оракуле моделей, неизменный эталон и аудит после добавления файлов в Git | предложено | SA_MODEL_INDICES_EXE |
+| [0159](0159-deferred-only.ru.md) | Deferred — единственный рендер: профиль ADR 0156 в `DefaultEngine.ini` (SM6 на D3D12, без SSAO и DBuffer), forward + MSAA и механизм второго пакета удалены; сглаживание TSR / TAA / SMAA / FXAA / DLAA / Game menu, по умолчанию TSR (`kModernAa`), Original — уровень меню игры (выключен — нет, иначе SMAA); кэш PSO только SM6; ночной замер сравнивает только одинаково отрисованные ночи | предложено | режим Original или `-SaGfx=aa:gamemenu`; forward не вернуть без отката |

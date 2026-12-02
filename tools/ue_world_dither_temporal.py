@@ -1,24 +1,24 @@
-"""Makes the world's fade dither follow the temporal jitter (docs/adr/0156-deferred-package.ru.md).
+"""Makes the world's fade dither follow the temporal jitter (docs/adr/0156-deferred-package.ru.md, 0159).
 
 M_GtaWorld (tools/ue_world_import.py) fades HLOD proxies, and every model with -SaFadeDither
 (ADR 0152), by discarding pixels where an interleaved gradient noise in screen space is above the
-fade. The noise was fixed on the screen. Under a temporal method (TAA, TSR, the vendor upscalers:
-the deferred package's default, F10's TSR in forward) a fixed pattern stays a fixed pattern of
-holes, since the temporal resolve only averages what changes between frames. This script offsets
-the noise by the jitter index, View.TemporalAAParams.x (Renderer/Private/SceneRendering.cpp), as
-FAR_CLIP_DITHER_SHADER in ue_world_import.py now does for new materials:
+fade. The noise was fixed on the screen. Under a temporal method (TSR, the default since the
+renderer became deferred only, ADR 0159; TAA, DLAA and the vendor upscalers) a fixed pattern stays a
+fixed pattern of holes, since the temporal resolve only averages what changes between frames. The
+noise is offset by the jitter index, View.TemporalAAParams.x (Renderer/Private/SceneRendering.cpp),
+as FAR_CLIP_DITHER_SHADER in ue_world_import.py does for every material a setup makes:
 
-* without a temporal method the index is always 0: the pattern, and the forward + MSAA frame, are
-  exactly as before;
+* without a temporal method (SMAA, FXAA, none) the index is always 0: the fixed pattern;
 * with one, each jitter frame dithers with another threshold and the resolve shows a fade.
 
-Every material under /Game/SaMaterials whose custom node has the old line is updated (M_GtaWorld
-and the lit copies of tools/ue_lit_materials.py). Idempotent; --revert restores the fixed pattern.
+So the temporal line is right with every anti-aliasing, and there is no way back to keep. This
+script brings content imported before it (the main checkout's, made by the forward era's
+ue_world_import.py) to the same line: every material under /Game/SaMaterials whose custom node has
+the old line (M_GtaWorld and the lit copies of tools/ue_lit_materials.py). Idempotent; a content
+from a current setup has nothing to change.
 
     UnrealEditor-Cmd SaUnreal.uproject -run=pythonscript -script="tools/ue_world_dither_temporal.py" -unattended -nosplash -nullrhi
 """
-import sys
-
 import unreal
 
 ROOT = "/Game/SaMaterials"
@@ -43,8 +43,7 @@ def custom_nodes(material):
 
 
 def main():
-    revert = "--revert" in sys.argv
-    old, new = (TEMPORAL, FIXED) if revert else (FIXED, TEMPORAL)
+    old, new = FIXED, TEMPORAL
     library = unreal.MaterialEditingLibrary
     changed = 0
     for path in unreal.EditorAssetLibrary.list_assets(ROOT, recursive=True, include_folder=False):
@@ -61,7 +60,7 @@ def main():
             library.recompile_material(asset)
             unreal.EditorAssetLibrary.save_loaded_asset(asset, False)
             changed += 1
-            unreal.log(f"World dither: {path} {'fixed' if revert else 'follows the temporal jitter'}")
+            unreal.log(f"World dither: {path} follows the temporal jitter")
     unreal.log(f"World dither: {changed} material(s) changed")
 
 
