@@ -876,8 +876,10 @@ heat haze weather) and `profile-systems-fly` (the default flythrough).
 `-SaConsoleAt=<s>:<command>[;<s>:<command>...]` (bug 254, `docs/notes/frame-budget.ru.md`) runs console commands
 at the given seconds of drawn frames since the start, for unattended measurements (`ProfileGPU`, `stat` dumps, a
 cvar switched mid-run): quote the value when a command has spaces, `-SaConsoleAt="40:ProfileGPU;45:r.X 0"`.
-`tools
-un_frame_profile.ps1 -Insights` adds an Unreal Insights trace and per-thread timer statistics.
+`tools\run_frame_profile.ps1 -Insights` and `tools\perf_routes.ps1 -Insights` add an Unreal Insights trace
+and per-thread timer statistics (`tools\insights_export.ps1` exports them from any `.utrace`; UnrealInsights needs
+`-nullrhi` to export without its UI). The statistics' thread filter lets GPU timers through: for one thread's own
+time, export its timing events and read them as a call tree with `tools/insights_tree.py` (ADR 0165).
 
 World preload (bug 280, `docs/notes/frame-physics-pools.ru.md`): with the front end the world's meshes and far
 proxies load from the title screen on, and the loading screen after the menu holds a full splash until they are
@@ -1279,6 +1281,8 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   buildings; docs/notes/stencil-shadows.ru.md) log `LogSaStencilShadows` every 5 s (`Stencil shadows:
   fx 2, N objects and M cars in the pool, V volume vertices, alpha A ...`); `-SaNoStencilShadows`
   turns them off for an A/B frame. Scenarios: `stencil-shadows-car`, `stencil-shadows-pole`.
+  The volumes' vertices and screen bounds are made in the passes' lambdas, off the render thread (ADR 0165);
+  `-SaStencilShadowsSetupOnRenderThread` makes them on the render thread as before (A/B runs).
 - The Modern sun (off by default; docs/notes/sun-light.ru.md, ADR 0155): `-SaSunLight` (or
   `-SaGfx=light:sun`) adds one movable directional light with cascaded shadow maps, driven by the
   timecycle, and draws the world, peds and cars with the lit copies of their materials that
