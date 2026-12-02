@@ -5390,6 +5390,12 @@ void ASaBootstrapGameMode::DrawCutscene(float Alpha)
                 *ShotName, Streamer->InstantScene() ? TEXT("instant") : TEXT("streamed"), Streamer->DeferredCreateCount(),
                 Streamer->FadingEntities(), static_cast<long long>(Streamer->Streaming().InstantSceneLoads()));
         }
+        // Bug 203: the frame is black when TheCamera's fade (CDraw::FadeValue) stays at the fade
+        // colour or the scripts' area is not the cutscene's interior; a scenario checks both here.
+        const sa::CameraFade& Fade = CutscenePlayer->Core().Fade();
+        UE_LOG(LogSaBootstrap, Display, TEXT("Cutscene %s shot screen: fade value %u (%s), area %d, %d drawn entities."),
+            *ShotName, static_cast<uint32>(Fade.value), Fade.fading ? TEXT("fading") : TEXT("steady"),
+            static_cast<int32>(CurrArea), DrawnEntities);
         int32 ObjectIndex = 0;
         for (const sa::CutsceneObject& Object : CutscenePlayer->Core().Objects())
         {

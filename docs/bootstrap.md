@@ -955,6 +955,9 @@ every render list loads what it requests at once and is built again, reads block
 and entities draw without their time fades, so each shot is whole in its first frame (`Streaming: cutscene scene
 on/off`). `-SaCutsceneStreamExe` keeps the executable's streaming during cutscenes. With `-SaCutsceneShots=` each shot
 also logs `Cutscene <name> shot world: scene instant, <n> instances waiting, …`. Scenario `cutscene-scene-instant`.
+Each shot also logs `Cutscene <name> shot screen: fade value <0-255> (steady|fading), area <n>, <n> drawn entities`
+(bug 203: a black shot from a fade left at the fade colour or a wrong area); scenario `intro1a-story-photo` checks it
+on intro1a in the story flow.
 
 Shaders (bug 168): the game loads every material of `/Game/SaMaterials` before the loading screen and, with
 `r.CreateShadersOnLoad=1`, creates shaders when a material loads instead of at its first draw (`Shader warm-up: …`);
