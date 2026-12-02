@@ -41,51 +41,121 @@ Hit Layout::HitTest(float x, float y) const {
     return {};
 }
 
+namespace {
+
+// The tab row's font height and the graphics categories' (1080 units), and the padding each label
+// gets on both sides at least.
+constexpr float kTabTextHeight = 28.0f;
+constexpr float kSubTabTextHeight = 22.0f;
+constexpr float kTabPadding = 22.0f;
+constexpr float kSubTabPadding = 14.0f;
+// The widest the menu's column gets, in 1080 units: a 16:9 screen less its margins. Wider screens
+// (21:9, 32:9) keep the menu in the middle instead of stretching rows and tabs apart.
+constexpr float kContentWidth = 1792.0f;
+
+// Cells across [x1, x2) for labels of the given widths: each label has the same padding and the
+// rest of the row is shared out evenly, so the gaps between labels are equal. Labels that do not
+// fit shrink together (scale, the same for all). Unmeasured labels (a width of 0) get equal cells.
+struct Cells {
+    std::vector<std::pair<float, float>> spans;
+    float scale = 1.0f;
+};
+Cells Distribute(float x1, float x2, const std::vector<float>& widths, float pad) {
+    Cells cells;
+    const std::size_t n = widths.size();
+    if (n == 0) {
+        return cells;
+    }
+    const float count = static_cast<float>(n);
+    float sum = 0.0f;
+    bool measured = true;
+    for (const float w : widths) {
+        sum += w;
+        measured = measured && w > 0.0f;
+    }
+    if (!measured) {
+        for (std::size_t i = 0; i < n; ++i) {
+            const float a = x1 + (x2 - x1) * static_cast<float>(i) / count;
+            cells.spans.emplace_back(a, x1 + (x2 - x1) * static_cast<float>(i + 1) / count);
+        }
+        return cells;
+    }
+    const float room = std::max(0.0f, x2 - x1 - 2.0f * pad * count);
+    if (sum > room) {
+        cells.scale = room / sum;
+    }
+    const float extra = std::max(0.0f, (x2 - x1 - sum * cells.scale - 2.0f * pad * count) / count);
+    float x = x1;
+    for (const float w : widths) {
+        const float cell = w * cells.scale + 2.0f * pad + extra;
+        cells.spans.emplace_back(x, x + cell);
+        x += cell;
+    }
+    return cells;
+}
+
+}
+
 void GameMenu::BuildLayout(const ui::Screen& screen) {
     Layout l;
     const float W = screen.Width(), H = screen.Height();
     const float u = H / 1080.0f;
     l.unit = u;
     const float m = std::min(64.0f * u, W * 0.04f);
+    const float contentWidth = std::min(W - 2.0f * m, kContentWidth * u);
+    const float cx1 = (W - contentWidth) * 0.5f, cx2 = cx1 + contentWidth;
+    l.content = {cx1, 0.0f, cx2, H};
     l.header = {0.0f, 0.0f, W, 84.0f * u};
     l.footer = {0.0f, H - 84.0f * u, W, H};
     const auto add = [&](const Rect& r, HitKind kind, std::int32_t index = -1) { l.boxes.push_back({r, {kind, index}}); };
 
-    // Tabs: equal cells across the header.
+    // Tabs: one font height for all; each cell is its label plus the same padding, with the rest
+    // of the column shared out evenly (bug 330).
     const std::vector<Tab> tabs = Tabs();
-    const float tabCell = std::min(250.0f * u, (W - 2.0f * m) / static_cast<float>(std::max<std::size_t>(tabs.size(), 1)));
-    const float tabsWidth = tabCell * static_cast<float>(tabs.size());
-    l.tabs = {(W - tabsWidth) * 0.5f, 16.0f * u, (W + tabsWidth) * 0.5f, 72.0f * u};
-    for (std::size_t i = 0; i < tabs.size(); ++i) {
-        add({l.tabs.x1 + tabCell * static_cast<float>(i), l.tabs.y1, l.tabs.x1 + tabCell * static_cast<float>(i + 1), l.tabs.y2},
-            HitKind::Tab, static_cast<std::int32_t>(i));
+    {
+        std::vector<float> widths;
+        for (const Tab tab : tabs) {
+            widths.push_back(tabLabelWidths_[static_cast<std::size_t>(tab)] * u);
+        }
+        const Cells cells = Distribute(cx1, cx2, widths, kTabPadding * u);
+        l.tabTextHeight = kTabTextHeight * cells.scale;
+        l.tabs = {cx1, 14.0f * u, cx2, 74.0f * u};
+        for (std::size_t i = 0; i < cells.spans.size(); ++i) {
+            add({cells.spans[i].first, l.tabs.y1, cells.spans[i].second, l.tabs.y2}, HitKind::Tab, static_cast<std::int32_t>(i));
+        }
     }
-    // Back, bottom left.
-    add({m, H - 70.0f * u, m + 230.0f * u, H - 22.0f * u}, HitKind::Back);
+    // Back, bottom left of the column.
+    add({cx1, H - 70.0f * u, cx1 + 230.0f * u, H - 22.0f * u}, HitKind::Back);
 
-    // The list and the side panel.
+    // The list and the side panel. The stats list leaves the right of the screen to PrintStats,
+    // which the executable lays out on the whole screen.
     const bool stats = view_ == View::Stats;
     const bool listed = view_ != View::Map && view_ != View::Brief;
-    l.title = {m, 100.0f * u, W * 0.56f, 168.0f * u};
+    const float listRight = stats ? std::min(cx1 + contentWidth * 0.42f, W * 0.40f) : cx1 + contentWidth * 0.565f;
+    l.title = {cx1, 100.0f * u, listRight, 168.0f * u};
     float top = 184.0f * u;
     if (view_ == View::Graphics) {
-        // The graphics categories (sa::gfx::Category) as a second row of tabs.
-        const float x2 = W * 0.56f;
-        const float cell = (x2 - m) / static_cast<float>(sa::gfx::kCategoryCount);
-        for (std::int32_t i = 0; i < sa::gfx::kCategoryCount; ++i) {
-            add({m + cell * static_cast<float>(i), top, m + cell * static_cast<float>(i + 1), top + 44.0f * u}, HitKind::SubTab, i);
+        // The graphics categories (sa::gfx::Category) as a second row of tabs, spaced like the tabs.
+        std::vector<float> widths;
+        for (const float w : subTabLabelWidths_) {
+            widths.push_back(w * u);
+        }
+        const Cells cells = Distribute(cx1, listRight, widths, kSubTabPadding * u);
+        l.subTabTextHeight = kSubTabTextHeight * cells.scale;
+        for (std::size_t i = 0; i < cells.spans.size(); ++i) {
+            add({cells.spans[i].first, top, cells.spans[i].second, top + 44.0f * u}, HitKind::SubTab, static_cast<std::int32_t>(i));
         }
         top += 56.0f * u;
-        // Apply, Revert, Defaults: bottom right.
+        // Apply, Revert, Defaults: bottom right of the column.
         for (std::int32_t i = 0; i < 3; ++i) {
-            const float x1 = W - m - 220.0f * u * static_cast<float>(3 - i);
+            const float x1 = cx2 - 220.0f * u * static_cast<float>(3 - i);
             add({x1 + 8.0f * u, H - 70.0f * u, x1 + 212.0f * u, H - 22.0f * u}, HitKind::Footer, i);
         }
     }
     l.rowHeight = 50.0f * u;
     const float bottom = H - 96.0f * u;
-    l.list = {m, top, stats ? W * 0.40f : W * 0.56f, bottom};
-    l.panel = {W * 0.60f, 184.0f * u, W - m, bottom};
+    l.list = {cx1, top, listRight, bottom};
+    l.panel = {cx1 + contentWidth * 0.605f, 184.0f * u, cx2, bottom};
     if (listed) {
         const std::vector<Row> rows = Rows();
         const std::int32_t count = static_cast<std::int32_t>(rows.size());
@@ -207,19 +277,32 @@ std::int32_t BackgroundArt(Tab tab) {
     return ui::kNoTexture;
 }
 
+// A tab's label: the short names of the original's page headers (FEH_*) where it has them, so
+// the row reads evenly (bug 330); the page title keeps the long name.
 Text TabText(Tab tab, bool mainMenu) {
     switch (tab) {
     case Tab::Game: return Gxt(mainMenu ? "FEP_STG" : "FET_PAU");
     case Tab::Map: return Gxt("FEH_MAP");
-    case Tab::Stats: return Gxt("FEP_STA");
+    case Tab::Stats: return Gxt("FEH_STA");
     case Tab::Brief: return Gxt("FEH_BRI");
-    case Tab::Controls: return Gxt("FEO_CON");
-    case Tab::Audio: return Gxt("FEO_AUD");
-    case Tab::Display: return Gxt("FEO_DIS");
+    case Tab::Controls: return Gxt("FEH_CON");
+    case Tab::Audio: return Gxt("FEH_AUD");
+    case Tab::Display: return Gxt("FEH_DIS");
     case Tab::Graphics: return English("Graphics");
     case Tab::Language: return Gxt("FEH_LAN");
     }
     return {};
+}
+
+// A page's title: the original page's own (FEO_*: "Controller Setup", "Audio Setup", ...).
+Text PageTitle(Tab tab, bool mainMenu) {
+    switch (tab) {
+    case Tab::Controls: return Gxt("FEO_CON");
+    case Tab::Audio: return Gxt("FEO_AUD");
+    case Tab::Display: return Gxt("FEO_DIS");
+    case Tab::Language: return Gxt("FEO_LAN");
+    default: return TabText(tab, mainMenu);
+    }
 }
 
 }
@@ -242,6 +325,32 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
     if (!active_) {
         return;
     }
+    // The labels' widths with the game's font: the tab cells follow them (BuildLayout). When they
+    // change (the first frame, a language), the frame is laid out again before it is drawn.
+    {
+        const float unit = screen.Height() / 1080.0f;
+        bool changed = false;
+        const auto measure = [&](float& stored, const Text& label, float height) {
+            Style(font, ui::FontStyle::Menu, height, unit, kTextLight, ui::FontAlign::Center);
+            const float w = font.GetStringWidth(Resolve(label, text).data(), true) / unit;
+            if (std::fabs(w - stored) > 0.01f) {
+                stored = w;
+                changed = true;
+            }
+        };
+        for (const Tab tab : Tabs()) {
+            measure(tabLabelWidths_[static_cast<std::size_t>(tab)], TabText(tab, mainMenu_), kTabTextHeight);
+        }
+        if (view_ == View::Graphics) {
+            for (std::int32_t i = 0; i < sa::gfx::kCategoryCount; ++i) {
+                measure(subTabLabelWidths_[static_cast<std::size_t>(i)],
+                        English(sa::gfx::CategoryName(static_cast<sa::gfx::Category>(i))), kSubTabTextHeight);
+            }
+        }
+        if (changed) {
+            BuildLayout(screen);
+        }
+    }
     const Layout& l = layout_;
     const float u = l.unit;
     const float W = screen.Width(), H = screen.Height();
@@ -257,16 +366,28 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
 
     // Rectangles first; the font's buffer is drawn over them (RenderFontBuffer) after each layer.
     const std::vector<Tab> tabs = Tabs();
+    // The current tab: a raised cell with the gold bar under it; the hovered one: a faint cell and
+    // a thin light blue bar. Q and E, the keys that step through the tabs, sit at the row's ends.
     for (const Box& box : l.boxes) {
         if (box.hit.kind == HitKind::Tab) {
             const bool current = tabs[static_cast<std::size_t>(box.hit.index)] == tab_;
             const bool hover = hover_ == box.hit;
+            const Rect cell{box.rect.x1 + 3.0f * u, box.rect.y1, box.rect.x2 - 3.0f * u, box.rect.y2};
             if (current) {
-                list.Rectangle({box.rect.x1 + 4.0f * u, box.rect.y2 - 6.0f * u, box.rect.x2 - 4.0f * u, box.rect.y2}, gold);
+                list.Rectangle(cell, {74, 90, 107, 120});
+                list.Rectangle({cell.x1, cell.y2 - 5.0f * u, cell.x2, cell.y2}, gold);
+            } else if (hover) {
+                list.Rectangle(cell, {172, 203, 241, 34});
+                list.Rectangle({cell.x1, cell.y2 - 2.0f * u, cell.x2, cell.y2}, Alpha(lightBlue, 200));
             }
-            if (hover && !current) {
-                list.Rectangle(box.rect, {172, 203, 241, 28});
-            }
+        }
+    }
+    const bool keyHints = l.tabs.x1 >= 44.0f * u && tabs.size() > 1;
+    if (keyHints) {
+        for (const float x : {l.tabs.x1 - 38.0f * u, l.tabs.x2 + 8.0f * u}) {
+            const Rect cap{x, l.tabs.y1 + 14.0f * u, x + 30.0f * u, l.tabs.y2 - 14.0f * u};
+            list.Rectangle(cap, {74, 90, 107, 110});
+            list.Rectangle({cap.x1, cap.y2 - 2.0f * u, cap.x2, cap.y2}, Alpha(kTextNormal, 255));
         }
     }
     // The selected row's band, the hover band, sliders and arrows.
@@ -349,17 +470,21 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
     for (const Box& box : l.boxes) {
         const Rect& r = box.rect;
         if (box.hit.kind == HitKind::Tab) {
+            // Every tab at the one height of the row (l.tabTextHeight), so none is squeezed alone.
             const Tab tab = tabs[static_cast<std::size_t>(box.hit.index)];
             const bool current = tab == tab_;
-            Style(font, ui::FontStyle::Menu, 30.0f, u, current ? kTextLight : hover_ == box.hit ? kTextSelected : kTextNormal,
+            const bool hover = hover_ == box.hit;
+            const float height = l.tabTextHeight > 0.0f ? l.tabTextHeight : kTabTextHeight;
+            Style(font, ui::FontStyle::Menu, height, u, current ? kTextLight : hover ? kTextSelected : Alpha(kTextSelected, 150),
                   ui::FontAlign::Center);
             font.SetCentreSize(W);
             const std::vector<GxtChar> label = Resolve(TabText(tab, mainMenu_), text);
             const float width = font.GetStringWidth(label.data(), true);
-            if (width > (r.x2 - r.x1) - 16.0f * u && width > 0.0f) {
-                font.SetScale(font.ScaleX() * ((r.x2 - r.x1) - 16.0f * u) / width, font.ScaleY());
+            if (width > (r.x2 - r.x1) - 8.0f * u && width > 0.0f) {
+                // Only unmeasured labels in equal cells get here.
+                font.SetScale(font.ScaleX() * ((r.x2 - r.x1) - 8.0f * u) / width, font.ScaleY());
             }
-            font.PrintString(list, (r.x1 + r.x2) * 0.5f, r.y1 + 13.0f * u, label.data());
+            font.PrintString(list, (r.x1 + r.x2) * 0.5f, (r.y1 + r.y2 - font.GetHeight()) * 0.5f - 1.0f * u, label.data());
         } else if (box.hit.kind == HitKind::Back || box.hit.kind == HitKind::Footer || box.hit.kind == HitKind::SubTab) {
             Text label;
             if (box.hit.kind == HitKind::Back) {
@@ -370,7 +495,9 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
             } else {
                 label = English(sa::gfx::CategoryName(static_cast<sa::gfx::Category>(box.hit.index)));
             }
-            Style(font, ui::FontStyle::Menu, box.hit.kind == HitKind::SubTab ? 22.0f : 26.0f, u,
+            const float height = box.hit.kind != HitKind::SubTab ? 26.0f
+                                 : l.subTabTextHeight > 0.0f ? l.subTabTextHeight : kSubTabTextHeight;
+            Style(font, ui::FontStyle::Menu, height, u,
                   hover_ == box.hit || (box.hit.kind == HitKind::SubTab && box.hit.index == graphicsTab_) ? kTextLight : kTextSelected,
                   ui::FontAlign::Center);
             font.SetCentreSize(W);
@@ -383,9 +510,16 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
             font.PrintString(list, (r.x1 + r.x2) * 0.5f, (r.y1 + r.y2 - h) * 0.5f, chars.data());
         }
     }
+    if (keyHints) {
+        Style(font, ui::FontStyle::Menu, 20.0f, u, kTextSelected, ui::FontAlign::Center);
+        font.SetCentreSize(W);
+        const float y = (l.tabs.y1 + l.tabs.y2 - font.GetHeight()) * 0.5f - 1.0f * u;
+        font.PrintString(list, l.tabs.x1 - 23.0f * u, y, Ascii("Q").data());
+        font.PrintString(list, l.tabs.x2 + 23.0f * u, y, Ascii("E").data());
+    }
     // The page title in the gothic font (DrawStandardMenus' title style) where there is room.
     if (view_ != View::Map && view_ != View::Brief) {
-        Text title = TabText(tab_, mainMenu_);
+        Text title = PageTitle(tab_, mainMenu_);
         switch (view_) {
         case View::LoadList: title = Gxt("FET_LG"); break;
         case View::DeleteList: title = Gxt("FES_DEL"); break;
@@ -549,8 +683,8 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
         }
         Style(font, ui::FontStyle::Menu, 18.0f, u, kTextNormal, ui::FontAlign::Center);
         font.SetCentreSize(W);
-        const float right = view_ == View::Graphics ? W - 64.0f * u - 660.0f * u : W - 64.0f * u;
-        const float left = 64.0f * u + 250.0f * u;
+        const float right = view_ == View::Graphics ? l.content.x2 - 680.0f * u : l.content.x2;
+        const float left = l.content.x1 + 250.0f * u;
         std::vector<GxtChar> chars = Ascii(hints);
         const float width = font.GetStringWidth(chars.data(), true);
         if (width > right - left && width > 0.0f) {
