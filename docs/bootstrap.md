@@ -945,7 +945,27 @@ for, else the RHI threads, else the GPU), its category (PSO compile, shader crea
 streaming, component registration, memory, GPU resource creation, port code, engine) and function, with the port's
 function it came from; per cause hitches, total and worst frame ms. `tools\hitch_route.ps1 -Game <exe> -Route
 flight [-Ms 12] [-Stacks 2]` runs a `perf_routes.ps1` route off screen with the log at 12 ms and prints that report
-(`build\perf-routes\hitch\hitch-<route>-report.md`).
+(`build\perf-routes\hitch\hitch-<route>-report.md`). Route `sfdrive` (bug 335): CJ drives a Premier at 20 m/s
+through downtown San Fierro among the ambient peds and traffic.
+
+**F9, the hitch mark** (bug 335, `SaHitchMark.cpp`, ADR 0175): while playing (Play.cmd, any run outside Shipping),
+press F9 right after a stutter. The game writes the last 10 s to `Saved\Hitches\<date>_<time>.txt` (in the package:
+`build\package-play\Windows\SaUnreal\Saved\Hitches`): every frame's time, each frame over 33 ms with the port's
+system times (`SA_SYSTEM_SCOPE`) and the call stacks the sampler above took of the game, render and RHI threads
+(the three most frequent per thread, with the port function they came from), where CJ, the camera and the car
+were, how many ambient peds and ped models were loaded and loading, and the game's log lines of those seconds
+(`LogSa*` and warnings: which peds, cars and objects were created, what streamed). Beside it `<date>_<time>.json`
+in the layout `python tools\hitch_report.py <json>` reads. The log says `Hitch mark (F9): writing …` and
+`Hitch mark: <path>: …`; a notice at the top of the screen names the file for six seconds. The names come from the
+`.pdb` beside the exe; the first report of a run loads it (a few seconds, on a worker thread, the game runs on).
+The console command `sa.HitchMark` does the same, `-SaHitchMarkAt=<s>[,<s>…]` marks at those seconds of drawn
+frames (unattended checks). F9 is free in the game's controls (the defaults bind only F5 among the function keys;
+F10 opens the graphics options); a player who binds F9 to an action gets both. `-SaHitchMarkMs=<ms>` (33) is the
+long frame, `-SaHitchMarkFrom=<ms>` (25, at most 3/4 of the threshold) when the sampler starts capturing in a
+frame. Cost while not pressed: one row of figures per drawn frame, the `SA_SYSTEM_SCOPE` timers, one copy per game
+log line, and the sampler thread waking every millisecond (it suspends threads only in frames past 25 ms).
+`-SaNoHitchMark` turns all of it off; in Shipping it is off unless `-SaHitchMark`. With `-SaHitchLog` the mark gets
+the stacks of the frames the hitch log keeps (its threshold and sampling start).
 
 Host budgets against bursts (bugs 20, 168; costs of Unreal the executable does not have, so no deviation of the
 game): `-SaComponentBudgetMs=<ms>` (1.0; 0 = no limit) is the game thread time per drawn frame for new instanced
