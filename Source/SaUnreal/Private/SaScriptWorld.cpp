@@ -2514,6 +2514,18 @@ const sa::ui::RadarWorld* FSaScriptWorld::RadarWorld() const
     return Radar.get();
 }
 
+bool FSaScriptWorld::CarBlipShape(std::int32_t Handle, std::int32_t& Model, float& BoxMaxZ) const
+{
+    const FScriptEntities::FCar* Car = Entities->Cars.Find(Handle);
+    if (!Car || !Car->Actor)
+    {
+        return false;
+    }
+    Model = Car->Model;
+    BoxMaxZ = Car->Actor->Physics().collision.boxMax.z;
+    return true;
+}
+
 // The ped groups (core state in ScriptMissionSystems) and the wanted commands on the player's
 // CWanted. Script peds are all created by missions (PED_MISSION). The group tasks
 // (CTaskComplexBeInGroup, the follow and formation tasks) are not ported: members stand where

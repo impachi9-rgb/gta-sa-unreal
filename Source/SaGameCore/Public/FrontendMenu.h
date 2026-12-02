@@ -229,6 +229,8 @@ public:
     void SetSaveSlots(SaveSlots slots) { slots_ = std::move(slots); }
     const SaveSlots& Slots() const { return slots_; }
     bool DisplayMouse() const { return displayMouse_; }
+    // The new game menu's faster map wheel (ADR 0166); off: the exe's zoom per notch.
+    void SetModernMapZoom(bool on) { modernMapZoom_ = on; }
     bool MapLegend() const { return mapLegend_; }
     std::int8_t CurrentScreen() const { return currentScreen_; }
     std::int32_t CurrentItem() const { return currentItem_; }
@@ -341,6 +343,11 @@ private:
     static std::uint32_t TakeReferenceFrames(double& clock, std::uint32_t now);
     double mapActionClock_{-1.0};
     bool pendingWheelUp_{}, pendingWheelDown_{};
+    // The new game menu's map (ADR 0166, a deviation): every wheel notch counts, and a notch zooms
+    // by kModernMapWheelStep on top of the 7 instead of 21. The classic menu keeps the exe's.
+    bool modernMapZoom_{};
+    std::int32_t pendingWheelNotches_{};  // up positive, collected between map actions
+    static constexpr float kModernMapWheelStep = 63.0f;
     std::int32_t targetBlip_{};
     std::uint32_t slideLeftTime_{}, slideRightTime_{};
     std::int32_t helperText_{};         // m_HelperText (eHelperText)
