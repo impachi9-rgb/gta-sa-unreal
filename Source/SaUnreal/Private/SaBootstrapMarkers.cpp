@@ -178,7 +178,8 @@ void ASaBootstrapGameMode::StepMissionSystems()
         Blips.currentArea = 0;
         const sa::ui::RadarWorld* RadarWorld = ScriptWorld ? ScriptWorld->RadarWorld() : nullptr;
         TMap<uint64, sa::Vector3> EntityAt;
-        Blips.entity = [RadarWorld, &EntityAt](std::uint8_t Type, std::int32_t Handle) {
+        const FSaScriptWorld* Scripts = ScriptWorld.Get();
+        Blips.entity = [RadarWorld, Scripts, &EntityAt](std::uint8_t Type, std::int32_t Handle) {
             sa::markers3d::BlipEntity Out;
             sa::ui::Vec3 Position{};
             float Heading = 0.f;
@@ -188,8 +189,12 @@ void ASaBootstrapGameMode::StepMissionSystems()
                 Out.position = {Position.x, Position.y, Position.z};
                 EntityAt.Add(static_cast<uint64>(Type) << 32 | static_cast<uint32>(Handle), Out.position);
             }
-            // The collision box height of a car or object (CEntity::GetColModel()->m_boundBox
-            // .m_vecMax.z) is not read: the cone sits at the entity's position + 2 m.
+            // A car's CEntity::GetColModel()->m_boundBox.m_vecMax.z and model index (bug 318:
+            // without them the cone stood 2 m over the car's origin, its tip at the bike's frame).
+            if (Type == sa::ui::kBlipCar && Scripts)
+            {
+                Scripts->CarBlipShape(Handle, Out.modelIndex, Out.colModelMaxZ);
+            }
             return Out;
         };
         static TSaPerRun<bool> bLoggedHeights;
@@ -197,7 +202,7 @@ void ASaBootstrapGameMode::StepMissionSystems()
         {
             bLoggedHeights = true;
             UE_LOG(LogSaMarkers, Display, TEXT("Markers: CRadar::Draw3dMarkers runs; not ported: the col model height "
-                "of blipped cars and objects, interior area codes."));
+                "of blipped objects (script objects have no blips), interior area codes."));
         }
         const auto& Traces = Interface->RadarState().Traces();
         sa::markers3d::Draw3dMarkers(State.Markers, World, Traces, Blips);
@@ -412,7 +417,37 @@ void ASaBootstrapGameMode::DrawMissionMarkers()
         {
             Uvs.Add(FVector2D(Uv));
         }
-        Mesh->CreateMeshSection_LinearColor(0, Positions, Model.Triangles, Normals, Uvs, Night0, Night1, TArray<FVector2D>(),
+        // C3dMarker::Render sets rwRENDERSTATECULLMODE to rwCULLMODECULLBACK for every type but 1
+        // (and 3 again to none), overriding diamond_3's IDE flag disableBackfaceCulling, which only
+        // CEntity rendering reads. M_GtaFx_Alpha is two-sided, so the faces turned away from the
+        // camera are left out here: drawn, the translucent cone's inner faces showed through its
+        // outer ones as a pattern of facets (bug 318). Front is RenderWare's winding in the game's
+        // right-handed axes, (B - A) x (C - A) towards the eye: diamond_3's ten faces are wound so
+        // along their own normals.
+        const TArray<int32>* Triangles = &Model.Triangles;
+        TArray<int32> FrontTriangles;
+        const APlayerController* Viewer = GetWorld()->GetFirstPlayerController();
+        if (!Draw.cullNone && Viewer && Viewer->PlayerCameraManager)
+        {
+            const FVector EyeUnreal = Viewer->PlayerCameraManager->GetCameraLocation() / 100.0;
+            const FVector Eye(EyeUnreal.X, -EyeUnreal.Y, EyeUnreal.Z); // the frame Positions use
+            const auto Gta = [&Positions](int32 Index) {
+                const FVector& P = Positions[Index];
+                return FVector(P.X, -P.Y, P.Z) / 100.0;
+            };
+            FrontTriangles.Reserve(Model.Triangles.Num());
+            for (int32 T = 0; T + 2 < Model.Triangles.Num(); T += 3)
+            {
+                const FVector A = Gta(Model.Triangles[T]);
+                const FVector Face = FVector::CrossProduct(Gta(Model.Triangles[T + 1]) - A, Gta(Model.Triangles[T + 2]) - A);
+                if (FVector::DotProduct(Face, Eye - A) > 0.0)
+                {
+                    FrontTriangles.Append({Model.Triangles[T], Model.Triangles[T + 1], Model.Triangles[T + 2]});
+                }
+            }
+            Triangles = &FrontTriangles;
+        }
+        Mesh->CreateMeshSection_LinearColor(0, Positions, *Triangles, Normals, Uvs, Night0, Night1, TArray<FVector2D>(),
             Colours, TArray<FProcMeshTangent>(), false);
         Actor->SetActorHiddenInGame(false);
         Visual.bShown = true;
