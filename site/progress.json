@@ -1,19 +1,19 @@
 {
- "generated": "2026-12-02 00:25",
- "commit": "b7f9ccd2",
+ "generated": "2026-12-02 14:51",
+ "commit": "c468863b",
  "coverage": {
   "total": 9218,
-  "cited": 3075,
+  "cited": 3172,
   "areas": [
    {
     "name": "Ped tasks (AI)",
     "total": 2270,
-    "cited": 390
+    "cited": 396
    },
    {
     "name": "Peds, vehicles, objects",
     "total": 934,
-    "cited": 381
+    "cited": 394
    },
    {
     "name": "Audio",
@@ -23,12 +23,12 @@
    {
     "name": "Other game systems",
     "total": 567,
-    "cited": 134
+    "cited": 151
    },
    {
     "name": "Peds and population",
     "total": 536,
-    "cited": 233
+    "cited": 235
    },
    {
     "name": "Ped events",
@@ -38,12 +38,12 @@
    {
     "name": "Streaming and loading",
     "total": 396,
-    "cited": 104
+    "cited": 105
    },
    {
     "name": "Traffic and vehicles",
     "total": 347,
-    "cited": 144
+    "cited": 155
    },
    {
     "name": "World rendering",
@@ -58,7 +58,7 @@
    {
     "name": "Missions, saves, replays",
     "total": 280,
-    "cited": 153
+    "cited": 166
    },
    {
     "name": "Effects",
@@ -73,7 +73,7 @@
    {
     "name": "Input and cheats",
     "total": 217,
-    "cited": 162
+    "cited": 166
    },
    {
     "name": "Model info",
@@ -83,7 +83,7 @@
    {
     "name": "Weapons and damage",
     "total": 195,
-    "cited": 112
+    "cited": 119
    },
    {
     "name": "Camera",
@@ -93,7 +93,7 @@
    {
     "name": "Collision",
     "total": 130,
-    "cited": 54
+    "cited": 55
    },
    {
     "name": "Animation",
@@ -103,17 +103,17 @@
    {
     "name": "Interiors",
     "total": 117,
-    "cited": 0
+    "cited": 3
    },
    {
     "name": "Script commands",
     "total": 113,
-    "cited": 52
+    "cited": 57
    },
    {
     "name": "Math and core",
     "total": 100,
-    "cited": 25
+    "cited": 39
    },
    {
     "name": "Other",
@@ -156,6 +156,11 @@
     "name": "Cheat",
     "total": 72,
     "cited": 72
+   },
+   {
+    "name": "EntryExitManager",
+    "total": 18,
+    "cited": 18
    },
    {
     "name": "Garage",
@@ -206,11 +211,6 @@
     "name": "AESound",
     "total": 17,
     "cited": 14
-   },
-   {
-    "name": "Pad",
-    "total": 83,
-    "cited": 67
    }
   ],
   "skipped_areas": [
@@ -222,20 +222,20 @@
   ]
  },
  "checks": {
-  "oracles": 167,
-  "tests": 371
+  "oracles": 191,
+  "tests": 403
  },
  "scenarios": {
-  "count": 206,
+  "count": 212,
   "kinds": {
-   "logic": 145,
-   "visual": 55,
+   "logic": 147,
+   "visual": 59,
    "perf": 6
   },
   "nightly": {
-   "date": "2026-11-24",
-   "run": 136,
-   "failed": 22
+   "date": "2026-12-02",
+   "run": 206,
+   "failed": 4
   }
  },
  "bugs": {
@@ -244,7 +244,7 @@
   "open": 64,
   "closed": 5
  },
- "adrs": 125,
+ "adrs": 136,
  "story": {
   "missions": [
    {
@@ -1172,7 +1172,7 @@
     "in_vm": 94
    }
   ],
-  "updated": "2026-11-23"
+  "updated": "2026-12-01"
  },
  "activity": {
   "days": [
@@ -1263,18 +1263,18 @@
    },
    {
     "date": "2026-11-08",
-    "merges": 2,
-    "commits": 13
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-09",
-    "merges": 30,
-    "commits": 68
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-10",
-    "merges": 33,
-    "commits": 71
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-11",
@@ -1288,38 +1288,38 @@
    },
    {
     "date": "2026-11-13",
-    "merges": 1,
-    "commits": 4
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-14",
-    "merges": 14,
-    "commits": 46
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-15",
-    "merges": 17,
-    "commits": 47
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-16",
-    "merges": 59,
-    "commits": 127
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-17",
-    "merges": 57,
-    "commits": 168
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-18",
-    "merges": 22,
-    "commits": 109
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-19",
-    "merges": 9,
-    "commits": 39
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-20",
@@ -1338,18 +1338,18 @@
    },
    {
     "date": "2026-11-23",
-    "merges": 40,
-    "commits": 122
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-24",
-    "merges": 87,
-    "commits": 232
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-25",
-    "merges": 32,
-    "commits": 118
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-11-26",
@@ -1373,31 +1373,31 @@
    },
    {
     "date": "2026-11-30",
-    "merges": 29,
-    "commits": 77
+    "merges": 0,
+    "commits": 0
    },
    {
     "date": "2026-12-01",
-    "merges": 23,
-    "commits": 107
+    "merges": 0,
+    "commits": 15
    },
    {
     "date": "2026-12-02",
-    "merges": 1,
-    "commits": 8
+    "merges": 45,
+    "commits": 80
    }
   ],
-  "total_commits": 1812,
-  "total_merges": 456,
-  "started": "2026-11-08"
+  "total_commits": 140,
+  "total_merges": 45,
+  "started": "2026-12-01"
  },
  "setup": {
-  "quick_min": 5.5,
+  "quick_min": 6,
   "full_hours": 1,
   "full_disk_gb": 31,
-  "quick_tests": 282,
+  "quick_tests": 284,
   "quick_compares": 105,
-  "measured": "2026-12-01",
+  "measured": "2026-12-02",
   "installs_min": 30
  },
  "history": [
@@ -1415,9 +1415,9 @@
   },
   {
    "date": "2026-12-02",
-   "cited": 3075,
-   "oracles": 167,
-   "scenarios": 206
+   "cited": 3172,
+   "oracles": 191,
+   "scenarios": 212
   }
  ]
 }
