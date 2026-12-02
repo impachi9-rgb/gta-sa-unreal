@@ -103,6 +103,11 @@ public:
     sa::Vector3 DrawnMoveSpeed(float Alpha) const;
     void UpdateVisual();
     const FTransform& DrawnChassis() const { return RenderChassis; }
+    // CShadows::RenderStoredShadows casts the peds' shadows from each sector's building list
+    // (0x70A470, 0x70A7E0), never onto a vehicle; the ped shadow materials leave out pixels of
+    // custom stencil Value, so while a ped shadow's box reaches the car its meshes write it
+    // (bug 248). Off again it costs no custom depth pass.
+    void SetPedShadowStencil(bool bOn, int32 Value);
     sa::Matrix RiderChassisMatrix() const;
     // RiderChassisMatrix between the last two snapshots (DrawnMatrix with the bike's lean
     // lerped), for what a drawn frame places on the vehicle (the headlight pool).

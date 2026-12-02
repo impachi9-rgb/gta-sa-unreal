@@ -35,7 +35,8 @@ byte space (tools/ue_display_space.py), as D3D9 blends them.
 
 CastShadowEntityXY casts onto buildings only: pixels of peds (custom stencil 1, set by the host
 on every ped mesh; r.CustomDepth=3) are left out, so a ped's shadow no longer darkens its own
-body (bug 80).
+body (bug 80). The host marks the cars a ped shadow's box reaches the same way (bug 248): the
+executable casts these shadows from the sector's building list, never onto a vehicle.
 
 Run through the editor's Python commandlet in the main checkout (it changes Content/); it is
 idempotent:
@@ -64,18 +65,29 @@ Inside *= abs(Normal.z) > 0.1 ? 1.0 : 0.0;
 return float4(U, V, Inside, 0.0);
 """
 
+# Bug 248, "Overlapping shadows: Single" (ADR 0168): where a stencil shadow volume already
+# darkened the pixel by the factor Shade (1 - its alpha), the ped shadow darkens only by what it
+# adds beyond it, so the two together darken like the darker one alone. Mask is the host's copy of
+# the stencil shadow's screen (1 inside a volume), read at the pixel. With Shade = 1 (the
+# executable's stacking, the host's default) both formulas are the executable's.
+STACK = """
+float InStencil = Mask.Load(int3(int2(Parameters.SvPosition.xy - ResolvedView.ViewRectMin.xy), 0)).r;
+float Stencil = InStencil > 0.5 ? max(Shade, 1e-3) : 1.0;
+"""
+
 # SHADOW_DEFAULT: texture times the intensity as colour and as alpha (CastShadowEntityXY's vertex
 # colour, AffectColourWithLighting not applied). Returns (colour, opacity).
-BLOB_SHADER = """
+BLOB_SHADER = STACK + """
 float4 T = Texture2DSampleLevel(Tex, TexSampler, saturate(Clip.xy), 0);
-return float4(Intensity * T.rgb, Clip.z * Intensity * T.a);
+float Alpha = Clip.z * Intensity * T.a;
+return float4(Intensity * T.rgb, max(0.0, 1.0 - (1.0 - Alpha) / Stencil));
 """
 
 # SHADOW_INVCOLOR: the multiplier of the frame, one minus intensity times the blurred picture
 # (the host's 64 px target, sampled linearly as rwFILTERLINEAR does).
-REAL_TIME_SHADER = """
+REAL_TIME_SHADER = STACK + """
 float Coverage = Texture2DSampleLevel(Tex, TexSampler, saturate(Clip.xy), 0).r;
-return 1.0 - Clip.z * Intensity * Coverage;
+return min(1.0, (1.0 - Clip.z * Intensity * Coverage) / Stencil);
 """
 
 # RasterResample to 64 px and four RasterBlur passes of the 128 px depth capture: the output
@@ -185,15 +197,21 @@ def build(path, real_time):
     # shad_ped is loaded without the sRGB decode (byte space); the capture is a float depth.
     texture.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     intensity = scalar(material, "ShadowIntensity", 0.0, -1000, 450)
+    mask = lib.create_material_expression(material, unreal.MaterialExpressionTextureObjectParameter, -1000, 550)
+    mask.set_editor_property("parameter_name", "ShadowStackMask")
+    mask.set_editor_property("texture", unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"))
+    mask.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    shade = scalar(material, "StencilShade", 1.0, -1000, 700)
+    names = ("Clip", "Tex", "Intensity", "Mask", "Shade")
     if real_time:
-        shader = custom(material, REAL_TIME_SHADER, unreal.CustomMaterialOutputType.CMOT_FLOAT1,
-                        ("Clip", "Tex", "Intensity"), -600, 200)
+        shader = custom(material, REAL_TIME_SHADER, unreal.CustomMaterialOutputType.CMOT_FLOAT1, names, -600, 200)
     else:
-        shader = custom(material, BLOB_SHADER, unreal.CustomMaterialOutputType.CMOT_FLOAT4,
-                        ("Clip", "Tex", "Intensity"), -600, 200)
+        shader = custom(material, BLOB_SHADER, unreal.CustomMaterialOutputType.CMOT_FLOAT4, names, -600, 200)
     connect(clip, "", shader, "Clip")
     connect(texture, "", shader, "Tex")
     connect(intensity, "", shader, "Intensity")
+    connect(mask, "", shader, "Mask")
+    connect(shade, "", shader, "Shade")
     if real_time:
         lib.connect_material_property(shader, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     else:

@@ -2102,6 +2102,10 @@ private:
     TSharedPtr<FStencilShadowHost> StencilShadowHost;
     void StepStencilShadows();             // CStencilShadows::Process: the pool and the objects' volumes, once a step
     void DrawStencilShadows();             // the cars' volumes at their drawn matrix, handed to the renderer
+    // "Overlapping shadows: Single" (bug 248, ADR 0168): the screen mask of this frame's stencil
+    // shadow (1 inside a volume) and the factor it darkens by, for the ped shadow materials; null
+    // and 1 with the executable's stacking (-SaShadowsStack) or without stencil shadows.
+    UTexture* StencilShadowStackMask(float& OutShade) const;
     void DrawSunLight();                   // the Modern sun's light and lit materials (SaBootstrapSunLight.cpp)
     // Coronas (SaBootstrapCoronas.cpp, docs/notes/lights.ru.md): the sun, the 2dfx lights of
     // the drawn buildings and objects and the vehicle lights as the core's CCoronas, drawn as

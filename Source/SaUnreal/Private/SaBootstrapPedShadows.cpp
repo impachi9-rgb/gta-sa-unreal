@@ -14,6 +14,7 @@
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Kismet/KismetRenderingLibrary.h"
 #include "GameFramework/Actor.h"
 #include "IImageWrapper.h"
@@ -125,6 +126,12 @@ struct ASaBootstrapGameMode::FPedShadowHost
         bool bPlayer{};
     };
     TMap<int32, FPed> Peds;
+    // "Overlapping shadows: Single" (ADR 0168): the stencil shadow's screen mask and its factor,
+    // set on every projector; none and 1 keep the executable's stacking.
+    TWeakObjectPtr<UTexture> StackMask;
+    float StackShade = 1.0f;
+    // The cars marked in the custom stencil last frame (bug 248).
+    TSet<TWeakObjectPtr<ASaVehicle>> MarkedCars;
     // Once every 5 s of frames: what the requests of PreRenderAfterTest came to (frame profiles).
     double NextReport{};
     int32 Asked{}, RealTime{}, Visible{}, TooFar{}, NotStanding{};
@@ -237,9 +244,80 @@ struct ASaBootstrapGameMode::FPedShadowHost
         Material->SetVectorParameterValue(TEXT("ShadowRange"), FLinearColor(-100.0f * S.zDistance, 0.0f, 0.0f));
         Material->SetScalarParameterValue(TEXT("ShadowIntensity"), static_cast<float>(S.red) / 255.0f);
         Material->SetTextureParameterValue(TEXT("ShadowTexture"), Texture);
+        // Materials made before ADR 0168 have neither parameter; setting them changes nothing.
+        if (UTexture* Mask = StackMask.Get())
+        {
+            Material->SetTextureParameterValue(TEXT("ShadowStackMask"), Mask);
+        }
+        Material->SetScalarParameterValue(TEXT("StencilShade"), StackMask.IsValid() ? StackShade : 1.0f);
         Mesh->SetVisibility(true);
     }
 };
+
+namespace
+{
+// CShadows::RenderStoredShadows (0x70A960) casts a stored shadow with CastShadowSectorList
+// (0x70A470) or CastRealTimeShadowSectorList (0x70A7E0) over each sector's building list only:
+// no ped, vehicle or object receives it. The projector boxes darken whatever lies in them, so
+// the cars a visible box reaches are marked in the custom stencil the materials leave out (bug
+// 248: CJ's shadow was drawn across a car's body). Only those cars: the mark costs each of their
+// meshes a custom depth draw.
+void MarkCarsUnderPedShadows(UWorld* World, TSet<TWeakObjectPtr<ASaVehicle>>& Marked, const TArray<FBoxSphereBounds>& Boxes,
+    int32 Value)
+{
+    TSet<TWeakObjectPtr<ASaVehicle>> Now;
+    if (World && !Boxes.IsEmpty())
+    {
+        for (TActorIterator<ASaVehicle> It(World); It; ++It)
+        {
+            ASaVehicle* Car = *It;
+            if (!IsValid(Car))
+            {
+                continue;
+            }
+            // The car's collision sphere about its drawn position, with a metre to spare.
+            const double Radius = 100.0 * (static_cast<double>(Car->Physics().collision.sphereRadius) +
+                FMath::Abs(Car->Physics().collision.sphereCentre.x) + FMath::Abs(Car->Physics().collision.sphereCentre.y) +
+                FMath::Abs(Car->Physics().collision.sphereCentre.z) + 1.0);
+            const FVector Centre = Car->DrawnChassis().GetLocation();
+            for (const FBoxSphereBounds& Box : Boxes)
+            {
+                const double Reach = Radius + Box.SphereRadius;
+                if (FVector::DistSquared(Centre, Box.Origin) <= Reach * Reach)
+                {
+                    Now.Add(Car);
+                    break;
+                }
+            }
+        }
+    }
+    for (const TWeakObjectPtr<ASaVehicle>& Car : Marked)
+    {
+        if (!Now.Contains(Car) && Car.IsValid())
+        {
+            Car->SetPedShadowStencil(false, Value);
+        }
+    }
+    for (const TWeakObjectPtr<ASaVehicle>& Car : Now)
+    {
+        Car->SetPedShadowStencil(true, Value);
+    }
+    Marked = MoveTemp(Now);
+}
+
+// The visible projector boxes of this frame.
+void VisibleBoxes(const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Meshes, TArray<FBoxSphereBounds>& Out)
+{
+    for (const TWeakObjectPtr<UStaticMeshComponent>& Weak : Meshes)
+    {
+        const UStaticMeshComponent* Mesh = Weak.Get();
+        if (Mesh && Mesh->IsVisible())
+        {
+            Out.Add(Mesh->CalcBounds(Mesh->GetComponentTransform()));
+        }
+    }
+}
+}
 
 void ASaBootstrapGameMode::StepPedShadows()
 {
@@ -282,12 +360,14 @@ void ASaBootstrapGameMode::DrawPedShadows()
                 Mesh->SetVisibility(false);
             }
         }
+        MarkCarsUnderPedShadows(GetWorld(), Host.MarkedCars, {}, kNoPedShadowStencil);
         return;
     }
     if (!TimeCycleLoaded || !Host.Load(GetWorld()))
     {
         return;
     }
+    Host.StackMask = StencilShadowStackMask(Host.StackShade);
     const sa::Vector3 Camera = GtaCamera(nullptr);
     const sa::ColourSet& Colours = TimeCycle.Current();
     const std::int32_t FxQuality = MenuSettings.fxQuality;
@@ -551,6 +631,20 @@ void ASaBootstrapGameMode::DrawPedShadows()
             Picture = Capture.Blurred.Get();
         }
         Host.Place(Capture.Projector, *Stored, GtaOrigin, Picture);
+    }
+    {
+        TArray<TWeakObjectPtr<UStaticMeshComponent>> Meshes;
+        for (const FPedShadowHost::FProjector& Blob : Host.Blobs)
+        {
+            Meshes.Add(Blob.Mesh);
+        }
+        for (const FPedShadowHost::FCapture& Capture : Host.Captures)
+        {
+            Meshes.Add(Capture.Projector.Mesh);
+        }
+        TArray<FBoxSphereBounds> Boxes;
+        VisibleBoxes(Meshes, Boxes);
+        MarkCarsUnderPedShadows(GetWorld(), Host.MarkedCars, Boxes, kNoPedShadowStencil);
     }
     CSV_CUSTOM_STAT(SaUnreal, PedShadowCaptures, Captures, ECsvCustomStatOp::Set);
     CSV_CUSTOM_STAT(SaUnreal, PedShadowBlobs, Blobs.Num(), ECsvCustomStatOp::Set);

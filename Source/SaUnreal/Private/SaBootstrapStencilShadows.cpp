@@ -24,12 +24,19 @@
 #include "ProfilingDebugging/RealtimeGPUProfiler.h"
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
+#include "RenderTargetPool.h"
 #include "SceneTexturesConfig.h"
 #include "SceneView.h"
 #include "SceneViewExtension.h"
 #include "SimpleElementShaders.h"
 #include "SaElementPixelShader.h"
 #include "BatchedElements.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "TextureResource.h"
+#include "UnrealClient.h"
+#include "UObject/StrongObjectPtr.h"
 
 #include "PedPhysics.h"
 #include "SaVehicle.h"
@@ -51,6 +58,9 @@ struct FStencilShadowFrame
 {
     TArray<FVector> Vertices;   // Unreal world space, three per triangle
     uint8 Alpha{};
+    // "Overlapping shadows: Single" (ADR 0168): the target the frame's stencil shadow screen is
+    // copied into for the ped shadow materials; null with the executable's stacking.
+    FTextureRenderTargetResource* Mask{};
 };
 
 // Draws the frame's volumes after the base pass (PostRenderBasePassDeferred): the opaque and
@@ -71,6 +81,7 @@ public:
         // Shared with the frame's pass lambdas, which may run after the next frame's data came.
         Vertices = MakeShared<const TArray<FVector>, ESPMode::ThreadSafe>(MoveTemp(Frame.Vertices));
         Alpha = Frame.Alpha;
+        MaskResource = Frame.Mask;
     }
     bool bFullScreen{};     // -SaStencilShadowFullScreen: the darkening and the reset over the whole view
     // -SaStencilShadowsSetupOnRenderThread: the volume's vertices and screen bounds made on the
@@ -84,14 +95,34 @@ public:
     void PostRenderBasePassDeferred_RenderThread(FRDGBuilder& GraphBuilder, FSceneView& View,
         const FRenderTargetBindingSlots& RenderTargets, TRDGUniformBufferRef<FSceneTextureUniformParameters>) override
     {
+        // ADR 0168: the main view's stencil shadow screen for the ped shadow materials, which read
+        // it as a texture in the translucent pass of the same frame (external access from here on).
+        FRDGTextureRef MaskTarget = nullptr;
+        if (MaskResource && !View.bIsSceneCapture)
+        {
+            if (FRHITexture* MaskRhi = MaskResource->GetRenderTargetTexture())
+            {
+                MaskTarget = GraphBuilder.RegisterExternalTexture(CreateRenderTarget(MaskRhi, TEXT("SaStencilShadowMask")));
+            }
+        }
+        const auto ClearMask = [&GraphBuilder, MaskTarget]()
+        {
+            if (MaskTarget)
+            {
+                AddClearRenderTargetPass(GraphBuilder, MaskTarget, FLinearColor::Black);
+                GraphBuilder.UseExternalAccessMode(MaskTarget, ERHIAccess::SRVMask);
+            }
+        };
         if (!Vertices.IsValid() || Vertices->Num() < 3 || Alpha == 0)
         {
+            ClearMask();
             return;
         }
         FRDGTextureRef SceneColor = RenderTargets[0].GetTexture();
         FRDGTextureRef SceneDepth = RenderTargets.DepthStencil.GetTexture();
         if (!SceneColor || !SceneDepth)
         {
+            ClearMask();
             return;
         }
         FRDGTextureRef Stencil = SceneDepth;
@@ -131,6 +162,7 @@ public:
             Work->Prepare();
             if (Work->Bounds.Area() <= 0)
             {
+                ClearMask();
                 return;
             }
         }
@@ -203,6 +235,42 @@ public:
                     RHICmdList.SetStreamSource(0, VolumeBuffer, 0);
                     RHICmdList.DrawPrimitive(0, Volume.Num() / 3, 1);
                 });
+        }
+        if (MaskTarget && SceneDepth->Desc.NumSamples == 1)
+        {
+            // Not in the executable (ADR 0168, "Overlapping shadows: Single"): white where the
+            // stencil counts a volume, before the shade pass puts it back to 0, into a target of
+            // the scene's size; then the view's rectangle is copied into the materials' target.
+            FRDGTextureRef Full = GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(SceneDepth->Desc.Extent, PF_G8,
+                FClearValueBinding::Black, TexCreate_RenderTargetable | TexCreate_ShaderResource), TEXT("SaStencilShadowMaskFull"));
+            FRenderTargetParameters* MaskParameters = GraphBuilder.AllocParameters<FRenderTargetParameters>();
+            MaskParameters->RenderTargets[0] = FRenderTargetBinding(Full, ERenderTargetLoadAction::EClear);
+            MaskParameters->RenderTargets.DepthStencil = FDepthStencilBinding(Stencil, ERenderTargetLoadAction::ELoad,
+                ERenderTargetLoadAction::ELoad, FExclusiveDepthStencil::DepthRead_StencilRead);
+            GraphBuilder.AddPass(RDG_EVENT_NAME("SaStencilShadowMask"), MaskParameters, ERDGPassFlags::Raster,
+                [Rect, Setup, Parameters, DrawScreen](FRHICommandList& RHICmdList)
+                {
+                    RHICmdList.SetViewport(Rect.Min.X, Rect.Min.Y, 0.0f, Rect.Max.X, Rect.Max.Y, 1.0f);
+                    FGraphicsPipelineStateInitializer Pso;
+                    Setup(RHICmdList, Pso);
+                    Pso.BlendState = TStaticBlendState<>::GetRHI();
+                    Pso.DepthStencilState = TStaticDepthStencilState<false, CF_Always,
+                        true, CF_LessEqual, SO_Keep, SO_Keep, SO_Keep,
+                        false, CF_Always, SO_Keep, SO_Keep, SO_Keep, 0xFF, 0x00>::GetRHI();
+                    SetGraphicsPipelineState(RHICmdList, Pso, 1);
+                    Parameters(RHICmdList, FMatrix::Identity);
+                    DrawScreen(RHICmdList, FLinearColor::White);
+                });
+            FRHICopyTextureInfo Copy;
+            Copy.SourcePosition = FIntVector(Rect.Min.X, Rect.Min.Y, 0);
+            Copy.Size = FIntVector(FMath::Min(Rect.Width(), MaskTarget->Desc.Extent.X),
+                FMath::Min(Rect.Height(), MaskTarget->Desc.Extent.Y), 1);
+            AddCopyTexturePass(GraphBuilder, Full, MaskTarget, Copy);
+            GraphBuilder.UseExternalAccessMode(MaskTarget, ERHIAccess::SRVMask);
+        }
+        else
+        {
+            ClearMask();
         }
         {
             // The screen in CRGBA(0, 0, 0, alpha), source alpha over inverse source alpha, where the
@@ -336,6 +404,7 @@ private:
 
     TSharedPtr<const TArray<FVector>, ESPMode::ThreadSafe> Vertices;  // the latest frame's, three per triangle
     uint8 Alpha{};
+    FTextureRenderTargetResource* MaskResource{};
 
 };
 }
@@ -358,6 +427,12 @@ struct ASaBootstrapGameMode::FStencilShadowHost
     TMap<std::uint64_t, TWeakObjectPtr<ASaVehicle>> Vehicles;  // pool handles of this step's cars
     bool bDisabled{};           // -SaNoStencilShadows
     bool bSerial{};             // -SaStencilShadowsSerial: the volumes built on the game thread
+    // -SaShadowsStack ("Overlapping shadows: Original"): a ped shadow inside a volume darkens on top
+    // of it, as RenderStoredShadows and RenderStencilShadows do. Without it the volumes' screen is
+    // copied into Mask for the ped shadow materials (ADR 0168).
+    bool bStack{};
+    TStrongObjectPtr<UTextureRenderTarget2D> Mask;
+    uint8 LastAlpha{};
     TArray<FStencilShadowJob> Jobs;
     double NextDump{};
     bool bLoggedLowFx{}, bLoggedArea{}, bLoggedModelType{};
@@ -372,6 +447,10 @@ void ASaBootstrapGameMode::StepStencilShadows()
         StencilShadowHost = MakeShared<FStencilShadowHost>();
         StencilShadowHost->bDisabled = FParse::Param(SaCommandLine(), TEXT("SaNoStencilShadows"));
         StencilShadowHost->bSerial = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowsSerial"));
+        StencilShadowHost->bStack = FParse::Param(SaCommandLine(), TEXT("SaShadowsStack"));
+        UE_LOG(LogSaStencilShadows, Display, TEXT("Stencil shadows: a ped shadow inside a volume %s (ADR 0168)."),
+            StencilShadowHost->bStack ? TEXT("darkens on top of it, as the executable draws them (-SaShadowsStack)")
+                                      : TEXT("darkens only beyond it (Overlapping shadows: Single)"));
     }
     FStencilShadowHost& Host = *StencilShadowHost;
     // The Modern sun's cascaded shadows replace the volumes (SaSunLight.h, ADR 0155): no pool work.
@@ -535,6 +614,31 @@ void ASaBootstrapGameMode::DrawStencilShadows()
     }
     const sa::ColourSet& Colours = TimeCycle.Current();
     Frame.Alpha = sa::stencil::DarkeningAlpha(Colours.shadowStrength, Colours.lightShadowStrength);
+    Host.LastAlpha = sa::stencil::Enabled(MenuSettings.fxQuality, 32) ? Frame.Alpha : 0;
+    if (!Host.bStack && GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+    {
+        // The materials' copy of the stencil shadow screen, the size of the viewport (the view's
+        // rectangle is at most that: the render scale only lowers it).
+        const FIntPoint Size = GEngine->GameViewport->Viewport->GetSizeXY();
+        if (Size.X > 0 && Size.Y > 0)
+        {
+            if (!Host.Mask.IsValid())
+            {
+                UTextureRenderTarget2D* Target = NewObject<UTextureRenderTarget2D>(GetTransientPackage());
+                Target->RenderTargetFormat = RTF_R8;
+                Target->ClearColor = FLinearColor::Black;
+                Target->Filter = TF_Nearest;
+                Target->InitAutoFormat(Size.X, Size.Y);
+                Target->UpdateResourceImmediate(true);
+                Host.Mask.Reset(Target);
+            }
+            else if (Host.Mask->SizeX != Size.X || Host.Mask->SizeY != Size.Y)
+            {
+                Host.Mask->ResizeTarget(Size.X, Size.Y);
+            }
+            Frame.Mask = Host.Mask->GameThread_GetRenderTargetResource();
+        }
+    }
     const auto ToUnreal = [Origin = GtaOrigin](const sa::Vector3& P)
     {
         return FVector((P.x - Origin.x) * 100.0, -(P.y - Origin.y) * 100.0, (P.z - Origin.z) * 100.0);
@@ -678,4 +782,17 @@ void ASaBootstrapGameMode::DrawStencilShadows()
         {
             Extension->SetFrame_RenderThread(MoveTemp(Frame));
         });
+}
+
+UTexture* ASaBootstrapGameMode::StencilShadowStackMask(float& OutShade) const
+{
+    OutShade = 1.0f;
+    if (!StencilShadowHost || StencilShadowHost->bDisabled || StencilShadowHost->bStack || !StencilShadowHost->Mask.IsValid() ||
+        StencilShadowHost->LastAlpha == 0 || SaSunLight::ReplacesExeShadows())
+    {
+        return nullptr;
+    }
+    // The shade pass: black at alpha / 255 over the scene, the scene times 1 - alpha / 255.
+    OutShade = 1.0f - static_cast<float>(StencilShadowHost->LastAlpha) / 255.0f;
+    return StencilShadowHost->Mask.Get();
 }

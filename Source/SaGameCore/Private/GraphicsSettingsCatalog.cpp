@@ -88,6 +88,18 @@ void AddBuiltinSettings(Registry& registry) {
         Add(registry, std::move(s));
     }
     {
+        // Bug 248: RenderStoredShadows (0x70A960) and RenderStencilShadows (0x7113B0) each darken
+        // the frame on their own, so a ped's shadow inside a car's stencil shadow darkens twice.
+        Setting s = Make("shadowstack", "Overlapping shadows", Category::Quality,
+                         {{"Single", "", ""}, {"Original", "", "-SaShadowsStack"}},
+                         "Where a ped's shadow falls inside a car's or an object's shadow, Single darkens it like the "
+                         "darker one alone. Original darkens it twice, as the game does.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0168-shadow-overlap.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
         Setting s = Make("skysmooth", "Smooth sky gradients", Category::Quality,
                          {{"On", "", ""}, {"Original", "", "-SaNoOutputDither -SaSkyLinear"}},
                          "Removes banding from the sky and the colour filter: a half-float post chain, a final dither "
