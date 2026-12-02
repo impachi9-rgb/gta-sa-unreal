@@ -2,6 +2,7 @@
 # with the world streaming sources) and CAEScriptAudioEntity's mission audio slots (AudioScript.cpp):
 # docs/notes/interiors.ru.md. The bank lookup is compared with the executable in Unicorn.
 target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/AudioScript.cpp
+    Source/SaGameCore/Private/ModelIndices.cpp
     Source/SaGameCore/Private/ScriptCommandsInteriors.cpp)
 add_executable(entry_exit_behavior tests/entry_exit_behavior.cpp)
 target_link_libraries(entry_exit_behavior PRIVATE SaGameCore)
@@ -130,4 +131,19 @@ if(SA_ENTRY_EXIT_SHUTDOWN_EXE)
         DEPENDS "${SA_ENTRY_EXIT_SHUTDOWN_EXE}" FOR entry_exit_behavior)
     add_test(NAME entry_exit_shutdown_comparison
         COMMAND entry_exit_behavior --shutdown "${shutdown_fixture}")
+endif()
+
+add_executable(model_indices_comparison tests/model_indices_comparison.cpp)
+target_link_libraries(model_indices_comparison PRIVATE SaGameCore)
+set(SA_MODEL_INDICES_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for named model-index initialization")
+if(SA_MODEL_INDICES_EXE)
+    set(model_indices_fixture "${CMAKE_CURRENT_BINARY_DIR}/model_indices.txt")
+    sa_add_oracle(model_indices SCRIPT tools/prepare_model_indices_oracle.py
+        OUTPUT "${model_indices_fixture}"
+        ARGS "${SA_MODEL_INDICES_EXE}" "${model_indices_fixture}"
+        DEPENDS "${SA_MODEL_INDICES_EXE}" FOR model_indices_comparison)
+    add_test(NAME model_indices_comparison COMMAND model_indices_comparison "${model_indices_fixture}")
+else()
+    add_test(NAME model_indices_comparison COMMAND "${CMAKE_COMMAND}" -E echo "SKIP: SA_MODEL_INDICES_EXE is empty")
+    set_tests_properties(model_indices_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
 endif()
