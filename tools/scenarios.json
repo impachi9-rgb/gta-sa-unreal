@@ -2629,6 +2629,27 @@
       ]
     },
     {
+      "name": "shop-binco-changing-room-door",
+      "kind": "logic",
+      "seconds": 200,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaEntryExitOpenAt=59000:CSCHP \"-SaBrainsPlaceAt=60000:2244.48,-1662.0,15.48,180;61500:2244.47,-1665.36,15.48,180;72000:217.47,-98.19,1004.3,90\"",
+      "expect": [
+        "Script objects: CREATE_OBJECT_NO_OFFSET [0-9]+ \\(model 2877, CJ_BINCO_DOOR, 1 frames",
+        "Script objects: object [0-9]+ plays CLO_POSE_OUT_O of CLOTHES"
+      ],
+      "forbid": [
+        "memory fault",
+        "not implemented by the host: Objects::Create",
+        "not implemented by the host: ShopScripts::PlayObjectAnim",
+        "Script objects: model [0-9]+ is not drawn"
+      ],
+      "covers": [
+        "Source/*ScriptObjects*",
+        "Source/*Brains*",
+        "Source/*Shop*"
+      ]
+    },
+    {
       "name": "shop-binco-buy",
       "kind": "logic",
       "seconds": 200,

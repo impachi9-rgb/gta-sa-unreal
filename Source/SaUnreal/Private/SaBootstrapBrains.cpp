@@ -54,8 +54,13 @@ public:
         return Mode.PedPhysicsWorld ? Mode.PedDummies.EntityOfObjectHandle(Handle) : -1;
     }
 
+    // A map object's matrix, or a script object's (SaBootstrapScriptObjects.cpp: slots from 350 up).
     const sa::Matrix* MatrixOf(std::int32_t Handle) const
     {
+        if (ASaBootstrapGameMode::IsScriptObjectHandle(Handle))
+        {
+            return Mode.ScriptObjectMatrix(Handle);
+        }
         const int32 Entity = EntityOf(Handle);
         return Entity >= 0 ? &Mode.PedPhysicsWorld->World().BuildingAt(Entity).matrix : nullptr;
     }
@@ -128,7 +133,62 @@ public:
     {
     public:
         explicit FObjects(FSaBrainsWorld& InOwner) : Owner(InOwner) {}
-        bool Exists(std::int32_t Handle) override { return Owner.EntityOf(Handle) >= 0; }
+        bool Exists(std::int32_t Handle) override
+        {
+            return Owner.EntityOf(Handle) >= 0 || Owner.Mode.ScriptObjectExists(Handle);
+        }
+        // CREATE_OBJECT / CREATE_OBJECT_NO_OFFSET: a CObject of the model in the slots after the map
+        // objects' (bug 326: the changing rooms' door CJ_BINCO_DOOR).
+        std::int32_t Create(int Model, sa::scm::Vec3 At, bool NoOffset) override
+        {
+            return Owner.Mode.ScriptObjectCreate(Model, {At.x, At.y, At.z}, NoOffset);
+        }
+        // DELETE_OBJECT: CWorld::Remove and delete of a script object.
+        void Delete(std::int32_t Handle) override
+        {
+            if (Owner.Mode.ScriptObjectExists(Handle))
+            {
+                Owner.Mode.ScriptObjectDelete(Handle);
+                return;
+            }
+            sa::scm::ScriptObjects::Delete(Handle);
+        }
+        void SetCoordinates(std::int32_t Handle, sa::scm::Vec3 At) override
+        {
+            if (Owner.Mode.ScriptObjectExists(Handle))
+            {
+                Owner.Mode.ScriptObjectSetPosition(Handle, {At.x, At.y, At.z});
+                return;
+            }
+            sa::scm::ScriptObjects::SetCoordinates(Handle, At);
+        }
+        void SetHeading(std::int32_t Handle, float Heading) override
+        {
+            if (Owner.Mode.ScriptObjectExists(Handle))
+            {
+                Owner.Mode.ScriptObjectSetHeading(Handle, Heading);
+                return;
+            }
+            sa::scm::ScriptObjects::SetHeading(Handle, Heading);
+        }
+        void SetAreaVisible(std::int32_t Handle, int Area) override
+        {
+            if (Owner.Mode.ScriptObjectExists(Handle))
+            {
+                Owner.Mode.ScriptObjectSetArea(Handle, Area);
+                return;
+            }
+            sa::scm::ScriptObjects::SetAreaVisible(Handle, Area);
+        }
+        void SetVisible(std::int32_t Handle, bool Visible) override
+        {
+            if (Owner.Mode.ScriptObjectExists(Handle))
+            {
+                Owner.Mode.ScriptObjectSetVisible(Handle, Visible);
+                return;
+            }
+            sa::scm::ScriptObjects::SetVisible(Handle, Visible);
+        }
         sa::scm::Vec3 GetCoordinates(std::int32_t Handle) override
         {
             const sa::Matrix* M = Owner.MatrixOf(Handle);
@@ -216,7 +276,41 @@ public:
         }
         std::int32_t GetObjectModel(std::int32_t Object) override
         {
+            if (Owner.Mode.ScriptObjectExists(Object))
+            {
+                return Owner.Mode.ScriptObjectModel(Object);
+            }
             return Owner.Mode.PedDummies.ModelOfEntity(Owner.EntityOf(Object));
+        }
+        // CTheScripts::CleanUpThisObject (0x4866C0): the object becomes a temporary one the world
+        // removes later; the port keeps it until DELETE_OBJECT or the game's end.
+        void MarkObjectAsNoLongerNeeded(std::int32_t Object) override
+        {
+            if (Owner.Mode.ScriptObjectExists(Object))
+            {
+                Owner.Mode.ScriptObjectNotPorted(TEXT("MARK_OBJECT_AS_NO_LONGER_NEEDED: the object is kept"));
+                return;
+            }
+            sa::scm::ScriptShopScripts::MarkObjectAsNoLongerNeeded(Object);
+        }
+        bool PlayObjectAnim(std::int32_t Object, std::string_view Anim, std::string_view Block, float Delta, bool Loop,
+            bool PlayOnce) override
+        {
+            if (Owner.Mode.ScriptObjectExists(Object))
+            {
+                return Owner.Mode.ScriptObjectPlayAnim(Object, std::string(Anim), std::string(Block), Delta, Loop, PlayOnce);
+            }
+            return sa::scm::ScriptShopScripts::PlayObjectAnim(Object, Anim, Block, Delta, Loop, PlayOnce);
+        }
+        bool IsObjectPlayingAnim(std::int32_t Object, std::string_view Anim) override
+        {
+            return Owner.Mode.ScriptObjectExists(Object) ? Owner.Mode.ScriptObjectIsPlayingAnim(Object, std::string(Anim))
+                                                         : sa::scm::ScriptShopScripts::IsObjectPlayingAnim(Object, Anim);
+        }
+        float GetObjectAnimCurrentTime(std::int32_t Object, std::string_view Anim) override
+        {
+            return Owner.Mode.ScriptObjectExists(Object) ? Owner.Mode.ScriptObjectAnimTime(Object, std::string(Anim))
+                                                         : sa::scm::ScriptShopScripts::GetObjectAnimCurrentTime(Object, Anim);
         }
         void GetCurrentDate(std::int32_t& Day, std::int32_t& Month) override
         {
