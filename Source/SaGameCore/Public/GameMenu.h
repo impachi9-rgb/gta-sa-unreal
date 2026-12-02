@@ -150,6 +150,7 @@ struct SA_CORE_API Layout {
     float rowHeight = 56.0f;
     std::int32_t visibleRows = 0;
     std::vector<Box> boxes;  // in drawing order; the last box containing a point wins
+    std::vector<Box> headers;   // the list's section headers (drawn, not hit)
     Hit HitTest(float x, float y) const;
 };
 

@@ -64,7 +64,8 @@ struct Fixture {
     }
     // A click at the centre of the first box of a kind (and index).
     bool Click(HitKind kind, std::int32_t index = -1, float at = 0.5f, bool right = false) {
-        for (const Box& box : menu.LastLayout().boxes) {
+        const std::vector<Box> boxes = menu.LastLayout().boxes;   // Frame lays out again
+        for (const Box& box : boxes) {
             if (box.hit.kind == kind && (index < 0 || box.hit.index == index)) {
                 Input in;
                 in.mouseMoved = true;
@@ -220,7 +221,9 @@ void MouseHoverClickSliderAndBack() {
     Check(f.settings.radarMode == 0, "the right arrow steps it forward");
     // Dragging a slider sets the value where it is let go.
     const std::int32_t brightness = f.RowBox("brightness");
-    for (const Box& box : f.menu.LastLayout().boxes) {
+    // A copy: every Frame lays the menu out again.
+    const std::vector<Box> boxes = f.menu.LastLayout().boxes;
+    for (const Box& box : boxes) {
         if (box.hit.kind == HitKind::RowSlider && box.hit.index == brightness) {
             Input in;
             in.mouseMoved = true;

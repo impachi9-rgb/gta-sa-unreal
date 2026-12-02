@@ -96,6 +96,7 @@ void GameMenu::BuildLayout(const ui::Screen& screen) {
             const Rect r{l.list.x1, y1, l.list.x2, y1 + l.rowHeight};
             const Row& row = rows[static_cast<std::size_t>(i)];
             if (row.kind == RowKind::Header) {
+                l.headers.push_back({r, {HitKind::None, i}});
                 continue;
             }
             add(r, HitKind::Row, i);
@@ -276,6 +277,10 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
         list.Rectangle(l.panel, {0, 0, 0, 150});
         list.Rectangle({l.panel.x1, l.panel.y1, l.panel.x1 + 3.0f * u, l.panel.y2}, Alpha(kTextNormal, 255));
     }
+    for (const Box& header : l.headers) {
+        list.Rectangle({header.rect.x1 + 8.0f * u, header.rect.y2 - 4.0f * u, header.rect.x2 - 8.0f * u, header.rect.y2 - 2.0f * u},
+                       Alpha(gold, 120));
+    }
     for (const Box& box : l.boxes) {
         if (box.hit.kind != HitKind::Row) {
             continue;
@@ -394,6 +399,13 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
         font.SetEdge(1);
         font.SetDropColor(kBlack);
         Fit(font, list, l.title.x1, l.title.y1, l.title.x2 - l.title.x1, Resolve(title, text));
+    }
+    // Section headers: the original's sub-page titles (FED_ADV, FEC_MOU, ...) in gold.
+    for (const Box& header : l.headers) {
+        const Row& row = rows[static_cast<std::size_t>(header.hit.index)];
+        Style(font, ui::FontStyle::Menu, 22.0f, u, gold);
+        font.PrintString(list, header.rect.x1 + 8.0f * u, header.rect.y2 - font.GetHeight() - 8.0f * u,
+                         Resolve(row.label, text).data());
     }
     // The rows.
     for (const Box& box : l.boxes) {
