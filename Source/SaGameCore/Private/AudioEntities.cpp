@@ -157,6 +157,9 @@ void AudioFrontendEntity::Initialise(AudioEngine& engine) {
     // 0x5B9AB0
     engine_ = &engine;
     lastFrameGeneral_ = lastFrameMissionComplete_ = 0;
+    lastFrameBulletPass_ = 0;
+    numBulletSounds_ = 0;
+    bulletPassBank_ = audio_bank::kBulletPass1;
     amplifierWakeUp_ = false;
     amplifierSound_ = nullptr;
     AudioHardware& hw = engine.Hardware();
@@ -389,6 +392,45 @@ void AudioFrontendEntity::AddAudioEvent(std::int32_t event, float volumeChange, 
     case kFrontendLoadingTuneStop:
         sm.CancelSoundsOfThisEventPlayingForThisEntity(kFrontendLoadingTuneStart, this);
         return;
+    case 27: // a bullet passing the camera (CBulletTraces::AddTrace, 0x723750): left rear,
+    case 28: // left front,
+    case 29: // right rear,
+    case 30: // right front
+    {
+        // 0x4DDE5A..0x4DE1D3: at most one every 5 frames from the bank in slot 42; after 11
+        // sounds the next bank of 28..31 is loaded once nothing plays from the slot.
+        if (!hw.IsSoundBankLoaded(bulletPassBank_, audio_slot::kBulletPass) || frame < lastFrameBulletPass_ + 5) {
+            return;
+        }
+        if (numBulletSounds_ > 10) {
+            if (sm.AreSoundsPlayingInBankSlot(audio_slot::kBulletPass) != 0) {
+                return;
+            }
+            bulletPassBank_ = static_cast<std::int16_t>(bulletPassBank_ + 1);
+            if (bulletPassBank_ > 31) {
+                bulletPassBank_ = audio_bank::kBulletPass1;
+            }
+            hw.LoadSoundBank(bulletPassBank_, audio_slot::kBulletPass);
+            numBulletSounds_ = 0;
+            return;
+        }
+        // The positions 0x4DD50B..0x4DD584: x -0.1 for 27 and 28, 0.1 for 29 and 30; y -1 for the
+        // rear (27, 29), 1 for the front.
+        static constexpr Vector3 kPass[4] = {{-0.1f, -1.f, 0.f}, {-0.1f, 1.f, 0.f}, {0.1f, -1.f, 0.f}, {0.1f, 1.f, 0.f}};
+        lastFrameBulletPass_ = frame;
+        AudioPlayParams p;
+        p.bankSlot = audio_slot::kBulletPass;
+        p.soundId = static_cast<std::int16_t>(AudioRandomInt(engine_->Random(), 0, 2));
+        p.entity = this;
+        p.position = kPass[event - 27];
+        p.volume = volume;
+        p.event = event;
+        p.speedVariance = 0.03125f;
+        p.flags = kSoundFrontEnd | kSoundUncancellable | kSoundRequestUpdates;
+        sm.PlaySound(p);
+        ++numBulletSounds_;
+        return;
+    }
     default:
         return;
     }

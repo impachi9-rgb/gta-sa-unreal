@@ -555,6 +555,29 @@
       ]
     },
     {
+      "name": "script-driveby-player",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaScriptJackCarAt=18500:2491,-1662,90,passenger,driveby",
+      "expect": [
+        "Scripts: -SaScriptJackCarAt: passenger [0-9]+ drives by at the player",
+        "Script drive-by: ped [0-9]+ in car [0-9]+ seat 0 at ped 1,",
+        "Weapons: script ped [0-9]+'s MICRO_UZI shot, clip [0-9]+, ammo [0-9]+, line .+, hit -?[0-9]+ \\(kind [0-9]\\)\\.",
+        "Weapons: script ped [0-9]+'s audio event 0x91 of MICRO_UZI",
+        "Bullet traces: a ped's shot .+: trace added",
+        "Shot damage: script ped [0-9]+ shoots the player, MICRO_UZI, damage [0-9]+"
+      ],
+      "covers": [
+        "Source/*BulletTraces*",
+        "Source/*GangDriveBy*",
+        "Source/*WeaponFire*",
+        "Source/SaUnreal/Private/SaScriptPedDriveBy.cpp",
+        "Source/SaUnreal/Private/SaBootstrapShotDamage.cpp",
+        "Source/SaUnreal/Private/SaAudio.cpp"
+      ]
+    },
+    {
       "name": "car-hits-ped-sounds",
       "kind": "logic",
       "nogpu": true,

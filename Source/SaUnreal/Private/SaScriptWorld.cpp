@@ -3027,9 +3027,11 @@ bool FSaScriptWorld::CameraView(FVector& Location, FRotator& Rotation, float& Fo
 
 void FSaScriptWorld::StepCarJackTestCar()
 {
-    // -SaScriptJackCarAt=ms:x,y,heading[,passenger] (checks only, not in the executable): at that
-    // CTimer time, CREATE_CAR GREENWOO with CREATE_CHAR_INSIDE_CAR BALLAS1 (and
-    // CREATE_CHAR_AS_PASSENGER BALLAS2 in seat 0), as a mission script makes them.
+    // -SaScriptJackCarAt=ms:x,y,heading[,passenger[,driveby]] (checks only, not in the
+    // executable): at that CTimer time, CREATE_CAR GREENWOO with CREATE_CHAR_INSIDE_CAR BALLAS1
+    // (and CREATE_CHAR_AS_PASSENGER BALLAS2 in seat 0), as a mission script makes them. With
+    // driveby the passenger gets what INTRO1 gives its Ballas (bug 319): GIVE_WEAPON_TO_CHAR 28
+    // 30000, SET_CHAR_ACCURACY 25 and TASK_DRIVE_BY at the player (all directions, rate 40).
     if (!bJackTestParsed)
     {
         bJackTestParsed = true;
@@ -3043,6 +3045,7 @@ void FSaScriptWorld::StepCarJackTestCar()
             JackTestPosition = {FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]), -100.f};
             JackTestHeading = FCString::Atof(*Parts[2]);
             bJackTestPassenger = Parts.Num() >= 4 && Parts[3].TrimStartAndEnd() == TEXT("passenger");
+            bJackTestDriveBy = bJackTestPassenger && Parts.Num() >= 5 && Parts[4].TrimStartAndEnd() == TEXT("driveby");
         }
     }
     if (bJackTestDone || Mode.Timer.State().timeInMilliseconds < JackTestAt)
@@ -3068,4 +3071,12 @@ void FSaScriptWorld::StepCarJackTestCar()
     const std::int32_t PassengerPed = bJackTestPassenger ? Peds->CreateAsPassenger(Car, kPedTypeGang1, Passenger, 0, true) : 0;
     UE_LOG(LogSaScriptWorld, Display, TEXT("Scripts: -SaScriptJackCarAt: car %d at %.1f, %.1f heading %.0f, driver %d, passenger %d."),
         Car, JackTestPosition.x, JackTestPosition.y, JackTestHeading, DriverPed, PassengerPed);
+    if (bJackTestDriveBy && PassengerPed > 0)
+    {
+        constexpr int MicroUzi = 28;
+        Peds->GiveWeapon(PassengerPed, MicroUzi, 30000);
+        Peds->Set(PassengerPed, sa::scm::ScriptPeds::Setting::Accuracy, 25);
+        Tasks->DriveBy(PassengerPed, kPlayerPed, -1, sa::scm::Vec3{0.f, 0.f, 0.f}, 5000.f, 0, false, 40);
+        UE_LOG(LogSaScriptWorld, Display, TEXT("Scripts: -SaScriptJackCarAt: passenger %d drives by at the player."), PassengerPed);
+    }
 }

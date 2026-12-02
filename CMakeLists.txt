@@ -1103,6 +1103,8 @@ add_test(NAME car_population_behavior COMMAND car_population_behavior)
 
 # Weapons (P8): CWeaponInfo, melee.dat, CWeapon and the player's weapons. cmake/Weapons.cmake.
 include(cmake/Weapons.cmake)
+# CBulletTraces (bug 319). cmake/BulletTraces.cmake.
+include(cmake/BulletTraces.cmake)
 
 # Pickups: CPickups and CPickup. cmake/Pickups.cmake.
 include(cmake/Pickups.cmake)
