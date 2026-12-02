@@ -291,6 +291,11 @@ void Rebinding() {
     f.menu.Open(f.context, Tab::Controls);
     f.menu.ClickRow("bind-foot");
     Check(f.menu.CurrentView() == View::BindFoot && f.menu.Rows().size() == 23, "22 rows on foot with mouse + keys, then the reset");
+    {
+        const std::vector<Row> rows = f.menu.Rows();
+        Check(std::none_of(rows.begin(), rows.end(), [](const Row& r) { return r.conflict; }),
+              "the default layout's shared keys (the wheel) are not marked");
+    }
     const std::int32_t jump = f.menu.FindRow("foot-FEC_JMP");
     f.menu.ClickRow("foot-FEC_JMP");
     Check(f.menu.Listening(), "Enter waits for a key");
@@ -314,6 +319,11 @@ void Rebinding() {
     f.Frame(mouse);
     Check(f.controls.actions[sa::controller_action::PedJumping][sa::controller_type::Mouse].keyCode == sa::mouse_button::Middle,
           "a mouse button binds to the mouse slot");
+    f.menu.ClickRow("foot-FEC_JMP");
+    Input taken;
+    taken.boundKeyCode = 'W';   // Forward's key
+    f.Frame(taken);
+    Check(f.menu.Rows()[static_cast<std::size_t>(f.menu.FindRow("foot-FEC_JMP"))].conflict, "a key another action has is marked");
     // Delete clears the action.
     f.Key(Key::Clear);
     const auto& cleared = f.controls.actions[sa::controller_action::PedJumping];

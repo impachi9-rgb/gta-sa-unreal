@@ -617,21 +617,35 @@ std::vector<Row> GameMenu::ControlsRows() {
 std::vector<Row> GameMenu::BindingRows(bool car) {
     std::vector<Row> rows;
     const std::vector<BindingRow> list = sa::menu::BindingRows(car, settings_->controlMethod == 1);
-    // The keys of every row, to mark a key two actions of the list share.
-    std::vector<std::vector<std::int32_t>> keys(list.size());
-    for (std::size_t i = 0; i < list.size(); ++i) {
-        if (list[i].action < 0) {
-            continue;
-        }
-        const auto& action = controls_->actions[static_cast<std::size_t>(list[i].action)];
-        for (std::int32_t type = 0; type < 3; ++type) {
-            const std::int32_t code = action[static_cast<std::size_t>(type)].keyCode;
-            const bool blank = type == controller_type::Mouse ? code == 0 : code == rs_key::Null || code == 0;
-            if (!blank) {
-                keys[i].push_back(type == controller_type::Mouse ? -code : code);
+    // The keys of every row, to mark a key two actions of the list share. The default layout
+    // shares some on purpose (the wheel cycles weapons and zooms the sniper scope): only a
+    // sharing the default layout does not have is marked.
+    static const ControllerConfig defaults = [] {
+        ControllerConfig config;
+        config.InitDefaultControlConfiguration(0);
+        config.InitDefaultControlConfigMouse({true, true, true, true, true, false, false});
+        return config;
+    }();
+    const auto keysOf = [&](const ControllerConfig& config) {
+        std::vector<std::vector<std::int32_t>> keys(list.size());
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (list[i].action < 0) {
+                continue;
+            }
+            const auto& action = config.actions[static_cast<std::size_t>(list[i].action)];
+            for (std::int32_t type = 0; type < 3; ++type) {
+                const std::int32_t code = action[static_cast<std::size_t>(type)].keyCode;
+                const bool blank = type == controller_type::Mouse ? code == 0 : code == rs_key::Null || code == 0;
+                if (!blank) {
+                    keys[i].push_back(type == controller_type::Mouse ? -code : code);
+                }
             }
         }
-    }
+        return keys;
+    };
+    const std::vector<std::vector<std::int32_t>> keys = keysOf(*controls_);
+    const std::vector<std::vector<std::int32_t>> defaultKeys = keysOf(defaults);
+    const auto has = [](const std::vector<std::int32_t>& v, std::int32_t key) { return std::find(v.begin(), v.end(), key) != v.end(); };
     for (std::size_t i = 0; i < list.size(); ++i) {
         Row row;
         row.kind = RowKind::Binding;
@@ -662,8 +676,8 @@ std::vector<Row> GameMenu::BindingRows(bool car) {
         }
         for (const std::int32_t key : keys[i]) {
             for (std::size_t j = 0; j < keys.size(); ++j) {
-                if (j != i && list[j].action != action &&
-                    std::find(keys[j].begin(), keys[j].end(), key) != keys[j].end()) {
+                if (j != i && list[j].action != action && has(keys[j], key) &&
+                    !(has(defaultKeys[i], key) && has(defaultKeys[j], key))) {
                     row.conflict = true;
                 }
             }

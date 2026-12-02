@@ -50,9 +50,10 @@
 очистить клавишу. Геймпад: крестовина/стик, A, B, LB/RB, LT/RT, X, Y, Start. Удержание стрелки
 повторяет шаг через 0,45 с каждые 0,09 с реального времени.
 
-Переназначение: Enter или щелчок по строке → «PRESS A KEY OR MOUSE BUTTON», любая клавиша или кнопка
+Переназначение: Enter или щелчок по строке → «PRESS A KEY OR BUTTON», любая клавиша или кнопка
 мыши, известная exe (`SaBoundKeyJustPressed`); Esc отменяет. Клавиша, занятая другим действием
-списка, подсвечивается красным.
+списка, подсвечивается красным — кроме пересечений раскладки по умолчанию (колесо: смена оружия и
+зум прицела).
 
 ## Опции командной строки
 
@@ -90,11 +91,16 @@ Game, 6/9/10/35 — Game с вопросом или списком, 16 — ме�
   Apply, Revert и категория мышью), отрисовка и разовое сообщение о непортированном.
 - Оракулы `frontend_menu_executable_comparison`, `frontend_input_executable_comparison`,
   `menu_helper` — проходят после изменений `FrontendMenu`; `sa_core_dll_interface_check`.
-- Сборка Unreal и кадры — в отчёте ветки.
+- Цель `SaUnreal Win64 Development` собрана (`toolsuild_branch.ps1`). В пакете ветки
+  (`branch_package.ps1`, контент main) прошли сценарии `game-menu-main`, `game-menu-pause`,
+  `game-menu-display`, `game-menu-bindings`, `game-menu-mouse` (щелчки через проверку попадания:
+  переключатель туда-обратно, вкладки, привязки, вопрос, ПКМ), `game-menu-keys`, `graphics-screen`,
+  `graphics-original-switch`, `graphics-original-switches`, `pause-map`, `pause-newgame`. Кадры
+  страниц главного меню, паузы, дисплея, графики, клавиш и карты просмотрены.
 
 ## Не проверено
 
-- Сценарии `game-menu-*` и обновлённые `graphics-*`, `pause-*`, `frontend-*` в пакете не
-  прогонялись (пакетная проверка координатора).
+- Сценарии `game-menu-audio`, `-controls`, `-language`, `-load`, `-quit-ask`, `pause-stats`,
+  `pause-brief`, `frontend-*` и цель редактора не прогонялись (пакетная проверка координатора).
 - Режим экрана из меню в живом окне (при `-RenderOffscreen` только пишется в лог).
 - Испанский текст на экране (`spanish.gxt` и таблица шрифта для языка 4).

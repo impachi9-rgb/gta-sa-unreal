@@ -460,7 +460,7 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
             float x = valueX;
             const float y = r.y1 + (l.rowHeight - font.GetHeight()) * 0.5f;
             if (waiting) {
-                font.PrintString(list, x, y, Ascii("PRESS A KEY OR MOUSE BUTTON - ESC CANCELS").data());
+                Fit(font, list, x, y, r.x2 - x - 12.0f * u, Ascii("PRESS A KEY OR BUTTON - ESC CANCELS"));
             } else if (!row.enabled) {
                 font.SetColor(kTextDisabled);
                 Fit(font, list, x, y, r.x2 - x - 12.0f * u, Resolve(Gxt("FET_EIG"), text));
