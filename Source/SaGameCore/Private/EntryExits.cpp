@@ -43,6 +43,26 @@ EntryExitObjectRequest RequestObjectsInFrustum(const EntryExit& entry, const Ent
     return {spawnPoint.exitPosition, entry.exitAngle, 0x20};
 }
 
+EntryExitPedModels RequestAmbientPeds(const EntryExit& entry, std::int32_t currentArea) {
+    // 0x43E6D0: these model arguments are immediate operands in the original instructions.
+    if (currentArea == 0) {
+        return {true, std::nullopt};
+    }
+    EntryExitPedModels result;
+    if (SameName(entry.name, "bar1")) {
+        result.interiorModels = {{12, 56, 93, 101, 20, 22, 58, 60}};
+    } else if (SameName(entry.name, "strip2")) {
+        result.interiorModels = {{256, 257, -1, -1, -1, -1, -1, -1}};
+    } else if (SameName(entry.name, "LAstrip")) {
+        result.interiorModels = {{87, 244, 246, -1, -1, -1, -1, -1}};
+    } else if (SameName(entry.name, "MAFCAS")) {
+        result.interiorModels = {{9, 40, 59, 98, 56, 82, 95, 14}};
+    } else if (SameName(entry.name, "TRICAS")) {
+        result.interiorModels = {{12, 20, 38, 43, 94, 91, 58, 83}};
+    }
+    return result;
+}
+
 EntryExitPedGeneration PrepareAmbientPeds(const EntryExit& entry, const EntryExit& spawnPoint,
     const EntryExit* linkedEntry, const Vector3& position, std::int32_t currentArea) {
     // 0x43E8B0: reset station state before choosing exterior or interior population generation.

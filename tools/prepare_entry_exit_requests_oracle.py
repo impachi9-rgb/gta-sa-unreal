@@ -1,4 +1,4 @@
-"""Record object and population requests made by 0x43E690 and 0x43E8B0."""
+"""Record object, ped-model and population requests made by entry-exit helpers."""
 import argparse
 from pathlib import Path
 import random
@@ -18,6 +18,7 @@ def main():
         0x5000000, 0x5001000, 0x5002000, 0x5003000, 0x5004000, 0x5004100)
     oracle.uc.mem_map(entry, 0x5000)
     object_calls, ped_calls = [], []
+    model_calls = []
 
     def service(uc, address, _size, _user):
         stack = uc.reg_read(UC_X86_REG_ESP)
@@ -31,20 +32,27 @@ def main():
         elif address == 0x6133F0:
             x, y, z, heading = oracle.read(stack + 4, "<4I")
             ped_calls.append([0, x, y, z, heading, 0])
+        elif address == 0x40BE60:
+            model_calls.append([0, *([0] * 8)])
+        elif address == 0x40BDA0:
+            pointer, = oracle.read(stack + 4, "<I")
+            model_calls.append([1, *oracle.read(pointer, "<8i")])
         else:
             budget, = oracle.read(stack + 4, "<i")
             ped_calls.append([1, *oracle.read(stack + 8, "<3I"), 0, budget])
         uc.reg_write(UC_X86_REG_ESP, stack + 4)
         uc.reg_write(UC_X86_REG_EIP, ret)
 
-    for address in (0x827B3D, 0x555CB0, 0x6133F0, 0x616470):
+    for address in (0x827B3D, 0x555CB0, 0x6133F0, 0x616470, 0x40BE60, 0x40BDA0):
         oracle.uc.hook_add(UC_HOOK_CODE, service, begin=address, end=address)
     oracle.write(thread + 0x64, "<I", locale)
     oracle.write(0x8E2F14, "<I", locale)
     oracle.write(locale + 0x14, "<I", 0)
     oracle.write(0x96A7C0, "<I", spawn)
     names = ("POLICE1", "POLICE2", "POLICE3", "POLICE4", "police1", "PoLiCe4",
-             "POLICE", "POLICE5", "HOUSE", "", "POLICE10")
+             "POLICE", "POLICE5", "HOUSE", "", "POLICE10", "bar1", "BAR1", "strip2",
+             "STRIP2", "LAstrip", "lastrip", "MAFCAS", "mafcas", "TRICAS", "tricas",
+             "bar10", "strip", "TRICAS1", "MAFCAS ")
     rng = random.Random(43690)
     lines = []
     for case in range(1024):
@@ -81,6 +89,11 @@ def main():
         budget, = oracle.read(0x8D253C, "<i")
         row = [area, linked, len(name), *name, *map(bits, values), own_count, linked_count,
                *object_calls[0], station, budget, *ped_calls[0]]
+        model_calls.clear()
+        oracle.call(0x43E6D0, this=entry)
+        if len(model_calls) > 1:
+            raise RuntimeError("multiple ambient model requests")
+        row.extend(model_calls[0] if model_calls else [-1, *([0] * 8)])
         lines.append(" ".join(map(str, row)))
     args.output.write_text("\n".join(lines) + "\n", encoding="ascii")
 

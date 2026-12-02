@@ -110,6 +110,13 @@ struct EntryExitPedGeneration {
     std::optional<float> exteriorHeadingRadians;
 };
 
+struct EntryExitPedModels {
+    bool exteriorDefaults{};
+    std::optional<std::array<std::int32_t, 8>> interiorModels;
+};
+
+SA_CORE_API EntryExitPedModels RequestAmbientPeds(const EntryExit& entry, std::int32_t currentArea);
+
 SA_CORE_API EntryExitObjectRequest RequestObjectsInFrustum(const EntryExit& entry,
                                                          const EntryExit& spawnPoint);
 SA_CORE_API EntryExitPedGeneration PrepareAmbientPeds(const EntryExit& entry,

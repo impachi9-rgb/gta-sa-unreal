@@ -698,6 +698,7 @@ int RequestsComparison(const char* fixture) {
         partner.numPeds = static_cast<std::uint8_t>(value);
         const auto objects = sa::RequestObjectsInFrustum(entry, spawn);
         const auto peds = sa::PrepareAmbientPeds(entry, spawn, linked ? &partner : nullptr, position, area);
+        const auto models = sa::RequestAmbientPeds(entry, area);
         std::array<std::uint32_t, 3> objectPosition{}, pedPosition{};
         std::uint32_t objectHeading{}, flags{}, pedHeading{};
         int station{}, budget{}, kind{}, argumentBudget{};
@@ -705,6 +706,10 @@ int RequestsComparison(const char* fixture) {
         in >> objectHeading >> flags >> station >> budget >> kind;
         for (auto& coordinate : pedPosition) in >> coordinate;
         in >> pedHeading >> argumentBudget;
+        int modelKind{};
+        std::array<std::int32_t, 8> expectedModels{};
+        in >> modelKind;
+        for (auto& model : expectedModels) in >> model;
         if (!in) {
             Check(false, "truncated entry-exit requests fixture");
             return 1;
@@ -722,10 +727,15 @@ int RequestsComparison(const char* fixture) {
         } else {
             Check(peds.interiorPedBudget == argumentBudget, "interior population count argument matches executable");
         }
+        Check(models.exteriorDefaults == (modelKind == 0) &&
+              models.interiorModels.has_value() == (modelKind == 1), "ambient model request branch matches executable");
+        if (models.interiorModels) {
+            Check(*models.interiorModels == expectedModels, "ambient model order and sentinel slots match executable");
+        }
         ++cases;
     }
     Check(in.eof() && cases == 1024, "complete entry-exit requests fixture");
-    std::printf("entry-exit requests: %d cases, two executable functions compared\n", cases);
+    std::printf("entry-exit requests: %d cases, three executable functions compared\n", cases);
     return failures == 0 ? 0 : 1;
 }
 
