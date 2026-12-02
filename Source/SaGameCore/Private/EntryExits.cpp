@@ -98,6 +98,7 @@ void EntryExitManager::Init(std::function<bool()> randomHalf) {
     walk_ = {};
     exitEnterState_ = 0;
     burglaryHousesEnabled = false;
+    disabled = false;
     randomHalf_ = std::move(randomHalf);
 }
 
@@ -109,6 +110,35 @@ void EntryExitManager::EnableBurglaryHouses(bool enable) {
             entry.enableAccess = enable;
         }
     }
+}
+
+std::optional<std::int32_t> EntryExitManager::ShutdownForRestart(
+    std::span<std::uint8_t*> visibleAreas, std::uint8_t previousArea,
+    const std::function<void(std::int32_t)>& removeFromSpatialIndex) {
+    // 0x440C40 -> 0x1567550: walk occupied pool slots backwards.
+    for (auto index = static_cast<std::int32_t>(pool_.size()); index > 0;) {
+        auto& entry = pool_[static_cast<std::size_t>(--index)];
+        if (entry.deleted) {
+            continue;
+        }
+        entry.enableAccess = true;
+        if (entry.flags & kEnexDeleteEnex) {
+            if (removeFromSpatialIndex) {
+                removeFromSpatialIndex(index);
+            }
+            DeleteOne(index);
+        }
+    }
+    EnableBurglaryHouses(false);
+    std::optional<std::int32_t> visibleCount;
+    if (active_ != -1) {
+        visibleCount = ResetVisibleObjectAreas(visibleAreas, previousArea);
+        exitEnterState_ = 0;
+        active_ = -1;
+    }
+    stackPosn_ = 0;
+    disabled = false;
+    return visibleCount;
 }
 
 std::int32_t EntryExitManager::AddOne(const IplEntryExit& line) {
@@ -427,7 +457,7 @@ bool EntryExitManager::TransitionFinished(std::int32_t index, const EntryExitInp
 EntryExitFrame EntryExitManager::Update(const EntryExitInputs& in) {
     // 0x440D10. The executable walks quad tree lists; the port walks the pool in index order.
     EntryExitFrame out;
-    const bool dontShowMarkers = in.controlsDisabled;
+    const bool dontShowMarkers = in.controlsDisabled || disabled;
     if (exitEnterState_ == 0) {
         // The query rectangle: 30 m around the point 30 m ahead of the camera.
         const float cx = in.cameraForward.x * 30.0f + in.cameraPosition.x;

@@ -87,3 +87,14 @@ if(SA_ENTRY_EXIT_STACK_EXE)
     add_test(NAME entry_exit_stack_comparison
         COMMAND entry_exit_behavior --stack-relative "${stack_relative_fixture}")
 endif()
+
+set(SA_ENTRY_EXIT_RESTART_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for entry-exit restart cleanup")
+if(SA_ENTRY_EXIT_RESTART_EXE)
+    set(restart_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_restart.txt")
+    sa_add_oracle(entry_exit_restart SCRIPT tools/prepare_entry_exit_restart_oracle.py
+        OUTPUT "${restart_fixture}"
+        ARGS "${SA_ENTRY_EXIT_RESTART_EXE}" "${restart_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_RESTART_EXE}" FOR entry_exit_behavior)
+    add_test(NAME entry_exit_restart_comparison
+        COMMAND entry_exit_behavior --restart "${restart_fixture}")
+endif()

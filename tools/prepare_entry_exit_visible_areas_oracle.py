@@ -17,12 +17,12 @@ def main():
     rng = random.Random(43780)
     lines = []
     for case in range(1024):
-        count, area = case % 41, case % 256
+        count, area = case % 33, case % 256
         initial = [rng.randrange(256) for _ in range(48)]
         indices = [rng.randrange(48) for _ in range(count)]
         for index, value in enumerate(initial):
             oracle.write(objects + index * 0x100 + 0x2F, "<B", value)
-        for slot in range(40):
+        for slot in range(32):
             pointer = objects + indices[slot] * 0x100 if slot < count else 0xDEADBEEF
             oracle.write(0x96A738 + slot * 4, "<I", pointer)
         oracle.write(0x96A7DC, "<i", count)

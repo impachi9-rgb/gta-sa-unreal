@@ -88,7 +88,7 @@ SA_CORE_API std::optional<bool> ProcessStealableObject(EntryExitCarriedObject* o
                                                        std::uint8_t destinationArea, bool registered);
 
 // Restore the tracked entities' area bytes. The returned list count is -1, even if empty.
-// Each pointer must identify a live entity's area byte; list size is at most 40.
+// Each pointer must identify a live entity's area byte; list size is at most 32.
 SA_CORE_API std::int32_t ResetVisibleObjectAreas(std::span<std::uint8_t*> areas,
                                                std::uint8_t previousArea);
 
@@ -189,7 +189,13 @@ public:
     std::int32_t StackAt(std::int32_t i) const { return stack_[static_cast<std::size_t>(i)]; }
     // CEntryExitManager::EnableBurglaryHouses (0x43F180).
     void EnableBurglaryHouses(bool enable);
+    // 0x440C40: keep permanent entries, remove temporary ones and clear restart state.
+    // Store the returned visible-list count only when a transition was active.
+    std::optional<std::int32_t> ShutdownForRestart(std::span<std::uint8_t*> visibleAreas,
+        std::uint8_t previousArea,
+        const std::function<void(std::int32_t)>& removeFromSpatialIndex = {});
     bool burglaryHousesEnabled{};
+    bool disabled{}; // ms_bDisabled, independent of temporary input/control restrictions.
     // The pool and the stack as a saved game or a test sets them.
     std::vector<EntryExit>& MutableEntryExits() { return pool_; }
     void SetStack(std::int32_t position, const std::array<std::int32_t, 4>& entries) {

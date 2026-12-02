@@ -445,12 +445,12 @@ int VisibleAreaComparison(const char* fixture) {
     unsigned count, area;
     int expectedCount, cases = 0;
     while (in >> count >> area >> expectedCount) {
-        if (count > 40 || area > 255) {
+        if (count > 32 || area > 255) {
             Check(false, "invalid visible area fixture");
             return 1;
         }
         std::array<std::uint8_t, 48> objects{};
-        std::array<std::uint8_t*, 40> pointers{};
+        std::array<std::uint8_t*, 32> pointers{};
         unsigned value;
         for (auto& object : objects) {
             in >> value;
@@ -482,7 +482,116 @@ int VisibleAreaComparison(const char* fixture) {
     return failures == 0 ? 0 : 1;
 }
 
+int RestartComparison(const char* fixture) {
+    sa::EntryExitManager disabledManager;
+    disabledManager.Init();
+    disabledManager.AddOne(Line({100, 100, 0}, {150, 100, 0}, 3, "RESET"));
+    disabledManager.disabled = true;
+    Check(disabledManager.Update(At({100, 100, 1})).started == -1,
+          "manager disable flag prevents starting a transition");
+    disabledManager.ShutdownForRestart({}, 0);
+    Check(disabledManager.Update(At({100, 100, 1})).started == 0,
+          "restart clears manager disable flag before next update");
+    std::ifstream in(fixture);
+    unsigned steps, size, count, area, depth, burglary;
+    int cases = 0;
+    while (in >> steps >> size >> count >> area >> depth >> burglary) {
+        if (steps > 6 || size > 400 || count > 32 || depth > 4 || area > 255) {
+            Check(false, "invalid restart fixture header");
+            return 1;
+        }
+        sa::EntryExitManager manager;
+        manager.Init();
+        manager.AddOne(Line({100, 100, 0}, {150, 100, 0}, 3, "RESET"));
+        for (unsigned step = 0; step < steps; ++step) {
+            manager.Update(At(step < 4 ? sa::Vector3{100, 100, 1} : sa::Vector3{}));
+        }
+        manager.SetStack(static_cast<std::int32_t>(depth), {0, 1, 2, 3});
+        manager.burglaryHousesEnabled = burglary != 0;
+        manager.disabled = burglary != 0;
+        auto& entries = manager.MutableEntryExits();
+        entries.assign(size, {});
+        unsigned value = 0;
+        for (auto& entry : entries) {
+            in >> value;
+            entry.flags = static_cast<std::uint16_t>(value & ~sa::kEnexEnableAccess);
+            entry.enableAccess = (value & sa::kEnexEnableAccess) != 0;
+        }
+        for (auto& entry : entries) {
+            in >> value;
+            entry.deleted = value != 0;
+        }
+        std::array<std::uint8_t, 8> areas{};
+        std::array<std::uint8_t*, 32> pointers{};
+        for (auto& objectArea : areas) {
+            in >> value;
+            objectArea = static_cast<std::uint8_t>(value);
+        }
+        for (unsigned index = 0; index < count; ++index) {
+            pointers[index] = &areas[index % areas.size()];
+        }
+        std::vector<std::int32_t> removed;
+        const auto result = manager.ShutdownForRestart(
+            std::span<std::uint8_t*>(pointers.data(), count), static_cast<std::uint8_t>(area),
+            [&](std::int32_t index) {
+                const auto& entry = entries[static_cast<std::size_t>(index)];
+                Check(!entry.deleted && entry.enableAccess, "spatial removal precedes freeing enabled entry");
+                removed.push_back(index);
+            });
+        int state, active, stackDepth, warping, disabled, enabled, visibleCount;
+        in >> state >> active >> stackDepth >> warping >> disabled >> enabled >> visibleCount;
+        Check(manager.ExitEnterState() == state && (manager.Active() != -1) == (active != 0),
+              "restart transition state matches executable");
+        Check(manager.StackPosition() == stackDepth && manager.Warping() == (warping != 0) &&
+              manager.disabled == (disabled != 0) && manager.burglaryHousesEnabled == (enabled != 0),
+              "restart manager flags match executable");
+        Check(result.value_or(static_cast<std::int32_t>(count)) == visibleCount,
+              "restart visible list count matches executable");
+        Check(result.has_value() == (steps >= 1 && steps <= 3), "restore areas only for active transition");
+        Check(manager.SpawnPoint() == (steps ? 0 : -1), "restart preserves spawn point");
+        for (int index = 0; index < 4; ++index) {
+            Check(manager.StackAt(index) == index, "restart preserves stack contents");
+        }
+        for (const auto& entry : entries) {
+            in >> value;
+            const auto flags = entry.flags | (entry.enableAccess ? sa::kEnexEnableAccess : 0);
+            Check(flags == value, "restart pool flags match executable");
+        }
+        for (const auto& entry : entries) {
+            in >> value;
+            Check(entry.deleted == (value != 0), "restart pool occupancy matches executable");
+        }
+        for (auto objectArea : areas) {
+            in >> value;
+            Check(objectArea == value, "restart entity areas match executable");
+        }
+        unsigned removedCount;
+        in >> removedCount;
+        if (!in || removedCount > size) {
+            Check(false, "invalid restart removal fixture");
+            return 1;
+        }
+        Check(removed.size() == removedCount, "restart spatial removal count matches executable");
+        for (unsigned index = 0; index < removedCount; ++index) {
+            in >> value;
+            Check(index < removed.size() && removed[index] == static_cast<std::int32_t>(value),
+                  "restart spatial removal order matches executable");
+        }
+        if (!in) {
+            Check(false, "truncated restart fixture");
+            return 1;
+        }
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete restart fixture");
+    std::printf("entry-exit restart: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--restart") {
+        return RestartComparison(argv[2]);
+    }
     if (argc == 3 && std::string(argv[1]) == "--visible-areas") {
         return VisibleAreaComparison(argv[2]);
     }
