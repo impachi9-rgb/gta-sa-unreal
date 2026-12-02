@@ -1,5 +1,7 @@
 #include "SaProfileSystems.h"
 
+#include "SaHitchStacks.h"
+
 #include "Components/SceneComponent.h"
 #include "ContentStreaming.h"
 #include "Dom/JsonObject.h"
@@ -11,6 +13,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "PipelineStateCache.h"
 #include "RHIStats.h"
 #include "RenderTimer.h"
 #include "Serialization/JsonSerializer.h"
@@ -142,6 +145,8 @@ void WriteHitchLine(const FString& Line)
 
 void StopHitchLog()
 {
+    // A run that ends without FinishHitches (a new BeginPlay): the samples are dropped.
+    SaHitchStacks::Finish(FString(), nullptr);
     if (GHitch.PreCollect.IsValid())
     {
         FCoreUObjectDelegates::GetPreGarbageCollectDelegate().Remove(GHitch.PreCollect);
@@ -258,7 +263,9 @@ void StartHitchLog(const TCHAR* CommandLine, const FString& Name)
     {
         Header += FString::Printf(TEXT(",%s_ms"), kNames[S]);
     }
+    Header += TEXT(",pso_precompiles,stack_samples");
     WriteHitchLine(Header);
+    SaHitchStacks::Start(CommandLine, GHitch.ThresholdMs);
     UE_LOG(LogSaProfileSystems, Display, TEXT("Hitch log: frames over %.1f ms after %.1f s, at most %d log lines; rows in %s."),
         GHitch.ThresholdMs, GHitch.Warmup, GHitch.MaxLines, *Path);
 }
@@ -306,36 +313,58 @@ void HitchFrame(float DeltaSeconds)
         ++GHitch.Top[TopSystem];
         const int32 Loads = GetNumAsyncPackages();
         const int32 Wanting = IStreamingManager::Get().GetNumWantingResources();
+        const int32 Pso = PipelineStateCache::GetNumActivePipelinePrecompileTasks();
+        // The systems that took time, the most first.
+        TArray<TPair<double, int32>, TInlineAllocator<kCount>> Costs;
+        for (int32 S = 0; S < kCount; ++S)
+        {
+            if (GState.FrameCpu[S] >= 0.05)
+            {
+                Costs.Add({GState.FrameCpu[S], S});
+            }
+        }
+        Costs.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key > B.Key; });
+        FString Systems;
+        for (const TPair<double, int32>& Cost : Costs)
+        {
+            Systems += FString::Printf(TEXT("%s %.2f, "), kNames[Cost.Value], Cost.Key);
+        }
+        int32 StackSamples = 0;
+        if (SaHitchStacks::Running())
+        {
+            SaHitchStacks::FHitchInfo Info;
+            Info.TimeSeconds = GHitch.Elapsed;
+            Info.FrameMs = FrameMs;
+            Info.GameMs = GameMs;
+            Info.RenderMs = RenderMs;
+            Info.GpuMs = GpuMs;
+            Info.Steps = GHitch.Steps;
+            Info.Components = GHitch.Components;
+            Info.Collections = GHitch.Collections;
+            Info.CollectMs = static_cast<float>(GHitch.CollectMs);
+            Info.AsyncPackages = Loads;
+            Info.TexturesWanting = Wanting;
+            Info.PsoPrecompiles = Pso;
+            Info.Systems = Systems + FString::Printf(TEXT("other %.2f"), OtherMs);
+            StackSamples = SaHitchStacks::KeepLastFrame(Info);
+        }
         FString Row = FString::Printf(TEXT("%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%.3f,%d,%d,%.3f"), GHitch.Elapsed, FrameMs, GameMs,
             RenderMs, GpuMs, GHitch.Steps, GHitch.Components, GHitch.Collections, GHitch.CollectMs, Loads, Wanting, OtherMs);
         for (int32 S = 0; S < kCount; ++S)
         {
             Row += FString::Printf(TEXT(",%.3f"), GState.FrameCpu[S]);
         }
+        Row += FString::Printf(TEXT(",%d,%d"), Pso, StackSamples);
         WriteHitchLine(Row);
         if (GHitch.Lines < GHitch.MaxLines)
         {
             ++GHitch.Lines;
-            // The systems that took time, the most first.
-            TArray<TPair<double, int32>, TInlineAllocator<kCount>> Costs;
-            for (int32 S = 0; S < kCount; ++S)
-            {
-                if (GState.FrameCpu[S] >= 0.05)
-                {
-                    Costs.Add({GState.FrameCpu[S], S});
-                }
-            }
-            Costs.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key > B.Key; });
-            FString Systems;
-            for (const TPair<double, int32>& Cost : Costs)
-            {
-                Systems += FString::Printf(TEXT("%s %.2f, "), kNames[Cost.Value], Cost.Key);
-            }
             UE_LOG(LogSaProfileSystems, Display,
                 TEXT("Hitch at %.2f s: frame %.2f ms (game thread %.2f, render thread %.2f, GPU %.2f), steps %d, components %d, ")
-                TEXT("gc %d (%.2f ms), async packages %d, textures wanting %d; %sother game thread %.2f ms."),
+                TEXT("gc %d (%.2f ms), async packages %d, textures wanting %d, PSO precompiles %d; %sother game thread %.2f ms; ")
+                TEXT("%d stack samples."),
                 GHitch.Elapsed, FrameMs, GameMs, RenderMs, GpuMs, GHitch.Steps, GHitch.Components, GHitch.Collections,
-                GHitch.CollectMs, Loads, Wanting, *Systems, OtherMs);
+                GHitch.CollectMs, Loads, Wanting, Pso, *Systems, OtherMs, StackSamples);
         }
     }
     GHitch.Steps = 0;
@@ -543,8 +572,9 @@ FString FinishHitches()
         GHitch.Hitches, GHitch.Frames, GHitch.ThresholdMs, GHitch.Hitches / Seconds, GHitch.WorstMs, GHitch.WorstAt,
         Tops.IsEmpty() ? TEXT("none; ") : *Tops, *GHitch.Name);
     UE_LOG(LogSaProfileSystems, Display, TEXT("Hitches: %s."), *Summary);
+    const FString Stacks = SaHitchStacks::Finish(GHitch.Name, [](uint8 System) { return SaProfileSystems::Name(static_cast<ESaSystem>(System)); });
     StopHitchLog();
-    return Summary;
+    return Stacks.IsEmpty() ? Summary : Summary + TEXT("; ") + Stacks;
 }
 
 FString Finish()
@@ -639,6 +669,10 @@ FSaSystemScope::FSaSystemScope(ESaSystem InSystem)
         GState.FrameCpu[static_cast<int32>(Parent->System)] += (Start - Parent->Start) * 1000.0;
     }
     GState.Current = this;
+    if (SaHitchStacks::GTrackScope.load(std::memory_order_relaxed))
+    {
+        SaHitchStacks::GActiveScope.store(static_cast<uint8>(System), std::memory_order_relaxed);
+    }
 }
 
 FSaSystemScope::~FSaSystemScope()
@@ -653,5 +687,9 @@ FSaSystemScope::~FSaSystemScope()
     if (Parent)
     {
         Parent->Start = Now;
+    }
+    if (SaHitchStacks::GTrackScope.load(std::memory_order_relaxed))
+    {
+        SaHitchStacks::GActiveScope.store(Parent ? static_cast<uint8>(Parent->System) : 0xFF, std::memory_order_relaxed);
     }
 }
