@@ -6,6 +6,9 @@
 // The x87 runs at precision control 24, so every sum, product and quotient is a float; fsin and
 // fcos leave their results at full width, and the operation that follows rounds once.
 namespace sa {
+void Curves::TestCurves() {
+    // 0x43C600: no gameplay state or calls.
+}
 namespace {
 
 constexpr float kPi = 3.1415927f;

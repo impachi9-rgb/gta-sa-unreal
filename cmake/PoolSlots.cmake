@@ -1,0 +1,15 @@
+target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/PoolSlots.cpp)
+set(SA_POOL_SLOTS_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for pool-slot allocation")
+if(SA_POOL_SLOTS_EXE)
+    add_executable(pool_slots_comparison tests/pool_slots_comparison.cpp)
+    target_link_libraries(pool_slots_comparison PRIVATE SaGameCore)
+    set(pool_fixture "${CMAKE_CURRENT_BINARY_DIR}/pool_slots.txt")
+    sa_add_oracle(pool_slots SCRIPT tools/prepare_pool_slots_oracle.py
+        OUTPUT "${pool_fixture}" ARGS "${SA_POOL_SLOTS_EXE}" "${pool_fixture}"
+        DEPENDS "${SA_POOL_SLOTS_EXE}" FOR pool_slots_comparison)
+    add_test(NAME pool_slots_comparison COMMAND pool_slots_comparison "${pool_fixture}")
+    set_tests_properties(pool_slots_comparison PROPERTIES TIMEOUT 20)
+else()
+    add_test(NAME pool_slots_comparison COMMAND "${CMAKE_COMMAND}" -E echo "SKIP: SA_POOL_SLOTS_EXE is empty")
+    set_tests_properties(pool_slots_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
+endif()

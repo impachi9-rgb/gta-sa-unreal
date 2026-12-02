@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -74,6 +75,72 @@ struct EntryExitTeleport {
     bool warpGang{};              // spawn bAcceptNpcGroup: WarpGangWithPlayer
     float fadeInSeconds{1.0f};    // TheCamera.Fade(1.0, FADE_OUT): back to the picture
 };
+
+// Fields read by CEntryExit::ProcessStealableObjects (0x43E990).
+struct EntryExitCarriedObject {
+    std::uint8_t entityType{};
+    std::uint32_t objectFlags{};
+    std::uint8_t objectType{};
+    std::uint8_t areaCode{};
+};
+// Return the boolean argument for the carry-object manager call, when one is required.
+SA_CORE_API std::optional<bool> ProcessStealableObject(EntryExitCarriedObject* object,
+                                                       std::uint8_t destinationArea, bool registered);
+
+// Restore the tracked entities' area bytes. The returned list count is -1, even if empty.
+// Each pointer must identify a live entity's area byte; list size is at most 32.
+SA_CORE_API std::int32_t ResetVisibleObjectAreas(std::span<std::uint8_t*> areas,
+                                               std::uint8_t previousArea);
+
+struct EntryExitSearchBounds {
+    float left{}, bottom{}, right{}, top{};
+};
+
+struct EntryExitObjectRequest {
+    Vector3 position{};
+    float headingDegrees{};
+    std::uint32_t flags{};
+};
+
+struct EntryExitPedGeneration {
+    Vector3 position{};
+    bool inPoliceStation{};
+    std::int32_t interiorPedBudget{};
+    // Outside: invoke exterior population generation with this heading. Inside: create interior peds.
+    std::optional<float> exteriorHeadingRadians;
+};
+
+struct EntryExitPedModels {
+    bool exteriorDefaults{};
+    std::optional<std::array<std::int32_t, 8>> interiorModels;
+};
+
+struct EntryExitGangOffset {
+    float x{}, y{};
+};
+
+// Positions/headings are resolved by the host, independently of matrix/placement storage.
+struct EntryExitGangPed {
+    Vector3 position{};
+    float rotation{}, targetRotation{}, heading{};
+    std::uint8_t area{};
+    std::int32_t entryExitHandle{};
+};
+
+SA_CORE_API void WarpGangWithPlayer(std::int32_t playerHandle, std::span<EntryExitGangPed> peds,
+    const std::array<std::int32_t, 7>& members, const std::array<EntryExitGangOffset, 8>& offsets,
+    bool groupActive, bool playerIsLeader,
+    const std::function<bool(const Vector3&, const Vector3&)>& placementClear,
+    const std::function<void(std::int32_t, const Vector3&, bool)>& teleport,
+    const std::function<void(std::int32_t, std::int32_t)>& restartAnimation);
+
+SA_CORE_API EntryExitPedModels RequestAmbientPeds(const EntryExit& entry, std::int32_t currentArea);
+
+SA_CORE_API EntryExitObjectRequest RequestObjectsInFrustum(const EntryExit& entry,
+                                                         const EntryExit& spawnPoint);
+SA_CORE_API EntryExitPedGeneration PrepareAmbientPeds(const EntryExit& entry,
+    const EntryExit& spawnPoint, const EntryExit* linkedEntry, const Vector3& position,
+    std::int32_t currentArea);
 
 // What the host does in the step of CEntryExitManager::Update.
 struct EntryExitFrame {
@@ -158,6 +225,14 @@ public:
     void WalkFinished() { walk_.active = false; }
     // CEntryExit::IsInArea (0x43E460).
     bool IsInArea(std::int32_t index, const Vector3& position) const;
+    // CEntryExit::GetPositionRelativeToOutsideWorld (0x43EA00).
+    Vector3 PositionRelativeToOutside(std::int32_t index, Vector3 position) const;
+    // CEntryExitManager::GetPositionRelativeToOutsideWorld (0x43F150).
+    Vector3 PositionRelativeToOutside(Vector3 position) const;
+    // 0x43F4B0: the host supplies occupied pool indices in spatial-query traversal order.
+    // The position's z component is ignored. Equal-distance candidates keep the first match.
+    std::int32_t FindNearestEntryExit(const Vector3& position, float radius, std::int32_t excludedArea,
+        const std::function<std::vector<std::int32_t>(const EntryExitSearchBounds&)>& query) const;
     // CEntryExitManager::GetEntryExitIndex (0x43EFD0): the pool walked from its end.
     std::int32_t GetEntryExitIndex(const std::string& name, std::uint16_t enabledFlags,
                                    std::uint16_t disabledFlags) const;
@@ -166,7 +241,19 @@ public:
     // ms_entryExitStack / ms_entryExitStackPosn (4 entries at 0x96A720).
     std::int32_t StackPosition() const { return stackPosn_; }
     std::int32_t StackAt(std::int32_t i) const { return stack_[static_cast<std::size_t>(i)]; }
+    // CEntryExitManager::EnableBurglaryHouses (0x43F180).
+    void EnableBurglaryHouses(bool enable);
+    // 0x440C40: keep permanent entries, remove temporary ones and clear restart state.
+    // Store the returned visible-list count only when a transition was active.
+    std::optional<std::int32_t> ShutdownForRestart(std::span<std::uint8_t*> visibleAreas,
+        std::uint8_t previousArea,
+        const std::function<void(std::int32_t)>& removeFromSpatialIndex = {});
+    // 0x440B90: remove occupied slots, release pool storage, then release the host's spatial index.
+    // Only stack depth is reset; call Init before using the manager again.
+    void Shutdown(const std::function<void(std::int32_t)>& removeFromSpatialIndex = {},
+                  const std::function<void()>& releaseSpatialIndex = {});
     bool burglaryHousesEnabled{};
+    bool disabled{}; // ms_bDisabled, independent of temporary input/control restrictions.
     // The pool and the stack as a saved game or a test sets them.
     std::vector<EntryExit>& MutableEntryExits() { return pool_; }
     void SetStack(std::int32_t position, const std::array<std::int32_t, 4>& entries) {

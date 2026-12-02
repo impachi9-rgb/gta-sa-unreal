@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <bit>
 #include <string>
 
 namespace {
@@ -323,7 +324,535 @@ int InitComparison(const char* fixture) {
     return failures == 0 ? 0 : 1;
 }
 
+int CarriedObjectComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    unsigned present, entityType, flags, objectType, area, destination, registered, expectedArea;
+    int expectedCall, cases = 0;
+    while (in >> present >> entityType >> flags >> objectType >> area >> destination
+              >> registered >> expectedArea >> expectedCall) {
+        sa::EntryExitCarriedObject object{static_cast<std::uint8_t>(entityType), flags,
+            static_cast<std::uint8_t>(objectType), static_cast<std::uint8_t>(area)};
+        const auto call = sa::ProcessStealableObject(present ? &object : nullptr,
+            static_cast<std::uint8_t>(destination), registered != 0);
+        Check(object.areaCode == expectedArea, "carried object area matches the executable");
+        Check((call ? (*call ? 1 : 0) : -1) == expectedCall,
+              "carried object service call matches the executable");
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete carried object fixture");
+    std::printf("carried objects: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int BurglaryComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    int enable, flags, deleted, expected;
+    int cases = 0;
+    while (in >> enable >> flags >> deleted >> expected) {
+        sa::EntryExitManager manager;
+        manager.Init();
+        sa::EntryExit entry;
+        entry.flags = static_cast<std::uint16_t>(flags & ~sa::kEnexEnableAccess);
+        entry.enableAccess = (flags & sa::kEnexEnableAccess) != 0;
+        entry.deleted = deleted != 0;
+        manager.MutableEntryExits().push_back(entry);
+        manager.EnableBurglaryHouses(enable != 0);
+        const auto& result = manager.EntryExits().front();
+        const int actual = result.flags | (result.enableAccess ? sa::kEnexEnableAccess : 0);
+        Check(actual == expected, "burglary access flags match the executable");
+        Check(manager.burglaryHousesEnabled == (enable != 0), "burglary global matches the executable");
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete burglary fixture");
+    std::printf("burglary access: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int RelativeComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    int linked, area, cases = 0;
+    while (in >> linked >> area) {
+        sa::EntryExitManager manager;
+        manager.Init();
+        sa::EntryExit entry, partner;
+        sa::Vector3 position;
+        unsigned expected[3]{};
+        in >> entry.left >> entry.bottom >> entry.right >> entry.top >> entry.entranceZ
+           >> partner.exitPosition.x >> partner.exitPosition.y >> partner.exitPosition.z
+           >> position.x >> position.y >> position.z >> expected[0] >> expected[1] >> expected[2];
+        if (!in) {
+            Check(false, "truncated relative position fixture");
+            return 1;
+        }
+        partner.area = static_cast<std::uint8_t>(area);
+        entry.exitPosition = partner.exitPosition;
+        entry.area = linked ? static_cast<std::uint8_t>((area + 1) % 4) : partner.area;
+        if (linked) {
+            entry.exitPosition = {-partner.exitPosition.x, -partner.exitPosition.y, -partner.exitPosition.z};
+        }
+        entry.link = linked ? 1 : -1;
+        manager.MutableEntryExits() = {entry, partner};
+        const auto actual = manager.PositionRelativeToOutside(0, position);
+        Check(std::bit_cast<unsigned>(actual.x) == expected[0] &&
+              std::bit_cast<unsigned>(actual.y) == expected[1] &&
+              std::bit_cast<unsigned>(actual.z) == expected[2], "relative position matches executable bits");
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete relative position fixture");
+    std::printf("relative positions: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int StackRelativeComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    int depth, cases = 0;
+    while (in >> depth) {
+        if (depth < 0 || depth > 4) {
+            Check(false, "invalid interior stack depth");
+            return 1;
+        }
+        sa::EntryExitManager manager;
+        manager.Init();
+        sa::Vector3 position;
+        unsigned expected[3]{};
+        in >> position.x >> position.y >> position.z >> expected[0] >> expected[1] >> expected[2];
+        for (int i = 0; i < depth; ++i) {
+            sa::EntryExit entry;
+            int area;
+            in >> entry.left >> entry.bottom >> entry.right >> entry.top >> entry.entranceZ
+               >> entry.exitPosition.x >> entry.exitPosition.y >> entry.exitPosition.z >> area;
+            entry.area = static_cast<std::uint8_t>(area);
+            manager.MutableEntryExits().push_back(entry);
+        }
+        if (!in) {
+            Check(false, "truncated stack relative fixture");
+            return 1;
+        }
+        manager.SetStack(depth, {0, 1, 2, 3});
+        const auto actual = manager.PositionRelativeToOutside(position);
+        Check(std::bit_cast<unsigned>(actual.x) == expected[0] &&
+              std::bit_cast<unsigned>(actual.y) == expected[1] &&
+              std::bit_cast<unsigned>(actual.z) == expected[2], "stack relative position matches executable bits");
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete stack relative fixture");
+    std::printf("stack relative positions: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int VisibleAreaComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    unsigned count, area;
+    int expectedCount, cases = 0;
+    while (in >> count >> area >> expectedCount) {
+        if (count > 32 || area > 255) {
+            Check(false, "invalid visible area fixture");
+            return 1;
+        }
+        std::array<std::uint8_t, 48> objects{};
+        std::array<std::uint8_t*, 32> pointers{};
+        unsigned value;
+        for (auto& object : objects) {
+            in >> value;
+            object = static_cast<std::uint8_t>(value);
+        }
+        for (unsigned i = 0; i < count; ++i) {
+            in >> value;
+            if (value >= objects.size()) {
+                Check(false, "invalid visible entity index");
+                return 1;
+            }
+            pointers[i] = &objects[value];
+        }
+        const auto actualCount = sa::ResetVisibleObjectAreas(
+            std::span<std::uint8_t*>(pointers.data(), count), static_cast<std::uint8_t>(area));
+        Check(actualCount == expectedCount, "visible area list count matches executable");
+        for (auto object : objects) {
+            in >> value;
+            Check(object == value, "visible and unlisted object areas match executable");
+        }
+        if (!in) {
+            Check(false, "truncated visible area fixture");
+            return 1;
+        }
+        ++cases;
+    }
+    Check(in.eof() && cases == 1024, "complete visible area fixture");
+    std::printf("visible area reset: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int RestartComparison(const char* fixture) {
+    sa::EntryExitManager disabledManager;
+    disabledManager.Init();
+    disabledManager.AddOne(Line({100, 100, 0}, {150, 100, 0}, 3, "RESET"));
+    disabledManager.disabled = true;
+    Check(disabledManager.Update(At({100, 100, 1})).started == -1,
+          "manager disable flag prevents starting a transition");
+    disabledManager.ShutdownForRestart({}, 0);
+    Check(disabledManager.Update(At({100, 100, 1})).started == 0,
+          "restart clears manager disable flag before next update");
+    std::ifstream in(fixture);
+    unsigned steps, size, count, area, depth, burglary;
+    int cases = 0;
+    while (in >> steps >> size >> count >> area >> depth >> burglary) {
+        if (steps > 6 || size > 400 || count > 32 || depth > 4 || area > 255) {
+            Check(false, "invalid restart fixture header");
+            return 1;
+        }
+        sa::EntryExitManager manager;
+        manager.Init();
+        manager.AddOne(Line({100, 100, 0}, {150, 100, 0}, 3, "RESET"));
+        for (unsigned step = 0; step < steps; ++step) {
+            manager.Update(At(step < 4 ? sa::Vector3{100, 100, 1} : sa::Vector3{}));
+        }
+        manager.SetStack(static_cast<std::int32_t>(depth), {0, 1, 2, 3});
+        manager.burglaryHousesEnabled = burglary != 0;
+        manager.disabled = burglary != 0;
+        auto& entries = manager.MutableEntryExits();
+        entries.assign(size, {});
+        unsigned value = 0;
+        for (auto& entry : entries) {
+            in >> value;
+            entry.flags = static_cast<std::uint16_t>(value & ~sa::kEnexEnableAccess);
+            entry.enableAccess = (value & sa::kEnexEnableAccess) != 0;
+        }
+        for (auto& entry : entries) {
+            in >> value;
+            entry.deleted = value != 0;
+        }
+        std::array<std::uint8_t, 8> areas{};
+        std::array<std::uint8_t*, 32> pointers{};
+        for (auto& objectArea : areas) {
+            in >> value;
+            objectArea = static_cast<std::uint8_t>(value);
+        }
+        for (unsigned index = 0; index < count; ++index) {
+            pointers[index] = &areas[index % areas.size()];
+        }
+        std::vector<std::int32_t> removed;
+        const auto result = manager.ShutdownForRestart(
+            std::span<std::uint8_t*>(pointers.data(), count), static_cast<std::uint8_t>(area),
+            [&](std::int32_t index) {
+                const auto& entry = entries[static_cast<std::size_t>(index)];
+                Check(!entry.deleted && entry.enableAccess, "spatial removal precedes freeing enabled entry");
+                removed.push_back(index);
+            });
+        int state, active, stackDepth, warping, disabled, enabled, visibleCount;
+        in >> state >> active >> stackDepth >> warping >> disabled >> enabled >> visibleCount;
+        Check(manager.ExitEnterState() == state && (manager.Active() != -1) == (active != 0),
+              "restart transition state matches executable");
+        Check(manager.StackPosition() == stackDepth && manager.Warping() == (warping != 0) &&
+              manager.disabled == (disabled != 0) && manager.burglaryHousesEnabled == (enabled != 0),
+              "restart manager flags match executable");
+        Check(result.value_or(static_cast<std::int32_t>(count)) == visibleCount,
+              "restart visible list count matches executable");
+        Check(result.has_value() == (steps >= 1 && steps <= 3), "restore areas only for active transition");
+        Check(manager.SpawnPoint() == (steps ? 0 : -1), "restart preserves spawn point");
+        for (int index = 0; index < 4; ++index) {
+            Check(manager.StackAt(index) == index, "restart preserves stack contents");
+        }
+        for (const auto& entry : entries) {
+            in >> value;
+            const auto flags = entry.flags | (entry.enableAccess ? sa::kEnexEnableAccess : 0);
+            Check(flags == value, "restart pool flags match executable");
+        }
+        for (const auto& entry : entries) {
+            in >> value;
+            Check(entry.deleted == (value != 0), "restart pool occupancy matches executable");
+        }
+        for (auto objectArea : areas) {
+            in >> value;
+            Check(objectArea == value, "restart entity areas match executable");
+        }
+        unsigned removedCount;
+        in >> removedCount;
+        if (!in || removedCount > size) {
+            Check(false, "invalid restart removal fixture");
+            return 1;
+        }
+        Check(removed.size() == removedCount, "restart spatial removal count matches executable");
+        for (unsigned index = 0; index < removedCount; ++index) {
+            in >> value;
+            Check(index < removed.size() && removed[index] == static_cast<std::int32_t>(value),
+                  "restart spatial removal order matches executable");
+        }
+        if (!in) {
+            Check(false, "truncated restart fixture");
+            return 1;
+        }
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete restart fixture");
+    std::printf("entry-exit restart: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int NearestComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    unsigned size, count;
+    int cases = 0;
+    auto readFloat = [&]() {
+        std::uint32_t value{};
+        in >> value;
+        return std::bit_cast<float>(value);
+    };
+    while (in >> size >> count) {
+        if (size > 16 || count > size + 2) {
+            Check(false, "invalid nearest-entry fixture header");
+            return 1;
+        }
+        sa::Vector3 position{readFloat(), readFloat(), 12345.0f};
+        const float radius = readFloat();
+        std::int32_t excluded{}, expected{};
+        std::array<std::uint32_t, 4> expectedBounds{};
+        in >> excluded >> expected;
+        for (auto& value : expectedBounds) {
+            in >> value;
+        }
+        sa::EntryExitManager manager;
+        manager.Init();
+        auto& entries = manager.MutableEntryExits();
+        entries.resize(size);
+        for (auto& entry : entries) {
+            entry.left = readFloat();
+            entry.bottom = readFloat();
+            entry.right = readFloat();
+            entry.top = readFloat();
+            unsigned area{};
+            in >> area >> entry.link;
+            if (area > 255 || entry.link < -1 || entry.link >= static_cast<std::int32_t>(size)) {
+                Check(false, "invalid nearest-entry marker");
+                return 1;
+            }
+            entry.area = static_cast<std::uint8_t>(area);
+        }
+        std::vector<std::int32_t> candidates(count);
+        for (auto& index : candidates) {
+            in >> index;
+            if (index < 0 || index >= static_cast<std::int32_t>(size)) {
+                Check(false, "invalid nearest-entry candidate");
+                return 1;
+            }
+        }
+        if (!in) {
+            Check(false, "truncated nearest-entry fixture");
+            return 1;
+        }
+        int queries = 0;
+        const auto actual = manager.FindNearestEntryExit(position, radius, excluded,
+            [&](const sa::EntryExitSearchBounds& bounds) {
+                ++queries;
+                const std::array<std::uint32_t, 4> actualBounds{
+                    std::bit_cast<std::uint32_t>(bounds.left), std::bit_cast<std::uint32_t>(bounds.bottom),
+                    std::bit_cast<std::uint32_t>(bounds.right), std::bit_cast<std::uint32_t>(bounds.top)};
+                Check(actualBounds == expectedBounds, "nearest-entry query bounds match executable bits");
+                return candidates;
+            });
+        Check(queries == 1, "nearest-entry query runs once");
+        Check(actual == expected, "nearest-entry selected index matches executable");
+        ++cases;
+    }
+    Check(in.eof() && cases == 1024, "complete nearest-entry fixture");
+    std::printf("nearest entry exits: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int RequestsComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    std::int32_t area;
+    unsigned linked, nameLength;
+    int cases = 0;
+    auto readFloat = [&]() {
+        std::uint32_t value{};
+        in >> value;
+        return std::bit_cast<float>(value);
+    };
+    auto vectorBits = [](const sa::Vector3& vector) {
+        return std::array<std::uint32_t, 3>{std::bit_cast<std::uint32_t>(vector.x),
+            std::bit_cast<std::uint32_t>(vector.y), std::bit_cast<std::uint32_t>(vector.z)};
+    };
+    while (in >> area >> linked >> nameLength) {
+        if (linked > 1 || nameLength > 8) {
+            Check(false, "invalid entry-exit requests fixture header");
+            return 1;
+        }
+        sa::EntryExit entry, spawn, partner;
+        unsigned value{};
+        for (unsigned index = 0; index < nameLength; ++index) {
+            in >> value;
+            if (value > 127) {
+                Check(false, "invalid ASCII entry name");
+                return 1;
+            }
+            entry.name.push_back(static_cast<char>(value));
+        }
+        entry.exitPosition = {readFloat(), readFloat(), readFloat()};
+        entry.exitAngle = readFloat();
+        spawn.exitPosition = {readFloat(), readFloat(), readFloat()};
+        spawn.exitAngle = readFloat();
+        const sa::Vector3 position{readFloat(), readFloat(), readFloat()};
+        in >> value;
+        entry.numPeds = static_cast<std::uint8_t>(value);
+        in >> value;
+        partner.numPeds = static_cast<std::uint8_t>(value);
+        const auto objects = sa::RequestObjectsInFrustum(entry, spawn);
+        const auto peds = sa::PrepareAmbientPeds(entry, spawn, linked ? &partner : nullptr, position, area);
+        const auto models = sa::RequestAmbientPeds(entry, area);
+        std::array<std::uint32_t, 3> objectPosition{}, pedPosition{};
+        std::uint32_t objectHeading{}, flags{}, pedHeading{};
+        int station{}, budget{}, kind{}, argumentBudget{};
+        for (auto& coordinate : objectPosition) in >> coordinate;
+        in >> objectHeading >> flags >> station >> budget >> kind;
+        for (auto& coordinate : pedPosition) in >> coordinate;
+        in >> pedHeading >> argumentBudget;
+        int modelKind{};
+        std::array<std::int32_t, 8> expectedModels{};
+        in >> modelKind;
+        for (auto& model : expectedModels) in >> model;
+        if (!in) {
+            Check(false, "truncated entry-exit requests fixture");
+            return 1;
+        }
+        Check(vectorBits(objects.position) == objectPosition &&
+              std::bit_cast<std::uint32_t>(objects.headingDegrees) == objectHeading && objects.flags == flags,
+              "object request arguments match executable bits");
+        Check(peds.inPoliceStation == (station != 0) && peds.interiorPedBudget == budget,
+              "population station state and budget match executable");
+        Check(vectorBits(peds.position) == pedPosition, "population request position matches executable bits");
+        Check(peds.exteriorHeadingRadians.has_value() == (kind == 0), "population generation branch matches executable");
+        if (peds.exteriorHeadingRadians) {
+            Check(std::bit_cast<std::uint32_t>(*peds.exteriorHeadingRadians) == pedHeading,
+                  "exterior population heading matches executable bits");
+        } else {
+            Check(peds.interiorPedBudget == argumentBudget, "interior population count argument matches executable");
+        }
+        Check(models.exteriorDefaults == (modelKind == 0) &&
+              models.interiorModels.has_value() == (modelKind == 1), "ambient model request branch matches executable");
+        if (models.interiorModels) {
+            Check(*models.interiorModels == expectedModels, "ambient model order and sentinel slots match executable");
+        }
+        ++cases;
+    }
+    Check(in.eof() && cases == 1024, "complete entry-exit requests fixture");
+    std::printf("entry-exit requests: %d cases, three executable functions compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int ShutdownComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    unsigned steps, size, depth, hasTree, burglary, disabled;
+    int cases = 0;
+    while (in >> steps >> size >> depth >> hasTree >> burglary >> disabled) {
+        if (steps > 6 || size > 400 || depth > 4 || hasTree > 1) {
+            Check(false, "invalid shutdown fixture header");
+            return 1;
+        }
+        sa::EntryExitManager manager;
+        manager.Init();
+        manager.AddOne(Line({100, 100, 0}, {150, 100, 0}, 3, "RESET"));
+        for (unsigned step = 0; step < steps; ++step) {
+            manager.Update(At(step < 4 ? sa::Vector3{100, 100, 1} : sa::Vector3{}));
+        }
+        manager.SetStack(static_cast<std::int32_t>(depth), {0, 1, 2, 3});
+        manager.burglaryHousesEnabled = burglary != 0;
+        manager.disabled = disabled != 0;
+        auto& entries = manager.MutableEntryExits();
+        entries.assign(size, {});
+        std::vector<unsigned> originalFlags(size);
+        for (unsigned index = 0; index < size; ++index) {
+            in >> originalFlags[index];
+            entries[index].flags = static_cast<std::uint16_t>(originalFlags[index] & ~sa::kEnexEnableAccess);
+            entries[index].enableAccess = (originalFlags[index] & sa::kEnexEnableAccess) != 0;
+        }
+        for (auto& entry : entries) {
+            unsigned free{};
+            in >> free;
+            entry.deleted = free != 0;
+        }
+        int expectedDepth{}, state{}, active{}, spawn{}, warping{}, expectedDisabled{}, expectedBurglary{};
+        in >> expectedDepth >> state >> active >> spawn >> warping >> expectedDisabled >> expectedBurglary;
+        unsigned eventCount{};
+        in >> eventCount;
+        if (!in || eventCount > size + 1) {
+            Check(false, "invalid shutdown events");
+            return 1;
+        }
+        std::vector<std::int32_t> expectedEvents(eventCount), events;
+        for (auto& event : expectedEvents) in >> event;
+        if (!in) {
+            Check(false, "truncated shutdown fixture");
+            return 1;
+        }
+        std::function<void()> release;
+        if (hasTree) {
+            release = [&]() {
+                Check(entries.empty() && entries.capacity() == 0, "shutdown releases pool before spatial index");
+                Check(manager.StackPosition() == static_cast<std::int32_t>(depth),
+                      "shutdown resets stack depth after spatial release");
+                events.push_back(-1);
+            };
+        }
+        manager.Shutdown([&](std::int32_t index) {
+            if (index < 0 || static_cast<unsigned>(index) >= size || entries.size() != size) {
+                Check(false, "shutdown removal requires a live pool entry");
+                return;
+            }
+            const auto& entry = entries[static_cast<std::size_t>(index)];
+            const auto flags = entry.flags | (entry.enableAccess ? sa::kEnexEnableAccess : 0);
+            Check(!entry.deleted && flags == originalFlags[static_cast<std::size_t>(index)],
+                  "shutdown removes occupied entries without changing their flags");
+            events.push_back(index);
+        }, release);
+        Check(events == expectedEvents, "shutdown spatial removal/release sequence matches executable");
+        Check(entries.empty() && entries.capacity() == 0, "shutdown frees pool storage");
+        Check(manager.StackPosition() == expectedDepth && manager.ExitEnterState() == state,
+              "shutdown stack depth and transition state match executable");
+        Check(manager.Active() == active && manager.SpawnPoint() == spawn,
+              "shutdown preserves active and spawn handles as executable does");
+        Check(manager.Warping() == (warping != 0) && manager.disabled == (expectedDisabled != 0) &&
+              manager.burglaryHousesEnabled == (expectedBurglary != 0), "shutdown flags match executable");
+        for (int index = 0; index < 4; ++index) {
+            Check(manager.StackAt(index) == index, "shutdown preserves stack contents");
+        }
+        manager.Init();
+        Check(manager.AddOne(Line({100, 100, 0}, {150, 100, 0}, 3, "RESET")) == 0,
+              "manager can initialize a fresh pool after shutdown");
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete shutdown fixture");
+    std::printf("entry-exit shutdown: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--shutdown") {
+        return ShutdownComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--requests") {
+        return RequestsComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--nearest") {
+        return NearestComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--restart") {
+        return RestartComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--visible-areas") {
+        return VisibleAreaComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--carried") {
+        return CarriedObjectComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--burglary") {
+        return BurglaryComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--stack-relative") {
+        return StackRelativeComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--relative") {
+        return RelativeComparison(argv[2]);
+    }
     if (argc == 2) {
         return InitComparison(argv[1]);
     }

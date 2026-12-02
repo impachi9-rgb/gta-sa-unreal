@@ -5,8 +5,10 @@
 // executable and follow gta-reversed.
 #include "EntryExits.h"
 #include "SaveBytes.h"
+#include "PlayerControl.h"
 
 #include <cctype>
+#include <bit>
 #include <cmath>
 
 namespace sa {
@@ -37,6 +39,172 @@ bool TimeInRange(std::uint8_t hours, std::uint8_t on, std::uint8_t off) {
 
 }
 
+void WarpGangWithPlayer(std::int32_t playerHandle, std::span<EntryExitGangPed> peds,
+    const std::array<std::int32_t, 7>& members, const std::array<EntryExitGangOffset, 8>& offsets,
+    bool groupActive, bool playerIsLeader,
+    const std::function<bool(const Vector3&, const Vector3&)>& placementClear,
+    const std::function<void(std::int32_t, const Vector3&, bool)>& teleport,
+    const std::function<void(std::int32_t, std::int32_t)>& restartAnimation) {
+    // 0x43F1F0: seven slots share eight offsets; failure of three attempts stops the whole warp.
+    if (!groupActive || !playerIsLeader) return;
+    auto& player = peds[static_cast<std::size_t>(playerHandle)];
+    std::uint32_t nextOffset = 0;
+    for (const auto handle : members) {
+        if (handle == -1 || handle == playerHandle || nextOffset == offsets.size()) continue;
+        Vector3 destination{};
+        bool found = false;
+        for (std::uint32_t attempt = 0; attempt < 3; ++attempt) {
+            if (nextOffset == offsets.size()) return;
+            const auto& offset = offsets[nextOffset++];
+            destination = {offset.x + player.position.x, offset.y + player.position.y, player.position.z};
+            // The third unrolled attempt calls vector addition with an explicit zero z.
+            if (attempt == 2) destination.z = 0.0f + player.position.z;
+            if (placementClear(player.position, destination)) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) return;
+        auto& ped = peds[static_cast<std::size_t>(handle)];
+        Vector3 direction{player.position.x - ped.position.x, player.position.y - ped.position.y, 0.0f};
+        const float squared = direction.x * direction.x + direction.y * direction.y + direction.z * direction.z;
+        if (squared > 0.0f) {
+            const float inverse = 1.0f / std::sqrt(squared);
+            direction = {inverse * direction.x, inverse * direction.y, inverse * direction.z};
+        } else {
+            direction.x = 1.0f;
+        }
+        const float heading = LimitRadianAngle(GetRadianAngleBetweenPoints(direction.x, direction.y, 0.0f, 0.0f));
+        teleport(handle, destination, false);
+        ped.position = destination;
+        restartAnimation(handle, 0);
+        ped.rotation = heading;
+        ped.targetRotation = heading;
+        ped.heading = heading;
+        ped.area = player.area;
+        ped.entryExitHandle = player.entryExitHandle;
+    }
+}
+
+EntryExitObjectRequest RequestObjectsInFrustum(const EntryExit& entry, const EntryExit& spawnPoint) {
+    // 0x43E690: position comes from ms_spawnPoint, heading from this entry.
+    return {spawnPoint.exitPosition, entry.exitAngle, 0x20};
+}
+
+EntryExitPedModels RequestAmbientPeds(const EntryExit& entry, std::int32_t currentArea) {
+    // 0x43E6D0: these model arguments are immediate operands in the original instructions.
+    if (currentArea == 0) {
+        return {true, std::nullopt};
+    }
+    EntryExitPedModels result;
+    if (SameName(entry.name, "bar1")) {
+        result.interiorModels = {{12, 56, 93, 101, 20, 22, 58, 60}};
+    } else if (SameName(entry.name, "strip2")) {
+        result.interiorModels = {{256, 257, -1, -1, -1, -1, -1, -1}};
+    } else if (SameName(entry.name, "LAstrip")) {
+        result.interiorModels = {{87, 244, 246, -1, -1, -1, -1, -1}};
+    } else if (SameName(entry.name, "MAFCAS")) {
+        result.interiorModels = {{9, 40, 59, 98, 56, 82, 95, 14}};
+    } else if (SameName(entry.name, "TRICAS")) {
+        result.interiorModels = {{12, 20, 38, 43, 94, 91, 58, 83}};
+    }
+    return result;
+}
+
+EntryExitPedGeneration PrepareAmbientPeds(const EntryExit& entry, const EntryExit& spawnPoint,
+    const EntryExit* linkedEntry, const Vector3& position, std::int32_t currentArea) {
+    // 0x43E8B0: reset station state before choosing exterior or interior population generation.
+    EntryExitPedGeneration result;
+    result.position = position;
+    if (currentArea == 0) {
+        result.exteriorHeadingRadians = spawnPoint.exitAngle * 0.017453292f;
+        return result;
+    }
+    result.inPoliceStation = SameName(entry.name, "POLICE1") || SameName(entry.name, "POLICE2") ||
+                            SameName(entry.name, "POLICE3") || SameName(entry.name, "POLICE4");
+    const auto rawCount = linkedEntry ? linkedEntry->numPeds : entry.numPeds;
+    result.interiorPedBudget = std::bit_cast<std::int8_t>(rawCount);
+    return result;
+}
+
+std::optional<bool> ProcessStealableObject(EntryExitCarriedObject* object,
+                                          std::uint8_t destinationArea, bool registered) {
+    // 0x43E990: ped's held entity, type 4 and object flag 0x2000.
+    if (!object || (object->entityType & 7) != 4 || !(object->objectFlags & 0x2000)) {
+        return std::nullopt;
+    }
+    object->areaCode = destinationArea;
+    if (object->objectType == 2 || object->objectType == 6) {
+        return std::nullopt;
+    }
+    if (destinationArea == 0) {
+        return true;
+    }
+    if (registered) {
+        return false;
+    }
+    return std::nullopt;
+}
+
+Vector3 EntryExitManager::PositionRelativeToOutside(std::int32_t index, Vector3 position) const {
+    // 0x43EA00: the entrance centre belongs to this marker, the exit to its linked partner.
+    const auto& entry = pool_[static_cast<std::size_t>(index)];
+    const auto& exit = pool_[static_cast<std::size_t>(entry.link == -1 ? index : entry.link)];
+    if (exit.area != 0) {
+        const auto centre = entry.Position();
+        position.x = (centre.x + position.x) - exit.exitPosition.x;
+        position.y = (centre.y + position.y) - exit.exitPosition.y;
+        position.z = (centre.z + position.z) - exit.exitPosition.z;
+    }
+    return position;
+}
+
+Vector3 EntryExitManager::PositionRelativeToOutside(Vector3 position) const {
+    // 0x43F150 -> 0x1566880: the newest interior is applied first.
+    for (std::int32_t depth = stackPosn_; depth > 0; --depth) {
+        position = PositionRelativeToOutside(stack_[static_cast<std::size_t>(depth - 1)], position);
+    }
+    return position;
+}
+
+std::int32_t EntryExitManager::FindNearestEntryExit(const Vector3& position, float radius,
+    std::int32_t excludedArea,
+    const std::function<std::vector<std::int32_t>(const EntryExitSearchBounds&)>& query) const {
+    // 0x43F4B0: the query uses radius, but the distance threshold starts at twice radius.
+    const EntryExitSearchBounds bounds{position.x - radius, position.y - radius,
+                                      position.x + radius, position.y + radius};
+    float nearestDistance = radius + radius;
+    const auto candidates = query(bounds);
+    std::int32_t nearest = -1;
+    for (const auto index : candidates) {
+        const auto& entry = pool_[static_cast<std::size_t>(index)];
+        const auto& destination = pool_[static_cast<std::size_t>(entry.link == -1 ? index : entry.link)];
+        if (destination.area == excludedArea) {
+            continue;
+        }
+        const float x = (entry.right + entry.left) * 0.5f;
+        const float y = (entry.top + entry.bottom) * 0.5f;
+        const float dx = position.x - x;
+        const float dy = position.y - y;
+        const float distance = std::sqrt(dx * dx + dy * dy);
+        if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearest = index;
+        }
+    }
+    return nearest;
+}
+
+std::int32_t ResetVisibleObjectAreas(std::span<std::uint8_t*> areas, std::uint8_t previousArea) {
+    // 0x43ED80 -> 0x15678A0: the final decrement leaves the global count at -1.
+    auto count = static_cast<std::int32_t>(areas.size());
+    while (count != 0) {
+        --count;
+        *areas[static_cast<std::size_t>(count)] = previousArea;
+    }
+    return count - 1;
+}
+
 void EntryExitManager::Init(std::function<bool()> randomHalf) {
     // 0x43F880: compared with the executable's empty pool and reset state.
     pool_.clear();
@@ -48,7 +216,63 @@ void EntryExitManager::Init(std::function<bool()> randomHalf) {
     walk_ = {};
     exitEnterState_ = 0;
     burglaryHousesEnabled = false;
+    disabled = false;
     randomHalf_ = std::move(randomHalf);
+}
+
+void EntryExitManager::EnableBurglaryHouses(bool enable) {
+    // 0x43F180 -> 0x156C6D0.
+    burglaryHousesEnabled = enable;
+    for (auto& entry : pool_) {
+        if (!entry.deleted && (entry.flags & kEnexBurglaryAccess)) {
+            entry.enableAccess = enable;
+        }
+    }
+}
+
+std::optional<std::int32_t> EntryExitManager::ShutdownForRestart(
+    std::span<std::uint8_t*> visibleAreas, std::uint8_t previousArea,
+    const std::function<void(std::int32_t)>& removeFromSpatialIndex) {
+    // 0x440C40 -> 0x1567550: walk occupied pool slots backwards.
+    for (auto index = static_cast<std::int32_t>(pool_.size()); index > 0;) {
+        auto& entry = pool_[static_cast<std::size_t>(--index)];
+        if (entry.deleted) {
+            continue;
+        }
+        entry.enableAccess = true;
+        if (entry.flags & kEnexDeleteEnex) {
+            if (removeFromSpatialIndex) {
+                removeFromSpatialIndex(index);
+            }
+            DeleteOne(index);
+        }
+    }
+    EnableBurglaryHouses(false);
+    std::optional<std::int32_t> visibleCount;
+    if (active_ != -1) {
+        visibleCount = ResetVisibleObjectAreas(visibleAreas, previousArea);
+        exitEnterState_ = 0;
+        active_ = -1;
+    }
+    stackPosn_ = 0;
+    disabled = false;
+    return visibleCount;
+}
+
+void EntryExitManager::Shutdown(const std::function<void(std::int32_t)>& removeFromSpatialIndex,
+    const std::function<void()>& releaseSpatialIndex) {
+    // 0x440B90 -> 0x1563940: do not replace this with Init or ShutdownForRestart.
+    for (auto index = static_cast<std::int32_t>(pool_.size()); index > 0;) {
+        --index;
+        if (!pool_[static_cast<std::size_t>(index)].deleted && removeFromSpatialIndex) {
+            removeFromSpatialIndex(index);
+        }
+    }
+    std::vector<EntryExit>().swap(pool_);
+    if (releaseSpatialIndex) {
+        releaseSpatialIndex();
+    }
+    stackPosn_ = 0;
 }
 
 std::int32_t EntryExitManager::AddOne(const IplEntryExit& line) {
@@ -367,7 +591,7 @@ bool EntryExitManager::TransitionFinished(std::int32_t index, const EntryExitInp
 EntryExitFrame EntryExitManager::Update(const EntryExitInputs& in) {
     // 0x440D10. The executable walks quad tree lists; the port walks the pool in index order.
     EntryExitFrame out;
-    const bool dontShowMarkers = in.controlsDisabled;
+    const bool dontShowMarkers = in.controlsDisabled || disabled;
     if (exitEnterState_ == 0) {
         // The query rectangle: 30 m around the point 30 m ahead of the camera.
         const float cx = in.cameraForward.x * 30.0f + in.cameraPosition.x;

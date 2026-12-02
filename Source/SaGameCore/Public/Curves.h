@@ -16,6 +16,8 @@ SA_CORE_API float DistToMathematicalLine2D(float lineX, float lineY, float dirX,
 
 class SA_CORE_API Curves {
 public:
+    // 0x43C600: the original debug hook consists only of RET.
+    static void TestCurves();
     // CCurves::DistForLineToCrossOtherLine (0x43C610): how far along the first line it meets
     // the second, -1 for parallel lines.
     static float DistForLineToCrossOtherLine(float baseX, float baseY, float dirX, float dirY, float otherBaseX,
