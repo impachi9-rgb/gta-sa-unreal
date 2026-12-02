@@ -7,6 +7,7 @@
 #   tools\measure_frame_latency.ps1 [-Cases off,60,144,240] [-Seconds 40] [-Extra "..."]
 #   tools\measure_frame_latency.ps1 -Cases off -Extra "-SaInputBeforeController"   the engine's order
 #   tools\measure_frame_latency.ps1 -Cases off -Extra "-SaRawMouseLoad=8000"
+#   tools\measure_frame_latency.ps1 -Cases 144 -Gfx lowlatency:on                     more graphics options
 #
 # A case is a frame limit (off, 60, 120, 144, 165, 240: the graphics option framelimit).
 # -Game picks the executable; by default the branch package of the current branch
@@ -15,6 +16,7 @@ param(
     [string[]]$Cases = @('off', '60', '144', '240'),
     [int]$Seconds = 40,
     [string]$Extra = '',
+    [string]$Gfx = '',
     [string]$Name = 'run',
     [string]$Game = '',
     [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT)
@@ -36,6 +38,7 @@ foreach ($case in $Cases) {
     $log = Join-Path $outDir "latency-$case.log"
     Remove-Item $log -Force -ErrorAction SilentlyContinue
     $limit = if ($case -eq 'off') { 'framelimit:off' } else { "framelimit:$case" }
+    if ($Gfx) { $limit += ",$Gfx" }   # one -SaGfx= list: the game reads the first
     $arguments = "/Game/Maps/WorldStream -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=1920 -ResY=1080 " +
         "-nosound -unattended -SaNoScripts -SaNoPopulation -SaPed -SaPedAt=2488,-1666,0 " +
         "-SaGfx=$limit -SaInputLatencyLog -SaInputLatencyEvery=100000 $Extra `"-SaContentRoot=$Content`" " +
