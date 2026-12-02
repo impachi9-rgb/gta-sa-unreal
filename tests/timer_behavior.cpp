@@ -78,6 +78,21 @@ int main() {
     Check(fixed.State().timeInMilliseconds == 1317 && fixed.State().timeStep == 3.0f,
         "a long fixed step clips like Update");
 
+    // Suspension compensates the frame origin; wall time spent suspended is
+    // excluded from the next update, including nested suspension.
+    sa::GameTimer suspension;
+    suspension.Initialise(100, 10);
+    unsigned reads = 0;
+    suspension.Suspend([&] { ++reads; return std::uint64_t{150}; });
+    suspension.Update(200);
+    suspension.Suspend([&] { ++reads; return std::uint64_t{250}; });
+    suspension.Suspend([&] { ++reads; return std::uint64_t{999}; });
+    suspension.Resume([&] { ++reads; return std::uint64_t{999}; });
+    suspension.Resume([&] { ++reads; return std::uint64_t{350}; });
+    suspension.Update(450);
+    Check(reads == 2 && suspension.State().timeInMilliseconds == 25,
+        "nested suspension samples only the outer interval and excludes it from game time");
+
     if (failures) {
         return 1;
     }

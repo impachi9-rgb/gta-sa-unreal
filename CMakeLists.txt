@@ -139,6 +139,7 @@ if(Python3_FOUND)
 endif()
 
 include(cmake/Oracles.cmake)
+include(cmake/TimerControl.cmake)
 
 # The CClock comparison's fixture (clock_exe_comparison is declared with clock_behavior).
 set(SA_CLOCK_EXE "" CACHE FILEPATH "Reviewed local gta_sa.exe for the clock comparison")
