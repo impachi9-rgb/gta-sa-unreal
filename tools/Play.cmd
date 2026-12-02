@@ -2,8 +2,7 @@
 rem Starts the packaged game as CJ in the streamed whole map (/Game/Maps/WorldStream; main.scm
 rem places him and plays the intro): fullscreen at the desktop resolution, the
 rem player's sa_unreal.set (mouse, draw distance, antialiasing, widescreen) and RenderWare's view
-rem window (USaLocalPlayer; set here because the editor that cooks cannot load the class), and a
-rem Greenwood parked five metres north of CJ.
+rem window (USaLocalPlayer; set here because the editor that cooks cannot load the class).
 rem -SaMouseUniform: one mouse sensitivity for both axes while aiming (the executable keeps the
 rem vertical one fixed). Add -SaWindowAspect for a picture in the window's own proportions
 rem instead of the executable's 4:3 stretched over the window.
@@ -37,4 +36,4 @@ if "%CONTENT%"=="" set CONTENT=%SA_CONTENT_ROOT%
 if "%CONTENT%"=="" for /f "usebackq delims=" %%p in (`powershell -NoProfile -Command "$f = Join-Path $HOME '.sa-unreal\paths.json'; if (Test-Path $f) { $c = Get-Content -Raw $f | ConvertFrom-Json; if ($c.SA_CONTENT_ROOT) { $c.SA_CONTENT_ROOT } elseif ($c.SA_GAME_DIR) { Join-Path $c.SA_GAME_DIR 'content' } }"`) do set "CONTENT=%%p"
 if "%CONTENT%"=="" (echo Usage: Play.cmd "^<converted content folder^>" - or set SA_CONTENT_ROOT & exit /b 1)
 if "%SA_RHI%"=="" set SA_RHI=d3d12
-"%~dp0Windows\SaUnreal.exe" /Game/Maps/WorldStream -%SA_RHI% -SaSimHz=60 -SaFps -SaMouseUniform -SaSmoothAimStrafe -SaClock=12:00 -SaWeather=0 -SaPed -SaVehicle=greenwoo "-SaContentRoot=%CONTENT%" "-SaHdRoot=%~dp0..\hd-overrides" "-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer"%EXTRA%
+"%~dp0Windows\SaUnreal.exe" /Game/Maps/WorldStream -%SA_RHI% -SaSimHz=60 -SaFps -SaMouseUniform -SaSmoothAimStrafe -SaClock=12:00 -SaWeather=0 -SaPed "-SaContentRoot=%CONTENT%" "-SaHdRoot=%~dp0..\hd-overrides" "-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer"%EXTRA%
