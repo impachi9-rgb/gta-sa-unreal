@@ -1139,6 +1139,16 @@ rate).
   value against the all-off states around it and writes `Saved/SaGfxBench.txt`. Log categories
   `LogSaGraphics`, `LogSaGraphicsSettings`.
 
+For weaker GPUs the graphics screen's Upscaling & frame generation tab has **Render scale** (`scale`: 100, 85, 77, 67, 58, 50 % via
+`r.ScreenPercentage`, or Auto 60/120 FPS via dynamic resolution between 50 and 100 %),
+**Upscaler** (`upscaler`: Auto, Spatial = the game menu's MSAA upscaled after it, TSR, and DLSS,
+FSR or XeSS when their plugin is installed) and **Frame generation** (`framegen`: vendor plugins
+only, Direct3D 12). `-SaGfx=scale:67,upscaler:tsr` runs one test. The HUD and menus stay at the output
+resolution. Vendor plugins are never in the repository: a developer puts one under the
+git-ignored `Plugins/Vendor/` and the targets enable it (`SaVendorPlugins` in
+`Source/SaUnreal.Target.cs`); such a build must not be published (docs/notes/upscalers.ru.md,
+docs/adr/0151-render-scale.ru.md).
+
 ## Ped combat (peds that fight back)
 
 An ambient ped the player punches answers through its decision maker (`data/decision/allowed`):
