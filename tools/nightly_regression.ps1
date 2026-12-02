@@ -138,7 +138,9 @@ if ($runPerf) {
             $perfRun = Invoke-Logged 'perf' { & (Join-Path $PSScriptRoot 'perf_routes.ps1') -Game $game -Label $label -Routes bench }
             Exit-SaGpuLock
             Write-Phase ("benchmarks: end, exit {0}, {1:0} min" -f $perfRun, ((Get-Date) - $phaseBegan).TotalMinutes)
-            $folders = @($previous.FullName, (Join-Path $perfRoot $label)) | Where-Object { $_ }
+            # @(...) around the pipeline: with no earlier run one folder is left, and a bare string
+            # splatted below would pass python its characters one by one.
+            $folders = @(@($previous.FullName, (Join-Path $perfRoot $label)) | Where-Object { $_ })
             $report = & python (Join-Path $PSScriptRoot 'perf_routes_report.py') @folders --regression
             $perfExit = $LASTEXITCODE
             Write-Phase "benchmarks: report exit $perfExit"
