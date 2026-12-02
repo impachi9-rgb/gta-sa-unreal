@@ -8,6 +8,7 @@
 #include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstance.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -27,6 +28,7 @@
 #include "SaProfileSystems.h"
 
 #include "ColModel.h"
+#include "GraphicsSettings.h"
 #include "MapData.h"
 #include "ObjectData.h"
 #include "SaSunLight.h"
@@ -702,8 +704,10 @@ UInstancedStaticMeshComponent* FSaWorldStreamer::ComponentFor(int32 Model, int32
         // starts to fade (Draw's Moves, not budgeted), it was hundreds of creations in one frame
         // after a teleport (254 in 21 ms). An empty instanced component has no scene proxy.
         // -SaNoFadingPrecreate makes it on the first fade, as before.
+        // While the fade dithers (ADR 0162) a model whose materials dither it needs no blended
+        // component; if the anti-aliasing turns non-temporal later, it is made on its first fade.
         if (SetIndex == SetDrawn && Model >= 0 && !SaRunParam(TEXT("SaNoFadingPrecreate")) &&
-            !(SaRunParam(TEXT("SaFadeDither")) && ModelDithersFade(Model)))
+            !(bFadeDither && ModelDithersFade(Model)))
         {
             ComponentFor(Model, SetFading, bUnderwater);
         }
@@ -717,7 +721,9 @@ bool FSaWorldStreamer::ModelDithersFade(int32 Key)
     // M_GtaWorld_Alpha and M_GtaWorld_Additive blend it. The alpha-tested parents
     // (ue_world_blend_modes.py) multiply the fade into the alpha they test against 100/255 or
     // 140/255: a fading fence or tree would lose its coverage and vanish below that fade instead
-    // of dithering, so such a model fades blended in either mode.
+    // of dithering, so such a model fades blended, unless tools/ue_world_alphatest_dither.py made
+    // its parent dither the clip and test the alpha without the fade (BaseDithersClip). Asked only
+    // while the fade dithers (FadesDither).
     const int32 Model = KeyModel(Key);
     if (const bool* Known = DitherModels.Find(Model))
     {
@@ -729,36 +735,78 @@ bool FSaWorldStreamer::ModelDithersFade(int32 Key)
         return true; // nothing drawn yet; asked again once the mesh is there
     }
     bool bDithers = true;
+    bool bAlphaTested = false;
+    for (int32 Slot = 0; Slot < (*Mesh)->GetStaticMaterials().Num(); ++Slot)
     {
-        for (int32 Slot = 0; Slot < (*Mesh)->GetStaticMaterials().Num(); ++Slot)
+        const UMaterialInterface* Source = (*Mesh)->GetMaterial(Slot);
+        const UMaterial* Base = Source ? Source->GetMaterial() : nullptr;
+        const FString BaseName = Base ? Base->GetName() : FString();
+        if (BaseName == TEXT("M_GtaWorld") || BaseName == TEXT("M_GtaWorld_Alpha") || BaseName == TEXT("M_GtaWorld_Additive"))
         {
-            const UMaterialInterface* Source = (*Mesh)->GetMaterial(Slot);
-            const UMaterial* Base = Source ? Source->GetMaterial() : nullptr;
-            const FString BaseName = Base ? Base->GetName() : FString();
-            if (BaseName != TEXT("M_GtaWorld") && BaseName != TEXT("M_GtaWorld_Alpha") && BaseName != TEXT("M_GtaWorld_Additive"))
-            {
-                bDithers = false;
-                if (SaRunParam(TEXT("SaFadeDither")))
-                {
-                    static TSaPerRun<bool> bLoggedBlended;
-                    const sa::IdeModel* Ide = Core.Model(Model);
-                    UE_CLOG(!bLoggedBlended, LogSaStreaming, Log, TEXT("World fade: -SaFadeDither, model %hs fades blended "
-                        "(alpha-tested material, base %s)."), Ide ? Ide->name.c_str() : "?", *BaseName);
-                    bLoggedBlended = true;
-                }
-                break;
-            }
+            continue;
         }
+        if (Base && (BaseName == TEXT("M_GtaWorld_AlphaTest") || BaseName == TEXT("M_GtaWorld_AlphaTestOpaque")) &&
+            BaseDithersClip(*Base))
+        {
+            bAlphaTested = true;
+            continue;
+        }
+        bDithers = false;
+        static TSaPerRun<bool> bLoggedBlended;
+        const sa::IdeModel* Ide = Core.Model(Model);
+        UE_CLOG(!bLoggedBlended, LogSaStreaming, Log, TEXT("World fade: model %hs fades blended "
+            "(alpha-tested material, base %s)."), Ide ? Ide->name.c_str() : "?", *BaseName);
+        bLoggedBlended = true;
+        break;
     }
-    if (bDithers && SaRunParam(TEXT("SaFadeDither")))
+    if (bDithers)
     {
         static TSaPerRun<bool> bLoggedDithered;
+        static TSaPerRun<bool> bLoggedClip;
+        TSaPerRun<bool>& bLogged = bAlphaTested ? bLoggedClip : bLoggedDithered;
         const sa::IdeModel* Ide = Core.Model(Model);
-        UE_CLOG(!bLoggedDithered, LogSaStreaming, Log, TEXT("World fade: -SaFadeDither, model %hs dithers its fade "
-            "(its own materials)."), Ide ? Ide->name.c_str() : "?");
-        bLoggedDithered = true;
+        UE_CLOG(!bLogged, LogSaStreaming, Log, TEXT("World fade: model %hs dithers its fade (%s)."),
+            Ide ? Ide->name.c_str() : "?", bAlphaTested ? TEXT("alpha-tested, dithered clip") : TEXT("its own materials"));
+        bLogged = true;
     }
     DitherModels.Add(Model, bDithers);
+    return bDithers;
+}
+
+bool FSaWorldStreamer::FadesDither()
+{
+    // per-process: a console variable lives as long as the process.
+    static IConsoleVariable* const Method = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"));
+    const int32 EngineMethod = Method ? Method->GetInt() : 0;
+    const bool bDitherSwitch = SaRunParam(TEXT("SaFadeDither"));
+    const bool bAlphaSwitch = SaRunParam(TEXT("SaFadeAlpha"));
+    const sa::gfx::WorldFade Choice = sa::gfx::ChooseWorldFade(bDitherSwitch, bAlphaSwitch, EngineMethod);
+    const bool bDither = Choice == sa::gfx::WorldFade::Dither;
+    if (LoggedFadeDither != static_cast<int32>(bDither))
+    {
+        UE_LOG(LogSaStreaming, Log, TEXT("World fade: %hs (%s, r.AntiAliasingMethod %d)."), sa::gfx::WorldFadeName(Choice),
+            bDitherSwitch ? TEXT("-SaFadeDither")
+            : bAlphaSwitch ? TEXT("-SaFadeAlpha, the executable's")
+            : bDither ? TEXT("temporal anti-aliasing, deviation; -SaFadeAlpha blends")
+            : TEXT("no temporal anti-aliasing, the executable's"), EngineMethod);
+        LoggedFadeDither = static_cast<int32>(bDither);
+    }
+    return bDither;
+}
+
+bool FSaWorldStreamer::BaseDithersClip(const UMaterial& Base)
+{
+    const FString Name = Base.GetName();
+    if (const bool* Known = DitherClipBases.Find(Name))
+    {
+        return *Known;
+    }
+    float Value = 0.f;
+    const bool bDithers = Base.GetScalarParameterValue(FName(TEXT("SaFadeDithers")), Value) && Value > 0.5f;
+    UE_LOG(LogSaStreaming, Log, TEXT("World fade: %s %s."), *Name, bDithers
+        ? TEXT("dithers its clip (tools/ue_world_alphatest_dither.py)")
+        : TEXT("tests the faded alpha, its models fade blended (tools/ue_world_alphatest_dither.py dithers the clip)"));
+    DitherClipBases.Add(Name, bDithers);
     return bDithers;
 }
 
@@ -1532,10 +1580,13 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     DrawnLodCount = 0;
     ChangedFades = 0;
     ChangedFadeSample.Reset();
-    // -SaFadeDither (diagnostic): a fading instance keeps its world material, whose opaque
-    // variant dithers the fade, as before the blended fade set (docs/bugs.ru.md, 39); models with
-    // alpha-tested materials still fade blended (ModelDithersFade).
-    const bool bDitherFade = SaRunParam(TEXT("SaFadeDither"));
+    // ADR 0162: under a temporal anti-aliasing a fading instance keeps its world material, whose
+    // mask dithers the fade by a noise that moves with the jitter (FadesDither); without one, or
+    // with -SaFadeAlpha, it moves to the blended set as the executable blends it (bug 39: a fixed
+    // pattern of holes). Models whose materials cannot dither it fade blended (ModelDithersFade).
+    // Decided each frame: a change of the "aa" option moves each instance at its next fade step.
+    bFadeDither = FadesDither();
+    const bool bDitherFade = bFadeDither;
     TArray<TPair<int32, int32>>& Moves = DrawMoves; // entity -> set
     Moves.Reset();
     // An instance the renderer left out of its lists although it was drawn before, whose bounding
@@ -1593,7 +1644,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
                     Entities[Entity].numLodChildren > 0 ? TEXT("(lod)") : TEXT(""), EntityFade[Entity], Value);
             }
             // A fading entity draws alpha-blended (set 1), the rest with their own materials.
-            // -SaFadeDither: a model whose materials dither the fade keeps it drawn (ModelDithersFade).
+            // While the fade dithers, a model whose materials dither it keeps it drawn (ModelDithersFade).
             const int32 WantedSet = Value > 0.f && Value < 1.f && !(bDitherFade && ModelDithersFade(Instance.Model))
                 ? SetFading : SetDrawn;
             if (WantedSet != Instance.Set)

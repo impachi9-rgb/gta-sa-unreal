@@ -175,6 +175,46 @@ void OriginalIsTheExecutablesLook() {
     Check(!Contains(profile.Switches(), "-SaLodFadeExe"), "Modern again has no exe switches");
 }
 
+void WorldFadeFollowsTheAntiAliasing() {
+    // ADR 0162: dither under a temporal method, the executable's blending otherwise and under Original.
+    const std::pair<std::int32_t, bool> methods[] = {{0, false}, {1, false}, {2, true}, {3, false}, {4, true}, {5, false}};
+    for (const auto& [method, temporal] : methods) {
+        Check(IsTemporalAntiAliasing(method) == temporal, "r.AntiAliasingMethod " + std::to_string(method) +
+              (temporal ? " keeps a history" : " has no history"));
+        Check(ChooseWorldFade(false, false, method) == (temporal ? WorldFade::Dither : WorldFade::Blend),
+              "no switch: the fade follows method " + std::to_string(method));
+        Check(ChooseWorldFade(false, true, method) == WorldFade::Blend, "-SaFadeAlpha blends under method " + std::to_string(method));
+        Check(ChooseWorldFade(true, false, method) == WorldFade::Dither, "-SaFadeDither dithers under method " + std::to_string(method));
+        Check(ChooseWorldFade(true, true, method) == WorldFade::Dither, "-SaFadeDither wins over -SaFadeAlpha");
+    }
+    Check(std::string(WorldFadeName(WorldFade::Dither)) == "dithered" && std::string(WorldFadeName(WorldFade::Blend)) == "blended",
+          "the log's names");
+
+    const Registry registry = Builtin();
+    const Setting* lodfade = registry.Find("lodfade");
+    Check(lodfade != nullptr && lodfade->values.size() == 3, "lodfade: per object, Original, per object blended");
+    if (!lodfade || lodfade->values.size() != 3) {
+        return;
+    }
+    Check(Registry::FindValue(*lodfade, "1") == 1 && lodfade->values[1].name == "Original",
+          "Original keeps index 1 (-SaGfx=lodfade:1 written before)");
+    Check(Registry::FindValue(*lodfade, "Per object blended") == 2, "the blended value is found by its name");
+    Profile profile(registry);
+    Check(!Contains(profile.Switches(), "-SaFadeAlpha"), "Modern's default leaves the fade to the anti-aliasing");
+    Check(profile.SetModernValue("lodfade", 2) && Contains(profile.Switches(), "-SaFadeAlpha") &&
+          !Contains(profile.Switches(), "-SaLodFadeExe"), "Per object blended: blending, still per entity");
+    profile.SetMode(Mode::Original);
+    Check(Contains(profile.Switches(), "-SaFadeAlpha") && Contains(profile.Switches(), "-SaLodFadeExe"),
+          "Original blends per model, as the executable does");
+    // Original's anti-aliasing has no history anyway (the game menu's SMAA or none), and the
+    // switch keeps blending even if a run overrides it to a temporal method.
+    Check(profile.Value("aa") == kAaGameMenu, "Original draws with the game menu's anti-aliasing");
+    Profile overridden(registry);
+    overridden.ApplyOverrides("mode:original,aa:TSR");
+    Check(overridden.Value("aa") == kAaTsr && Contains(overridden.Switches(), "-SaFadeAlpha"),
+          "Original with TSR still blends (its switch)");
+}
+
 void Presets() {
     const Registry registry = Builtin();
     Profile profile(registry);
@@ -366,6 +406,7 @@ int main() {
     AntiAliasingIsDeferredOnly();
     ModernDefaultsAreThePortsDefaults();
     OriginalIsTheExecutablesLook();
+    WorldFadeFollowsTheAntiAliasing();
     Presets();
     Persistence();
     CommandLineOverrides();

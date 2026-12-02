@@ -27,7 +27,7 @@
 | Upscaling | `scale`, `upscaler`, `framegen` (ADR 0153) | 100 %, Auto, Off | так же | сразу |
 | Effects | `bloom`, `lensflares`, `motionblur`, `tonecurve`, `vivid`, `vignette`, `filmgrain`, `fringe` | Off | Off | сразу |
 | View distance | `viewdist` (ADR 0011) | `-SaStreamExe` | 800 m | после перезапуска |
-| View distance | `lodfade` (ADR 0013) | `-SaLodFadeExe` | Per object | после перезапуска |
+| View distance | `lodfade` (ADR 0013, 0162) | `-SaLodFadeExe -SaFadeAlpha` | Per object (дизеринг при временном сглаживании, меняется вместе с `aa` сразу; «Per object blended» — `-SaFadeAlpha`) | после перезапуска |
 | View distance | `carfade` (ADR 0027) | `-SaCarFadeExe` | Smooth | после перезапуска |
 | View distance | `grass` (ADR 0026) | `-SaPlantsExe` | Far | после перезапуска |
 | Performance | `hlod` (ADR 0043), `farpose` (ADR 0025) | — (Shared) | On, Every frame | после перезапуска |

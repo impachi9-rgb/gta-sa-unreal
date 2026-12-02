@@ -121,6 +121,8 @@ $ImportSteps = @(
     @{ Kind = 'editor'; Run = 'ue_sky_dither.py' }
     # After every material generator; creates M_GtaDisplayDecode.
     @{ Kind = 'editor'; Run = 'ue_display_space.py' }
+    # The alpha-tested parents dither the LOD fade in their clip (ADR 0162); before the lit copies.
+    @{ Kind = 'editor'; Run = 'ue_world_alphatest_dither.py' }
     # Lit copies of the final world, ped and car parents and MPC_GtaSun for the Modern sun
     # (ADR 0155); adds assets only, the unlit parents stay.
     @{ Kind = 'editor'; Run = 'ue_lit_materials.py' }

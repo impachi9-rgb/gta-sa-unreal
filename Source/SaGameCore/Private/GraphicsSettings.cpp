@@ -73,6 +73,24 @@ const char* CategoryName(Category category) {
     return "";
 }
 
+bool IsTemporalAntiAliasing(std::int32_t engineMethod) {
+    return engineMethod == 2 || engineMethod == 4;  // AAM_TemporalAA, AAM_TSR
+}
+
+WorldFade ChooseWorldFade(bool ditherSwitch, bool alphaSwitch, std::int32_t engineMethod) {
+    if (ditherSwitch) {
+        return WorldFade::Dither;
+    }
+    if (alphaSwitch) {
+        return WorldFade::Blend;
+    }
+    return IsTemporalAntiAliasing(engineMethod) ? WorldFade::Dither : WorldFade::Blend;
+}
+
+const char* WorldFadeName(WorldFade fade) {
+    return fade == WorldFade::Dither ? "dithered" : "blended";
+}
+
 const char* PresetName(Preset preset) {
     switch (preset) {
     case Preset::Low: return "Low";

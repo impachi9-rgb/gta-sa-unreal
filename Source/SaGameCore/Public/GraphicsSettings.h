@@ -49,6 +49,23 @@ enum AntiAliasing : std::int32_t { kAaTsr, kAaTaa, kAaSmaa, kAaFxaa, kAaDlaa, kA
 // TAA + Sharpen are the coordinator's.
 inline constexpr std::int32_t kModernAa = kAaTsr;
 
+// How a fading world model is drawn (docs/adr/0162-lod-fade-dither-temporal.ru.md). The executable
+// alpha-blends it (CVisibilityPlugins::RenderEntity 0x732B40, CalculateFadingAtomicAlpha 0x732500):
+// the port moves it into a blended set. Dither keeps it in its own opaque material, which discards
+// pixels by a noise that moves with the temporal jitter, so a temporal method resolves a fade and
+// the model stays in the G-buffer (lit, shadowed) while it fades. Without a history (SMAA, FXAA,
+// none) the same noise is a fixed pattern of holes (bug 39), so the fade blends there.
+enum class WorldFade : std::uint8_t { Blend, Dither };
+// r.AntiAliasingMethod (EAntiAliasingMethod) keeps a history: TAA 2 and TSR 4. DLAA and the vendor
+// upscalers replace TSR's pass and keep its method (SaGraphicsOptions.cpp); None 0, FXAA 1 and
+// SMAA 5 draw each frame on its own.
+SA_CORE_API bool IsTemporalAntiAliasing(std::int32_t engineMethod);
+// The run's choice: -SaFadeDither dithers with any method (a diagnostic, it wins over the other),
+// -SaFadeAlpha blends (lodfade's "Original" and "Per object blended" add it), else the fade
+// dithers exactly when the engine's method is temporal.
+SA_CORE_API WorldFade ChooseWorldFade(bool ditherSwitch, bool alphaSwitch, std::int32_t engineMethod);
+SA_CORE_API const char* WorldFadeName(WorldFade fade);
+
 struct SA_CORE_API Value {
     std::string name;      // shown in the menus and written to the ini
     std::string note;      // a short cost or remark, may be empty
