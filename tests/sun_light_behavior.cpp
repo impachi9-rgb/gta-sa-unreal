@@ -108,9 +108,40 @@ void SplitKeepsTheExecutableColour() {
     }
 }
 
+void ShadowMethod() {
+    // Default: the cascades of ADR 0155, as before.
+    ShadowRequest request;
+    ShadowSetup setup = ChooseShadows(request);
+    Check(setup.method == Shadows::Cascades && setup.cascades == 3 && Near(setup.distanceMetres, 120.0f) && !setup.fellBack,
+          "default: 3 cascades to 120 m");
+    // Ray tracing available but not asked for: still the cascades.
+    request.rayTracingAvailable = true;
+    setup = ChooseShadows(request);
+    Check(setup.method == Shadows::Cascades && !setup.fellBack, "available but not asked: cascades");
+    // Asked and available: no shadow maps, the light's shadow reaches the ray tracing culling radius.
+    request.rayTraced = true;
+    setup = ChooseShadows(request);
+    Check(setup.method == Shadows::RayTraced && setup.cascades == 0 && Near(setup.distanceMetres, 300.0f) && !setup.fellBack,
+          "ray traced: no cascades, 300 m");
+    // Asked on a card or RHI without ray tracing: the cascades, marked as a fallback.
+    request.rayTracingAvailable = false;
+    setup = ChooseShadows(request);
+    Check(setup.method == Shadows::Cascades && setup.cascades == 3 && setup.fellBack, "no ray tracing: falls back to cascades");
+    // Clamps.
+    request.cascades = 0;
+    request.cascadeDistanceMetres = 1.0f;
+    setup = ChooseShadows(request);
+    Check(setup.cascades == 1 && Near(setup.distanceMetres, 10.0f), "cascades and distance clamped");
+    request.rayTracingAvailable = true;
+    request.rayTracedDistanceMetres = 1.0e6f;
+    setup = ChooseShadows(request);
+    Check(Near(setup.distanceMetres, 2000.0f), "ray traced distance clamped");
+}
+
 }  // namespace
 
 int main() {
+    ShadowMethod();
     StencilDirection();
     SkyDirection();
     StrengthAndShare();

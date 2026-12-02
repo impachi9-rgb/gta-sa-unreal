@@ -1376,7 +1376,12 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   `-SaSunShare=<0..1>` (0.4) is the lit share of the executable's colour, `-SaSunDirection=sky` takes
   the visible sun above 10 degrees instead of the stencil shadow direction, `-SaSunShadowDistance=<m>`
   (120) and `-SaSunCascades=<n>` (3) set the cascades, `-SaSunKeepExeShadows` keeps the
-  executable's shadows too (diagnostic). `LogSaSunLight` logs the options at start and every 5 s
+  executable's shadows too (diagnostic). `-SaSunRayTraced` (or `-SaGfx=light:sunrt`, the "Sun RT"
+  value) traces the sun's shadows instead of the cascades on a run that can trace rays (D3D12, a DXR
+  card; ADR 0180, docs/notes/ray-tracing.ru.md): it turns `r.RayTracing.Enable` on (0 otherwise),
+  `-SaSunRtDistance=<m>` (300) is their reach and `-SaSunAngle=<degrees>` (0.5357) the sun's size
+  for the penumbra; elsewhere the cascades and one line `ray-traced shadows need ...`.
+  `LogSaSunLight` logs the options at start and every 5 s
   `Sun light: travel x y z (stencil|sky), intensity, shadow, share; N of M tracked components lit,
   ...; exe shadows off`. Scenario: `sun-light-grove`.
 

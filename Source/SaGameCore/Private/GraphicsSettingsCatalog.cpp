@@ -90,9 +90,18 @@ void AddBuiltinSettings(Registry& registry) {
     {
         // Read at start (-SaSunLight): turning it on in a running game leaves the cars made before
         // it unlit until they are made again (docs/notes/sun-light.ru.md).
-        Setting s = Make("light", "Sun and shadows", Category::Quality, {{"Off", "", ""}, {"Sun", "+0.3 ms GPU", "-SaSunLight"}},
+        // "Sun RT" (ADR 0180, docs/notes/ray-tracing.ru.md stage 1): the same sun with hardware
+        // ray-traced shadows instead of the cascades. The host offers it only where the run can
+        // trace rays (FSaGraphicsOptions::IsValueAvailable); elsewhere -SaSunRayTraced falls back
+        // to the cascades and logs it.
+        Setting s = Make("light", "Sun and shadows", Category::Quality,
+                         {{"Off", "", ""},
+                          {"Sun", "+0.3 ms GPU", "-SaSunLight"},
+                          {"Sun RT", "ray-traced; RTX/DXR card, Direct3D 12", "-SaSunLight -SaSunRayTraced"}},
                          "A sun from the time cycle with real shadows on the world, peds and cars. Replaces the "
-                         "game's own shadows of cars, poles, trees and peds.");
+                         "game's own shadows of cars, poles, trees and peds. Sun RT traces the shadows: soft edges "
+                         "from the sun's size and no cut-off at 120 m; it needs a ray tracing card (NVIDIA RTX, AMD "
+                         "RX 6000 or newer) and Direct3D 12.");
         s.presets = {0, 0, 0, 1};
         s.applies = Applies::Restart;
         s.reference = "docs/adr/0155-sun-light.ru.md";
