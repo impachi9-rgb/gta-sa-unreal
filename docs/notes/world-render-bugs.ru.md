@@ -613,6 +613,6 @@ LOD 0 с glb. У `veg_palmbig14`, `sm_bevhiltreepv`, `capitRec1_LAwN`, `veg_palm
 предосвещение этих моделей.
 
 Проверено кадрами оригинала 2026-12-02 (`tools\capture_original.ps1`, 2560×1440, точки
-`buildlack_palms_shots.txt`, кадры в `build\original-frameslack-palms\`). В оригинале те же
+`build\black_palms_shots.txt`, кадры в `build\original-frames\black-palms\`). В оригинале те же
 пальмы на Грув-стрит в полдень — тёмные силуэты, кадка на Аллее славы в 9:20 — чёрная, стекло башни
 у Маркета в 9:00 — тёмное, с полосами. Порт совпадает с exe, исправлять нечего.
