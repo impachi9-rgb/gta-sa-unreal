@@ -101,6 +101,27 @@ the executable), secrets and code that adapts gta-reversed, with file, line and 
 the first commit. Exit code 1 when anything is found. Findings of the history:
 docs/notes/public-audit.ru.md.
 
+### gtasa-pc-matching: the first source, by 1.0 US address (ADR 0181)
+
+gtasa-pc-matching is a byte-matching decompilation of the 1.0 compact exe. Its addresses are our
+1.0 US addresses: our `gta_sa.exe` is the cracked exe the compact one was made from, with the same
+seven sections at the same places (docs/notes/gtasa-pc-matching.ru.md). The committed
+`data/compact-to-us.txt` gives every function and named variable its name and source file, so
+lookups need only the repository; reading the source needs the clone.
+
+```
+git clone -c core.longpaths=true https://github.com/Almamu/gtasa-pc-matching "%SA_REFS_DIR%\gtasa-pc-matching"
+python tools/matching_source.py 0x5E8CD0             the source of the function holding an address
+python tools/matching_source.py CPed::ProcessControl by name; --list for the table's entries only
+python tools/compact_map.py --find 0xB7CB84          name, source file and kind of an address
+python tools/compact_map.py                          rebuild the table (clone + SA_EXE, pefile, capstone)
+python tools/compact_map.py --self-test              show that a shifted mapping fails the check
+```
+
+`tools/exe_names.py --find`, the `sa-exe` MCP (`matching_source`, `find_name`, `decompile` by
+name) and `tools/port_coverage.py --units` read the same table. `tools/public_audit.py` allows that
+one file only while each line is a row of it (COMPACT_MAPS).
+
 ### Progress site and Discord announcements
 
 The progress page counts everything from the repository (`tools/progress_report.py`, see its
