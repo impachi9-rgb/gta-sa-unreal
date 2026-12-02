@@ -451,7 +451,7 @@ struct FWeatherFxState
     // -SaPlantsNoCull draws every triangle near the camera, as before.
     bool bPlantsCull{true};
     float PlantCullMargin{25.0f};
-    // -SaPlantsEveryStep: the plants built at every step, not once per 30 FPS frame (ADR 0168).
+    // -SaPlantsEveryStep: the plants built at every step, not once per 30 FPS frame (ADR 0169).
     bool bPlantsEveryStep{};
     FString ContentRoot;
     TSet<FString> Logged;
@@ -866,7 +866,7 @@ void ASaBootstrapGameMode::StepWeatherFx()
             S.Plants.StepAppear();
         }
         S.Plants.Update(Camera, S.PlantWorld, S.Surfaces, Timer.State().timeInMilliseconds, W.wind, CurrArea, Random);
-        // Fewer rebuilds (bug 195, ADR 0168): CPlantMgr::Render runs once a frame of the executable
+        // Fewer rebuilds (bug 195, ADR 0169): CPlantMgr::Render runs once a frame of the executable
         // (Game::RenderScene at 30 FPS), the step at SimHz (60 by default). The plants are built and
         // uploaded once a 30 FPS frame (StepRate::Tick), not at every step: the wind bend and the fades
         // advance as often as the executable draws them. -SaPlantsEveryStep builds them every step.

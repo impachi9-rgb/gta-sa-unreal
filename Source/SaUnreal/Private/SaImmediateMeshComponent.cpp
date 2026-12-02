@@ -108,7 +108,7 @@ public:
         UMaterialInterface* Material = nullptr;
         int32 NumIndices = 0;
         int32 NumVertices = 0;
-        // What the RHI buffers hold room for (ADR 0168: written in place while the geometry fits).
+        // What the RHI buffers hold room for (ADR 0169: written in place while the geometry fits).
         int32 VertexCapacity = 0, IndexCapacity = 0;
         bool bInitialised = false;
     };
@@ -148,7 +148,7 @@ public:
     }
 
     // The new vertices of every section (InitFromDynamicVertex's buffers, as the procedural mesh
-    // proxy makes them). ADR 0168: the sections' CPU data are written on worker threads, one task a
+    // proxy makes them). ADR 0169: the sections' CPU data are written on worker threads, one task a
     // section; a section whose geometry fits the RHI buffers it has is written into them in place
     // (no new buffers, views or vertex factory), otherwise new buffers a quarter larger than needed
     // are made and the vertex factory is bound to them. -SaImmediateMeshRecreate: new buffers of
@@ -318,7 +318,7 @@ private:
     FMaterialRelevance MaterialRelevance;
     // -SaImmediateMeshSerial: every section filled by the render thread alone (diagnostic).
     const bool bSerialVertices = FParse::Param(SaCommandLine(), TEXT("SaImmediateMeshSerial"));
-    // -SaImmediateMeshRecreate: new RHI buffers of the exact size at every update (before ADR 0168).
+    // -SaImmediateMeshRecreate: new RHI buffers of the exact size at every update (before ADR 0169).
     const bool bRecreate = FParse::Param(SaCommandLine(), TEXT("SaImmediateMeshRecreate"));
 };
 }

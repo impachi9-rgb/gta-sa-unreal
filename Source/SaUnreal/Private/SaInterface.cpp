@@ -10,13 +10,8 @@
 
 #include "AudioRadio.h"
 
-#include "BatchedElements.h"
 #include "CanvasItem.h"
-#include "CanvasRender.h"
 #include "CanvasTypes.h"
-#include "MeshPassProcessor.h"
-#include "RHIStaticStates.h"
-#include "SceneView.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "GameFramework/GameUserSettings.h"
@@ -746,102 +741,6 @@ bool FSaInterface::LoadMissionText(const char* Table, FString& Error)
     return true;
 }
 
-namespace
-{
-// The interface's texture runs in one canvas render item (ADR 0169). FCanvas gives every run (a
-// FCanvasBatchedElementRenderItem: a new one whenever the texture changes) its own RDG raster pass,
-// "CanvasBatchedElements"; with the radar's tiles and blips, the HUD's sprites and the font a
-// frame has dozens of them. This item holds the runs' batched elements in draw order and draws them
-// all in one pass with the same calls the engine's item makes for each (FBatchedElements::Draw,
-// the same render state, view and gamma), so each run is still its own draw and the pixels are the
-// same; what goes is a render pass begun and ended per run.
-class FSaHudRunsItem final : public FCanvasBaseRenderItem
-{
-public:
-    struct FData
-    {
-        TArray<TUniquePtr<FBatchedElements>> Runs;
-        FMatrix Transform;
-    };
-
-    explicit FSaHudRunsItem(const FMatrix& Transform) : Data(new FData)
-    {
-        Data->Transform = Transform;
-    }
-    virtual ~FSaHudRunsItem() override { delete Data; }
-
-    FBatchedElements& AddRun() { return *Data->Runs.Add_GetRef(MakeUnique<FBatchedElements>()); }
-
-    // FCanvasBatchedElementRenderItem::Render_RenderThread, for every run in one pass.
-    virtual bool Render_RenderThread(FCanvasRenderContext& RenderContext, FMeshPassProcessorRenderState& DrawRenderState,
-        const FCanvas* Canvas) override
-    {
-        if (!Data || Data->Runs.IsEmpty())
-        {
-            return false;
-        }
-        RenderContext.AddPass(RDG_EVENT_NAME("SaHudBatchedElements"), [Local = Data, DrawRenderState, Canvas](FRHICommandList& RHICmdList)
-            {
-                const FRenderTarget* Target = Canvas->GetRenderTarget();
-                const float Gamma = 1.0f / Target->GetDisplayGamma();
-                const FSceneView View = FBatchedElements::CreateProxySceneView(Local->Transform,
-                    FIntRect(0, 0, Target->GetSizeXY().X, Target->GetSizeXY().Y));
-                for (const TUniquePtr<FBatchedElements>& Run : Local->Runs)
-                {
-                    Run->Draw(RHICmdList, DrawRenderState, Canvas->GetFeatureLevel(), View, Canvas->IsHitTesting(), Gamma);
-                }
-            });
-        if (Canvas->GetAllowedModes() & FCanvas::Allow_DeleteOnRender)
-        {
-            RenderContext.DeferredDelete(Data);
-            Data = nullptr;
-        }
-        return true;
-    }
-
-    // FCanvasBatchedElementRenderItem::Render_GameThread, for every run in one pass.
-    virtual bool Render_GameThread(const FCanvas* Canvas, FCanvasRenderThreadScope& RenderScope) override
-    {
-        if (!Data || Data->Runs.IsEmpty())
-        {
-            return false;
-        }
-        const FRenderTarget* Target = Canvas->GetRenderTarget();
-        struct FParameters
-        {
-            FData* RenderData;
-            bool bHitTesting;
-            uint32 SizeX, SizeY;
-            float Gamma;
-            ERHIFeatureLevel::Type FeatureLevel;
-        };
-        const FParameters Parameters{Data, Canvas->IsHitTesting(), static_cast<uint32>(Target->GetSizeXY().X),
-            static_cast<uint32>(Target->GetSizeXY().Y), 1.0f / Target->GetDisplayGamma(), Canvas->GetFeatureLevel()};
-        RenderScope.AddPass(TEXT("SaHudBatchedElements"), [Parameters](FRHICommandList& RHICmdList)
-            {
-                const FSceneView View = FBatchedElements::CreateProxySceneView(Parameters.RenderData->Transform,
-                    FIntRect(0, 0, Parameters.SizeX, Parameters.SizeY));
-                FMeshPassProcessorRenderState DrawRenderState;
-                DrawRenderState.SetDepthStencilState(TStaticDepthStencilState<false, CF_Always>::GetRHI());
-                DrawRenderState.SetBlendState(TStaticBlendState<>::GetRHI());
-                for (const TUniquePtr<FBatchedElements>& Run : Parameters.RenderData->Runs)
-                {
-                    Run->Draw(RHICmdList, DrawRenderState, Parameters.FeatureLevel, View, Parameters.bHitTesting, Parameters.Gamma);
-                }
-            });
-        if (Canvas->GetAllowedModes() & FCanvas::Allow_DeleteOnRender)
-        {
-            RenderScope.DeferredDelete(Data);
-            Data = nullptr;
-        }
-        return true;
-    }
-
-private:
-    FData* Data;
-};
-}
-
 void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
 {
     if (!Canvas || !Canvas->Canvas)
@@ -1155,18 +1054,13 @@ void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
         BigHud.resetZoneNameRequested = false;
     }
 
-    // The runs of fans with the same texture, in draw order: each one batch of triangles and one
-    // draw call (ADR 0169 counts them: HudBatches, HudTriangles, -SaHudBatchLog; -SaProfileSystems=hud
-    // skips the submission in its windows). By default all runs go into one render item drawn in
-    // one pass (FSaHudRunsItem); -SaHudPassPerTexture draws each as an FCanvasTriangleItem, which
-    // FCanvas gives a pass of its own (before ADR 0169).
+    // One canvas item per run of fans with the same texture, in draw order: FCanvas makes each a
+    // batch of its own (a draw call in an RDG pass of its own). ADR 0170 counts them (HudBatches,
+    // HudTriangles, -SaHudBatchLog; -SaProfileSystems=hud skips the submission in its windows).
     FCanvas* Target = Canvas->Canvas;
     TArray<FCanvasUVTri> Triangles;
     int32 RunTexture = INDEX_NONE - 1;
     const bool bSubmit = !SaProfileSystems::Hidden(ESaSystem::Hud);
-    static TSaPerRunOnce<bool> PassPerTextureOnce;
-    const bool bPassPerTexture = PassPerTextureOnce.Get([] { return SaRunParam(TEXT("SaHudPassPerTexture")); });
-    FSaHudRunsItem* RunsItem = nullptr;
     int32 Batches = 0, TriangleCount = 0;
     TArray<const FTexture*, TInlineAllocator<64>> Distinct;
     const auto Flush = [&]() {
@@ -1179,31 +1073,11 @@ void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
         ++Batches;
         TriangleCount += Triangles.Num();
         Distinct.AddUnique(Resource);
-        if (bSubmit && bPassPerTexture)
+        if (bSubmit)
         {
             FCanvasTriangleItem Item(Triangles, Resource);
             Item.BlendMode = SE_BLEND_Translucent;
             Target->DrawItem(Item);
-        }
-        else if (bSubmit)
-        {
-            // FCanvasTriangleItem::Draw's vertices and triangles, into this run's own batch.
-            if (!RunsItem)
-            {
-                RunsItem = new FSaHudRunsItem(Target->GetTransformStack().Top().GetMatrix());
-                Target->GetSortElement(Target->TopDepthSortKey()).RenderBatchArray.Add(RunsItem);
-            }
-            FBatchedElements& Run = RunsItem->AddRun();
-            const FHitProxyId HitProxyId = Target->GetHitProxyId();
-            Run.ReserveVertices(3 * Triangles.Num());
-            Run.ReserveTriangles(Triangles.Num(), Resource, SE_BLEND_Translucent);
-            for (const FCanvasUVTri& Tri : Triangles)
-            {
-                const int32 V0 = Run.AddVertexf(FVector4f(Tri.V0_Pos.X, Tri.V0_Pos.Y, 0, 1), FVector2f{Tri.V0_UV}, Tri.V0_Color, HitProxyId);
-                const int32 V1 = Run.AddVertexf(FVector4f(Tri.V1_Pos.X, Tri.V1_Pos.Y, 0, 1), FVector2f{Tri.V1_UV}, Tri.V1_Color, HitProxyId);
-                const int32 V2 = Run.AddVertexf(FVector4f(Tri.V2_Pos.X, Tri.V2_Pos.Y, 0, 1), FVector2f{Tri.V2_UV}, Tri.V2_Color, HitProxyId);
-                Run.AddTriangle(V0, V1, V2, Resource, SE_BLEND_Translucent);
-            }
         }
         Triangles.Reset();
     };
@@ -1232,7 +1106,7 @@ void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
     CSV_CUSTOM_STAT(SaUnreal, HudTriangles, TriangleCount, ECsvCustomStatOp::Set);
     if (bHudBatchLog)
     {
-        // The draw calls the interface costs (ADR 0169): canvas batches (texture runs), the
+        // The draw calls the interface costs (ADR 0170): canvas batches (texture runs), the
         // textures among them (an atlas could bring the batches down to about that many at best,
         // order kept), the triangles, the most in one frame.
         ++HudLogFrames;

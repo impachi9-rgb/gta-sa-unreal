@@ -304,7 +304,7 @@ private:
     int32 LoggedTrackedBlips{-1};
     bool ZonesLoaded{};
     bool HudInitialised{};   // CFont::Initialise done
-    // -SaHudBatchLog (ADR 0169): the canvas batches, textures and triangles a frame, every 600 frames.
+    // -SaHudBatchLog (ADR 0170): the canvas batches, textures and triangles a frame, every 600 frames.
     bool bHudBatchLog{};
     int64 HudLogFrames{}, HudLogBatches{}, HudLogTextures{}, HudLogTriangles{};
     int32 HudLogMostBatches{};
