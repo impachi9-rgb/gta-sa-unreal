@@ -37,15 +37,14 @@ Script arguments (after the script name):
     --restore   SaPrelight back to 1 on every instance (the parameter stays, default 1)
 SA_CONTENT_ROOT (environment or ~/.sa-unreal/paths.json) names the converted content.
 """
-import json
 from pathlib import Path
-import struct
 import sys
 
 import unreal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sa_paths import lookup as sa_lookup  # noqa: E402
+from world_glb import read_glb, visible_document  # noqa: E402
 
 ROOT = "/Game/SaMaterials/World"
 PARENTS = ("M_GtaWorld", "M_GtaWorld_Alpha", "M_GtaWorld_AlphaTest", "M_GtaWorld_AlphaTestOpaque",
@@ -110,14 +109,21 @@ def patch_material(material, path, dry):
 
 
 def materials_without_prelight(path):
-    """(material names drawn only by primitives without a colour source, names drawn by both)."""
-    data = path.read_bytes()
-    length = struct.unpack_from("<I", data, 12)[0]
-    document = json.loads(data[20:20 + length])
-    materials = document.get("materials", [])
+    """(material names drawn only by visible primitives without a colour source, names drawn by both).
+
+    Only the primitives the world import keeps count (world_glb.visible_document): the collision,
+    breakable and damaged meshes of a glb have no colours and are not imported.
+    """
+    document, _ = read_glb(path)
+    try:
+        visible, _, render_nodes = visible_document(document)
+    except ValueError:
+        return set(), set()
+    materials = visible.get("materials", [])
+    nodes = visible.get("nodes", [])
     with_colour, without = set(), set()
-    for mesh in document.get("meshes", []):
-        for primitive in mesh.get("primitives", []):
+    for mesh_index in sorted({nodes[index]["mesh"] for index in render_nodes}):
+        for primitive in visible["meshes"][mesh_index].get("primitives", []):
             index = primitive.get("material")
             if index is None or index >= len(materials):
                 continue
