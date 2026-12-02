@@ -20,7 +20,9 @@ default 0 leaves the copy drawing C alone):
 so a surface in full light (the host normalises the light to a level surface) draws C, and one in
 shadow C x (1 - k x shadow amount). In the copies' shadow pass the far-clip test of their opacity
 (the Custom nodes with a Depth input under Opacity Mask / Opacity) takes depth 0: there PixelDepth
-is the light's depth, and fog-limited far clips (100 m in the rain) would cut the casters.
+is the light's depth, and fog-limited far clips (100 m in the rain) would cut the casters. The same
+depth goes to them in ray tracing (Ray Tracing Quality Switch; the ray-traced sun shadows of ADR
+0180 run the copies' any-hit shaders with the hit's camera depth).
 
 LIT parents get the split. SHADOW_ONLY parents (the blended world material) stay unlit in their
 copy and only cast, as masked by their opacity: forward translucency takes no dynamic shadows, but
@@ -123,21 +125,34 @@ def describe(path):
     return material, text
 
 
+def connect_named(source, target, names):
+    """Connects to the first of the input names the editor accepts (a pin's display name may differ
+    from its property name: RayTraced is shown as "Ray Traced")."""
+    for name in names:
+        if lib().connect_material_expressions(source, "", target, name):
+            return
+    raise RuntimeError(f"could not connect {source.get_name()} to {target.get_name()} ({' / '.join(names)})")
+
+
 def shadow_pass_depth(material, clips):
-    """Feeds 0 to the Depth of each far-clip node in the shadow pass (Shadow Pass Switch)."""
+    """Feeds 0 to the Depth of each far-clip node in the shadow pass (Shadow Pass Switch) and in ray
+    tracing (Ray Tracing Quality Switch, ADR 0180): a ray-traced shadow runs the copy's any-hit
+    shader with the hit's camera depth (RayTracingMaterialHitShaders.usf), so without it a caster
+    behind the fog-limited far clip would cut itself out of the shadow, as in the shadow pass."""
     for node, index, source in clips:
         if source is None:
             continue
-        switch = lib().create_material_expression(material, unreal.MaterialExpressionShadowReplace,
-                                                  node.get_editor_property("material_expression_editor_x") - 250,
-                                                  node.get_editor_property("material_expression_editor_y") + 150)
-        zero = lib().create_material_expression(material, unreal.MaterialExpressionConstant,
-                                                node.get_editor_property("material_expression_editor_x") - 450,
-                                                node.get_editor_property("material_expression_editor_y") + 250)
+        x = node.get_editor_property("material_expression_editor_x")
+        y = node.get_editor_property("material_expression_editor_y")
+        switch = lib().create_material_expression(material, unreal.MaterialExpressionShadowReplace, x - 450, y + 150)
+        zero = lib().create_material_expression(material, unreal.MaterialExpressionConstant, x - 650, y + 250)
         zero.set_editor_property("r", 0.0)
         connect(source, "", switch, "Default")
         connect(zero, "", switch, "Shadow")
-        connect(switch, "", node, "Depth")
+        traced = lib().create_material_expression(material, unreal.MaterialExpressionRayTracingQualitySwitch, x - 250, y + 150)
+        connect_named(switch, traced, ("Normal",))
+        connect_named(zero, traced, ("RayTraced", "Ray Traced"))
+        connect(traced, "", node, "Depth")
 
 
 def split(material):

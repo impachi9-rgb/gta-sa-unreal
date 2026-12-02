@@ -27,6 +27,7 @@
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
 #include "RenderTargetPool.h"
+#include "SceneRendering.h"  // FViewInfo::ViewRect (bug 337)
 #include "SceneTexturesConfig.h"
 #include "SceneView.h"
 #include "SceneViewExtension.h"
@@ -154,9 +155,10 @@ public:
         // The view's rectangle in the scene textures: the one the base pass drew, at the render
         // scale (ViewRect; UnscaledViewRect is the output's and overran the scene textures below
         // 100 %, bug 337), clamped to the textures' extent.
-        const FIntRect Rect = View.ViewRect.IsEmpty()
+        const FIntRect Scaled = View.bIsViewInfo ? static_cast<const FViewInfo&>(View).ViewRect : View.UnscaledViewRect;
+        const FIntRect Rect = Scaled.IsEmpty()
             ? FIntRect(FIntPoint::ZeroValue, SceneColor->Desc.Extent)
-            : FIntRect(View.ViewRect.Min.ComponentMax(FIntPoint::ZeroValue), View.ViewRect.Max.ComponentMin(SceneColor->Desc.Extent));
+            : FIntRect(Scaled.Min.ComponentMax(FIntPoint::ZeroValue), Scaled.Max.ComponentMin(SceneColor->Desc.Extent));
         // ADR 0165: the per-vertex work (~30 000 vertices in downtown Los Santos: the vertex format
         // and the screen bounds) runs in the passes' lambdas, which RDG's parallel execution runs
         // on worker threads, not on the render thread while it sets the frame up. Each lambda

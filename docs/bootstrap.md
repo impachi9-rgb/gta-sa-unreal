@@ -709,7 +709,9 @@ pass writes the back buffer and copies the frame only in place; `-SaHeatHazeScal
 smaller (a deviation, docs/notes/weather-fx.ru.md).
 Traffic cars fade in after their creation and out before their removal (docs/notes/car-fade.ru.md); by default the
 fade shows at every distance and the occupants take their car's alpha (deviations); `-SaCarFadeExe` is the
-executable's (the fade only beyond the high-detail distance of ~99 m, occupants opaque). `-SaCaptureCarFade`
+executable's (the fade only beyond the high-detail distance of ~99 m, occupants opaque). A car created out of view (the
+38-45 m ring, mostly behind the player) is drawn whole within that distance, as the executable draws it, so a look back
+shows no half-transparent car (bug 336); `-SaCarFadeOutOfView` fades it at every distance too, as before. `-SaCaptureCarFade`
 photographs the first car that starts fading in in view at each alpha it is drawn with
 (`<capture name>_carfade_NN.png`, `Traffic: fade capture NN: car <n> drawn at alpha <a>, <d> m from the camera.`). `LogSaTraffic` says `Traffic: car <n> starts fading in <d> m
 from the camera, in view|out of view.`, the smoke log `Traffic fade: ...`. Scenario `traffic-fade`. `python tools/frame_flicker.py <Screenshots folder> <capture name> [--region x0,y0,x1,y1]` measures
@@ -782,7 +784,9 @@ CCarEnterExit::IsPlayerToQuitCarEnter (log `Car task quit (...)`).
 A script car's peds are jacked the same way (bug 309): `-SaScriptJackCarAt=ms:x,y,heading[,passenger]` (with
 the scripts running) makes at that CTimer time a mission GREENWOO with a BALLAS1 driver and, with `passenger`,
 a BALLAS2 in seat 0, on the ground at x, y (log `Scripts: -SaScriptJackCarAt: ...`; scenarios
-`carjack-script-left` and `carjack-script-right`).
+`carjack-script-left` and `carjack-script-right`). With `,passenger,driveby` the passenger gets INTRO1's
+Ballas set-up (`GIVE_WEAPON_TO_CHAR 28 30000`, `SET_CHAR_ACCURACY 25`) and `TASK_DRIVE_BY` at the player
+(bug 319; scenario `script-driveby-player`, log `LogSaBulletTraces` for the shot traces).
 
 `-SaPickupAt=type,model,x,y,z[,ammo]` (several separated by `;`; GTA metres, `z` of -100 or lower is the
 ground) creates pickups at start through the ported CPickups (docs/notes/pickups.ru.md): for example
@@ -817,6 +821,13 @@ executable's: each frame adds its milliseconds truncated (`CTimer::Update`), so 
 falls behind real time and a camera transition lasts longer (400 ms takes ~550 ms at 360 FPS).
 `-SaCameraSmoothClock` gives the camera the game clock of the drawn moment instead (a deviation,
 off by default): transitions last their time at any frame rate.
+
+An instant jump of the drawn camera is a camera cut for Unreal (bug 336, ADR 0173): the look behind
+or aside and its release, `RestoreWithJumpCut`, and any drawn view that turned over 30 degrees or
+moved over 20 m since the last one. On that frame the last frame's occlusion and TSR history are
+ignored. `-SaNoCameraCut` turns it off (Unreal still resets past 45 degrees for occlusion, 75 degrees
+or 100 m for TSR), `-SaCameraCutDegrees=<d>` and `-SaCameraCutMetres=<m>` set the thresholds,
+`-SaCameraCutLog` writes `Camera cut <n> (<why>): frame <f>, turned <a> degrees, moved <m> m.`
 
 `-SaSimHz=<n>` sets the game's fixed steps per second: 60 by default, 30 for comparisons with
 the executable at its own rate, 120 or any other rate works the same way. Whenever the rate is
@@ -934,7 +945,27 @@ for, else the RHI threads, else the GPU), its category (PSO compile, shader crea
 streaming, component registration, memory, GPU resource creation, port code, engine) and function, with the port's
 function it came from; per cause hitches, total and worst frame ms. `tools\hitch_route.ps1 -Game <exe> -Route
 flight [-Ms 12] [-Stacks 2]` runs a `perf_routes.ps1` route off screen with the log at 12 ms and prints that report
-(`build\perf-routes\hitch\hitch-<route>-report.md`).
+(`build\perf-routes\hitch\hitch-<route>-report.md`). Route `sfdrive` (bug 335): CJ drives a Premier at 20 m/s
+through downtown San Fierro among the ambient peds and traffic.
+
+**F9, the hitch mark** (bug 335, `SaHitchMark.cpp`, ADR 0175): while playing (Play.cmd, any run outside Shipping),
+press F9 right after a stutter. The game writes the last 10 s to `Saved\Hitches\<date>_<time>.txt` (in the package:
+`build\package-play\Windows\SaUnreal\Saved\Hitches`): every frame's time, each frame over 33 ms with the port's
+system times (`SA_SYSTEM_SCOPE`) and the call stacks the sampler above took of the game, render and RHI threads
+(the three most frequent per thread, with the port function they came from), where CJ, the camera and the car
+were, how many ambient peds and ped models were loaded and loading, and the game's log lines of those seconds
+(`LogSa*` and warnings: which peds, cars and objects were created, what streamed). Beside it `<date>_<time>.json`
+in the layout `python tools\hitch_report.py <json>` reads. The log says `Hitch mark (F9): writing …` and
+`Hitch mark: <path>: …`; a notice at the top of the screen names the file for six seconds. The names come from the
+`.pdb` beside the exe; the first report of a run loads it (a few seconds, on a worker thread, the game runs on).
+The console command `sa.HitchMark` does the same, `-SaHitchMarkAt=<s>[,<s>…]` marks at those seconds of drawn
+frames (unattended checks). F9 is free in the game's controls (the defaults bind only F5 among the function keys;
+F10 opens the graphics options); a player who binds F9 to an action gets both. `-SaHitchMarkMs=<ms>` (33) is the
+long frame, `-SaHitchMarkFrom=<ms>` (25, at most 3/4 of the threshold) when the sampler starts capturing in a
+frame. Cost while not pressed: one row of figures per drawn frame, the `SA_SYSTEM_SCOPE` timers, one copy per game
+log line, and the sampler thread waking every millisecond (it suspends threads only in frames past 25 ms).
+`-SaNoHitchMark` turns all of it off; in Shipping it is off unless `-SaHitchMark`. With `-SaHitchLog` the mark gets
+the stacks of the frames the hitch log keeps (its threshold and sampling start).
 
 Host budgets against bursts (bugs 20, 168; costs of Unreal the executable does not have, so no deviation of the
 game): `-SaComponentBudgetMs=<ms>` (1.0; 0 = no limit) is the game thread time per drawn frame for new instanced
@@ -1209,6 +1240,11 @@ saved to `SaUnrealSettings.ini` beside `sa_unreal.set` (imported from it once).
   `prev`, `pageup`, `pagedown`, `apply`, `revert`, `clear`; `click:<row id>` and `tab:<tab>`
   directly; `mouse:<row id>`, `mousetab:<tab>` and `rclick` through the pointer and hit testing
   (logged as `Menu: mouse click on <id> released; ...`). Row ids are in `GameMenu.cpp`.
+  `hovertab:<tab>` puts the pointer over a tab without a click; `shot:<name>` saves a frame of the
+  menu as it is to `Saved\Screenshots\<-SaCaptureName>_<name>.png` (`Menu: frame ... requested`).
+  `tools\capture_menu_tabs.ps1 -Package <...> -Name <...> -ResX 2560 -ResY 1440 [-Wav]` takes a
+  frame of every tab and the hover state (`-ForceRes` keeps sizes larger than the desktop); with
+  `-Wav` it also records fast navigation to `<package>\<name>.wav` to listen to.
 - `-SaClassicMenu` runs the original front end as before (`sa::ui::FrontendMenu`), with its
   `GRAPHICS: ORIGINAL / MODERN` entry; there is no graphics screen then.
 - Scenarios: `game-menu-*` (frames of each page; `game-menu-mouse` and `game-menu-keys` logic).
@@ -1347,7 +1383,12 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   `-SaSunShare=<0..1>` (0.4) is the lit share of the executable's colour, `-SaSunDirection=sky` takes
   the visible sun above 10 degrees instead of the stencil shadow direction, `-SaSunShadowDistance=<m>`
   (120) and `-SaSunCascades=<n>` (3) set the cascades, `-SaSunKeepExeShadows` keeps the
-  executable's shadows too (diagnostic). `LogSaSunLight` logs the options at start and every 5 s
+  executable's shadows too (diagnostic). `-SaSunRayTraced` (or `-SaGfx=light:sunrt`, the "Sun RT"
+  value) traces the sun's shadows instead of the cascades on a run that can trace rays (D3D12, a DXR
+  card; ADR 0180, docs/notes/ray-tracing.ru.md): it turns `r.RayTracing.Enable` on (0 otherwise),
+  `-SaSunRtDistance=<m>` (300) is their reach and `-SaSunAngle=<degrees>` (0.5357) the sun's size
+  for the penumbra; elsewhere the cascades and one line `ray-traced shadows need ...`.
+  `LogSaSunLight` logs the options at start and every 5 s
   `Sun light: travel x y z (stencil|sky), intensity, shadow, share; N of M tracked components lit,
   ...; exe shadows off`. Scenario: `sun-light-grove`.
 
@@ -1868,6 +1909,11 @@ from his clothes (CClothes::RebuildPlayer).` after BUILD_PLAYER_MODEL or a load.
   `Scripts: the player performs a sequence of N task(s).`, `Scripts: the player slides to x y z
   playing ANIM of BLOCK`, `Scripts: the player's task 0x070A plays ANIM of BLOCK` and
   `Scripts: SET_CHAR_HEALTH of the player to N (max M).` (scenario `vending-sprunk-305`).
+- Objects a script creates (docs/notes/script-objects.ru.md, the changing-room door of the clothes
+  shops and wardrobes) log `Script objects: CREATE_OBJECT_NO_OFFSET <handle> (model <m>, <name>, <n>
+  frames, <p> parts) at x y z, area 13.`, `Script objects: object <handle> plays <ANIM> of <BLOCK>
+  (delta d, loop l, once o).` and `Script objects: DELETE_OBJECT <handle>.`; what is not ported
+  logs `Script objects: not ported: ...` once (scenario `shop-binco-changing-room-door`).
 - A script menu opening or closing logs `Shops: a script menu is open (N in use, entry exit NAME).`
   (scenario `shop-ammu-menu`: into the Market Ammu-Nation and to its counter).
 - `-SaScriptWatch=name[,name...]` (checks only) logs every second of game time where those scripts
@@ -1879,6 +1925,11 @@ from his clothes (CClothes::RebuildPlayer).` after BUILD_PLAYER_MODEL or a load.
 
 ### Hunger and CJ's body (docs/notes/stats.ru.md)
 
+- `-SaStatMessage=<id>:<+|->:<amount>[:<seconds>]` (checks only) calls
+  `CStats::DisplayScriptStatUpdateMessage` once, that many seconds into the run (default at
+  once), and logs `Stats: -SaStatMessage stat <id> <sign><amount>, value <v>.`: the stat update
+  box for a frame (scenario `stat-box-327`, bug 327). The box reads the stat on every drawn frame,
+  as `CHud::DrawHelpText` does (stat 0x150: the player group's members without the leader).
 - `-SaHungerHours=<n>` (checks only) sets the hours without food of the new game
   (`CPlayerInfo::m_nNumHoursDidntEat`); above 48 the next game hour shows NOTEAT, each later hour
   takes 25 fat, then 25 muscle or 2 health. Every counted hour and every rumble logs

@@ -2,6 +2,7 @@
 #include "SaScenarioSequence.h"
 #include "SaProfile.h"
 #include "SaProfileSystems.h"
+#include "SaHitchMark.h"
 #include "SaInputLatency.h"
 #include "SaShaderWarmup.h"
 #include "MapData.h"
@@ -508,6 +509,32 @@ void ASaBootstrapGameMode::StartPlay()
     }
     // -SaProfileSystems: the frame's cost per system (bug 154, docs/notes/frame-amortization.ru.md).
     SaProfileSystems::Start(CommandLine, PerfName);
+    // The hitch-mark key's report (F9, SaHitchMark.h): where the player is and what is streaming.
+    SaHitchMark::SetWhere([Self = TWeakObjectPtr<ASaBootstrapGameMode>(this)]() -> FString
+    {
+        const ASaBootstrapGameMode* Mode = Self.Get();
+        if (!Mode)
+        {
+            return FString(TEXT("no game mode"));
+        }
+        const sa::Vector3& P = Mode->PedPhysics.matrix.position;
+        const sa::Vector3& C = Mode->DrawnCameraPosition;
+        FString Text = FString::Printf(TEXT("CJ %.1f, %.1f, %.1f; camera %.1f, %.1f, %.1f; area %d"), P.x, P.y, P.z, C.x, C.y, C.z,
+            static_cast<int32>(Mode->CurrArea));
+        if (Mode->Vehicle && Mode->PlayerInVehicle)
+        {
+            const sa::Vector3& V = Mode->Vehicle->Physics().matrix.position;
+            const sa::Vector3& S = Mode->Vehicle->Physics().moveSpeed;
+            Text += FString::Printf(TEXT("; in a vehicle at %.1f, %.1f, %.1f, %.1f m/s"), V.x, V.y, V.z,
+                FMath::Sqrt(S.x * S.x + S.y * S.y + S.z * S.z) * 50.f);
+        }
+        if (const FStreamedState* State = Mode->Streamed.Get())
+        {
+            Text += FString::Printf(TEXT("; ambient peds %d, ped models loaded %d, reading %d; traffic cars %d"),
+                State->AmbientPeds.Num(), State->PedMeshes.Num(), State->PedMeshReads.Num(), State->TrafficCars.Num());
+        }
+        return Text;
+    });
     // Bug 168: the materials' shaders before the first frame, the PSO cache's fast mode.
     SaShaderWarmup::Start();
     LoadTimeCycle();
@@ -2672,6 +2699,12 @@ void ASaBootstrapGameMode::PushCameraPose(const sa::FollowCameraOutputs& Out, co
     TraceViewSource = Out.source;
     TraceViewFront = Out.front;
     bCameraJustSwitched = Out.justSwitched;
+    // CCam::LookBehind / LookRight replace the view at once, and so does their release.
+    if (Out.lookBehind != bCameraLookingAway)
+    {
+        bCameraLookingAway = Out.lookBehind;
+        RequestCameraCut(Out.lookBehind ? TEXT("look behind or aside") : TEXT("look forward again"));
+    }
     CameraPrevious = CameraCurrent.bValid ? CameraCurrent : Pose;
     CameraCurrent = Pose;
 }
@@ -4160,6 +4193,8 @@ void ASaBootstrapGameMode::SimulationStep()
             // C3dMarkers::Update and Render, CRadar::Draw3dMarkers, CMessages::Process of the
             // big messages: once a 30 FPS frame after the scripts placed their markers.
             StepMissionSystems();
+            // CSpecialFX::Update's CBulletTraces::Update (SaBootstrapBulletTraces.cpp).
+            StepBulletTraces();
             MarkerStepsSinceFrame = 0;
         }
         else
@@ -4226,6 +4261,9 @@ void ASaBootstrapGameMode::SimulationStep()
             sa::ProcessPlayerUpsideDown(PlayerUpsideDown, StepFrameCounter(), nullptr, nullptr);
         }
     }
+    // CEntity::UpdateAnim of the script objects (CWorld::Process, after the scripts):
+    // PLAY_OBJECT_ANIM's clips (SaBootstrapScriptObjects.cpp).
+    StepScriptObjects();
     // CPickups::Update (CGame::Process, after CWorld::Process).
     StepPickups();
     // CGarages::Update (CGame::Process 0x53C0B7, after CPickups::Update).
@@ -4403,6 +4441,7 @@ void ASaBootstrapGameMode::DrawFrame(float Alpha, float DeltaSeconds)
             CSV_SCOPED_TIMING_STAT(SaUnreal, DrawPickups);
             DrawPickups(Alpha);
         }
+        DrawScriptObjects(Alpha);
         DrawTags();
         CSV_SCOPED_TIMING_STAT(SaUnreal, DrawCutscene);
         DrawCutscene(Alpha);
@@ -4445,6 +4484,8 @@ void ASaBootstrapGameMode::DrawFrame(float Alpha, float DeltaSeconds)
         // Game::RenderEffects: CPlayerPed::DrawTriangleForMouseRecruitPed; CPostEffects::SpeedFX.
         DrawPedMouseTarget();
         DrawSpeedFx();
+        // CSpecialFX::Render's CBulletTraces::Render (SaBootstrapBulletTraces.cpp).
+        DrawBulletTraces(Alpha);
     }
     {
         CSV_SCOPED_TIMING_STAT(SaUnreal, DrawPedShadows);
@@ -4652,6 +4693,7 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
     {
         Streamer->ResetDeletedOnScreen();
     }
+    TickStatMessageOption();
     // -SaCaptureEvery=<seconds> (diagnostic, with -SaBootstrapCapture): a frame every that many
     // seconds of the run, <name>_t<ms>.png, for transitions longer than a burst (bug 255).
     {
@@ -5128,6 +5170,9 @@ void ASaBootstrapGameMode::EndPlay(const EEndPlayReason::Type Reason)
     // the game mode's destructor, it destroyed them after the world's teardown and the process
     // crashed on exit whenever a cutscene was playing (the intro at a 60 s unattended run).
     CutscenePlayer.Reset();
+    // The script objects' actors go with the world, their state with this game.
+    ClearScriptObjects();
+    ScriptObjectState.Reset();
     // The explosions and their FX hold textures and materials with strong references; they go
     // with the world (Start New Game and Load Game reopen the level).
     ExplosionHost.Reset();

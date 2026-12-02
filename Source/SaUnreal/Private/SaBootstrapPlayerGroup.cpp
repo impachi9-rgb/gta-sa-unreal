@@ -696,11 +696,8 @@ bool ASaBootstrapGameMode::StepPlayerGroupFollower(FAmbientPedPhysics& Physics, 
     {
         const float Dx = Point.x - State.matrix.position.x, Dy = Point.y - State.matrix.position.y;
         State.aimingRotation = std::atan2(-Dx, Dy);
-        const float Step = FMath::DegreesToRadians(Physics.HeadingChangeRate * Physics.Context->headingRateMultiplier) *
-                           Timer.State().timeStep;
-        const float Delta = sa::LimitRadianAngle(State.aimingRotation - State.currentRotation);
-        State.currentRotation = sa::LimitRadianAngle(State.currentRotation + FMath::Clamp(Delta, -Step, Step));
-        Physics.Player.currentRotation = State.currentRotation;
+        // CPed::CalculateNewVelocity's turn with its ramping factor (sa::CalculateNewHeading, bug 320).
+        TurnAmbientPedHeading(Physics, Physics.Context->headingRateMultiplier);
         bMoving = true;
     }
     State.moveState = MoveState;

@@ -354,9 +354,6 @@ void ASaBootstrapGameMode::StepAmbientPedReaction(FAmbientPedPhysics& Physics, c
         Physics.MoveAnim = -1;
     }
     // The heading turns towards the aiming rotation by the stats' degrees per time step.
-    const float Step = FMath::DegreesToRadians(Physics.HeadingChangeRate * Physics.Context->headingRateMultiplier) *
-                       Timer.State().timeStep;
-    const float Delta = sa::LimitRadianAngle(State.aimingRotation - State.currentRotation);
-    State.currentRotation = sa::LimitRadianAngle(State.currentRotation + FMath::Clamp(Delta, -Step, Step));
-    Physics.Player.currentRotation = State.currentRotation;
+    // CPed::CalculateNewVelocity's turn with its ramping factor (sa::CalculateNewHeading, bug 320).
+    TurnAmbientPedHeading(Physics, Physics.Context->headingRateMultiplier);
 }

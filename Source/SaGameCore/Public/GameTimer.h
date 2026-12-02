@@ -3,6 +3,7 @@
 #include "SaCoreExport.h"
 
 #include <cstdint>
+#include <functional>
 
 namespace sa {
 
@@ -26,6 +27,10 @@ struct TimerState {
     float gameFps{};
     bool userPause{};
     bool codePause{};
+    // Update activates the timer; Stop/Shutdown deactivate it. Initialise alone does not.
+    bool timerActive{};
+    std::uint32_t suspendCount{};
+    std::uint64_t suspendStart{};
 };
 
 // CTimer::Initialise, Update and UpdateVariables (0x5617E0, 0x561B10, 0x5618D0), ported
@@ -36,6 +41,16 @@ public:
     void Initialise(std::uint64_t now, std::uint32_t ticksPerMillisecond);
     void Update(std::uint64_t now, bool snapShotActive = false);
     void UpdateVariables(float timeElapsed, bool snapShotActive = false);
+    void Shutdown();
+    void Suspend(const std::function<std::uint64_t()>& timerCounter);
+    void Resume(const std::function<std::uint64_t()>& timerCounter);
+    std::uint32_t GetCyclesPerMillisecond() const;
+    std::uint32_t GetCyclesPerFrame() const;
+    std::uint32_t GetCurrentTimeInCycles(const std::function<std::uint64_t()>& performanceCounter) const;
+    void Stop();
+    bool IsSlowMotionActive() const;
+    void StartUserPause();
+    void EndUserPause();
     // Not in the exe: the host's fixed simulation step (docs/notes/fixed-step.ru.md). The same
     // bookkeeping as Update for a frame that lasted exactly `milliseconds` with the step
     // `timeStep` (50 / Hz), without reading a clock: a 30 Hz host passes 33, 33, 34 ms and

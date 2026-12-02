@@ -212,6 +212,33 @@ void Behaviour(const sa::WeaponInfoTable& table) {
                                       false, camera, 1000, none);
     Check(r.lineTested && r.lineEnd.y == pistol.weaponRange * 3.0f && r.ignoreEntity == 1 && r.hit.id == -1,
           "free aim line of three ranges, ignoring the shooter");
+
+    // Bug 319: a script ped's drive-by at the player, whose host id is -2 (kPedPhysicsPed). The
+    // target pointer is set, so the line goes to the target's spine at the weapon's range, not
+    // along the shooter's forward vector.
+    sa::ShotShooter ballas;
+    ballas.id = -300;
+    ballas.forward = {1, 0, 0};
+    ballas.weaponAccuracy = 100;
+    ballas.inVehicle = true;
+    ballas.vehicle = 77;
+    ballas.gunPointedSuccessfully = true;
+    sa::ShotEntity player;
+    player.id = -2;
+    player.kind = sa::ShotEntityKind::Ped;
+    player.isPlayerPed = true;
+    player.position = {0, 10, 0};
+    player.aimPoint = {0, 10, 1};
+    const auto d = sa::FireInstantHit(pistol, sa::weapon::Pistol, ballas, 0.0f, {0, 0, 1}, {0, 0, 1}, &player, nullptr,
+                                      false, camera, 1000, none);
+    Check(d.lineTested && d.lineEnd.x == 0.0f && d.lineEnd.y == pistol.weaponRange + 0.0f && d.ignoreEntity == 77,
+          "a target with a negative host id is aimed at");
+    Check(sa::TargetWeaponRangeMultiplier(&player, true, false, 0) == 1.0f, "a ped target on foot keeps the range");
+    sa::ShotEntity targetCar = player;
+    targetCar.kind = sa::ShotEntityKind::Vehicle;
+    targetCar.isPlayerPed = false;
+    targetCar.id = -4;
+    Check(sa::TargetWeaponRangeMultiplier(&targetCar, true, false, 0) == 3.0f, "a car target with a negative id triples it");
 }
 
 }

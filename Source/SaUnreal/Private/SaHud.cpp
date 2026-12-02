@@ -6,6 +6,7 @@
 #include "Engine/Font.h"
 #include "Engine/World.h"
 #include "SaBootstrapGameMode.h"
+#include "SaHitchMark.h"
 
 void ASaBootstrapGameMode::DrawFpsOverlay(UCanvas* Target) const
 {
@@ -71,6 +72,7 @@ void ASaHud::DrawHUD()
                 Mode->DrawInterface(Canvas);
             }
             Mode->DrawFpsOverlay(Canvas);
+            SaHitchMark::DrawNotice(Canvas);
             Mode->FlushHelpBoxAudio();
         }
     }

@@ -153,6 +153,12 @@ public:
     // its entity lives while the host updates its position and 5 s after the last update.
     void PedAudioEvent(int32 PedId, const sa::Vector3& Position, int32 Event);
     void UpdatePedAudio(int32 PedId, const sa::Vector3& Position);
+    // CAEPedWeaponAudioEntity::AddAudioEvent of a ped other than the player for an event of
+    // CWeapon::Fire or Update (0x91 fire, 0x92 / 0x93 reload), at the ped's position: the
+    // entity lives with the ped's other audio (5 s after the last update). Returns whether a
+    // sound was requested; Detail as PlayerWeaponAudio's.
+    bool PedWeaponAudio(int32 PedId, const sa::Vector3& Position, std::int32_t WeaponType, std::int32_t Event,
+        FString* Detail = nullptr);
     // The CAEPedSpeechAudioEntity of a ped other than the player (docs/notes/ped-appear.ru.md):
     // AddPedSpeech is CPed's Initialise (0x4E68D0) with the model's next voice; PedSpeechState
     // keeps its position each step; PedSay is CPed::Say (0x5EFFE0); RemovePedSpeech its Terminate.
@@ -232,6 +238,9 @@ private:
     {
         sa::AudioPedState State;
         sa::AudioPedEntity Entity;
+        // Its CAEPedWeaponAudioEntity (CPed +0x394): the gun sounds of a script ped (bug 319).
+        sa::AudioWeaponEntity Weapon;
+        bool bWeaponInitialised{};
         uint32 LastUpdateMs{};
         sa::AudioPedState AudioState() const override { return State; }
     };

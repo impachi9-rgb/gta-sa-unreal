@@ -22,8 +22,9 @@ namespace {
 // (CPed::m_pEntityIgnoredCollision, which the caller sets).
 struct FKnockOffWorld final : sa::KnockOffBikeWorld
 {
-    explicit FKnockOffWorld(sa::PedPhysicsWorld& InWorld) : World(InWorld) {}
+    FKnockOffWorld(sa::PedPhysicsWorld& InWorld, ASaBootstrapGameMode& InMode) : World(InWorld), Mode(InMode) {}
     sa::PedPhysicsWorld& World;
+    ASaBootstrapGameMode& Mode;
     bool bOutOfCollisionAsked{};
 
     bool PedCollides(const sa::PedPhysicsState& Ped) override
@@ -38,12 +39,11 @@ struct FKnockOffWorld final : sa::KnockOffBikeWorld
         Query.objects = true;
         return World.World().GetIsLineOfSightClear(From, To, Query);
     }
-    bool PositionPedOutOfCollision(sa::PedPhysicsState&, std::int32_t, bool) override
+    bool PositionPedOutOfCollision(sa::PedPhysicsState& Ped, std::int32_t Door, bool bFindClosestNode) override
     {
-        // CPed::PositionPedOutOfCollision (0x5E0820) is not ported: the rider stays on the bike,
-        // as in the exe when it finds no place.
+        // CPed::PositionPedOutOfCollision (0x5E0820, PedOutOfCollision.h).
         bOutOfCollisionAsked = true;
-        return false;
+        return Mode.PositionPlayerOutOfVehicleCollision(Door, TEXT("knock off"), &Ped, bFindClosestNode);
     }
 };
 
@@ -86,12 +86,12 @@ void ASaBootstrapGameMode::KnockOffBikeRider(const sa::KnockOffBikeEvent& Event,
     SyncPedVehicles();
     PedPhysics.entityIgnoredCollision = Vehicle->PedWorldEntity;
     const sa::Vector3 Seat = In.seated.position;
-    FKnockOffWorld World(*PedPhysicsWorld);
+    FKnockOffWorld World(*PedPhysicsWorld, *this);
     if (!sa::SetKnockOffPedSafePosition(Event, Car, In, PedPhysics, World))
     {
         UE_LOG(LogSaKnockOffBike, Display,
             TEXT("Knock off bike (%s): no safe position by the bike%s; the rider stays on."), Source,
-            World.bOutOfCollisionAsked ? TEXT(" (CPed::PositionPedOutOfCollision is not ported)") : TEXT(""));
+            World.bOutOfCollisionAsked ? TEXT(" (CPed::PositionPedOutOfCollision found none)") : TEXT(""));
         PlaceBikeRider();
         return;
     }

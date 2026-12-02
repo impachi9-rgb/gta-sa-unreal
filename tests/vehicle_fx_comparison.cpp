@@ -310,7 +310,7 @@ bool RunCase(const std::string& line, const SurfaceInfos& surfaces, int number) 
         AutomobilePreRenderParticles(vehicle, world);
     } else if (kind == "rain") {
         AddWaterSplashParticles(vehicle, world);
-    } else if (kind == "bike") {
+    } else if (kind == "bike" || kind == "bmx") {
         // CBike's fields over the automobile ones (the oracle's write_bike).
         car.bike.leanAngle = t.F();
         for (std::size_t i = 0; i < 4; ++i) {
@@ -327,7 +327,11 @@ bool RunCase(const std::string& line, const SurfaceInfos& surfaces, int number) 
             car.wheelSkidmarkMuddy[w] = static_cast<std::uint8_t>(t.U());
         }
         state.wheelBloody[2] = state.wheelBloody[3] = false;
-        BikeWheelParticles(vehicle, world);
+        if (kind == "bmx") {
+            BmxWheelParticles(vehicle, world);
+        } else {
+            BikeWheelParticles(vehicle, world);
+        }
     }
 
     // The executable's audio report is an event there and an unported bit here.

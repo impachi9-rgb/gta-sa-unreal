@@ -122,6 +122,9 @@ $ImportSteps = @(
     @{ Kind = 'editor'; Run = 'ue_sky_dither.py' }
     # After every material generator; creates M_GtaDisplayDecode.
     @{ Kind = 'editor'; Run = 'ue_display_space.py' }
+    # Prelight 0 for geometry without prelit colours (bug 323, ADR 0177); after the FX copies (which
+    # need no parameter), before the lit copies (which take it from the parents).
+    @{ Kind = 'editor'; Run = 'ue_world_no_prelight.py'; Env = @{ SA_CONTENT_ROOT = '{content}' } }
     # The alpha-tested parents dither the LOD fade in their clip (ADR 0162); before the lit copies.
     @{ Kind = 'editor'; Run = 'ue_world_alphatest_dither.py' }
     # Lit copies of the final world, ped and car parents and MPC_GtaSun for the Modern sun

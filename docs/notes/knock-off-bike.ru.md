@@ -59,9 +59,9 @@ gta-reversed — карта имён (там, где он расходится �
   exe — тот же кадр или следующий, в зависимости от порядка списков). Из двух событий шага
   берётся событие `ProcessRiderAnims` (оно добавлено позже, `GetHighestPriorityEvent` при равном
   приоритете 70 берёт последнее).
-- `CPed::PositionPedOutOfCollision` (0x5E0820) не перенесён: если все четыре проверки места
-  не прошли, хост возвращает «нет места», и седок остаётся на байке (так exe поступает, когда
-  функция не находит места). Лог: `no safe position ... PositionPedOutOfCollision is not ported`.
+- `CPed::PositionPedOutOfCollision` (0x5E0820) перенесён (баг 317, docs/notes/leave-car.ru.md):
+  если четыре проверки места не прошли, он ищет место у байка; не нашёл — седок остаётся на байке.
+  Лог: `no safe position ... (CPed::PositionPedOutOfCollision found none)`.
 - Не перенесено и пишется в лог один раз: горящий байк (`CBike::BlowUpCar`, таймер горения),
   розыск, реплика водителя (`CPed::Say(0x42)`), `CInterestingEvents::Add`, группы педов
   (`CPedGroups`, ответ ведомых), `CEventDraggedOutCar` (у портированных событий `m_ped` пуст).

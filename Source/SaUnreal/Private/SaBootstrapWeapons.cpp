@@ -1221,8 +1221,19 @@ bool ASaBootstrapGameMode::FireNpcShot(FNpcShot& Npc, const sa::Vector3& Muzzle,
     if (!bLogged)
     {
         bLogged = true;
-        UE_LOG(LogSaWeapons, Warning, TEXT("Weapons: a script ped's shot: its CAEPedWeaponAudioEntity events, the CEventGunShot "
-            "for the peds around and CBirds::HandleGunShot are not ported; the weapon model is not drawn in its hand."));
+        UE_LOG(LogSaWeapons, Warning, TEXT("Weapons: a script ped's shot: the CEventGunShot for the peds around and "
+            "CBirds::HandleGunShot are not ported; the weapon model is not drawn in its hand."));
+    }
+    // CWeapon::Fire's events to the shooter's own CAEPedWeaponAudioEntity (bug 319): the gun
+    // sound at the shooter, the reload sounds of CWeapon::Update.
+    for (const std::int32_t Event : Events.audio)
+    {
+        FString Detail;
+        const bool Played = Audio && Audio->PedWeaponAudio(Npc.Firer.id, Npc.Matrix.position, Active.type, Event, &Detail);
+        UE_LOG(LogSaWeapons, Display, TEXT("Weapons: script ped %d's audio event 0x%X of %hs%s."), Npc.Name, Event,
+            sa::WeaponInfoTable::WeaponName(Active.type),
+            Played ? (Event == sa::weapon_audio::Fire ? TEXT(", gun sounds requested") : *(TEXT(": ") + Detail + TEXT(" requested")))
+                   : (Audio && Audio->Initialised() ? *(TEXT(": ") + Detail) : TEXT(" (the audio engine is off)")));
     }
     UE_LOG(LogSaWeapons, Display,
         TEXT("Weapons: script ped %d's %hs shot, clip %u, ammo %u, line %.2f, %.2f, %.2f -> %.2f, %.2f, %.2f, hit %d (kind %d)%s."),
@@ -1403,7 +1414,12 @@ void ASaBootstrapGameMode::BulletImpactOfShot(std::int32_t Type, const sa::Weapo
         World, Calls);
     for (const sa::ImpactCallRecord& Call : Calls)
     {
-        if (Call.call==sa::ImpactCall::StatIncrement) IncrementPlayerStat(Call.a,Call.f);
+        if (Call.call == sa::ImpactCall::Trace)
+        {
+            // CBulletTraces::AddTrace(start, end, weaponType, firer) (SaBootstrapBulletTraces.cpp).
+            AddShotTrace(Call.u, Call.v, Firer.isPlayer);
+        }
+        else if (Call.call==sa::ImpactCall::StatIncrement) IncrementPlayerStat(Call.a,Call.f);
         else if (Call.call==sa::ImpactCall::WeaponHitStat) PlayerStats.UpdateStatsWhenWeaponHit(Call.a);
         else if (Call.call == sa::ImpactCall::InflictDamage && Car)
         {

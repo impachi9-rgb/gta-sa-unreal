@@ -24,6 +24,12 @@ class UMeshComponent;
 //   -SaSunShadowDistance=<m>    the cascades' reach in metres (default 120)
 //   -SaSunCascades=<n>          cascades (default 3)
 //   -SaSunKeepExeShadows        keep the executable's shadows too (diagnostic: both at once)
+//   -SaSunRayTraced             hardware ray-traced shadows instead of the cascades (ADR 0180,
+//                               docs/notes/ray-tracing.ru.md; also -SaGfx=light:sunrt). Needs a run
+//                               that can trace rays (D3D12, a DXR card); elsewhere the cascades,
+//                               logged once. Turns r.RayTracing.Enable on, which is 0 otherwise.
+//   -SaSunRtDistance=<m>        the ray-traced shadow's reach (default 300, the culling radius)
+//   -SaSunAngle=<degrees>       the sun's angular size, the ray-traced penumbra (default 0.5357)
 namespace SaSunLight
 {
 // The option, read once from the command line, then whatever SetOn last gave.
@@ -33,6 +39,11 @@ bool IsOn();
 void SetOn(bool bOn);
 // The executable's stencil and ped shadows are skipped while this holds.
 bool ReplacesExeShadows();
+// The run can trace rays (Unreal's ray tracing mode is not disabled: D3D12, a DXR card, a package
+// cooked with r.RayTracing=1). Valid once the RHI is up.
+bool RayTracingAvailable();
+// The sun is on and its shadows are ray traced (chosen with the light on its first frame).
+bool RayTracedShadows();
 
 // For a host that creates its own dynamic instances and keeps pointers to them (vehicles): the lit
 // copy of an unlit parent material while the option is on, else Parent. Chosen at creation only.

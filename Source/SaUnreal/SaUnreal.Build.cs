@@ -12,6 +12,12 @@ public class SaUnreal : ModuleRules
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Json", "RenderCore", "RHI", "SaGameCore", "ProceduralMeshComponent", "ImageWrapper", "AudioMixer" });
         // The screen passes of the heat haze (ScreenPass.h, FScreenPassVS, post process inputs).
         PrivateDependencyModuleNames.Add("Renderer");
+        // FViewInfo::ViewRect, the view's rectangle at the render scale (SaBootstrapStencilShadows.cpp,
+        // bug 337): FSceneView carries only the output's UnscaledViewRect. Only the class layout is
+        // read, nothing of the renderer is linked.
+        PrivateIncludePaths.AddRange(new[] {
+            Path.Combine(EngineDirectory, "Source/Runtime/Renderer/Private"),
+            Path.Combine(EngineDirectory, "Source/Runtime/Renderer/Internal") });
         // UGameMapsSettings: the map of a Shipping build's command line (SaUnrealModule.cpp).
         PrivateDependencyModuleNames.Add("EngineSettings");
         // Slate: the game window's settings (UGameUserSettings) for the game menu's display mode.

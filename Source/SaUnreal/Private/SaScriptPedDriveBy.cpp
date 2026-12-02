@@ -2,6 +2,7 @@
 // (GangDriveBy.h, read from gta_sa.exe 1.0 US) run for a ped the mission script made, with the
 // ped's own weapon slots, its drawn clump and the shot of a ped that is not the player
 // (ASaBootstrapGameMode::FireNpcShot). INTRO1's Ballas passenger shoots at CJ this way.
+#include "SaAudio.h"
 #include "SaScriptEntities.h"
 #include "SaBootstrapGameMode.h"
 #include "SaScriptWorld.h"
@@ -369,6 +370,11 @@ bool FSaScriptPedHost::RunDriveByTask(std::int32_t Handle, FScriptEntities::FPed
         Shot.Matrix = PedMatrix;
         Mode.FireNpcShot(Shot, Muzzle, Origin);
     };
+    if (Mode.Audio)
+    {
+        // The shooter's gun sounds follow it (its CAEPedWeaponAudioEntity's physical, bug 319).
+        Mode.Audio->UpdatePedAudio(Ped.DrawId, PedMatrix.position);
+    }
     bDone = sa::GangDriveByProcessPed(DriveBy, In, Mode.WeaponTable, Hooks);
     if (Hooks.bModelAdded)
     {
