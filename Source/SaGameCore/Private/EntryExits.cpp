@@ -77,6 +77,34 @@ Vector3 EntryExitManager::PositionRelativeToOutside(Vector3 position) const {
     return position;
 }
 
+std::int32_t EntryExitManager::FindNearestEntryExit(const Vector3& position, float radius,
+    std::int32_t excludedArea,
+    const std::function<std::vector<std::int32_t>(const EntryExitSearchBounds&)>& query) const {
+    // 0x43F4B0: the query uses radius, but the distance threshold starts at twice radius.
+    const EntryExitSearchBounds bounds{position.x - radius, position.y - radius,
+                                      position.x + radius, position.y + radius};
+    float nearestDistance = radius + radius;
+    const auto candidates = query(bounds);
+    std::int32_t nearest = -1;
+    for (const auto index : candidates) {
+        const auto& entry = pool_[static_cast<std::size_t>(index)];
+        const auto& destination = pool_[static_cast<std::size_t>(entry.link == -1 ? index : entry.link)];
+        if (destination.area == excludedArea) {
+            continue;
+        }
+        const float x = (entry.right + entry.left) * 0.5f;
+        const float y = (entry.top + entry.bottom) * 0.5f;
+        const float dx = position.x - x;
+        const float dy = position.y - y;
+        const float distance = std::sqrt(dx * dx + dy * dy);
+        if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearest = index;
+        }
+    }
+    return nearest;
+}
+
 std::int32_t ResetVisibleObjectAreas(std::span<std::uint8_t*> areas, std::uint8_t previousArea) {
     // 0x43ED80 -> 0x15678A0: the final decrement leaves the global count at -1.
     auto count = static_cast<std::int32_t>(areas.size());

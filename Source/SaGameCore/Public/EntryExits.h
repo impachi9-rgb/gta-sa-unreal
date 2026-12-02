@@ -92,6 +92,10 @@ SA_CORE_API std::optional<bool> ProcessStealableObject(EntryExitCarriedObject* o
 SA_CORE_API std::int32_t ResetVisibleObjectAreas(std::span<std::uint8_t*> areas,
                                                std::uint8_t previousArea);
 
+struct EntryExitSearchBounds {
+    float left{}, bottom{}, right{}, top{};
+};
+
 // What the host does in the step of CEntryExitManager::Update.
 struct EntryExitFrame {
     // C3dMarkers::PlaceMarkerCone(id, centre + (0, 0, 1), 2.0, 255, 255, 0, 255, 1024, 1.0, 5, 0)
@@ -179,6 +183,10 @@ public:
     Vector3 PositionRelativeToOutside(std::int32_t index, Vector3 position) const;
     // CEntryExitManager::GetPositionRelativeToOutsideWorld (0x43F150).
     Vector3 PositionRelativeToOutside(Vector3 position) const;
+    // 0x43F4B0: the host supplies occupied pool indices in spatial-query traversal order.
+    // The position's z component is ignored. Equal-distance candidates keep the first match.
+    std::int32_t FindNearestEntryExit(const Vector3& position, float radius, std::int32_t excludedArea,
+        const std::function<std::vector<std::int32_t>(const EntryExitSearchBounds&)>& query) const;
     // CEntryExitManager::GetEntryExitIndex (0x43EFD0): the pool walked from its end.
     std::int32_t GetEntryExitIndex(const std::string& name, std::uint16_t enabledFlags,
                                    std::uint16_t disabledFlags) const;

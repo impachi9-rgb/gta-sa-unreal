@@ -588,7 +588,80 @@ int RestartComparison(const char* fixture) {
     return failures == 0 ? 0 : 1;
 }
 
+int NearestComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    unsigned size, count;
+    int cases = 0;
+    auto readFloat = [&]() {
+        std::uint32_t value{};
+        in >> value;
+        return std::bit_cast<float>(value);
+    };
+    while (in >> size >> count) {
+        if (size > 16 || count > size + 2) {
+            Check(false, "invalid nearest-entry fixture header");
+            return 1;
+        }
+        sa::Vector3 position{readFloat(), readFloat(), 12345.0f};
+        const float radius = readFloat();
+        std::int32_t excluded{}, expected{};
+        std::array<std::uint32_t, 4> expectedBounds{};
+        in >> excluded >> expected;
+        for (auto& value : expectedBounds) {
+            in >> value;
+        }
+        sa::EntryExitManager manager;
+        manager.Init();
+        auto& entries = manager.MutableEntryExits();
+        entries.resize(size);
+        for (auto& entry : entries) {
+            entry.left = readFloat();
+            entry.bottom = readFloat();
+            entry.right = readFloat();
+            entry.top = readFloat();
+            unsigned area{};
+            in >> area >> entry.link;
+            if (area > 255 || entry.link < -1 || entry.link >= static_cast<std::int32_t>(size)) {
+                Check(false, "invalid nearest-entry marker");
+                return 1;
+            }
+            entry.area = static_cast<std::uint8_t>(area);
+        }
+        std::vector<std::int32_t> candidates(count);
+        for (auto& index : candidates) {
+            in >> index;
+            if (index < 0 || index >= static_cast<std::int32_t>(size)) {
+                Check(false, "invalid nearest-entry candidate");
+                return 1;
+            }
+        }
+        if (!in) {
+            Check(false, "truncated nearest-entry fixture");
+            return 1;
+        }
+        int queries = 0;
+        const auto actual = manager.FindNearestEntryExit(position, radius, excluded,
+            [&](const sa::EntryExitSearchBounds& bounds) {
+                ++queries;
+                const std::array<std::uint32_t, 4> actualBounds{
+                    std::bit_cast<std::uint32_t>(bounds.left), std::bit_cast<std::uint32_t>(bounds.bottom),
+                    std::bit_cast<std::uint32_t>(bounds.right), std::bit_cast<std::uint32_t>(bounds.top)};
+                Check(actualBounds == expectedBounds, "nearest-entry query bounds match executable bits");
+                return candidates;
+            });
+        Check(queries == 1, "nearest-entry query runs once");
+        Check(actual == expected, "nearest-entry selected index matches executable");
+        ++cases;
+    }
+    Check(in.eof() && cases == 1024, "complete nearest-entry fixture");
+    std::printf("nearest entry exits: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--nearest") {
+        return NearestComparison(argv[2]);
+    }
     if (argc == 3 && std::string(argv[1]) == "--restart") {
         return RestartComparison(argv[2]);
     }

@@ -98,3 +98,14 @@ if(SA_ENTRY_EXIT_RESTART_EXE)
     add_test(NAME entry_exit_restart_comparison
         COMMAND entry_exit_behavior --restart "${restart_fixture}")
 endif()
+
+set(SA_ENTRY_EXIT_NEAREST_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for nearest entry-exit selection")
+if(SA_ENTRY_EXIT_NEAREST_EXE)
+    set(nearest_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_nearest.txt")
+    sa_add_oracle(entry_exit_nearest SCRIPT tools/prepare_entry_exit_nearest_oracle.py
+        OUTPUT "${nearest_fixture}"
+        ARGS "${SA_ENTRY_EXIT_NEAREST_EXE}" "${nearest_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_NEAREST_EXE}" FOR entry_exit_behavior)
+    add_test(NAME entry_exit_nearest_comparison
+        COMMAND entry_exit_behavior --nearest "${nearest_fixture}")
+endif()
