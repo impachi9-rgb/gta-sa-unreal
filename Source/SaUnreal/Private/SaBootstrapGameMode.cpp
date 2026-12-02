@@ -2,6 +2,7 @@
 #include "SaScenarioSequence.h"
 #include "SaProfile.h"
 #include "SaProfileSystems.h"
+#include "SaHitchMark.h"
 #include "SaInputLatency.h"
 #include "SaShaderWarmup.h"
 #include "MapData.h"
@@ -508,6 +509,32 @@ void ASaBootstrapGameMode::StartPlay()
     }
     // -SaProfileSystems: the frame's cost per system (bug 154, docs/notes/frame-amortization.ru.md).
     SaProfileSystems::Start(CommandLine, PerfName);
+    // The hitch-mark key's report (F9, SaHitchMark.h): where the player is and what is streaming.
+    SaHitchMark::SetWhere([Self = TWeakObjectPtr<ASaBootstrapGameMode>(this)]() -> FString
+    {
+        const ASaBootstrapGameMode* Mode = Self.Get();
+        if (!Mode)
+        {
+            return FString(TEXT("no game mode"));
+        }
+        const sa::Vector3& P = Mode->PedPhysics.matrix.position;
+        const sa::Vector3& C = Mode->DrawnCameraPosition;
+        FString Text = FString::Printf(TEXT("CJ %.1f, %.1f, %.1f; camera %.1f, %.1f, %.1f; area %d"), P.x, P.y, P.z, C.x, C.y, C.z,
+            static_cast<int32>(Mode->CurrArea));
+        if (Mode->Vehicle && Mode->PlayerInVehicle)
+        {
+            const sa::Vector3& V = Mode->Vehicle->Physics().matrix.position;
+            const sa::Vector3& S = Mode->Vehicle->Physics().moveSpeed;
+            Text += FString::Printf(TEXT("; in a vehicle at %.1f, %.1f, %.1f, %.1f m/s"), V.x, V.y, V.z,
+                FMath::Sqrt(S.x * S.x + S.y * S.y + S.z * S.z) * 50.f);
+        }
+        if (const FStreamedState* State = Mode->Streamed.Get())
+        {
+            Text += FString::Printf(TEXT("; ambient peds %d, ped models loaded %d, reading %d; traffic cars %d"),
+                State->AmbientPeds.Num(), State->PedMeshes.Num(), State->PedMeshReads.Num(), State->TrafficCars.Num());
+        }
+        return Text;
+    });
     // Bug 168: the materials' shaders before the first frame, the PSO cache's fast mode.
     SaShaderWarmup::Start();
     LoadTimeCycle();
