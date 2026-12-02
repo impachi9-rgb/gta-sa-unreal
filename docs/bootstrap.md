@@ -1132,7 +1132,8 @@ rate).
   (log: `Graphics settings: ... switches ...`); a switch typed on the command line applies anyway.
 - `-SaGfx=<id>:<value>,...` sets options for one run without saving (`-SaGfx=bloom:strong,aa:tsr`,
   `scale:67`, an index works too; `mode:original`, `preset:low`). `-SaGfxMenu` opens the screen at
-  start (with `-SaCaptureHud` for a capture), `-SaGfxKeys=<keys>` presses the screen's keys one
+  start (`-SaGfxMenuAt=<seconds>` that much later, once the scene is loaded; with
+  `-SaCaptureHud` for a capture), `-SaGfxKeys=<keys>` presses the screen's keys one
   every 0.5 s after it opens (up, down, left, right, enter, back, next, prev, apply, revert).
   `-SaGfxBench[=<seconds>]` (`-SaGfxBenchRounds=`, `-SaGfxBenchWarmup=`) measures each effect's
   value against the all-off states around it and writes `Saved/SaGfxBench.txt`. Log categories

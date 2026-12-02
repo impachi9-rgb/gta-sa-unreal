@@ -24,7 +24,7 @@ struct FSaGraphicsScreenView;
 // F10 opens and closes the screen; the pause menu's "Graphics" entry opens it too. While it is
 // open the game is paused and the screen takes the keyboard and the pad. Unattended options:
 // -SaGfx=<id>:<value>,... sets options for one run without saving them; -SaGfxMenu opens the
-// screen at start (for a capture with -SaCaptureHud); -SaGfxKeys=<key>,... presses the screen's
+// screen at start, -SaGfxMenuAt=<seconds> that much later (for a capture with -SaCaptureHud); -SaGfxKeys=<key>,... presses the screen's
 // keys one by one after it opens; -SaGfxBench[=<seconds per state>] steps through every effect's
 // values after a warm-up and logs the frame and GPU time of each (Saved/SaGfxBench.txt).
 class FSaGraphicsOptions
@@ -86,6 +86,8 @@ private:
     TWeakObjectPtr<APlayerController> ScreenPlayer;
     bool bClosedThisFrame = false;
     bool bOpenAtStart = false;
+    double OpenAtSeconds = 0.0;
+    double RunSeconds = 0.0;
     // Held arrows repeat (real time: the same at any frame rate).
     sa::gfx::ScreenKey HeldKey = sa::gfx::ScreenKey::Up;
     bool bHeld = false;

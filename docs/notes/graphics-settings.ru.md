@@ -68,7 +68,7 @@
 ## Опции командной строки
 
 `-SaGfx=<id>:<value>,...` (значение по имени без пробелов, без «%», или номером; `mode:original`,
-`preset:low`), `-SaGfxSettings=<файл>`, `-SaGfxMenu` (экран открыт со старта), `-SaGfxKeys=<клавиши>`
+`preset:low`), `-SaGfxSettings=<файл>`, `-SaGfxMenu` (экран открыт со старта; `-SaGfxMenuAt=<секунд>` — позже, когда сцена загружена), `-SaGfxKeys=<клавиши>`
 (up, down, left, right, enter, back, next, prev, apply, revert — по одной каждые 0,5 с после
 открытия экрана), `-SaNoGraphicsEntry`.
 

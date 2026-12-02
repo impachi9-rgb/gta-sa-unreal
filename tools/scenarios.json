@@ -3301,8 +3301,8 @@
     {
       "name": "graphics-screen",
       "kind": "visual",
-      "seconds": 25,
-      "args": "-SaPed -SaGfxMenu -SaGfxKeys=next,next,next,down,down,right,down -SaBootstrapCapture -SaCaptureHud -SaCaptureName=graphics-screen",
+      "seconds": 30,
+      "args": "-SaPed -SaGfxMenu -SaGfxMenuAt=8 -SaGfxKeys=next,next,next,down,down,right,down -SaBootstrapCapture -SaCaptureHud -SaCaptureName=graphics-screen",
       "expect": [
         "Graphics screen: opened \\(-SaGfxMenu\\), mode modern, modern preset High",
         "Graphics screen: scripted right"

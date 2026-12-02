@@ -243,7 +243,9 @@ void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
         bLimiterRegistered = true;
     }
     // -SaGfxMenu: the screen opens on the first frame with a player.
+    // -SaGfxMenuAt=<seconds>: that much later, once the scene is there (the screen pauses the game).
     bOpenAtStart = FParse::Param(SaCommandLine(), TEXT("SaGfxMenu"));
+    FParse::Value(SaCommandLine(), TEXT("SaGfxMenuAt="), OpenAtSeconds);
     FString Keys;
     if (FParse::Value(SaCommandLine(), TEXT("SaGfxKeys="), Keys, false))
     {
@@ -889,7 +891,8 @@ void FSaGraphicsOptions::Frame(APlayerController* Player, float DeltaSeconds)
     {
         return;
     }
-    if (bOpenAtStart)
+    RunSeconds += DeltaSeconds;
+    if (bOpenAtStart && RunSeconds >= OpenAtSeconds)
     {
         bOpenAtStart = false;
         OpenScreen(Player, TEXT("-SaGfxMenu"));
