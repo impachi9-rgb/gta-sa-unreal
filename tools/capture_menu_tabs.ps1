@@ -2,7 +2,7 @@
 # CJ in the world, the pause menu opened at 6 s, then each tab in turn (-SaMenuKeys= tab:<tab>
 # and shot:<tab>), one with the pointer over another tab to show the hover state. The frames land in
 # <package>\Windows\SaUnreal\Saved\Screenshots\<Name>_<tab>.png. With -Wav the run also writes the
-# mix (-SaAudioWav=) after a burst of 24 menu moves, for a listen or tools\wav_onsets.py.
+# mix (-SaAudioWav=) after a burst of 24 menu moves, to listen to (the world's ambience is in it too).
 # -ForceRes keeps the size when it is larger than the desktop; without it Windows clamps the
 # off-screen window (a 2048x1152 desktop gave 888x500 frames for -ResX=1920 -ResY=1080).
 #
