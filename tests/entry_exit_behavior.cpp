@@ -739,7 +739,96 @@ int RequestsComparison(const char* fixture) {
     return failures == 0 ? 0 : 1;
 }
 
+int ShutdownComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    unsigned steps, size, depth, hasTree, burglary, disabled;
+    int cases = 0;
+    while (in >> steps >> size >> depth >> hasTree >> burglary >> disabled) {
+        if (steps > 6 || size > 400 || depth > 4 || hasTree > 1) {
+            Check(false, "invalid shutdown fixture header");
+            return 1;
+        }
+        sa::EntryExitManager manager;
+        manager.Init();
+        manager.AddOne(Line({100, 100, 0}, {150, 100, 0}, 3, "RESET"));
+        for (unsigned step = 0; step < steps; ++step) {
+            manager.Update(At(step < 4 ? sa::Vector3{100, 100, 1} : sa::Vector3{}));
+        }
+        manager.SetStack(static_cast<std::int32_t>(depth), {0, 1, 2, 3});
+        manager.burglaryHousesEnabled = burglary != 0;
+        manager.disabled = disabled != 0;
+        auto& entries = manager.MutableEntryExits();
+        entries.assign(size, {});
+        std::vector<unsigned> originalFlags(size);
+        for (unsigned index = 0; index < size; ++index) {
+            in >> originalFlags[index];
+            entries[index].flags = static_cast<std::uint16_t>(originalFlags[index] & ~sa::kEnexEnableAccess);
+            entries[index].enableAccess = (originalFlags[index] & sa::kEnexEnableAccess) != 0;
+        }
+        for (auto& entry : entries) {
+            unsigned free{};
+            in >> free;
+            entry.deleted = free != 0;
+        }
+        int expectedDepth{}, state{}, active{}, spawn{}, warping{}, expectedDisabled{}, expectedBurglary{};
+        in >> expectedDepth >> state >> active >> spawn >> warping >> expectedDisabled >> expectedBurglary;
+        unsigned eventCount{};
+        in >> eventCount;
+        if (!in || eventCount > size + 1) {
+            Check(false, "invalid shutdown events");
+            return 1;
+        }
+        std::vector<std::int32_t> expectedEvents(eventCount), events;
+        for (auto& event : expectedEvents) in >> event;
+        if (!in) {
+            Check(false, "truncated shutdown fixture");
+            return 1;
+        }
+        std::function<void()> release;
+        if (hasTree) {
+            release = [&]() {
+                Check(entries.empty() && entries.capacity() == 0, "shutdown releases pool before spatial index");
+                Check(manager.StackPosition() == static_cast<std::int32_t>(depth),
+                      "shutdown resets stack depth after spatial release");
+                events.push_back(-1);
+            };
+        }
+        manager.Shutdown([&](std::int32_t index) {
+            if (index < 0 || static_cast<unsigned>(index) >= size || entries.size() != size) {
+                Check(false, "shutdown removal requires a live pool entry");
+                return;
+            }
+            const auto& entry = entries[static_cast<std::size_t>(index)];
+            const auto flags = entry.flags | (entry.enableAccess ? sa::kEnexEnableAccess : 0);
+            Check(!entry.deleted && flags == originalFlags[static_cast<std::size_t>(index)],
+                  "shutdown removes occupied entries without changing their flags");
+            events.push_back(index);
+        }, release);
+        Check(events == expectedEvents, "shutdown spatial removal/release sequence matches executable");
+        Check(entries.empty() && entries.capacity() == 0, "shutdown frees pool storage");
+        Check(manager.StackPosition() == expectedDepth && manager.ExitEnterState() == state,
+              "shutdown stack depth and transition state match executable");
+        Check(manager.Active() == active && manager.SpawnPoint() == spawn,
+              "shutdown preserves active and spawn handles as executable does");
+        Check(manager.Warping() == (warping != 0) && manager.disabled == (expectedDisabled != 0) &&
+              manager.burglaryHousesEnabled == (expectedBurglary != 0), "shutdown flags match executable");
+        for (int index = 0; index < 4; ++index) {
+            Check(manager.StackAt(index) == index, "shutdown preserves stack contents");
+        }
+        manager.Init();
+        Check(manager.AddOne(Line({100, 100, 0}, {150, 100, 0}, 3, "RESET")) == 0,
+              "manager can initialize a fresh pool after shutdown");
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete shutdown fixture");
+    std::printf("entry-exit shutdown: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--shutdown") {
+        return ShutdownComparison(argv[2]);
+    }
     if (argc == 3 && std::string(argv[1]) == "--requests") {
         return RequestsComparison(argv[2]);
     }

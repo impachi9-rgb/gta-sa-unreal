@@ -211,6 +211,22 @@ std::optional<std::int32_t> EntryExitManager::ShutdownForRestart(
     return visibleCount;
 }
 
+void EntryExitManager::Shutdown(const std::function<void(std::int32_t)>& removeFromSpatialIndex,
+    const std::function<void()>& releaseSpatialIndex) {
+    // 0x440B90 -> 0x1563940: do not replace this with Init or ShutdownForRestart.
+    for (auto index = static_cast<std::int32_t>(pool_.size()); index > 0;) {
+        --index;
+        if (!pool_[static_cast<std::size_t>(index)].deleted && removeFromSpatialIndex) {
+            removeFromSpatialIndex(index);
+        }
+    }
+    std::vector<EntryExit>().swap(pool_);
+    if (releaseSpatialIndex) {
+        releaseSpatialIndex();
+    }
+    stackPosn_ = 0;
+}
+
 std::int32_t EntryExitManager::AddOne(const IplEntryExit& line) {
     if (pool_.size() >= kPoolSize) {
         return 0; // the exe returns a valid index when the pool is full

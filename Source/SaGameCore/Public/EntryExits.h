@@ -229,6 +229,10 @@ public:
     std::optional<std::int32_t> ShutdownForRestart(std::span<std::uint8_t*> visibleAreas,
         std::uint8_t previousArea,
         const std::function<void(std::int32_t)>& removeFromSpatialIndex = {});
+    // 0x440B90: remove occupied slots, release pool storage, then release the host's spatial index.
+    // Only stack depth is reset; call Init before using the manager again.
+    void Shutdown(const std::function<void(std::int32_t)>& removeFromSpatialIndex = {},
+                  const std::function<void()>& releaseSpatialIndex = {});
     bool burglaryHousesEnabled{};
     bool disabled{}; // ms_bDisabled, independent of temporary input/control restrictions.
     // The pool and the stack as a saved game or a test sets them.

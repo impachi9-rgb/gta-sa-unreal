@@ -120,3 +120,14 @@ if(SA_ENTRY_EXIT_REQUESTS_EXE)
     add_test(NAME entry_exit_requests_comparison
         COMMAND entry_exit_behavior --requests "${requests_fixture}")
 endif()
+
+set(SA_ENTRY_EXIT_SHUTDOWN_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for entry-exit manager shutdown")
+if(SA_ENTRY_EXIT_SHUTDOWN_EXE)
+    set(shutdown_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_shutdown.txt")
+    sa_add_oracle(entry_exit_shutdown SCRIPT tools/prepare_entry_exit_shutdown_oracle.py
+        OUTPUT "${shutdown_fixture}"
+        ARGS "${SA_ENTRY_EXIT_SHUTDOWN_EXE}" "${shutdown_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_SHUTDOWN_EXE}" FOR entry_exit_behavior)
+    add_test(NAME entry_exit_shutdown_comparison
+        COMMAND entry_exit_behavior --shutdown "${shutdown_fixture}")
+endif()
