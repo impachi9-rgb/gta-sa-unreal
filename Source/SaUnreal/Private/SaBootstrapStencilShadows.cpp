@@ -93,8 +93,11 @@ public:
         Vertices = MakeShared<const TArray<FVector>, ESPMode::ThreadSafe>(MoveTemp(Frame.Vertices));
         Alpha = Frame.Alpha;
         MaskResource = Frame.Mask;
-        Reach = Frame.Reach.Num() == Vertices->Num() ? MakeShared<const TArray<float>, ESPMode::ThreadSafe>(MoveTemp(Frame.Reach))
-                                                     : nullptr;
+        Reach.Reset();
+        if (Frame.Reach.Num() == Vertices->Num())
+        {
+            Reach = MakeShared<const TArray<float>, ESPMode::ThreadSafe>(MoveTemp(Frame.Reach));
+        }
         ReachResource = Frame.ReachTarget;
         bSoft = Frame.bSoft;
     }
