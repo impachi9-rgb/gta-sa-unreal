@@ -3316,6 +3316,19 @@
       ]
     },
     {
+      "name": "graphics-menu-entry",
+      "kind": "visual",
+      "seconds": 20,
+      "args": "-SaPed -SaMenu=33 -SaMenuAt=6 -SaMenuKeys=down,down,down,down -SaBootstrapCapture -SaCaptureHud -SaCaptureName=graphics-menu-entry",
+      "expect": [
+        "Menu: opened at screen 33"
+      ],
+      "covers": [
+        "Source/*FrontendMenu*",
+        "Source/*Graphics*"
+      ]
+    },
+    {
       "name": "graphics-original-switch",
       "kind": "logic",
       "seconds": 30,
