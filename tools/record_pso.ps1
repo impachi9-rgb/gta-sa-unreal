@@ -54,7 +54,9 @@ $out = Join-Path $outDir 'PSO_SaUnreal_PCD3D_SM6.spc'
 Remove-Item (Join-Path $outDir 'PSO_SaUnreal_PCD3D_SM5.spc'), (Join-Path $outDir 'Deferred') -Recurse -Force -ErrorAction SilentlyContinue
 $editor = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 
-$shk = @(Get-ChildItem $keys -Filter '*.shk' -Recurse -ErrorAction SilentlyContinue)
+# SM6 keys only: the cook also writes PCD3D_SM5 keys (D3D11), and an .spc expanded from both formats
+# stops the next cook (PipelineCacheUtilities.cpp, "OutTargetPlatform == ShaderKey->TargetPlatform").
+$shk = @(Get-ChildItem $keys -Filter '*-PCD3D_SM6.shk' -Recurse -ErrorAction SilentlyContinue)
 # The global shaders' keys alone expand only the few global PSOs ("No shaders found with hash"
 # for every material shader): the project library's keys must be there.
 if (-not ($shk | Where-Object { $_.Name -like 'ShaderStableInfo-SaUnreal-*.shk' })) {
