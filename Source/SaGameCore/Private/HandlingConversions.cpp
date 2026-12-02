@@ -43,6 +43,7 @@ float SubtractHundredth(float value) {
 }
 
 bool Transmission::InitGearRatios() {
+    // cTransmission::InitGearRatios, 0x6D0460; independently proven with exe-only generated inputs.
     if (!numberOfGears || numberOfGears >= gears.size()) { return false; }
     gears.fill({});
     const float inverse = 1.f / numberOfGears;
