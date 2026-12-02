@@ -30,6 +30,11 @@ struct FSaScriptObjectState
         TArray<FVector> Local;            // the part's vertices in its frame (GTA axes, metres)
         TArray<FVector> LocalNormals;
         bool bLit{};                      // M_GtaPedVertex: lit per vertex every drawn frame
+        // What the mesh section holds (Unreal axes, relative to the actor): the pose is rebuilt
+        // only when it changes; a lit section is uploaded again only when its colours change.
+        TArray<FVector> Positions;
+        TArray<FVector> Normals;
+        TArray<FColor> Colours;
     };
     struct FObject
     {

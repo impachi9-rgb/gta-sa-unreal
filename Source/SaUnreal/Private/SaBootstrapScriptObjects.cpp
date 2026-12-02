@@ -493,6 +493,16 @@ void ASaBootstrapGameMode::DrawScriptObjects(float Alpha)
         const sa::Matrix& M = Object.Matrix;
         Actor->SetActorLocation(FVector((M.position.x - GtaOrigin.x) * 100.0, -(M.position.y - GtaOrigin.y) * 100.0,
             (M.position.z - GtaOrigin.z) * 100.0));
+        const bool bRebuild = Object.bPoseChanged || Object.Clump.initialised;
+        // Lighting only what the engine drew lately: the story places its objects all over the map
+        // and relighting every one of them each frame kept a few sections uploading every frame. An
+        // object coming into view is relit on its first drawn frame, one frame late. The exe lights
+        // only the entities of its visible list (CRenderer::SetupEntityVisibility), so this is
+        // closer to it, not further.
+        if (!bRebuild && !Mesh->WasRecentlyRendered(0.25f))
+        {
+            continue;
+        }
         // The lights of an object: SetupLightingForEntity with the contact surface brightness the
         // constructor gives (1), as the pickups' objects.
         sa::EntityLights Lights;
@@ -506,49 +516,70 @@ void ASaBootstrapGameMode::DrawScriptObjects(float Alpha)
             Lights.extra = Extra.extra;
             Lights.extraAtD3dIndex1 = Extra.extraAtD3dIndex1;
         }
-        const bool bRebuild = Object.bPoseChanged || Object.Clump.initialised;
         for (int32 S = 0; S < Object.Sections.Num(); ++S)
         {
-            const FSaScriptObjectState::FSection& Section = Object.Sections[S];
+            FSaScriptObjectState::FSection& Section = Object.Sections[S];
             if (!bRebuild && !Section.bLit)
             {
                 continue;
             }
             const FSaWeaponPart& Part = Model->Parts[Section.Part];
-            const FTransform FrameM = Section.Frame != INDEX_NONE ? FrameToClump(Object.Frames, Section.Frame, A)
-                                                                  : FTransform::Identity;
-            TArray<FVector> Positions, Normals;
-            TArray<FColor> Colours;
-            Positions.SetNumUninitialized(Section.Local.Num());
-            Normals.SetNumUninitialized(Section.Local.Num());
+            const int32 Count = Section.Local.Num();
+            if (bRebuild || Section.Positions.Num() != Count)
+            {
+                const FTransform FrameM = Section.Frame != INDEX_NONE ? FrameToClump(Object.Frames, Section.Frame, A)
+                                                                      : FTransform::Identity;
+                Section.Positions.SetNumUninitialized(Count);
+                Section.Normals.SetNumUninitialized(Count);
+                for (int32 V = 0; V < Count; ++V)
+                {
+                    // The clump frame's vertex through the object's matrix (right, forward, up), relative
+                    // to its position, then GTA to Unreal (y mirrored, centimetres).
+                    const FVector C = FrameM.TransformPosition(Section.Local[V]);
+                    const FVector W(M.right.x * C.X + M.forward.x * C.Y + M.up.x * C.Z, M.right.y * C.X + M.forward.y * C.Y + M.up.y * C.Z,
+                        M.right.z * C.X + M.forward.z * C.Y + M.up.z * C.Z);
+                    Section.Positions[V] = FVector(W.X, -W.Y, W.Z) * 100.0;
+                    const FVector CN = FrameM.TransformVectorNoScale(Section.LocalNormals[V]);
+                    const FVector WN(M.right.x * CN.X + M.forward.x * CN.Y + M.up.x * CN.Z,
+                        M.right.y * CN.X + M.forward.y * CN.Y + M.up.y * CN.Z, M.right.z * CN.X + M.forward.z * CN.Y + M.up.z * CN.Z);
+                    Section.Normals[V] = FVector(WN.X, -WN.Y, WN.Z);
+                }
+            }
+            bool bColoursChanged = false;
             if (Section.bLit)
             {
-                Colours.SetNumUninitialized(Section.Local.Num());
-            }
-            for (int32 V = 0; V < Section.Local.Num(); ++V)
-            {
-                // The clump frame's vertex through the object's matrix (right, forward, up), relative
-                // to its position, then GTA to Unreal (y mirrored, centimetres).
-                const FVector C = FrameM.TransformPosition(Section.Local[V]);
-                const FVector W(M.right.x * C.X + M.forward.x * C.Y + M.up.x * C.Z, M.right.y * C.X + M.forward.y * C.Y + M.up.y * C.Z,
-                    M.right.z * C.X + M.forward.z * C.Y + M.up.z * C.Z);
-                Positions[V] = FVector(W.X, -W.Y, W.Z) * 100.0;
-                const FVector CN = FrameM.TransformVectorNoScale(Section.LocalNormals[V]);
-                const FVector WN(M.right.x * CN.X + M.forward.x * CN.Y + M.up.x * CN.Z,
-                    M.right.y * CN.X + M.forward.y * CN.Y + M.up.y * CN.Z, M.right.z * CN.X + M.forward.z * CN.Y + M.up.z * CN.Z);
-                Normals[V] = FVector(WN.X, -WN.Y, WN.Z);
-                if (Section.bLit)
+                if (Section.Colours.Num() != Count)
                 {
+                    Section.Colours.SetNumZeroed(Count);
+                    bColoursChanged = true;
+                }
+                for (int32 V = 0; V < Count; ++V)
+                {
+                    // The world normal in GTA axes (the y mirror undone).
+                    const FVector& N = Section.Normals[V];
                     const sa::VertexColour Light = sa::LightPedVertex(Lights,
-                        {static_cast<float>(WN.X), static_cast<float>(WN.Y), static_cast<float>(WN.Z)});
+                        {static_cast<float>(N.X), static_cast<float>(-N.Y), static_cast<float>(N.Z)});
                     const FColor Pre = Part.Prelit.IsValidIndex(V) ? Part.Prelit[V] : FColor(0, 0, 0, 255);
                     const auto Byte = [](float Value, uint8 Prelit)
                     { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Value * 255.f) + Prelit, 0, 255)); };
-                    Colours[V] = FColor(Byte(Light.red, Pre.R), Byte(Light.green, Pre.G), Byte(Light.blue, Pre.B), 255);
+                    const FColor Colour(Byte(Light.red, Pre.R), Byte(Light.green, Pre.G), Byte(Light.blue, Pre.B), 255);
+                    if (Section.Colours[V] != Colour)
+                    {
+                        Section.Colours[V] = Colour;
+                        bColoursChanged = true;
+                    }
                 }
             }
+            // The same pose and the same colours: the section already holds them. Uploading them again
+            // every frame (75 script objects of the story, each lit section) took ~30 ms of the game
+            // thread and as much of the render thread.
+            if (!bRebuild && !bColoursChanged)
+            {
+                continue;
+            }
             CSV_CUSTOM_STAT(SaUnreal, ProcSectionsScriptObjects, 1, ECsvCustomStatOp::Accumulate);
-            Mesh->UpdateMeshSection(S, Positions, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>());
+            Mesh->UpdateMeshSection(S, Section.Positions, Section.Normals, TArray<FVector2D>(),
+                Section.bLit ? Section.Colours : TArray<FColor>(), TArray<FProcMeshTangent>());
         }
         Object.bPoseChanged = false;
     }
