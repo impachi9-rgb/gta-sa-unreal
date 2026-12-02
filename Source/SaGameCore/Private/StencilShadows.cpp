@@ -155,8 +155,11 @@ float VehicleExtrusion(std::int32_t vehicleSubType) {
 }
 
 void BuildVolume(const ShadowMesh& mesh, const Matrix& entity, const Vector3& light, float extrusion,
-    std::vector<Vector3>& out) {
+    std::vector<Vector3>& out, std::vector<float>* reach) {
     out.clear();
+    if (reach) {
+        reach->clear();
+    }
     if (!mesh.vertices || !mesh.triangles) {
         return;
     }
@@ -200,6 +203,9 @@ void BuildVolume(const ShadowMesh& mesh, const Matrix& entity, const Vector3& li
             out.push_back(Add(world[t.a], move));
             out.push_back(Add(world[t.c], move));
             out.push_back(Add(world[t.b], move));
+            if (reach) {
+                reach->insert(reach->end(), 3, extrusion);
+            }
         } else {
             edges.Toggle(t.a, t.b);
             edges.Toggle(t.b, t.c);
@@ -207,6 +213,9 @@ void BuildVolume(const ShadowMesh& mesh, const Matrix& entity, const Vector3& li
             out.push_back(world[t.a]);
             out.push_back(world[t.c]);
             out.push_back(world[t.b]);
+            if (reach) {
+                reach->insert(reach->end(), 3, 0.0f);
+            }
         }
     }
     if (full) {
@@ -224,6 +233,10 @@ void BuildVolume(const ShadowMesh& mesh, const Matrix& entity, const Vector3& li
         out.push_back(p1);
         out.push_back(Add(p1, move));
         out.push_back(Add(p0, move));
+        if (reach) {
+            const float side[6] = {0.0f, 0.0f, extrusion, 0.0f, extrusion, extrusion};
+            reach->insert(reach->end(), side, side + 6);
+        }
     }
 }
 

@@ -77,7 +77,7 @@ void CatalogIsComplete() {
     for (const char* id : {"aa", "bloom", "lensflares", "motionblur", "sharpen", "tonecurve", "vivid", "vignette",
                            "filmgrain", "fringe", "scale", "upscaler", "framegen", "framelimit", "vsync", "lowlatency", "viewdist",
                            "lodfade", "carfade", "grass", "skysmooth", "deband", "lightsmooth", "weaponalpha",
-                           "hdtextures", "hlod", "farpose", "light", "shadowstack"}) {
+                           "hdtextures", "hlod", "farpose", "light", "shadowstack", "softshadows", "shadowtone"}) {
         Check(registry.Find(id) != nullptr, std::string("the catalog registers ") + id);
     }
     std::set<int> categories;

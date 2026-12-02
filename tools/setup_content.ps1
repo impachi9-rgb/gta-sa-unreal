@@ -114,6 +114,7 @@ $ImportSteps = @(
     @{ Kind = 'editor'; Run = 'ue_ped_vertex_material.py' }
     @{ Kind = 'editor'; Run = 'ue_car_vertex_material.py' }
     @{ Kind = 'editor'; Run = 'ue_ped_shadow_materials.py' }
+    @{ Kind = 'editor'; Run = 'ue_stencil_shadow_materials.py' }
     @{ Kind = 'editor'; Run = 'ue_speedfx_material.py' }
     @{ Kind = 'editor'; Run = 'ue_weather_materials.py' }
     # Patch M_GtaSky and the colour filter of ue_world_stream_scene.py.

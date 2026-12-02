@@ -5,6 +5,8 @@
 // RenderStencilShadows (0x7113B0) does: z-fail into a stencil buffer, then black at
 // (shadow strength * 50) >> 8 alpha where the stencil is not zero.
 #include "SaBootstrapGameMode.h"
+#include "Engine/PostProcessVolume.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "SaProfileSystems.h"
 #include "SaScenarioSequence.h"
 #include "SaSunLight.h"
@@ -50,6 +52,9 @@ DECLARE_GPU_STAT(SaStencilShadowShade);
 
 namespace
 {
+// The reach target's clear value: no volume face behind the pixel (metres, far beyond any extrusion).
+constexpr float kNoReach = 1000.0f;
+
 // A vehicle's pool handle: the actor's unique id with the top bit set; world entities (buildings
 // and objects of the CollisionWorld) are their index + 1.
 constexpr std::uint64_t kVehicleHandle = 1ull << 63;
@@ -59,8 +64,14 @@ struct FStencilShadowFrame
     TArray<FVector> Vertices;   // Unreal world space, three per triangle
     uint8 Alpha{};
     // "Overlapping shadows: Single" (ADR 0168): the target the frame's stencil shadow screen is
-    // copied into for the ped shadow materials; null with the executable's stacking.
+    // copied into for the ped shadow materials and the soft shadows; null with neither.
     FTextureRenderTargetResource* Mask{};
+    // "Soft shadows" (bug 322, ADR 0173): each vertex's reach along the light (BuildVolume), the
+    // target the nearest reach behind each pixel is copied into, and whether the post process
+    // material darkens this frame instead of the shade pass.
+    TArray<float> Reach;
+    FTextureRenderTargetResource* ReachTarget{};
+    bool bSoft{};
 };
 
 // Draws the frame's volumes after the base pass (PostRenderBasePassDeferred): the opaque and
@@ -82,6 +93,10 @@ public:
         Vertices = MakeShared<const TArray<FVector>, ESPMode::ThreadSafe>(MoveTemp(Frame.Vertices));
         Alpha = Frame.Alpha;
         MaskResource = Frame.Mask;
+        Reach = Frame.Reach.Num() == Vertices->Num() ? MakeShared<const TArray<float>, ESPMode::ThreadSafe>(MoveTemp(Frame.Reach))
+                                                     : nullptr;
+        ReachResource = Frame.ReachTarget;
+        bSoft = Frame.bSoft;
     }
     bool bFullScreen{};     // -SaStencilShadowFullScreen: the darkening and the reset over the whole view
     // -SaStencilShadowsSetupOnRenderThread: the volume's vertices and screen bounds made on the
@@ -236,6 +251,17 @@ public:
                     RHICmdList.DrawPrimitive(0, Volume.Num() / 3, 1);
                 });
         }
+        // Soft shadows (ADR 0173): the post process material darkens from the mask and the reach;
+        // without either target the shade pass darkens as the executable does.
+        FRDGTextureRef ReachTarget = nullptr;
+        if (bSoft && MaskTarget && Reach.IsValid() && ReachResource && SceneDepth->Desc.NumSamples == 1)
+        {
+            if (FRHITexture* ReachRhi = ReachResource->GetRenderTargetTexture())
+            {
+                ReachTarget = GraphBuilder.RegisterExternalTexture(CreateRenderTarget(ReachRhi, TEXT("SaStencilShadowReach")));
+            }
+        }
+        const bool bSoftShade = ReachTarget != nullptr;
         if (MaskTarget && SceneDepth->Desc.NumSamples == 1)
         {
             // Not in the executable (ADR 0168, "Overlapping shadows: Single"): white where the
@@ -267,6 +293,38 @@ public:
                 FMath::Min(Rect.Height(), MaskTarget->Desc.Extent.Y), 1);
             AddCopyTexturePass(GraphBuilder, Full, MaskTarget, Copy);
             GraphBuilder.UseExternalAccessMode(MaskTarget, ERHIAccess::SRVMask);
+            if (ReachTarget)
+            {
+                // Not in the executable (ADR 0173): the volumes once more, colour = each vertex's
+                // reach along the light, where they lie behind the scene (the faces the z-fail count
+                // meets), the nearest one kept (min blend). At a shadow's edge that face meets the
+                // receiver, so its reach is the receiver's distance from the caster along the light.
+                FRDGTextureRef ReachFull = GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(SceneDepth->Desc.Extent, PF_R16F,
+                    FClearValueBinding::Black, TexCreate_RenderTargetable | TexCreate_ShaderResource), TEXT("SaStencilShadowReachFull"));
+                AddClearRenderTargetPass(GraphBuilder, ReachFull, FLinearColor(kNoReach, kNoReach, kNoReach, kNoReach));
+                FRenderTargetParameters* ReachParameters = GraphBuilder.AllocParameters<FRenderTargetParameters>();
+                ReachParameters->RenderTargets[0] = FRenderTargetBinding(ReachFull, ERenderTargetLoadAction::ELoad);
+                ReachParameters->RenderTargets.DepthStencil = FDepthStencilBinding(Stencil, ERenderTargetLoadAction::ELoad,
+                    ERenderTargetLoadAction::ELoad, FExclusiveDepthStencil::DepthRead_StencilRead);
+                GraphBuilder.AddPass(RDG_EVENT_NAME("SaStencilShadowReach"), ReachParameters, ERDGPassFlags::Raster,
+                    [Work, Reach = Reach, TranslatedWorldToClip, Rect, Setup, Parameters](FRHICommandList& RHICmdList)
+                    {
+                        const TArray<FSimpleElementVertex> Volume = Work->MakeVolume(Reach.Get());
+                        RHICmdList.SetViewport(Rect.Min.X, Rect.Min.Y, 0.0f, Rect.Max.X, Rect.Max.Y, 1.0f);
+                        FGraphicsPipelineStateInitializer Pso;
+                        Setup(RHICmdList, Pso);
+                        Pso.BlendState = TStaticBlendState<CW_RED, BO_Min, BF_One, BF_One>::GetRHI();
+                        Pso.DepthStencilState = TStaticDepthStencilState<false, CF_DepthFarther>::GetRHI();
+                        SetGraphicsPipelineState(RHICmdList, Pso, 0);
+                        Parameters(RHICmdList, TranslatedWorldToClip);
+                        FBufferRHIRef VolumeBuffer = UE::RHIResourceUtils::CreateVertexBufferFromArray(
+                            RHICmdList, TEXT("SaStencilShadowReach"), EBufferUsageFlags::Volatile, MakeConstArrayView(Volume));
+                        RHICmdList.SetStreamSource(0, VolumeBuffer, 0);
+                        RHICmdList.DrawPrimitive(0, Volume.Num() / 3, 1);
+                    });
+                AddCopyTexturePass(GraphBuilder, ReachFull, ReachTarget, Copy);
+                GraphBuilder.UseExternalAccessMode(ReachTarget, ERHIAccess::SRVMask);
+            }
         }
         else
         {
@@ -281,7 +339,7 @@ public:
             RDG_EVENT_SCOPE_STAT(GraphBuilder, SaStencilShadowShade, "SaStencilShadowShade");
             GraphBuilder.AddPass(RDG_EVENT_NAME("SaStencilShadowShade"),
                 Bind(ERenderTargetLoadAction::ELoad), ERDGPassFlags::Raster,
-                [Work, Shade, Rect, Setup, Parameters, DrawScreen](FRHICommandList& RHICmdList)
+                [Work, Shade, Rect, Setup, Parameters, DrawScreen, bSoftShade](FRHICommandList& RHICmdList)
                 {
                     const FIntRect Bounds = Work->bBoundsReady ? Work->Bounds : Work->MakeBounds();
                     if (Bounds.Area() <= 0)
@@ -292,7 +350,9 @@ public:
                     RHICmdList.SetScissorRect(true, Bounds.Min.X, Bounds.Min.Y, Bounds.Max.X, Bounds.Max.Y);
                     FGraphicsPipelineStateInitializer Pso;
                     Setup(RHICmdList, Pso);
-                    Pso.BlendState = TStaticBlendState<CW_RGB, BO_Add, BF_SourceAlpha, BF_InverseSourceAlpha>::GetRHI();
+                    // Soft shadows: the stencil reset only; M_GtaStencilShadow_Soft darkens later.
+                    Pso.BlendState = bSoftShade ? TStaticBlendState<CW_NONE>::GetRHI()
+                                                : TStaticBlendState<CW_RGB, BO_Add, BF_SourceAlpha, BF_InverseSourceAlpha>::GetRHI();
                     Pso.DepthStencilState = TStaticDepthStencilState<false, CF_Always,
                         true, CF_LessEqual, SO_Keep, SO_Keep, SO_Zero,
                         false, CF_Always, SO_Keep, SO_Keep, SO_Keep, 0xFF, 0xFF>::GetRHI();
@@ -318,14 +378,17 @@ private:
         bool bVolumeReady{};
         bool bBoundsReady{};
 
-        // The batched elements' vertices: translated world positions rounded to float.
-        TArray<FSimpleElementVertex> MakeVolume() const
+        // The batched elements' vertices: translated world positions rounded to float; with Reach
+        // (ADR 0173), each vertex's reach as its colour.
+        TArray<FSimpleElementVertex> MakeVolume(const TArray<float>* Reach = nullptr) const
         {
             TArray<FSimpleElementVertex> Out;
             Out.Reserve(World->Num());
-            for (const FVector& V : *World)
+            for (int32 I = 0; I < World->Num(); ++I)
             {
-                Out.Emplace(FVector4f(FVector3f(V + PreView), 1.0f), FVector2D::ZeroVector, FLinearColor::White, FColor::Black);
+                const float R = Reach ? (*Reach)[I] : 1.0f;
+                Out.Emplace(FVector4f(FVector3f((*World)[I] + PreView), 1.0f), FVector2D::ZeroVector, FLinearColor(R, R, R, 1.0f),
+                    FColor::Black);
             }
             return Out;
         }
@@ -405,6 +468,9 @@ private:
     TSharedPtr<const TArray<FVector>, ESPMode::ThreadSafe> Vertices;  // the latest frame's, three per triangle
     uint8 Alpha{};
     FTextureRenderTargetResource* MaskResource{};
+    TSharedPtr<const TArray<float>, ESPMode::ThreadSafe> Reach;      // one per vertex (soft shadows)
+    FTextureRenderTargetResource* ReachResource{};
+    bool bSoft{};
 
 };
 }
@@ -432,6 +498,16 @@ struct ASaBootstrapGameMode::FStencilShadowHost
     // copied into Mask for the ped shadow materials (ADR 0168).
     bool bStack{};
     TStrongObjectPtr<UTextureRenderTarget2D> Mask;
+    // "Soft shadows" (bug 322, ADR 0173; -SaStencilShadowsHard turns it off): the post process
+    // material that darkens from Mask and Reach, the world it was added to and its weight.
+    bool bSoft{};
+    bool bSoftTried{};
+    TStrongObjectPtr<UMaterialInstanceDynamic> Soft;
+    TWeakObjectPtr<UWorld> SoftAddedTo;
+    float SoftWeight = -1.0f;
+    TStrongObjectPtr<UTextureRenderTarget2D> Reach;
+    // -SaSoftShadowPenumbra=<base m>,<m per m of reach>,<largest radius in px at 1080 lines>
+    FVector3f Penumbra{0.02f, 0.03f, 16.0f};
     uint8 LastAlpha{};
     TArray<FStencilShadowJob> Jobs;
     double NextDump{};
@@ -448,6 +524,17 @@ void ASaBootstrapGameMode::StepStencilShadows()
         StencilShadowHost->bDisabled = FParse::Param(SaCommandLine(), TEXT("SaNoStencilShadows"));
         StencilShadowHost->bSerial = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowsSerial"));
         StencilShadowHost->bStack = FParse::Param(SaCommandLine(), TEXT("SaShadowsStack"));
+        StencilShadowHost->bSoft = !FParse::Param(SaCommandLine(), TEXT("SaStencilShadowsHard"));
+        FString Penumbra;
+        if (FParse::Value(SaCommandLine(), TEXT("SaSoftShadowPenumbra="), Penumbra))
+        {
+            TArray<FString> Parts;
+            Penumbra.ParseIntoArray(Parts, TEXT(","));
+            for (int32 I = 0; I < FMath::Min(Parts.Num(), 3); ++I)
+            {
+                StencilShadowHost->Penumbra[I] = FCString::Atof(*Parts[I]);
+            }
+        }
         UE_LOG(LogSaStencilShadows, Display, TEXT("Stencil shadows: a ped shadow inside a volume %s (ADR 0168)."),
             StencilShadowHost->bStack ? TEXT("darkens on top of it, as the executable draws them (-SaShadowsStack)")
                                       : TEXT("darkens only beyond it (Overlapping shadows: Single)"));
@@ -584,7 +671,7 @@ void ASaBootstrapGameMode::StepStencilShadows()
             continue;  // RenderForObject's count test: the volume stays as it was
         }
         sa::stencil::BuildVolume({&Col.shadowVertices, &Col.shadowTriangles}, B.matrix, Host.Light,
-            sa::stencil::kObjectExtrusion, Entry.volume);
+            sa::stencil::kObjectExtrusion, Entry.volume, Host.bSoft ? &Entry.reach : nullptr);
     }
 }
 
@@ -601,10 +688,31 @@ void ASaBootstrapGameMode::DrawStencilShadows()
         Host.Extension->bFullScreen = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowFullScreen"));
         Host.Extension->bSetupOnRenderThread = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowsSetupOnRenderThread"));
     }
+    // The soft shadow material's blendable weight in the level's post process volumes (ADR 0173).
+    const auto SetSoftShadowWeight = [](FStencilShadowHost& Host, UWorld* World, float Weight)
+    {
+        UMaterialInstanceDynamic* Soft = Host.Soft.Get();
+        if (!Soft || !World || Weight == Host.SoftWeight)
+        {
+            return;
+        }
+        Host.SoftWeight = Weight;
+        for (TActorIterator<APostProcessVolume> It(World); It; ++It)
+        {
+            for (FWeightedBlendable& Blendable : It->Settings.WeightedBlendables.Array)
+            {
+                if (Blendable.Object == Soft)
+                {
+                    Blendable.Weight = Weight;
+                }
+            }
+        }
+    };
     FStencilShadowFrame Frame;
     if (SaSunLight::ReplacesExeShadows())
     {
         // An empty frame: nothing is counted in the stencil and nothing darkened.
+        SetSoftShadowWeight(Host, GetWorld(), 0.0f);
         ENQUEUE_RENDER_COMMAND(SaStencilShadowFrame)(
             [Extension = Host.Extension, Frame = MoveTemp(Frame)](FRHICommandListImmediate&) mutable
             {
@@ -615,28 +723,63 @@ void ASaBootstrapGameMode::DrawStencilShadows()
     const sa::ColourSet& Colours = TimeCycle.Current();
     Frame.Alpha = sa::stencil::DarkeningAlpha(Colours.shadowStrength, Colours.lightShadowStrength);
     Host.LastAlpha = sa::stencil::Enabled(MenuSettings.fxQuality, 32) ? Frame.Alpha : 0;
-    if (!Host.bStack && GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+    if (Host.bSoft && !Host.bSoftTried)
     {
-        // The materials' copy of the stencil shadow screen, the size of the viewport (the view's
-        // rectangle is at most that: the render scale only lowers it).
+        Host.bSoftTried = true;
+        UMaterialInterface* Parent = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/SaMaterials/Shadows/M_GtaStencilShadow_Soft.M_GtaStencilShadow_Soft"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+        if (Parent)
+        {
+            Host.Soft.Reset(UMaterialInstanceDynamic::Create(Parent, GetTransientPackage()));
+        }
+        UE_LOG(LogSaStencilShadows, Display, TEXT("Stencil shadows: %s (ADR 0173)."),
+            Parent ? *FString::Printf(TEXT("soft edges, penumbra %.3f m + %.3f per metre from the caster, at most %.0f px at 1080 lines"),
+                         Host.Penumbra.X, Host.Penumbra.Y, Host.Penumbra.Z)
+                   : TEXT("hard edges: M_GtaStencilShadow_Soft is missing (tools/ue_stencil_shadow_materials.py)"));
+    }
+    const bool bSoft = Host.Soft.IsValid();
+    if (bSoft && Host.SoftAddedTo.Get() != GetWorld())
+    {
+        Host.SoftAddedTo = GetWorld();
+        Host.SoftWeight = -1.0f;
+        for (TActorIterator<APostProcessVolume> It(GetWorld()); It; ++It)
+        {
+            It->Settings.AddBlendable(Host.Soft.Get(), 0.0f);
+        }
+    }
+    // The viewport-sized copies of this frame's screens (the view's rectangle is at most that:
+    // the render scale only lowers it): the stencil shadow mask for the ped shadow materials
+    // ("Overlapping shadows: Single") and the soft shadows, the reach for the soft shadows.
+    const auto ViewportTarget = [](TStrongObjectPtr<UTextureRenderTarget2D>& Target, ETextureRenderTargetFormat Format,
+                                    const FLinearColor& Clear, const FIntPoint& Size)
+    {
+        if (!Target.IsValid())
+        {
+            UTextureRenderTarget2D* Made = NewObject<UTextureRenderTarget2D>(GetTransientPackage());
+            Made->RenderTargetFormat = Format;
+            Made->ClearColor = Clear;
+            Made->Filter = TF_Nearest;
+            Made->InitAutoFormat(Size.X, Size.Y);
+            Made->UpdateResourceImmediate(true);
+            Target.Reset(Made);
+        }
+        else if (Target->SizeX != Size.X || Target->SizeY != Size.Y)
+        {
+            Target->ResizeTarget(Size.X, Size.Y);
+        }
+        return Target->GameThread_GetRenderTargetResource();
+    };
+    if ((!Host.bStack || bSoft) && GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+    {
         const FIntPoint Size = GEngine->GameViewport->Viewport->GetSizeXY();
         if (Size.X > 0 && Size.Y > 0)
         {
-            if (!Host.Mask.IsValid())
+            Frame.Mask = ViewportTarget(Host.Mask, RTF_R8, FLinearColor::Black, Size);
+            if (bSoft)
             {
-                UTextureRenderTarget2D* Target = NewObject<UTextureRenderTarget2D>(GetTransientPackage());
-                Target->RenderTargetFormat = RTF_R8;
-                Target->ClearColor = FLinearColor::Black;
-                Target->Filter = TF_Nearest;
-                Target->InitAutoFormat(Size.X, Size.Y);
-                Target->UpdateResourceImmediate(true);
-                Host.Mask.Reset(Target);
+                Frame.ReachTarget = ViewportTarget(Host.Reach, RTF_R16f, FLinearColor(kNoReach, kNoReach, kNoReach, kNoReach), Size);
+                Frame.bSoft = true;
             }
-            else if (Host.Mask->SizeX != Size.X || Host.Mask->SizeY != Size.Y)
-            {
-                Host.Mask->ResizeTarget(Size.X, Size.Y);
-            }
-            Frame.Mask = Host.Mask->GameThread_GetRenderTargetResource();
         }
     }
     const auto ToUnreal = [Origin = GtaOrigin](const sa::Vector3& P)
@@ -691,13 +834,14 @@ void ASaBootstrapGameMode::DrawStencilShadows()
         }
         const sa::Vector3 Light = Host.Light;
         const EParallelForFlags Flags = Host.bSerial ? EParallelForFlags::ForceSingleThread : EParallelForFlags::Unbalanced;
-        ParallelFor(TEXT("SaStencilShadowVolumes"), Jobs.Num(), 1, [&Jobs, Light](int32 J)
+        const bool bReach = Host.bSoft;
+        ParallelFor(TEXT("SaStencilShadowVolumes"), Jobs.Num(), 1, [&Jobs, Light, bReach](int32 J)
             {
                 FJob& Job = Jobs[J];
                 if (Job.Model)
                 {
                     sa::stencil::BuildVolume({&Job.Model->ShadowVertices, &Job.Model->ShadowTriangles}, Job.Drawn, Light,
-                        Job.Extrusion, Job.Entry->volume);
+                        Job.Extrusion, Job.Entry->volume, bReach ? &Job.Entry->reach : nullptr);
                 }
             }, Flags);
         int32 Total = 0;
@@ -708,13 +852,29 @@ void ASaBootstrapGameMode::DrawStencilShadows()
         }
         Frame.Vertices.SetNumUninitialized(Total);
         FVector* Out = Frame.Vertices.GetData();
-        ParallelFor(TEXT("SaStencilShadowVertices"), Jobs.Num(), 1, [&Jobs, Out, &ToUnreal](int32 J)
+        if (bReach)
+        {
+            Frame.Reach.SetNumUninitialized(Total);
+        }
+        float* ReachOut = bReach ? Frame.Reach.GetData() : nullptr;
+        ParallelFor(TEXT("SaStencilShadowVertices"), Jobs.Num(), 1, [&Jobs, Out, ReachOut, &ToUnreal](int32 J)
             {
                 const FJob& Job = Jobs[J];
                 FVector* To = Out + Job.First;
                 for (const sa::Vector3& V : Job.Entry->volume)
                 {
                     *To++ = ToUnreal(V);
+                }
+                if (ReachOut)
+                {
+                    // An object's volume rebuilt before soft shadows were on has no reach: the
+                    // extrusion's far end for all of it (the widest penumbra) until it is rebuilt.
+                    const std::vector<float>& Reach = Job.Entry->reach;
+                    const bool bHas = Reach.size() == Job.Entry->volume.size();
+                    for (std::size_t I = 0; I < Job.Entry->volume.size(); ++I)
+                    {
+                        ReachOut[Job.First + static_cast<int32>(I)] = bHas ? Reach[I] : sa::stencil::kObjectExtrusion;
+                    }
                 }
             }, Flags);
     }
@@ -776,12 +936,39 @@ void ASaBootstrapGameMode::DrawStencilShadows()
     if (SaProfileSystems::Hidden(ESaSystem::Shadows))
     {
         Frame.Vertices.Reset(); // -SaProfileSystems' window without stencil shadows
+        Frame.Reach.Reset();
+    }
+    if (UMaterialInstanceDynamic* Soft = Host.Soft.Get())
+    {
+        // The material's full-screen pass only while volumes darken this frame; at weight 0 the
+        // renderer skips it (the shade pass then darkens nothing: there is nothing to darken).
+        const bool bDarkens = Frame.bSoft && Frame.Alpha > 0 && Frame.Vertices.Num() >= 3;
+        SetSoftShadowWeight(Host, GetWorld(), bDarkens ? 1.0f : 0.0f);
+        if (!bDarkens)
+        {
+            Frame.bSoft = false;  // the shade pass darkens (nothing), the material is off
+        }
+        Soft->SetTextureParameterValue(TEXT("ShadowMask"), Host.Mask.Get());
+        Soft->SetTextureParameterValue(TEXT("ShadowReach"), Host.Reach.Get());
+        Soft->SetScalarParameterValue(TEXT("ShadeAlpha"), static_cast<float>(Frame.Alpha) / 255.0f);
+        Soft->SetScalarParameterValue(TEXT("PenumbraBase"), Host.Penumbra.X);
+        Soft->SetScalarParameterValue(TEXT("PenumbraPerMetre"), Host.Penumbra.Y);
+        Soft->SetScalarParameterValue(TEXT("PenumbraMaxPixels"), Host.Penumbra.Z);
     }
     ENQUEUE_RENDER_COMMAND(SaStencilShadowFrame)(
         [Extension = Host.Extension, Frame = MoveTemp(Frame)](FRHICommandListImmediate&) mutable
         {
             Extension->SetFrame_RenderThread(MoveTemp(Frame));
         });
+}
+
+uint8 ASaBootstrapGameMode::StencilShadowAlpha() const
+{
+    if (!StencilShadowHost || StencilShadowHost->bDisabled || SaSunLight::ReplacesExeShadows())
+    {
+        return 0;
+    }
+    return StencilShadowHost->LastAlpha;
 }
 
 UTexture* ASaBootstrapGameMode::StencilShadowStackMask(float& OutShade) const

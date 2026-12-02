@@ -111,6 +111,32 @@ void AddBuiltinSettings(Registry& registry) {
         Add(registry, std::move(s));
     }
     {
+        // Bug 322, ADR 0173: CStencilShadows::RenderStencilShadows (0x7113B0) darkens wherever the
+        // stencil counts a volume, with a hard edge. Soft blurs that screen by a penumbra that
+        // widens with the distance from the shadow's caster (a post process material).
+        Setting s = Make("softshadows", "Soft shadows", Category::Quality,
+                         {{"On", "", ""}, {"Off", "", "-SaStencilShadowsHard"}},
+                         "Softens the edges of the shadows of cars, bikes, poles and objects, wider the farther the "
+                         "shadow falls from what casts it. Off keeps the game's hard edges.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0173-soft-stencil-shadows.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        // Bug 322, ADR 0173: at the same timecycle strength the executable darkens a ped's
+        // real-time shadow up to intensity * 128 / 255 (DrawBlurryRaster2's gradient) and the stencil
+        // shadows by (strength * 50) >> 8: the player's shadow about 2.6 times darker.
+        Setting s = Make("shadowtone", "Shadow darkness", Category::Quality,
+                         {{"Even", "", ""}, {"Original", "", "-SaPedShadowExeDarkness"}},
+                         "Even darkens CJ's own shadow no more than the shadows of cars and objects next to it. "
+                         "Original keeps the game's darker shadow of the player.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0173-soft-stencil-shadows.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
         Setting s = Make("skysmooth", "Smooth sky gradients", Category::Quality,
                          {{"On", "", ""}, {"Original", "", "-SaNoOutputDither -SaSkyLinear"}},
                          "Removes banding from the sky and the colour filter: a half-float post chain, a final dither "

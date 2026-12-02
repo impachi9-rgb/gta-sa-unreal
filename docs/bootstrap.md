@@ -1333,6 +1333,13 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   shadow materials read); `-SaShadowsStack` darkens twice, as the executable does. Ped shadows never
   fall on cars (as `CastShadowSectorList` casts them on buildings only): the cars a ped shadow's box
   reaches are marked in the custom stencil while it does.
+- Soft shadows (bug 322, ADR 0173; graphics option `softshadows`): by default the stencil shadows'
+  edges are softened by `M_GtaStencilShadow_Soft` (`tools/ue_stencil_shadow_materials.py`), a
+  penumbra that widens with the distance from the caster; `-SaStencilShadowsHard` keeps the
+  executable's hard edges, `-SaSoftShadowPenumbra=<base m>,<m per m>,<max px at 1080>` tunes it.
+  Without the material the log says so once and the edges stay hard. Shadow darkness (`shadowtone`):
+  by default a ped's real-time shadow darkens no more than the stencil shadows;
+  `-SaPedShadowExeDarkness` keeps the executable's darker one.
 - The Modern sun (off by default; docs/notes/sun-light.ru.md, ADR 0155): `-SaSunLight` (or
   `-SaGfx=light:sun`) adds one movable directional light with cascaded shadow maps, driven by the
   timecycle, and draws the world, peds and cars with the lit copies of their materials that
