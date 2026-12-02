@@ -2219,6 +2219,7 @@ include(cmake/CoreGeometry.cmake)
 include(cmake/PoolSlots.cmake)
 include(cmake/BuildingLifecycle.cmake)
 include(cmake/InputDeviceState.cmake)
+include(cmake/FurnitureSubgroups.cmake)
 
 # Clothes shops, barbers, tattoo parlours, wardrobes. cmake/ClothesShops.cmake.
 include(cmake/ClothesShops.cmake)
