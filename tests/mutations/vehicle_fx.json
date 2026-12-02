@@ -148,8 +148,18 @@
   },
   {
    "name": "bike no-smoke flag on the rear wheel",
-   "old": "std::uint32_t flags = (wheel == 0 && !rearSkidding) ? 4u : 0u;",
-   "new": "std::uint32_t flags = (wheel == 1 && !rearSkidding) ? 4u : 0u;"
+   "old": "if (bmx ? (wheel == 0 || rearFixed) : (wheel == 0 && !rearSkidding)) {",
+   "new": "if (bmx ? (wheel == 0 || rearFixed) : (wheel == 1 && !rearSkidding)) {"
+  },
+  {
+   "name": "bmx front wheel without the no-smoke flag",
+   "old": "if (bmx ? (wheel == 0 || rearFixed) :",
+   "new": "if (bmx ? (rearFixed) :"
+  },
+  {
+   "name": "bmx rear fixed read as skidding",
+   "old": "const bool rearFixed = bike.wheelStates[1] == 3;",
+   "new": "const bool rearFixed = bike.wheelStates[1] == 2;"
   }
  ]
 }
