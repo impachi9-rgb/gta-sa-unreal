@@ -63,7 +63,7 @@
       "name": "far-skyline-278",
       "kind": "visual",
       "seconds": 30,
-      "args": "-SaNoScripts -SaNoPopulation -SaClock=12:00 -SaWeather=0 -SaCamera=2440,-1650,30 -SaLookAt=1560,-1180,140 -SaBootstrapCapture -SaCaptureName=far-skyline-278",
+      "args": "-SaNoScripts -SaNoPopulation -SaClock=12:00 -SaWeather=0 -SaCamera=2150,-1750,70 -SaLookAt=1550,-1290,110 -SaBootstrapCapture -SaCaptureName=far-skyline-278",
       "expect": [
         "Far proxies [(]deviation.*sections, ([4-9][0-9]{6}|[0-9]{8,}) triangles;",
         "Far proxies: on, [1-9][0-9]* drawn"
