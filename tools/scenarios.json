@@ -351,6 +351,26 @@
       ]
     },
     {
+      "name": "bike-jump-off",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=pcj600 -SaDrive -SaVehicleAt=1450,-2493,270,14 -SaVehiclePushAt=10,0.5 -SaKeyPress=10.3:F:8000",
+      "expect": [
+        "Car exit: jump out at [1-9][0-9][.][0-9]+ m/s",
+        "Car exit: out of the car at",
+        "Car exit: rolled off the bike to"
+      ],
+      "forbid": [
+        "getting up [(]GETUP"
+      ],
+      "covers": [
+        "Source/*LeaveCar*",
+        "Source/*CarEnterExit*",
+        "Source/*Bike*"
+      ]
+    },
+    {
       "name": "traffic",
       "kind": "logic",
       "nogpu": true,
@@ -2104,6 +2124,25 @@
         "Bike: the abandoned bike fell over"
       ],
       "covers": [
+        "Source/*Bike*"
+      ]
+    },
+    {
+      "name": "bike-off-at-wall",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed=cj \"-SaPedAt=969.5,-1107.5,180\" -SaVehicle=bmx \"-SaVehicleAt=971.0,-1107.5,180,22.9\" -SaDrive -SaKeyPress=8:F",
+      "expect": [
+        "Car exit [(]bike[)]: out of collision by door 10",
+        "Bike exit check: 1 s after getting off CJ is at"
+      ],
+      "forbid": [
+        ", (1[.][5-9]|[2-9][.]|[1-9][0-9]+[.])[0-9]* m above the bike's centre at the exit"
+      ],
+      "covers": [
+        "Source/*PedOutOfCollision*",
+        "Source/*LeaveCar*",
         "Source/*Bike*"
       ]
     },

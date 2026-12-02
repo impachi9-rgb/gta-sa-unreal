@@ -1394,6 +1394,15 @@ private:
     // CPhysical state); after it: what the peds' collision changed back into the cars.
     void SyncPedVehicles();
     void ApplyPedVehicles();
+public:
+    // CTaskSimpleCarSetPedOut::PositionPedOutOfCollision (0x6479B0) for the player leaving the
+    // player's vehicle by Door (bug 317, PedOutOfCollision.h): the ped is moved out of a wall.
+    // With KnockedOff, CPed::PositionPedOutOfCollision (0x5E0820) of that ped state alone
+    // (CEventKnockOffBike::SetPedSafePosition); returns whether it placed the ped.
+    bool PositionPlayerOutOfVehicleCollision(int32 Door, const TCHAR* Source,
+        sa::PedPhysicsState* KnockedOff = nullptr, bool bFindClosestNode = false);
+private:
+    bool bOutOfCollisionBoatWarned{};
     // A vehicle knocks the ped down (docs/notes/car-hits-ped.ru.md): the collision event scan of
     // CPedIntelligence::ProcessFirst, the vehicles' own collision passes against the ped
     // (CPed::KillPedWithCar from their tail, the ped's passes again once a vehicle moved it), and
@@ -2046,7 +2055,7 @@ private:
     // player's own stick and buttons.
     sa::PadInput CarEnterPad;
     bool bCarQuitFireWarned{};             // CVehicle::m_pFire is not read by the quit check
-    bool bLeaveBySpeedWarned{};            // the exit by speed is ported for automobiles only
+    bool bLeaveBySpeedWarned{};            // the exit by speed is ported for automobiles and bikes only
     bool bLineUpAnimWarned{};              // a car anim the line-up is not ported for (logged once)
     bool bDoorRouteWarned{};               // CTaskComplexFollowPointRoute's own go-to tasks (logged once)
     bool bCrawlAnimWarned{};               // the crawl anim id differs from the exe's

@@ -1675,6 +1675,24 @@ if(SA_KNOCK_OFF_BIKE_EXE)
         "${knock_off_bike_fixture}")
 endif()
 
+# A ped leaving a vehicle put out of the walls (PedOutOfCollision, bug 317):
+# CTaskSimpleCarSetPedOut::PositionPedOutOfCollision and CPed::PositionPedOutOfCollision, with the
+# executable comparison of tools/prepare_ped_out_of_collision_oracle.py.
+target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/PedOutOfCollision.cpp)
+add_executable(ped_out_of_collision_comparison tests/ped_out_of_collision_comparison.cpp)
+target_link_libraries(ped_out_of_collision_comparison PRIVATE SaGameCore)
+add_test(NAME ped_out_of_collision_behavior COMMAND ped_out_of_collision_comparison)
+set(SA_PED_OUT_OF_COLLISION_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for the ped out of collision")
+if(SA_PED_OUT_OF_COLLISION_EXE)
+    set(ped_out_of_collision_fixture "${CMAKE_CURRENT_BINARY_DIR}/ped_out_of_collision_oracle/fixture.txt")
+    sa_add_oracle(ped_out_of_collision SCRIPT tools/prepare_ped_out_of_collision_oracle.py
+        OUTPUT "${ped_out_of_collision_fixture}"
+        ARGS "${SA_PED_OUT_OF_COLLISION_EXE}" "${ped_out_of_collision_fixture}"
+        DEPENDS "${SA_PED_OUT_OF_COLLISION_EXE}" FOR ped_out_of_collision_comparison)
+    add_test(NAME ped_out_of_collision_executable_comparison COMMAND ped_out_of_collision_comparison
+        "${ped_out_of_collision_fixture}")
+endif()
+
 # The loading screens (LoadingScreen): CLoadingScreen's splashes, fades and bar, with the
 # executable comparison of tools/prepare_loading_screen_oracle.py.
 target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/LoadingScreen.cpp)

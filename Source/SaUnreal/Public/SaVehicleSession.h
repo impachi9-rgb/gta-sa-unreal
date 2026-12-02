@@ -74,6 +74,10 @@ struct FSaVehicleSession
     // The rider left this bike (STATUS_ABANDONED, bug 128): the time, and whether its fall was logged.
     double BikeLeftSeconds{-1.0};
     bool BikeFallLogged{};
+    // Bug 317: one second after getting off a bike, how far CJ stands above the bike's centre at
+    // the exit (scenario bike-off-at-wall); -1 when nothing is to be logged.
+    double BikeExitCheckSeconds{-1.0};
+    float BikeExitBikeZ{};
     uint32 RouteStart{};              // game ms when the route began
     int32 RouteWait{};                // frames to settle before the route starts
     // The route's car waits where it was put until the streamed collision under it exists (an
