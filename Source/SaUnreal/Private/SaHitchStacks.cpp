@@ -18,6 +18,10 @@
 #include "RenderingThread.h"
 #include "Serialization/JsonWriter.h"
 
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
+
 DEFINE_LOG_CATEGORY_STATIC(LogSaHitchStacks, Log, All);
 
 namespace SaHitchStacks
@@ -27,6 +31,75 @@ std::atomic<bool> GTrackScope{false};
 }
 
 namespace {
+
+#if PLATFORM_WINDOWS
+// dbghelp as the engine initialises it names nothing in the OS modules (no symbol server): their
+// frames came out as "ntdll.dll+0x0", and a thread suspended in a wait looked busy to
+// hitch_report.py. The module's base and the nearest export at or below the address name them:
+// the Nt*/Zw* system call stubs and the KERNELBASE waits are all exported.
+void NameFromModuleExports(const uint64 Pc, FString& Function, FString& Module, uint64& Offset)
+{
+    HMODULE Handle = nullptr;
+    if (!::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(Pc), &Handle) || !Handle)
+    {
+        return;
+    }
+    const uint8* Base = reinterpret_cast<const uint8*>(Handle);
+    Offset = Pc - reinterpret_cast<uint64>(Base);
+    if (Module.IsEmpty())
+    {
+        WCHAR Path[MAX_PATH];
+        if (::GetModuleFileNameW(Handle, Path, MAX_PATH))
+        {
+            Module = FPaths::GetCleanFilename(FString(Path));
+        }
+    }
+    if (!Function.IsEmpty())
+    {
+        return;
+    }
+    const auto* Dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(Base);
+    if (Dos->e_magic != IMAGE_DOS_SIGNATURE)
+    {
+        return;
+    }
+    const auto* Nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(Base + Dos->e_lfanew);
+    if (Nt->Signature != IMAGE_NT_SIGNATURE || Nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
+    {
+        return;
+    }
+    const IMAGE_DATA_DIRECTORY& Dir = Nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+    if (!Dir.VirtualAddress || !Dir.Size)
+    {
+        return;
+    }
+    const auto* Exports = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(Base + Dir.VirtualAddress);
+    const auto* Names = reinterpret_cast<const uint32*>(Base + Exports->AddressOfNames);
+    const auto* Ordinals = reinterpret_cast<const uint16*>(Base + Exports->AddressOfNameOrdinals);
+    const auto* Functions = reinterpret_cast<const uint32*>(Base + Exports->AddressOfFunctions);
+    uint32 Best = 0;
+    const char* BestName = nullptr;
+    for (uint32 Index = 0; Index < Exports->NumberOfNames; ++Index)
+    {
+        const uint32 Rva = Functions[Ordinals[Index]];
+        // A forwarder's "address" points into the export directory: not code.
+        if (Rva >= Dir.VirtualAddress && Rva < Dir.VirtualAddress + Dir.Size)
+        {
+            continue;
+        }
+        if (Rva <= Offset && Rva >= Best)
+        {
+            Best = Rva;
+            BestName = reinterpret_cast<const char*>(Base + Names[Index]);
+        }
+    }
+    if (BestName)
+    {
+        Function = ANSI_TO_TCHAR(BestName);
+    }
+}
+#endif
 
 constexpr int32 kMaxDepth = 64;
 constexpr int32 kMaxThreads = 4;
@@ -353,12 +426,20 @@ FString Finish(const FString& Name, const TCHAR* (*ScopeName)(uint8))
     {
         FProgramCounterSymbolInfo Symbol;
         FPlatformStackWalk::ProgramCounterToSymbolInfo(Pc, Symbol);
-        const FString Function = ANSI_TO_TCHAR(Symbol.FunctionName);
+        FString Function = ANSI_TO_TCHAR(Symbol.FunctionName);
+        FString Module = FPaths::GetCleanFilename(ANSI_TO_TCHAR(Symbol.ModuleName));
+        uint64 Offset = Symbol.OffsetInModule;
+#if PLATFORM_WINDOWS
+        if (Function.IsEmpty() || Offset == 0)
+        {
+            NameFromModuleExports(Pc, Function, Module, Offset);
+        }
+#endif
         Named += !Function.IsEmpty();
         Writer->WriteObjectStart();
         Writer->WriteValue(TEXT("fn"), Function);
-        Writer->WriteValue(TEXT("module"), FPaths::GetCleanFilename(ANSI_TO_TCHAR(Symbol.ModuleName)));
-        Writer->WriteValue(TEXT("offset"), FString::Printf(TEXT("0x%llx"), Symbol.OffsetInModule));
+        Writer->WriteValue(TEXT("module"), Module);
+        Writer->WriteValue(TEXT("offset"), FString::Printf(TEXT("0x%llx"), Offset));
         if (Symbol.Filename[0])
         {
             Writer->WriteValue(TEXT("file"), FPaths::GetCleanFilename(ANSI_TO_TCHAR(Symbol.Filename)));

@@ -37,12 +37,12 @@ NOISE_MODULES = {'ntdll.dll', 'kernel32.dll', 'kernelbase.dll', 'ucrtbase.dll', 
 # A thread whose stack (from the leaf) reaches one of these before any real work is waiting.
 WAIT = re.compile(
     r'WaitForSingleObject|WaitForMultipleObjects|SleepConditionVariable|WaitOnAddress|NtWaitFor|NtDelayExecution|ZwWaitFor'
-    r'|NtAlertThreadByThreadId|NtWaitForAlertByThreadId|SleepEx|^Sleep$|NtRemoveIoCompletion|GetQueuedCompletionStatus'
+    r'|NtAlertThreadByThreadId|NtSignalAndWait|NtYieldExecution|SwitchToThread|NtWaitForAlertByThreadId|SleepEx|^Sleep$|NtRemoveIoCompletion|GetQueuedCompletionStatus'
     r'|FEvent.*::Wait|FWindowsEvent::Wait|FEventWin::Wait|FPlatformProcess::Sleep|FWindowsPlatformProcess::Sleep'
     r'|ParkingLot::|FSemaphore.*Wait|FWaitEvent|::WaitUntilTasksComplete|TaskGraph.*Wait|FTaskGraphCompatibility|WaitForTask'
     r'|ProcessThreadUntilRequestReturn|ProcessThreadUntilIdle|FRenderCommandFence::Wait|FFrameEndSync::Sync'
     r'|WaitForOutstandingTasksOnly|FRHICommandListExecutor::Wait|WaitForRHIThreadTasks|BlockUntilGPUIdle|FlushRenderingCommands'
-    r'|FTaskEvent::Wait|UE::Tasks::Wait|UE::Tasks::Private::.*Wait|FDynamicRHI::RHIBlock|RHIThreadFence')
+    r'|FTaskEvent::Wait|UE::Tasks::Wait|ManualResetEvent::Wait|AutoResetEvent::Wait|FTaskBase::Wait|UE::Tasks::Private::.*Wait|FDynamicRHI::RHIBlock|RHIThreadFence')
 # A wait that is the GPU's (or the swap chain's), not another CPU thread's.
 GPU_WAIT = re.compile(r'Present|WaitForFence|ID3D12Fence|D3D12Fence|FD3D12SyncPoint|BlockUntilGPUIdle|D3D12Queue|DXGI'
                       r'|FD3D12DynamicRHI::ProcessInterruptQueue|WaitForGPU|nvwgf|amdxc|igd', re.I)
@@ -91,9 +91,19 @@ def frame_name(frame):
     return short(frame['fn']) if frame['fn'] else '%s+%s' % (frame.get('module', '?'), frame.get('offset', '?'))
 
 
+def is_unnamed_syscall(leaf, caller):
+    """Runs before ADR 0167 named no OS frame ("ntdll.dll+0x0"): a leaf in ntdll called from KERNELBASE is a
+    system call stub reached through a KERNELBASE wait (WaitForSingleObjectEx and the like); the heap, the other
+    busy ntdll path, is called from the C runtime or the allocator instead."""
+    return (not leaf['fn'] and not caller['fn'] and leaf.get('module', '').lower() == 'ntdll.dll'
+            and caller.get('module', '').lower() == 'kernelbase.dll')
+
+
 def is_waiting(stack, frames):
     """The stack, leaf first, starts in a wait: the OS and the allocator first, then a wait primitive before the
     first frame of real work."""
+    if len(stack) >= 2 and is_unnamed_syscall(frames[stack[0]], frames[stack[1]]):
+        return True
     for index in stack[:12]:
         fn = frames[index]['fn']
         if fn and WAIT.search(fn):
@@ -129,6 +139,53 @@ def signature(thread, stack, frames, gpu_wait=False):
     return '[%s] %s' % (thread, text)
 
 
+# What a waiting thread waits for: the next thread of the frame, or nothing (an idle task loop).
+WAITS_ON_RENDER = re.compile(r'FRenderCommandFence::Wait|FFrameEndSync::Sync|FlushRenderingCommands')
+WAITS_ON_RHI = re.compile(r'FRHICommandListImmediate::Wait|FRHICommandListExecutor::Wait|WaitForRHIThreadTasks|RHIThreadFence|WaitForDispatch'
+                          r'|FRHICommandListImmediate::ImmediateFlush|FRHICommandListExecutor::Submit|BlockUntilGPUIdle')
+TASK_PUMP = re.compile(r'ProcessTasks|FTaskThreadBase::|ParkingLot::|UE::Tasks::|WaitOnNamed|WaitUntilTask|FTaskGraphCompatibility|::Wait|WaitForTask|TryExecuteTask'
+                       r'|TGraphTask<|FEventWin|FWindowsEvent')
+THREAD_MAIN = re.compile(r'RenderingThreadMain|FRenderingThread::Run|FRHIThread::Run|FD3D12Thread::Run|FRunnableThreadWin'
+                         r'|GuardedMain|FEngineLoop::Tick$')
+
+
+def waited_in(stack, frames):
+    """The first frame of a waiting stack that is neither the OS, a wait primitive nor the task graph's pump:
+    the work that waits. None when the thread is idle in its own loop."""
+    for index in stack:
+        frame = frames[index]
+        if is_noise(frame) or WAIT.search(frame['fn']) or TASK_PUMP.search(frame['fn']):
+            continue
+        return None if THREAD_MAIN.search(short(frame['fn'])) else frame
+    return None
+
+
+def waiting_chain(threads, stacks, frames, order):
+    """Every sampled thread waits. Follows game -> render -> rhi while each waits on the next; the last thread
+    that waits on something else (worker tasks, the loader) names the moment: '[render] waiting on tasks:
+    FVisibilityTaskData::ProcessRenderThreadTasks'. Worker threads are not sampled, so their work is not named."""
+    last = None
+    for thread in order:
+        if thread not in threads:
+            continue
+        stack = stacks[threads[thread][0]]
+        names = [frames[i]['fn'] for i in stack if frames[i]['fn']]
+        if thread == 'game' and any(WAITS_ON_RENDER.search(n) for n in names):
+            last = last or ('game', 'render thread')
+            continue
+        if thread == 'render' and any(WAITS_ON_RHI.search(n) for n in names):
+            last = ('render', 'RHI thread')
+            continue
+        work = waited_in(stack, frames)
+        if work is not None:
+            return '[%s] waiting on tasks: %s' % (thread, frame_name(work))
+        if thread == 'game':
+            return '[game] waiting: unknown'
+    if last:
+        return '[%s] waiting on the %s (idle at the sample)' % last
+    return 'unknown'
+
+
 def moment_causes(hitch, data):
     """The samples of one hitch grouped by moment; for each moment the thread that held it and its signature."""
     frames, stacks = data['frames'], data['stacks']
@@ -156,11 +213,8 @@ def moment_causes(hitch, data):
                     if any(frames[i]['fn'] and GPU_WAIT.search(frames[i]['fn']) for i in stack[:24]):
                         held = signature(thread, stack, frames, gpu_wait=True)
                         break
-            if held is None and 'game' in threads:
-                stack = stacks[threads['game'][0]]
-                waited = next((frames[i] for i in stack if frames[i]['fn'] and not is_noise(frames[i])
-                               and not WAIT.search(frames[i]['fn'])), None)
-                held = '[game] waiting: %s' % (frame_name(waited) if waited else 'unknown')
+            if held is None:
+                held = waiting_chain(threads, stacks, frames, order)
             held = held or 'unknown'
         scope = threads.get('game', (None, '', 0))[1]
         causes.append((at_ms, held, scope))
