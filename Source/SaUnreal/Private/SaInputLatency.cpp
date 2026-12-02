@@ -217,6 +217,7 @@ public:
             return;
         }
         FScopeLock Lock(&Mutex);
+        ++ReadsNonzero;
         if (PendingArrival == 0)
         {
             return; // counts left in PlayerInput from before (an axis without samples keeps none)
@@ -262,6 +263,8 @@ public:
             *Summary(MovesPerFrame),
             LoadHz > 0.f ? *FString::Printf(TEXT(" raw load %.0f Hz: %s ms a frame, %s us a move;"), LoadHz, *Summary(LoadMs), *Summary(LoadUsPerMove)) : TEXT(""),
             *Vendor);
+        UE_LOG(LogSaInputLatency, Display, TEXT("Input latency: %d moves injected (%d without a player controller), %d frames read nonzero counts."),
+            Injected, InjectNoController, ReadsNonzero);
         InputMs.Reset();
         SampleMs.Reset();
         FramesMs.Reset();
@@ -284,6 +287,7 @@ private:
         APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
         if (!Controller || !Controller->PlayerInput)
         {
+            ++InjectNoController;
             return;
         }
         {
@@ -299,6 +303,7 @@ private:
         const FInputKeyEventArgs Args(nullptr, IPlatformInputDeviceMapper::Get().GetDefaultInputDevice(), EKeys::MouseX,
             static_cast<float>(InjectSign), FApp::GetDeltaTime(), 1, Now);
         Controller->InputKey(Args);
+        ++Injected;
     }
 
     void Finish(uint64 FrameNumber, uint64 Now)
@@ -350,6 +355,7 @@ private:
     bool bInLoad = false;
     float LastLatencyMs = 0.f;
     int32 InjectEvery = 0;
+    int32 Injected = 0, InjectNoController = 0, ReadsNonzero = 0;
     int32 InjectSign = 1;
     int32 ReportEvery = 2000;
     float LoadHz = 0.f;
