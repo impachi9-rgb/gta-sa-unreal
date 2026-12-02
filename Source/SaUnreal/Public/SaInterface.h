@@ -275,6 +275,8 @@ private:
     TArray<FString> GameMenuScript;        // -SaFrontend= / -SaMenuKeys= with the game menu
     double HeldKeySince{-1.0};
     FIntPoint LastMenuMouse{-1, -1};
+    TOptional<FVector2D> SyntheticRelease;   // a scripted click's release next frame
+    FString SyntheticRow;
     double HeldKeyRepeat{};
     TArray<FIntPoint> Resolutions;
 public:

@@ -1098,9 +1098,9 @@ chunks, M frames queued`, `Loading screen: splash N, bar P%` and `Loading screen
 - `-SaSkipFrontend` starts the game directly, as before. So do `-SaBootstrapSmokeSeconds=`,
   `-SaLoadFile=`, `-SaNoScripts`, `-SaMenu=` and a run without `-SaContentRoot=`; every
   scenario of `tools/scenarios.json` therefore starts without the menu.
-- `-SaFrontend=<what>` keeps the main menu in any of those runs and presses its keys, one per
-  menu frame with a drawn frame in between: `newgame` (Start Game, New Game), `load:<1..8>`
-  (Start Game, Load Game, the slot), `quit` (Quit Game, Yes) or `menu` (leave it open).
+- `-SaFrontend=<what>` keeps the main menu in any of those runs and drives it, one step per
+  menu frame with a drawn frame in between: `newgame` (New Game), `load:<1..8>` (Load Game, the
+  slot, Yes), `quit` (Quit Game, Yes) or `menu` (leave it open).
 - `-SaSaveDir=<directory>` lists, loads, deletes and writes the slots there instead of the
   user files.
 
@@ -1163,6 +1163,31 @@ text, no zone/vehicle names on screen), stats and briefs (their pages show only 
 audio (no radio preview on the audio page, radio settings have no effect),
 control redefinition, the blips menu on the map page (Space) and mission packs.
 
+## The game menu (`-SaClassicMenu` for the original's)
+
+The port's own menu replaces the original front end (docs/notes/game-menu.ru.md, ADR 0164): tabs
+Game (Resume, New Game, Load, Delete, Quit; the save menu a script opens), Map, Stats, Brief,
+Controls (mouse, joypad, key and mouse-button redefinition), Audio, Display (with resolution and
+window mode), Graphics (the screen below) and Language; before a game only Game and the option tabs.
+It is drawn with the game's fonts and frontend art and used with the mouse (hover, click, the
+"<" ">" arrows, slider drag, wheel, right button back; on the map the right button sets the
+waypoint), the keyboard (arrows, Enter, Esc, Q/E or Tab for tabs, PgUp/PgDn for graphics
+categories, Space apply, Backspace revert or clear a key, Delete clear) or a pad (D-pad/stick, A,
+B, LB/RB, LT/RT, X, Y, Start). Options whose back end is not ported are shown disabled with the
+reason and logged once (`Menu: the option <id> is shown disabled`). Settings and the key table are
+saved to `SaUnrealSettings.ini` beside `sa_unreal.set` (imported from it once).
+
+- `-SaMenu=<screen>` takes the original's screen numbers and opens the matching tab (0 stats,
+  2 brief, 5 map, 3 audio, 4/27 display, 36 controls, 38 key redefinition, 28 language, 41 game,
+  6/9/10/35 the game tab with that question or list, 16 the save menu).
+- `-SaMenuKeys=` steps, one per menu frame: `up`, `down`, `left`, `right`, `enter`, `back`, `next`,
+  `prev`, `pageup`, `pagedown`, `apply`, `revert`, `clear`; `click:<row id>` and `tab:<tab>`
+  directly; `mouse:<row id>`, `mousetab:<tab>` and `rclick` through the pointer and hit testing
+  (logged as `Menu: mouse click on <id> released; ...`). Row ids are in `GameMenu.cpp`.
+- `-SaClassicMenu` runs the original front end as before (`sa::ui::FrontendMenu`), with its
+  `GRAPHICS: ORIGINAL / MODERN` entry; there is no graphics screen then.
+- Scenarios: `game-menu-*` (frames of each page; `game-menu-mouse` and `game-menu-keys` logic).
+
 ## Graphics settings: Original / Modern, the graphics screen (F10)
 
 Not in the original game (docs/notes/graphics-settings.ru.md, ADR 0154). Every graphics option
@@ -1179,17 +1204,16 @@ rate).
   render scale, and the executable's behaviour for every visual deviation. SilentPatch fixes and
   widescreen are not graphics options and stay as they are. **Modern** uses the player's modern
   profile; switching never loses it.
-- The Options page of the pause menu has a port-only entry under Language, `GRAPHICS: ORIGINAL`
-  / `GRAPHICS: MODERN`: Left/Right switch (applied and saved at once), Enter on Modern opens the
-  graphics screen, Enter on Original switches to Modern. `-SaNoGraphicsEntry` leaves the page as
-  the executable's table has it.
-- **F10** (or that entry) opens the graphics screen: category tabs (Display, Quality, Upscaling &
-  frame generation, Effects, View distance, Performance), the mode and a preset (Low, Medium,
-  High, Ultra, Custom; High is the default) on every tab, a description of the selected option,
-  Apply / Revert / Defaults / Close. Keys: arrows or D-pad / left stick move and change, Enter / A
-  choose, Esc / B / F10 back (asks when changes are not applied), Q / E, Tab, PageUp / PageDown or
-  LB / RB switch tabs, Space / X apply, Backspace / Y revert. The game is paused while it is open.
-  No mouse. Options marked "restart" (the visual deviations) take effect at the next start.
+- The graphics screen is the game menu's **Graphics** tab; **F10** opens the menu there. Its
+  categories (Display, Quality, Upscaling & frame generation, Effects, View distance, Performance)
+  are a second row of tabs (a click, or PgUp / PgDn / LT / RT), the mode and a preset (Low, Medium,
+  High, Ultra, Custom; High is the default) head every category, the selected option's description
+  is on the right, Apply / Revert / Defaults are buttons at the bottom right (Space / X apply,
+  Backspace / Y revert). Leaving the tab with changes not applied asks first. Options marked
+  "restart" (the visual deviations) take effect at the next start.
+- With `-SaClassicMenu` the Options page of the original menu has a port-only entry under
+  Language, `GRAPHICS: ORIGINAL` / `GRAPHICS: MODERN`: Left/Right switch (applied and saved at
+  once). `-SaNoGraphicsEntry` leaves the page as the executable's table has it.
 - The choice is saved in `SaUnrealGraphics.ini` in the port's user files (`mode=`, `[shared]`,
   `[modern]`; the older flat F10 file is read as the modern profile); `-SaGfxSettings=<file>`
   names another. Restart options reach their systems as switches appended to `SaCommandLine()`
@@ -1197,8 +1221,9 @@ rate).
 - `-SaGfx=<id>:<value>,...` sets options for one run without saving (`-SaGfx=bloom:strong,aa:tsr`,
   `scale:67`, an index works too; `mode:original`, `preset:low`). `-SaGfxMenu` opens the screen at
   start (`-SaGfxMenuAt=<seconds>` that much later, once the scene is loaded; with
-  `-SaCaptureHud` for a capture), `-SaGfxKeys=<keys>` presses the screen's keys one
-  every 0.5 s after it opens (up, down, left, right, enter, back, next, prev, apply, revert).
+  `-SaCaptureHud` for a capture), `-SaGfxKeys=<keys>` presses the tab's keys one per
+  menu frame after it opens (up, down, left, right, enter, back, next and prev for the categories,
+  apply, revert; the game menu's other steps too).
   `-SaGfxBench[=<seconds>]` (`-SaGfxBenchRounds=`, `-SaGfxBenchWarmup=`) measures each effect's
   value against the all-off states around it and writes `Saved/SaGfxBench.txt`. Log categories
   `LogSaGraphics`, `LogSaGraphicsSettings`.

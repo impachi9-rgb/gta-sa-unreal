@@ -3377,14 +3377,17 @@
       "seconds": 30,
       "args": "-SaPed -SaGfxMenu -SaGfxMenuAt=8 -SaGfxKeys=next,next,next,down,down,right,down -SaBootstrapCapture -SaCaptureHud -SaCaptureName=graphics-screen",
       "expect": [
-        "Graphics screen: opened \\(-SaGfxMenu\\), mode modern, modern preset High",
-        "Graphics screen: scripted right"
+        "Menu: the game menu opens at graphics \\(-SaGfxMenu\\)",
+        "Graphics settings: mode modern, modern preset High",
+        "Menu: scripted right \\(game menu graphics, graphics\\)"
       ],
       "forbid": [
-        "Graphics screen: -SaGfxKeys item"
+        "Interface: -SaGfxKeys=.* lists a key",
+        "Menu: scripted .* not found"
       ],
       "covers": [
         "Source/*Graphics*",
+        "Source/*GameMenu*",
         "Source/*ScenarioSequence*"
       ]
     },
@@ -3392,7 +3395,7 @@
       "name": "graphics-menu-entry",
       "kind": "visual",
       "seconds": 20,
-      "args": "-SaPed -SaMenu=33 -SaMenuAt=6 -SaMenuKeys=down,down,down,down -SaBootstrapCapture -SaCaptureHud -SaCaptureName=graphics-menu-entry",
+      "args": "-SaPed -SaClassicMenu -SaMenu=33 -SaMenuAt=6 -SaMenuKeys=down,down,down,down -SaBootstrapCapture -SaCaptureHud -SaCaptureName=graphics-menu-entry",
       "expect": [
         "Menu: opened at screen 33"
       ],
@@ -3405,18 +3408,18 @@
       "name": "graphics-original-switch",
       "kind": "logic",
       "seconds": 30,
-      "args": "-SaPed -SaMenu=33 -SaMenuAt=6 -SaMenuKeys=down,down,down,down,enter -SaGfxKeys=enter,apply,back",
+      "args": "-SaPed -SaMenu=41 -SaMenuAt=6 -SaMenuKeys=tab:graphics,mouse:gfx-mode,apply,back",
       "expect": [
         "Graphics settings: mode modern, modern preset High \\(",
-        "Graphics screen: opened \\(pause menu\\)",
-        "Graphics screen: applied \\(-SaGfxKeys\\), mode original, modern preset High; after a restart: .*lodfade",
+        "Menu: mouse click on gfx-mode released; graphics",
+        "Graphics settings: applied \\(game menu\\), mode original, modern preset High; after a restart: .*lodfade",
         "Graphics settings: saved, mode original",
-        "Graphics screen: closed"
+        "Menu: the game menu closed"
       ],
       "covers": [
         "Source/*Graphics*",
-        "Source/*FrontendMenu*",
-        "Source/*Frontend*"
+        "Source/*GameMenu*",
+        "Source/*SaInterface*"
       ]
     },
     {
@@ -3471,6 +3474,205 @@
         "Source/*Radar*",
         "Source/*PauseMapZones*",
         "Source/*Frontend*"
+      ]
+    },
+    {
+      "name": "game-menu-main",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaFrontend=menu -SaBootstrapCapture -SaCaptureHud -SaCaptureName=game-menu-main",
+      "expect": [
+        "Menu: the game menu opens as the main menu"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
+      ]
+    },
+    {
+      "name": "game-menu-pause",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaMenu=41 -SaMenuAt=8 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=game-menu-pause",
+      "expect": [
+        "Menu: opened at screen 41 .* as the game menu's game tab"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
+      ]
+    },
+    {
+      "name": "game-menu-controls",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaMenu=36 -SaMenuAt=8 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=game-menu-controls",
+      "expect": [
+        "as the game menu's controls tab"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
+      ]
+    },
+    {
+      "name": "game-menu-bindings",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaMenu=38 -SaMenuAt=8 -SaMenuKeys=down,down,enter -SaBootstrapCapture -SaCaptureHud -SaCaptureName=game-menu-bindings",
+      "expect": [
+        "as the game menu's controls tab",
+        "Menu: scripted enter \\(game menu controls, bind-foot\\)"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
+      ]
+    },
+    {
+      "name": "game-menu-audio",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaMenu=3 -SaMenuAt=8 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=game-menu-audio",
+      "expect": [
+        "as the game menu's audio tab"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
+      ]
+    },
+    {
+      "name": "game-menu-display",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaMenu=4 -SaMenuAt=8 -SaMenuKeys=down,down,down,down,down,down,down,down -SaBootstrapCapture -SaCaptureHud -SaCaptureName=game-menu-display",
+      "expect": [
+        "as the game menu's display tab",
+        "Menu: the option mip-mapping is shown disabled"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
+      ]
+    },
+    {
+      "name": "game-menu-language",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaMenu=28 -SaMenuAt=8 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=game-menu-language",
+      "expect": [
+        "as the game menu's language tab"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
+      ]
+    },
+    {
+      "name": "game-menu-load",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaMenu=9 -SaMenuAt=8 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=game-menu-load",
+      "expect": [
+        "as the game menu's game tab"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
+      ]
+    },
+    {
+      "name": "game-menu-quit-ask",
+      "kind": "visual",
+      "seconds": 25,
+      "args": "-SaPed -SaMenu=35 -SaMenuAt=8 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=game-menu-quit-ask",
+      "expect": [
+        "as the game menu's game tab"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
+      ]
+    },
+    {
+      "name": "game-menu-mouse",
+      "kind": "logic",
+      "seconds": 25,
+      "args": "-SaPed -SaMenu=4 -SaMenuAt=6 -SaMenuKeys=mouse:hud,mouse:hud,mousetab:audio,mouse:radio-eq,mousetab:controls,mouse:bind-foot,rclick,mousetab:game,mouse:quit,rclick,rclick",
+      "expect": [
+        "Menu: mouse click on hud released; display, selected row [0-9]+, value \"OFF\"",
+        "Menu: mouse click on hud released; display, selected row [0-9]+, value \"ON\"",
+        "Menu: mouse click on radio-eq released; audio",
+        "Menu: mouse click on bind-foot released; bind-foot",
+        "Menu: mouse click on quit released; game, selected row [0-9]+, value \"\", a question is open",
+        "Menu: the game menu closed"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
+      ]
+    },
+    {
+      "name": "game-menu-keys",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 25,
+      "args": "-SaPed -SaMenu=41 -SaMenuAt=6 -SaMenuKeys=next,next,next,next,next,down,right,prev,prev,back",
+      "expect": [
+        "Menu: scripted next \\(game menu game, game\\)",
+        "Menu: scripted right \\(game menu audio, audio\\)",
+        "Menu: scripted prev \\(game menu controls, controls\\)",
+        "Menu: scripted back \\(game menu brief, brief\\)",
+        "Menu: the game menu closed"
+      ],
+      "forbid": [
+        "Menu: scripted .* not found"
+      ],
+      "covers": [
+        "Source/*GameMenu*",
+        "Source/*SaInterface*",
+        "Source/*FrontendMenu*"
       ]
     },
     {

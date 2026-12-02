@@ -5486,27 +5486,6 @@ void ASaBootstrapGameMode::LoadInterface()
     // The pause menu's stats pages read the player's CStats and weapon skills.
     Loaded->MenuStats = &PlayerStats;
     Loaded->MenuWeaponSkill = [this](std::int32_t Type) { return static_cast<std::int8_t>(PedWeaponOwner(Type).skill); };
-    // -SaMenu= and -SaMenuKeys= apply to the first level only: a new game they choose reopens
-    // the level, which must not open the menu again.
-    static TSaPerRun<bool> bMenuOptionsUsed;
-    const bool bFirstLevel = !bMenuOptionsUsed;
-    bMenuOptionsUsed = true;
-    if (bFirstLevel)
-    {
-        FParse::Value(SaCommandLine(), TEXT("SaMenu="), Loaded->OpenMenuAtStart);
-        float MenuAtSeconds = 0.f;
-        if (FParse::Value(SaCommandLine(), TEXT("SaMenuAt="), MenuAtSeconds) && MenuAtSeconds > 0.f)
-        {
-            Loaded->OpenMenuAtMs = static_cast<uint32>(MenuAtSeconds * 1000.f);
-        }
-    }
-    // -SaMenuKeys=up,down,enter,...: keys pressed in the open menu, one per menu frame (the
-    // pause menu's choices in an unattended run; -SaFrontend= drives the main menu).
-    FString MenuKeys;
-    if (bFirstLevel && FParse::Value(SaCommandLine(), TEXT("SaMenuKeys="), MenuKeys, false) && !Loaded->ScriptMenuKeys(MenuKeys))
-    {
-        UE_LOG(LogSaBootstrap, Warning, TEXT("Interface: -SaMenuKeys=%s lists a key that is not up, down or enter."), *MenuKeys);
-    }
     // The port's game menu in place of the original front end (docs/notes/game-menu.ru.md, ADR
     // 0164); -SaClassicMenu keeps the executable's, with the port's "Graphics: Original / Modern"
     // entry on its Options page (-SaNoGraphicsEntry leaves the page as the executable's table has it).
@@ -5533,6 +5512,27 @@ void ASaBootstrapGameMode::LoadInterface()
     else if (!SaRunParam(TEXT("SaNoGraphicsEntry")))
     {
         Loaded->FrontendMenuState().EnableGraphicsEntry();
+    }
+    // -SaMenu= and -SaMenuKeys= apply to the first level only: a new game they choose reopens
+    // the level, which must not open the menu again.
+    static TSaPerRun<bool> bMenuOptionsUsed;
+    const bool bFirstLevel = !bMenuOptionsUsed;
+    bMenuOptionsUsed = true;
+    if (bFirstLevel)
+    {
+        FParse::Value(SaCommandLine(), TEXT("SaMenu="), Loaded->OpenMenuAtStart);
+        float MenuAtSeconds = 0.f;
+        if (FParse::Value(SaCommandLine(), TEXT("SaMenuAt="), MenuAtSeconds) && MenuAtSeconds > 0.f)
+        {
+            Loaded->OpenMenuAtMs = static_cast<uint32>(MenuAtSeconds * 1000.f);
+        }
+    }
+    // -SaMenuKeys=up,down,enter,...: keys pressed in the open menu, one per menu frame (the
+    // pause menu's choices in an unattended run; -SaFrontend= drives the main menu).
+    FString MenuKeys;
+    if (bFirstLevel && FParse::Value(SaCommandLine(), TEXT("SaMenuKeys="), MenuKeys, false) && !Loaded->ScriptMenuKeys(MenuKeys))
+    {
+        UE_LOG(LogSaBootstrap, Warning, TEXT("Interface: -SaMenuKeys=%s lists a key that is not up, down or enter."), *MenuKeys);
     }
     Interface = Loaded;
 }

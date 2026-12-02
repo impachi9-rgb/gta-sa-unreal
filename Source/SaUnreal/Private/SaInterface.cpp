@@ -21,6 +21,7 @@
 #include "IImageWrapperModule.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "GlobalRenderResources.h"
@@ -697,12 +698,15 @@ bool FSaInterface::ScriptMenuKeys(const FString& Keys)
     if (GameMenu)
     {
         // The game menu takes keys (up, down, left, right, enter, back, next, prev, pageup,
-        // pagedown, apply, revert, clear) and click:<row id> / tab:<name>, one per menu frame.
+        // pagedown, apply, revert, clear), click:<row id> and tab:<name> (direct), and
+        // mouse:<row id>, mousetab:<name> and rclick (through the pointer and hit testing), one
+        // per menu frame.
         static const TCHAR* const Known[] = {TEXT("up"), TEXT("down"), TEXT("left"), TEXT("right"), TEXT("enter"), TEXT("back"),
             TEXT("next"), TEXT("prev"), TEXT("pageup"), TEXT("pagedown"), TEXT("apply"), TEXT("revert"), TEXT("clear")};
         for (const FString& Part : Parts)
         {
-            const bool bKnown = Part.StartsWith(TEXT("click:")) || Part.StartsWith(TEXT("tab:")) ||
+            const bool bKnown = Part.StartsWith(TEXT("click:")) || Part.StartsWith(TEXT("tab:")) || Part.StartsWith(TEXT("mouse:")) ||
+                Part.StartsWith(TEXT("mousetab:")) || Part.Equals(TEXT("rclick"), ESearchCase::IgnoreCase) ||
                 Algo::FindByPredicate(Known, [&Part](const TCHAR* Name) { return Part.Equals(Name, ESearchCase::IgnoreCase); }) != nullptr;
             if (!bKnown)
             {
@@ -1236,9 +1240,9 @@ bool FSaInterface::OpenGameMenuAtScreen(int32 Screen, const FPlayer& Player)
     {
         BriefCount += Brief.text ? 1 : 0;
     }
-    UE_LOG(LogSaInterface, Display, TEXT("Menu: opened at screen %d as the game menu's %hs tab (stats %s, %d previous briefs, %d gang overlay zones)."),
-        Screen, sa::menu::GameMenu::TabName(GameMenu->CurrentTab()), MenuStats ? TEXT("present") : TEXT("missing"), BriefCount,
-        static_cast<int32>(GangZones.size()));
+    UE_LOG(LogSaInterface, Display, TEXT("Menu: opened at screen %d (stats %s, %d previous briefs, %d gang overlay zones) as the game menu's %hs tab."),
+        Screen, MenuStats ? TEXT("present") : TEXT("missing"), BriefCount, static_cast<int32>(GangZones.size()),
+        sa::menu::GameMenu::TabName(GameMenu->CurrentTab()));
     return Target.IsSet();
 }
 
@@ -1367,6 +1371,18 @@ void FSaInterface::GameMenuFrame(APlayerController* Controller, const FPlayer& P
     Input.wheel = (Just(EKeys::MouseScrollUp) ? 1 : 0) - (Just(EKeys::MouseScrollDown) ? 1 : 0);
     Input.raw = In;
 
+    // A synthetic click's release, the frame after its press (mouse:<row>, mousetab:<tab>).
+    FString ReleasedRow;
+    if (SyntheticRelease)
+    {
+        Input.mouseMoved = false;
+        Input.mouseX = static_cast<float>(SyntheticRelease->X);
+        Input.mouseY = static_cast<float>(SyntheticRelease->Y);
+        Input.leftHeld = false;
+        Input.leftReleased = true;
+        ReleasedRow = SyntheticRow;
+        SyntheticRelease.Reset();
+    }
     // -SaFrontend= / -SaMenuKeys=: one scripted step per frame, a frame apart.
     if (!GameMenuScript.IsEmpty() && GameMenu->Active())
     {
@@ -1385,9 +1401,53 @@ void FSaInterface::GameMenuFrame(APlayerController* Controller, const FPlayer& P
                 {TEXT("pagedown"), Key::PageDown}, {TEXT("apply"), Key::Apply}, {TEXT("revert"), Key::Revert},
                 {TEXT("clear"), Key::Clear}};
             bool bDone = false;
+            // A click through the pointer: the box of the row or tab in the last layout, pressed
+            // now and released on the next frame, so hit testing decides what is clicked.
+            const auto Press = [&](sa::menu::HitKind Kind, int32 Index, float At)
+            {
+                for (const sa::menu::Box& Box : GameMenu->LastLayout().boxes)
+                {
+                    if (Box.hit.kind == Kind && Box.hit.index == Index)
+                    {
+                        const FVector2D Point(Box.rect.x1 + (Box.rect.x2 - Box.rect.x1) * At, (Box.rect.y1 + Box.rect.y2) * 0.5f);
+                        Input.mouseMoved = true;
+                        Input.mouseX = static_cast<float>(Point.X);
+                        Input.mouseY = static_cast<float>(Point.Y);
+                        Input.leftPressed = Input.leftHeld = true;
+                        SyntheticRelease = Point;
+                        return true;
+                    }
+                }
+                return false;
+            };
             if (Step.StartsWith(TEXT("click:")))
             {
                 bDone = GameMenu->ClickRow(TCHAR_TO_UTF8(*Step.Mid(6)));
+            }
+            else if (Step.StartsWith(TEXT("mouse:")))
+            {
+                SyntheticRow = Step.Mid(6);
+                bDone = Press(sa::menu::HitKind::Row, GameMenu->FindRow(TCHAR_TO_UTF8(*SyntheticRow)), 0.2f);
+            }
+            else if (Step.StartsWith(TEXT("mousetab:")))
+            {
+                const std::vector<sa::menu::Tab> Tabs = GameMenu->Tabs();
+                SyntheticRow.Empty();
+                for (int32 Index = 0; Index < static_cast<int32>(Tabs.size()); ++Index)
+                {
+                    if (Step.Mid(9).Equals(UTF8_TO_TCHAR(sa::menu::GameMenu::TabName(Tabs[Index])), ESearchCase::IgnoreCase))
+                    {
+                        bDone = Press(sa::menu::HitKind::Tab, Index, 0.5f);
+                    }
+                }
+            }
+            else if (Step.Equals(TEXT("rclick"), ESearchCase::IgnoreCase))
+            {
+                Input.mouseMoved = true;
+                Input.mouseX = Screen.Width() * 0.3f;
+                Input.mouseY = Screen.Height() * 0.5f;
+                Input.rightPressed = true;
+                bDone = true;
             }
             else if (Step.StartsWith(TEXT("tab:")))
             {
@@ -1425,6 +1485,29 @@ void FSaInterface::GameMenuFrame(APlayerController* Controller, const FPlayer& P
         UE_LOG(LogSaInterface, Display, TEXT("Menu: the game menu opened (%s)."), GameMenu->MainMenu() ? TEXT("main menu") : TEXT("pause"));
     }
 
+    if (!ReleasedRow.IsEmpty() && GameMenu->Active())
+    {
+        // What the click did, for the scenario's log: the row's value now.
+        std::vector<sa::menu::Row> Rows = GameMenu->Rows();
+        const int32 Index = GameMenu->FindRow(TCHAR_TO_UTF8(*ReleasedRow));
+        FString Value;
+        if (Index >= 0)
+        {
+            const sa::menu::Text& Shown = Rows[Index].value;
+            const sa::ui::GxtChar* Gxt = Shown.gxt.empty() ? nullptr : Text.Get(Shown.gxt.c_str());
+            if (Gxt && *Gxt)
+            {
+                for (; *Gxt; ++Gxt) Value.AppendChar(static_cast<TCHAR>(*Gxt));
+            }
+            else
+            {
+                Value = UTF8_TO_TCHAR(Shown.english.c_str());
+            }
+        }
+        UE_LOG(LogSaInterface, Display, TEXT("Menu: mouse click on %s released; %hs, selected row %d, value \"%s\"%s."), *ReleasedRow,
+            sa::menu::GameMenu::ViewName(GameMenu->CurrentView()), GameMenu->Selected(), *Value,
+            GameMenu->CurrentDialog() ? TEXT(", a question is open") : TEXT(""));
+    }
     // Its requests.
     const sa::menu::Requests Requests = GameMenu->TakeRequests();
     if (Requests.opened)
