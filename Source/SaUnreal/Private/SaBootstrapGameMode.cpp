@@ -1224,37 +1224,44 @@ void ASaBootstrapGameMode::SkinCjBody(const TArray<FTransform>& Skin, const FQua
     Positions.SetNumUninitialized(Count);
     Normals.SetNumUninitialized(Count);
     Colours.Init(FColor::White, Count);
-    for (int32 V = 0; V < Count; ++V)
-    {
-        const auto& P = PedBodyMesh.positions[V];
-        const auto& N = PedBodyMesh.normals[V];
-        FVector Position = FVector::ZeroVector, Normal = FVector::ZeroVector;
-        for (int32 K = 0; K < 4; ++K)
+    // ADR 0164: the vertices are independent (each reads the skin and the lights and writes its
+    // own slot), so they are skinned and lit on worker threads in chunks: the same values.
+    constexpr int32 Chunk = 256;
+    ParallelFor(TEXT("SaCjSkin"), (Count + Chunk - 1) / Chunk, 1, [&](int32 ChunkIndex)
         {
-            const float Weight = PedBodyMesh.weights[V][K];
-            const int32 Bone = PedBodyMesh.boneIndices[V][K];
-            const int32 Frame = PedBodyBoneFrames.IsValidIndex(Bone) ? PedBodyBoneFrames[Bone] : INDEX_NONE;
-            if (Weight == 0.f || Frame == INDEX_NONE)
+            const int32 End = FMath::Min(Count, (ChunkIndex + 1) * Chunk);
+            for (int32 V = ChunkIndex * Chunk; V < End; ++V)
             {
-                continue;
+                const auto& P = PedBodyMesh.positions[V];
+                const auto& N = PedBodyMesh.normals[V];
+                FVector Position = FVector::ZeroVector, Normal = FVector::ZeroVector;
+                for (int32 K = 0; K < 4; ++K)
+                {
+                    const float Weight = PedBodyMesh.weights[V][K];
+                    const int32 Bone = PedBodyMesh.boneIndices[V][K];
+                    const int32 Frame = PedBodyBoneFrames.IsValidIndex(Bone) ? PedBodyBoneFrames[Bone] : INDEX_NONE;
+                    if (Weight == 0.f || Frame == INDEX_NONE)
+                    {
+                        continue;
+                    }
+                    Position += Skin[Frame].TransformPosition(FVector(P[0], P[1], P[2])) * Weight;
+                    Normal += Skin[Frame].TransformVector(FVector(N[0], N[1], N[2])) * Weight;
+                }
+                Positions[V] = FVector(Position.X, -Position.Y, Position.Z) * 100.0;
+                Normals[V] = FVector(Normal.X, -Normal.Y, Normal.Z).GetSafeNormal();
+                if (PedVertexLighting)
+                {
+                    // The skinned normal in world axes (the ped's frame turned by its matrix), lit as the
+                    // skin pipeline's vertex shader lights it; the colour is the game's bytes. The drawn
+                    // rotation (between steps) stands in for the ped's matrix.
+                    const FVector Turned = DrawnRotation.RotateVector(Normal);
+                    const sa::Vector3 World{static_cast<float>(Turned.X), static_cast<float>(Turned.Y), static_cast<float>(Turned.Z)};
+                    const sa::VertexColour Lit = sa::LightPedVertex(PedLights, World);
+                    Colours[V] = FColor(static_cast<uint8>(FMath::RoundToInt(Lit.red * 255.f)),
+                        static_cast<uint8>(FMath::RoundToInt(Lit.green * 255.f)), static_cast<uint8>(FMath::RoundToInt(Lit.blue * 255.f)), 255);
+                }
             }
-            Position += Skin[Frame].TransformPosition(FVector(P[0], P[1], P[2])) * Weight;
-            Normal += Skin[Frame].TransformVector(FVector(N[0], N[1], N[2])) * Weight;
-        }
-        Positions[V] = FVector(Position.X, -Position.Y, Position.Z) * 100.0;
-        Normals[V] = FVector(Normal.X, -Normal.Y, Normal.Z).GetSafeNormal();
-        if (PedVertexLighting)
-        {
-            // The skinned normal in world axes (the ped's frame turned by its matrix), lit as the
-            // skin pipeline's vertex shader lights it; the colour is the game's bytes. The drawn
-            // rotation (between steps) stands in for the ped's matrix.
-            const FVector Turned = DrawnRotation.RotateVector(Normal);
-            const sa::Vector3 World{static_cast<float>(Turned.X), static_cast<float>(Turned.Y), static_cast<float>(Turned.Z)};
-            const sa::VertexColour Lit = sa::LightPedVertex(PedLights, World);
-            Colours[V] = FColor(static_cast<uint8>(FMath::RoundToInt(Lit.red * 255.f)),
-                static_cast<uint8>(FMath::RoundToInt(Lit.green * 255.f)), static_cast<uint8>(FMath::RoundToInt(Lit.blue * 255.f)), 255);
-        }
-    }
+        });
     for (int32 Index = 0; Index < PedBodySections.Num(); ++Index)
     {
         const FCjSection& Section = PedBodySections[Index];
@@ -1273,6 +1280,7 @@ void ASaBootstrapGameMode::SkinCjBody(const TArray<FTransform>& Skin, const FQua
             SectionNormals.Add(Normals[Vertex]);
             SectionColours.Add(Colours[Vertex]);
         }
+        CSV_CUSTOM_STAT(SaUnreal, ProcSectionsCj, 1, ECsvCustomStatOp::Accumulate);
         PedBody->UpdateMeshSection(Index, SectionPositions, SectionNormals, TArray<FVector2D>(),
             PedVertexLighting ? SectionColours : TArray<FColor>(), TArray<FProcMeshTangent>());
     }
@@ -4440,6 +4448,8 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
 {
     CSV_SCOPED_TIMING_STAT(SaUnreal, GameModeTick);
     Super::Tick(DeltaSeconds);
+    SA_CSV_PHASES(TickPhase);
+    SA_CSV_PHASE(TickPhase, "TickRecordInput");
     Recorder.Record(DeltaSeconds, ElapsedMilliseconds / 1000.0);
     SaProfileSystems::Frame(DeltaSeconds);
     if (GraphicsOptions)
@@ -4462,6 +4472,7 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
     const int32 MaxTicks = InterfaceHz() == SimHz ? MaxStepsPerFrame : 5;
     InterfaceStepThisFrame = 0.f;
     InterfaceAccumulator += DeltaSeconds;
+    SA_CSV_PHASE(TickPhase, "TickInterface");
     for (int32 Ticks = 0; InterfaceAccumulator >= InterfaceStep && Ticks < MaxTicks; ++Ticks)
     {
         InterfaceAccumulator -= InterfaceStep;
@@ -4478,6 +4489,7 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
         return;
     }
     // The game's steps; none while the pause menu is open or the loading screen shows.
+    SA_CSV_PHASE_END(TickPhase);
     const bool LoadingScreenBusy = TickLoadingScreen(DeltaSeconds);
     if (!LoadingScreenBusy && bInitialiseGamePending)
     {
@@ -4527,7 +4539,9 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
         SimAccumulator = FMath::Fmod(SimAccumulator, Step);
     }
     StepSurvey(DeltaSeconds);
+    SA_CSV_PHASE_END(TickPhase);
     DrawFrame(static_cast<float>(FMath::Clamp(SimAccumulator / Step, 0.0, 1.0)), DeltaSeconds);
+    SA_CSV_PHASE(TickPhase, "TickAfterDraw");
     if (!MenuActive)
     {
         PhotoFrame(DeltaSeconds); // CPostEffects::Render and CSpecialFX::Render2DFXs (SaBootstrapPhoto.cpp)
@@ -4832,20 +4846,28 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
             // (the HD or the LOD drawn at once at full alpha) within 100 m / 300 m / any distance.
             const sa::LodSwapCounts& Swaps = Streamer->LodSwaps();
             const auto SwapRate = [PopSeconds](int64 N) { return PopSeconds > 0 ? static_cast<double>(N) / PopSeconds : 0.0; };
-            UE_LOG(LogSaBootstrap, Display,
-                TEXT("LOD swaps: instant LOD->HD %.2f / %.2f / %.2f, HD->LOD %.2f / %.2f / %.2f per s (< 100 m / < 300 m / any); with a transition %.2f / %.2f per s; repeats within 1 s %.2f / %.2f / %.2f per s; frames with one %.1f%%, worst frame %d, %lld frames."),
-                SwapRate(Swaps.lodToHdInstant[0]), SwapRate(Swaps.lodToHdInstant[1]), SwapRate(Swaps.lodToHdInstant[2]),
-                SwapRate(Swaps.hdToLodInstant[0]), SwapRate(Swaps.hdToLodInstant[1]), SwapRate(Swaps.hdToLodInstant[2]),
-                SwapRate(Swaps.lodToHdFaded[2]), SwapRate(Swaps.hdToLodFaded[2]), SwapRate(Swaps.repeats[0]), SwapRate(Swaps.repeats[1]),
-                SwapRate(Swaps.repeats[2]), Swaps.frames > 0 ? 100.0 * Swaps.framesWithInstant / static_cast<double>(Swaps.frames) : 0.0,
-                Swaps.worstFrame, static_cast<long long>(Swaps.frames));
-            // Entities appearing or vanishing in view at once, no part of a LOD swap (stage 1 of
-            // docs/plan-streaming.ru.md; sa::LodSwapCounts).
-            UE_LOG(LogSaBootstrap, Display,
-                TEXT("World pops: appear %.2f / %.2f / %.2f, vanish %.2f / %.2f / %.2f per s (< 100 m / < 300 m / any); frames with one %.1f%%, worst frame %d."),
-                SwapRate(Swaps.appearInstant[0]), SwapRate(Swaps.appearInstant[1]), SwapRate(Swaps.appearInstant[2]),
-                SwapRate(Swaps.vanishInstant[0]), SwapRate(Swaps.vanishInstant[1]), SwapRate(Swaps.vanishInstant[2]),
-                Swaps.frames > 0 ? 100.0 * Swaps.framesWithPop / static_cast<double>(Swaps.frames) : 0.0, Swaps.worstPopFrame);
+            if (Swaps.frames == 0)
+            {
+                // ADR 0164: the meter runs with -SaLodSwapMeter (tools/run_streaming_routes.ps1 passes it).
+                UE_LOG(LogSaBootstrap, Display, TEXT("LOD swaps and world pops: not measured (-SaLodSwapMeter)."));
+            }
+            else
+            {
+                UE_LOG(LogSaBootstrap, Display,
+                    TEXT("LOD swaps: instant LOD->HD %.2f / %.2f / %.2f, HD->LOD %.2f / %.2f / %.2f per s (< 100 m / < 300 m / any); with a transition %.2f / %.2f per s; repeats within 1 s %.2f / %.2f / %.2f per s; frames with one %.1f%%, worst frame %d, %lld frames."),
+                    SwapRate(Swaps.lodToHdInstant[0]), SwapRate(Swaps.lodToHdInstant[1]), SwapRate(Swaps.lodToHdInstant[2]),
+                    SwapRate(Swaps.hdToLodInstant[0]), SwapRate(Swaps.hdToLodInstant[1]), SwapRate(Swaps.hdToLodInstant[2]),
+                    SwapRate(Swaps.lodToHdFaded[2]), SwapRate(Swaps.hdToLodFaded[2]), SwapRate(Swaps.repeats[0]), SwapRate(Swaps.repeats[1]),
+                    SwapRate(Swaps.repeats[2]), Swaps.frames > 0 ? 100.0 * Swaps.framesWithInstant / static_cast<double>(Swaps.frames) : 0.0,
+                    Swaps.worstFrame, static_cast<long long>(Swaps.frames));
+                // Entities appearing or vanishing in view at once, no part of a LOD swap (stage 1 of
+                // docs/plan-streaming.ru.md; sa::LodSwapCounts).
+                UE_LOG(LogSaBootstrap, Display,
+                    TEXT("World pops: appear %.2f / %.2f / %.2f, vanish %.2f / %.2f / %.2f per s (< 100 m / < 300 m / any); frames with one %.1f%%, worst frame %d."),
+                    SwapRate(Swaps.appearInstant[0]), SwapRate(Swaps.appearInstant[1]), SwapRate(Swaps.appearInstant[2]),
+                    SwapRate(Swaps.vanishInstant[0]), SwapRate(Swaps.vanishInstant[1]), SwapRate(Swaps.vanishInstant[2]),
+                    Swaps.frames > 0 ? 100.0 * Swaps.framesWithPop / static_cast<double>(Swaps.frames) : 0.0, Swaps.worstPopFrame);
+            }
             UE_LOG(LogSaBootstrap, Display, TEXT("Population: %d peds now, %d created, %d removed, %d ped models with meshes, area %d."),
                 static_cast<int32>(Streamed->PedPopulation.TotalPeds()), Streamed->PopulationSpawned, Streamed->PopulationRemoved,
                 Streamed->PedMeshes.Num(), static_cast<int32>(CurrArea));

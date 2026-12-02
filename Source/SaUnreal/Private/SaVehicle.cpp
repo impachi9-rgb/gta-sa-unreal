@@ -1610,6 +1610,7 @@ void ASaVehicle::DrawVisual(float Alpha)
             Colours[V] = FColor(static_cast<uint8>(FMath::RoundToInt(C.red * 255.f)),
                 static_cast<uint8>(FMath::RoundToInt(C.green * 255.f)), static_cast<uint8>(FMath::RoundToInt(C.blue * 255.f)), 255);
         }
+        CSV_CUSTOM_STAT(SaUnreal, ProcSectionsVehicle, 1, ECsvCustomStatOp::Accumulate);
         CastChecked<UProceduralMeshComponent>(FrameMeshes[L.Component])->UpdateMeshSection(L.Section, L.Positions, L.Normals, L.Uvs, Colours,
             TArray<FProcMeshTangent>());
     }
