@@ -61,6 +61,7 @@
 #include "SpeedFx.h"
 #include "CameraZoom.h"
 #include "CullZones.h"
+#include "Occlusion.h"
 #include "DummyObjects.h"
 #include "GameClock.h"
 #include "GameTimer.h"
@@ -269,6 +270,11 @@ public:
 private:
     void LoadTimeCycle();
     void LoadCullZones();
+    // SaBootstrapOcclusion.cpp: the occl sections of the level IPLs, and COcclusion's
+    // ProcessBeforeRendering for this frame's camera (nullptr with -SaNoOcclusion).
+    void LoadOccluders();
+    const sa::Occlusion* PrepareOcclusion(const sa::Vector3& Position, const sa::Vector3& Right,
+        const sa::Vector3& Forward, const sa::Vector3& Up, float Fov, int32 Width, int32 Height, int32 WalkFrames);
     void LoadWater();
     void BuildCollision();
     bool LoadBikeRiderAnimations();
@@ -1277,6 +1283,7 @@ private:
     TArray<TObjectPtr<ASaWorldBatch>> RenderedBatches;
     sa::WorldRenderer Renderer;
     sa::CullZones Zones;
+    sa::Occlusion Occluders;
     sa::WaterLevel Water;
     sa::CollisionWorld Collision;
     // -SaPed: a ped walking with WALK_player in the ported animation clump, its root

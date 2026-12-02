@@ -57,11 +57,15 @@ SA_CORE_API float LodDistanceMultiplier(float fovDegrees, float lodDistScale, bo
 // while the player is in the normal world, times the timecycle LOD distance multiplier.
 SA_CORE_API float LowLodDistanceScale(bool playerInNormalWorld, float cameraZ, float timecycleLodDistMult);
 
+class Occlusion;
+
 // The CBaseModelInfo fields the renderer reads and writes.
 struct RenderModel {
     float drawDistance{};
     float boundRadius{};         // colModel bounding sphere radius
     Vector3 boundCentre{};       // model space
+    Vector3 boxMin{};            // colModel bounding box, model space (CEntity::IsEntityOccluded)
+    Vector3 boxMax{};
     bool hasColModel{};          // m_pColModel is set: the bounds above are a collision model's
     bool loaded{true};           // GetRwObject: the model is streamed in
     bool timed{};                // MODEL_INFO_TIME
@@ -154,6 +158,11 @@ struct RendererInputs {
     // (fades in over its LOD), as before.
     std::int32_t entityFadeHoldFrames{};
 
+    // COcclusion after its ProcessBeforeRendering for this camera (0x555859): an entity it hides
+    // counts as off the screen (CEntity::IsEntityOccluded at 0x5540B8, 0x55417F, 0x5543CD) and
+    // raises no loading priority (0x55498B). nullptr: nothing is occluded.
+    const Occlusion* occlusion{};
+
     // Not in the executable (bug 291, WorldHlod::Reaches, a deviation of the far proxies): per
     // entity slot, a draw radius an entity without an SA LOD keeps at least (capped by the far
     // clip radius, as its own); 0 or a slot past entityReachCount keeps its own. nullptr: the exe.
@@ -229,6 +238,8 @@ public:
     // out (drawn although the executable would no longer draw it).
     std::uint8_t EntityAlpha(std::int32_t entity) const { return fades_[static_cast<std::size_t>(entity)].alpha; }
     bool EntityFadingOut(std::int32_t entity) const { return fades_[static_cast<std::size_t>(entity)].fadingOut; }
+    // Entities the last list treated as off the screen because COcclusion hid them.
+    std::int32_t OccludedCount() const { return occludedCount_; }
     // Diagnostics: 0 the last list neither drew nor kept the entity, 1 drew it, 2 kept it off
     // screen, 3 kept it otherwise (a LOD its opaque children replace).
     int EntityListRole(std::int32_t entity) const {
@@ -257,6 +268,8 @@ private:
     void ScanSectorEntity(std::int32_t index, bool nearCamera, bool gated);
     void ScanBigBuilding(std::int32_t index, bool nearCamera, bool gated);
     bool IsOnScreen(const RenderEntity& entity) const;
+    // CEntity::IsEntityOccluded (0x71FAE0) with RendererInputs::occlusion.
+    bool IsOccluded(const RenderEntity& entity) const;
     bool InCurrentArea(const RenderEntity& entity) const;
     float CameraDistance(const Vector3& position) const;
     // The alpha the visibility rules read: the model's (the exe) or the entity's (entityFade).
@@ -298,6 +311,7 @@ private:
     std::uint32_t fadeTick_{};  // 30 FPS frames counted by the lists (RendererInputs::alphaFrames)
     bool ordersDirty_{};
     bool loadingPriority_{};
+    mutable std::int32_t occludedCount_{};
 };
 
 }

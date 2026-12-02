@@ -453,6 +453,7 @@ void ASaBootstrapGameMode::StartPlay()
     SaShaderWarmup::Start();
     LoadTimeCycle();
     LoadCullZones();
+    LoadOccluders();
     LoadWater();
     // CMenuManager::LoadSettings: the player's settings (the port's sa_unreal.set in
     // "SA-Unreal User Files", seeded once from the original's gta_sa.set, or -SaSettings=<file>). CRenderer::ms_lodDistScale is its draw distance;
@@ -3415,6 +3416,10 @@ void ASaBootstrapGameMode::UpdateRenderer(float FarClip, float TimecycleLodDistM
         ? static_cast<std::int32_t>(FMath::Min<uint32>(AlphaFrameCounter - RendererAlphaFrameCounter, 16u)) : 1;
     RendererAlphaFrameCounter = AlphaFrameCounter;
     bRendererAlphaFrameKnown = true;
+    // CRenderer::ConstructRenderList (0x555859): COcclusion for this camera before the scan; its
+    // far-list walk once per 30 FPS frame of game time (docs/adr/0157-occlusion.ru.md).
+    Inputs.occlusion = PrepareOcclusion(Position, Right, Forward, Up, Fov, static_cast<int32>(ViewportSize.X),
+        static_cast<int32>(ViewportSize.Y), Inputs.alphaFrames);
     if (Streamer)
     {
         UpdateStreamedWorld(Inputs, TimecycleLodDistMult);
