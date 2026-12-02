@@ -63,4 +63,36 @@ constexpr float kMinimumCosine = 0.17f;
 
 SA_CORE_API Light Compute(const Inputs& in);
 
+// How the sun's shadows are drawn (docs/notes/ray-tracing.ru.md stage 1, ADR 0180). Ray-traced
+// shadows need the deferred renderer on D3D12 with a DXR card (Unreal's ray tracing mode is not
+// "disabled" in the run); without it the option falls back to the cascades and says so.
+enum class Shadows : std::uint8_t {
+    Cascades,   // cascaded shadow maps (ADR 0155)
+    RayTraced,  // hardware ray-traced occlusion of the same light, no shadow maps
+};
+
+struct ShadowRequest {
+    bool rayTraced{};            // -SaSunRayTraced (the "Sun RT" value of the "light" option)
+    bool rayTracingAvailable{};  // the run can trace rays (host: GetRayTracingMode() != Disabled)
+    float cascadeDistanceMetres{kDefaultCascadeDistance};
+    std::int32_t cascades{kDefaultCascades};
+    float rayTracedDistanceMetres{kDefaultRayTracedDistance};
+
+    static constexpr float kDefaultCascadeDistance = 120.0f;
+    // Unreal fades a directional light's shadow out at its shadow distance, ray-traced or not, and
+    // culls ray tracing instances beyond r.RayTracing.Culling.Radius (300 m, Config/DefaultEngine.ini):
+    // casters farther away are not in the scene, so the shadow ends there.
+    static constexpr float kDefaultRayTracedDistance = 300.0f;
+    static constexpr std::int32_t kDefaultCascades = 3;
+};
+
+struct ShadowSetup {
+    Shadows method{Shadows::Cascades};
+    float distanceMetres{};  // the light's shadow distance (its fade-out)
+    std::int32_t cascades{}; // 0 with ray-traced shadows: no shadow map depth pass
+    bool fellBack{};         // ray-traced shadows were asked for and are not available
+};
+
+SA_CORE_API ShadowSetup ChooseShadows(const ShadowRequest& request);
+
 }  // namespace sa::sunlight

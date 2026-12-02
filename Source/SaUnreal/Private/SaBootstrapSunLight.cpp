@@ -11,6 +11,7 @@
 #include "Components/MeshComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstance.h"
@@ -18,6 +19,8 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
+#include "RenderResource.h"
+#include "RenderUtils.h"
 #include "UObject/StrongObjectPtr.h"
 
 #include "SunLight.h"
@@ -53,8 +56,16 @@ struct FSunState
     bool bKeepExeShadows = false;
     float Share = sa::sunlight::Inputs::kDefaultShare;
     sa::sunlight::Direction Direction = sa::sunlight::Direction::StencilShadows;
-    float DistanceMetres = 120.f;
-    int32 Cascades = 3;
+    float DistanceMetres = sa::sunlight::ShadowRequest::kDefaultCascadeDistance;
+    int32 Cascades = sa::sunlight::ShadowRequest::kDefaultCascades;
+    // ADR 0180: "Sun RT" (-SaSunRayTraced). The setup is chosen with the light, once the RHI is up.
+    bool bRayTracedAsked = false;
+    float RayTracedDistanceMetres = sa::sunlight::ShadowRequest::kDefaultRayTracedDistance;
+    float SourceAngleDegrees = 0.5357f; // the sun's angular diameter, Unreal's default
+    sa::sunlight::ShadowSetup Shadows;
+    bool bShadowsChosen = false;
+    // r.RayTracing.Enable as this file last set it (-1: never touched).
+    int32 AppliedRayTracing = -1;
 
     TWeakObjectPtr<ADirectionalLight> Light;
     TStrongObjectPtr<UMaterialParameterCollection> Collection;
@@ -91,24 +102,30 @@ void Once(const FString& Key, const FString& Text)
     }
 }
 
-bool GfxListAsksSun()
+// -SaGfx=<key>:<value>,... (the graphics settings' launch list): 1 for light:sun, 2 for
+// light:sunrt (or "sun rt"), else 0.
+int32 GfxListAsksSun()
 {
-    // -SaGfx=<key>:<value>,... (the graphics settings' launch list): light:sun.
     FString List;
     if (!FParse::Value(SaCommandLine(), TEXT("SaGfx="), List, false))
     {
-        return false;
+        return 0;
     }
     TArray<FString> Items;
     List.ParseIntoArray(Items, TEXT(","));
     for (const FString& Item : Items)
     {
-        if (Item.TrimStartAndEnd().Equals(TEXT("light:sun"), ESearchCase::IgnoreCase))
+        const FString Compact = Item.Replace(TEXT(" "), TEXT(""));
+        if (Compact.Equals(TEXT("light:sun"), ESearchCase::IgnoreCase))
         {
-            return true;
+            return 1;
+        }
+        if (Compact.Equals(TEXT("light:sunrt"), ESearchCase::IgnoreCase))
+        {
+            return 2;
         }
     }
-    return false;
+    return 0;
 }
 
 void ReadOptions()
@@ -119,7 +136,12 @@ void ReadOptions()
         return;
     }
     S.bRead = true;
-    S.bOn = SaRunParam(TEXT("SaSunLight")) || GfxListAsksSun();
+    const int32 GfxSun = GfxListAsksSun();
+    S.bOn = SaRunParam(TEXT("SaSunLight")) || GfxSun > 0;
+    S.bRayTracedAsked = SaRunParam(TEXT("SaSunRayTraced")) || GfxSun == 2;
+    FParse::Value(SaCommandLine(), TEXT("SaSunRtDistance="), S.RayTracedDistanceMetres);
+    FParse::Value(SaCommandLine(), TEXT("SaSunAngle="), S.SourceAngleDegrees);
+    S.SourceAngleDegrees = FMath::Clamp(S.SourceAngleDegrees, 0.f, 5.f);
     S.bKeepExeShadows = SaRunParam(TEXT("SaSunKeepExeShadows"));
     FParse::Value(SaCommandLine(), TEXT("SaSunShare="), S.Share);
     S.Share = FMath::Clamp(S.Share, 0.f, 1.f);
@@ -132,11 +154,13 @@ void ReadOptions()
     S.DistanceMetres = FMath::Clamp(S.DistanceMetres, 10.f, 2000.f);
     FParse::Value(SaCommandLine(), TEXT("SaSunCascades="), S.Cascades);
     S.Cascades = FMath::Clamp(S.Cascades, 1, 10);
+    const FString RayTraced = S.bRayTracedAsked ? FString::Printf(TEXT("; ray-traced shadows asked for, to %.0f m, sun %.2f degrees"),
+        S.RayTracedDistanceMetres, S.SourceAngleDegrees) : FString();
     UE_LOG(LogSaSunLight, Display,
-        TEXT("Sun light: %s (share %.2f, direction %s, shadows to %.0f m in %d cascades%s)."),
+        TEXT("Sun light: %s (share %.2f, direction %s, shadows to %.0f m in %d cascades%s%s)."),
         S.bOn ? TEXT("on") : TEXT("off, the original look"), S.Share,
         S.Direction == sa::sunlight::Direction::Sky ? TEXT("sky") : TEXT("stencil shadows"), S.DistanceMetres, S.Cascades,
-        S.bKeepExeShadows ? TEXT(", the executable's shadows kept") : TEXT(""));
+        *RayTraced, S.bKeepExeShadows ? TEXT(", the executable's shadows kept") : TEXT(""));
 }
 
 bool IsLitBaseName(const FString& Name)
@@ -321,6 +345,31 @@ UMaterialParameterCollection* Collection()
     return S.Collection.Get();
 }
 
+// Ray tracing runs only while the sun traces its shadows: r.RayTracing.Enable (0 from the device
+// profile) is set at the game's override level, so a -dpcvars or console value still wins. A
+// change recreates every component's render state (the engine's own delegate): once at the start
+// of a run with "Sun RT", and again only when the option is switched by hand.
+void ApplyRayTracing(bool bWanted)
+{
+    FSunState& S = State();
+    const int32 Wanted = bWanted ? 1 : 0;
+    if (S.AppliedRayTracing == Wanted || (S.AppliedRayTracing < 0 && !bWanted))
+    {
+        return; // never set and not wanted: the device profile's 0 stays
+    }
+    IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.Enable"));
+    if (!Variable)
+    {
+        Once(TEXT("rt cvar"), TEXT("Sun light: no r.RayTracing.Enable in this build; the shadows stay on the cascades."));
+        S.AppliedRayTracing = Wanted;
+        return;
+    }
+    Variable->Set(Wanted, ECVF_SetByGameOverride);
+    S.AppliedRayTracing = Wanted;
+    UE_LOG(LogSaSunLight, Display, TEXT("Sun light: ray tracing %s (r.RayTracing.Enable is %d)."), bWanted ? TEXT("on") : TEXT("off"),
+        Variable->GetInt());
+}
+
 }
 
 namespace SaSunLight
@@ -346,6 +395,19 @@ bool ReplacesExeShadows()
 {
     ReadOptions();
     return State().bOn && !State().bKeepExeShadows;
+}
+
+bool RayTracingAvailable()
+{
+    // Dynamic: r.RayTracing=1 in the package, a DXR card and driver, D3D12 at SM6. D3D11, the Null
+    // RHI and cards without DXR give Disabled whatever the project says.
+    return GIsRHIInitialized && GetRayTracingMode() != ERayTracingMode::Disabled;
+}
+
+bool RayTracedShadows()
+{
+    FSunState& S = State();
+    return S.bOn && S.bShadowsChosen && S.Shadows.method == sa::sunlight::Shadows::RayTraced;
 }
 
 UMaterialInterface* LitParent(UMaterialInterface* Parent)
@@ -436,8 +498,31 @@ void ASaBootstrapGameMode::DrawSunLight()
         {
             Light->GetLightComponent()->SetVisibility(false);
         }
+        ApplyRayTracing(false);
         return;
     }
+
+    if (!S.bShadowsChosen)
+    {
+        sa::sunlight::ShadowRequest Request;
+        Request.rayTraced = S.bRayTracedAsked;
+        Request.rayTracingAvailable = SaSunLight::RayTracingAvailable();
+        Request.cascadeDistanceMetres = S.DistanceMetres;
+        Request.cascades = S.Cascades;
+        Request.rayTracedDistanceMetres = S.RayTracedDistanceMetres;
+        S.Shadows = sa::sunlight::ChooseShadows(Request);
+        S.bShadowsChosen = true;
+        if (S.Shadows.fellBack)
+        {
+            Once(TEXT("rt fallback"), TEXT("Sun light: ray-traced shadows need a ray tracing card (DXR) on Direct3D 12 and a "
+                "package built with r.RayTracing=1; this run cannot trace rays, so the sun uses cascaded shadow maps."));
+        }
+        UE_LOG(LogSaSunLight, Display, TEXT("Sun light: shadows %s to %.0f m (%d cascades)."),
+            S.Shadows.method == sa::sunlight::Shadows::RayTraced ? TEXT("ray traced") : TEXT("from cascaded shadow maps"),
+            S.Shadows.distanceMetres, S.Shadows.cascades);
+    }
+    const bool bTrace = S.Shadows.method == sa::sunlight::Shadows::RayTraced;
+    ApplyRayTracing(bTrace);
 
     ADirectionalLight* Light = S.Light.Get();
     if (!Light)
@@ -461,8 +546,13 @@ void ASaBootstrapGameMode::DrawSunLight()
         Component->SetAffectTranslucentLighting(false);
         Component->SetEnableLightShaftBloom(false);
         Component->SetAtmosphereSunLight(false);    // no Unreal sky: the sky is the executable's
-        Component->SetDynamicShadowDistanceMovableLight(S.DistanceMetres * 100.f);
-        Component->SetDynamicShadowCascades(S.Cascades);
+        // The light's shadow distance also fades a ray-traced shadow out (the deferred light pass's
+        // distance fade); with ray tracing no cascade is rendered (ADR 0180).
+        Component->SetDynamicShadowDistanceMovableLight(S.Shadows.distanceMetres * 100.f);
+        Component->SetDynamicShadowCascades(S.Shadows.cascades);
+        Component->SetCastRaytracedShadows(bTrace ? ECastRayTracedShadow::Enabled : ECastRayTracedShadow::Disabled);
+        // The penumbra of the ray-traced shadow widens with the sun's angular size.
+        Component->SetLightSourceAngle(S.SourceAngleDegrees);
         Component->SetCascadeDistributionExponent(3.f);
         Component->SetCascadeTransitionFraction(0.1f);
         Component->SetShadowDistanceFadeoutFraction(0.1f);
@@ -496,9 +586,10 @@ void ASaBootstrapGameMode::DrawSunLight()
         }
         UE_LOG(LogSaSunLight, Display,
             TEXT("Sun light: travel %.3f %.3f %.3f (%s), intensity %.3f, shadow %.3f (strength %d), share %.2f; "
-                 "%d of %d tracked components lit, %d slots swapped, %d kept unlit, %d shared copies; exe shadows %s."),
+                 "%d of %d tracked components lit, %d slots swapped, %d kept unlit, %d shared copies; exe shadows %s; %s."),
             Sun.travel.x, Sun.travel.y, Sun.travel.z, Sun.fromSky ? TEXT("sky") : TEXT("stencil"), Sun.intensity, Sun.shadowAmount,
             static_cast<int32>(TimeCycle.Current().shadowStrength), Sun.share, Lit, S.Tracked.Num(), S.SwappedSlots,
-            S.SkippedSlots, S.Copies.Num(), SaSunLight::ReplacesExeShadows() ? TEXT("off") : TEXT("kept"));
+            S.SkippedSlots, S.Copies.Num(), SaSunLight::ReplacesExeShadows() ? TEXT("off") : TEXT("kept"),
+            bTrace ? TEXT("ray-traced shadows") : TEXT("cascaded shadows"));
     }
 }

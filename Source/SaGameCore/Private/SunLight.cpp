@@ -29,4 +29,19 @@ Light Compute(const Inputs& in) {
     return light;
 }
 
+ShadowSetup ChooseShadows(const ShadowRequest& request) {
+    ShadowSetup setup;
+    if (request.rayTraced && request.rayTracingAvailable) {
+        setup.method = Shadows::RayTraced;
+        setup.distanceMetres = std::clamp(request.rayTracedDistanceMetres, 10.0f, 2000.0f);
+        setup.cascades = 0;
+        return setup;
+    }
+    setup.method = Shadows::Cascades;
+    setup.fellBack = request.rayTraced;
+    setup.distanceMetres = std::clamp(request.cascadeDistanceMetres, 10.0f, 2000.0f);
+    setup.cascades = std::clamp<std::int32_t>(request.cascades, 1, 10);
+    return setup;
+}
+
 }  // namespace sa::sunlight
