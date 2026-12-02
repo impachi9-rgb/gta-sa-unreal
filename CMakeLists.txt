@@ -1372,6 +1372,7 @@ target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/Train.cpp
 add_executable(train_comparison tests/train_comparison.cpp)
 target_link_libraries(train_comparison PRIVATE SaGameCore)
 add_test(NAME train_behavior COMMAND train_comparison)
+include(cmake/TrainNode.cmake)
 set(SA_TRAIN_EXE "" CACHE FILEPATH "Reviewed local gta_sa.exe for train comparisons")
 set(SA_TRAIN_CONTENT "" CACHE PATH "Local converted content directory (data/Paths/tracks*.dat)")
 if(SA_TRAIN_EXE AND SA_TRAIN_CONTENT)

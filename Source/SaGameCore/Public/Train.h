@@ -23,6 +23,19 @@ struct TrainNode {
     bool lightingFound{};
 };
 
+// Original node initialization retains coordinates, distance and lighting;
+// unlike value-initializing TrainNode, it only resets lightingFound.
+SA_CORE_API void InitializeTrainNode(TrainNode& node);
+SA_CORE_API void SetTrainNodeX(TrainNode& node, float value);
+SA_CORE_API void SetTrainNodeY(TrainNode& node, float value);
+SA_CORE_API void SetTrainNodeZ(TrainNode& node, float value);
+SA_CORE_API float GetTrainNodeX(const TrainNode& node);
+SA_CORE_API float GetTrainNodeY(const TrainNode& node);
+SA_CORE_API float GetTrainNodeZ(const TrainNode& node);
+SA_CORE_API Vector3 GetTrainNodePosition(const TrainNode& node);
+SA_CORE_API void SetTrainNodeDistance(TrainNode& node, float value);
+SA_CORE_API float GetTrainNodeDistance(const TrainNode& node);
+
 struct TrainTrack {
     std::vector<TrainNode> nodes; // pTrackNodes (0xC38024), NumTrackNodes (0xC38014)
     float totalLength{};          // arrTotalTrackLength (0xC37FEC)

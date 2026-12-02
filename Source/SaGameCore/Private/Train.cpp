@@ -10,8 +10,6 @@
 namespace sa {
 namespace {
 
-constexpr float kThird = std::bit_cast<float>(0x3EAAAAABu);     // 0x859040
-constexpr float kEighth = 0.125f;                               // 0x858C48
 constexpr float kPi = std::bit_cast<float>(0x40490FDBu);        // 0x858CB8
 constexpr float kTwoPi = std::bit_cast<float>(0x40C90FDBu);     // 0x858CBC
 constexpr float kGasRate = std::bit_cast<float>(0x3B03126Fu);   // 0x858F44, 0.002
@@ -30,9 +28,9 @@ const TrainNode& NodeAt(const std::vector<TrainNode>& nodes, std::int32_t index)
                                                                          : kNoNode;
 }
 
-float NodeDistance(const TrainNode& n) { return static_cast<float>(n.distance) * kThird; }
+float NodeDistance(const TrainNode& n) { return GetTrainNodeDistance(n); }
 Vector3 NodePosition(const TrainNode& n) {
-    return {static_cast<float>(n.x) * kEighth, static_cast<float>(n.y) * kEighth, static_cast<float>(n.z) * kEighth};
+    return GetTrainNodePosition(n);
 }
 
 // fmul of the CRT pow's binary64 result by a float at precision control 24: the exact product
