@@ -151,10 +151,12 @@ public:
         const FVector PreView = View.ViewMatrices.GetPreViewTranslation();
         const FMatrix TranslatedWorldToClip = View.ViewMatrices.GetTranslatedViewProjectionMatrix();
         const FLinearColor Shade(0.0f, 0.0f, 0.0f, Alpha / 255.0f);
-        // The view's rectangle in the scene textures (the project renders at 100 %, so the
-        // unscaled rectangle is the one the base pass drew).
-        const FIntRect Rect = View.UnscaledViewRect.IsEmpty() ? FIntRect(FIntPoint::ZeroValue, SceneColor->Desc.Extent)
-                                                              : View.UnscaledViewRect;
+        // The view's rectangle in the scene textures: the one the base pass drew, at the render
+        // scale (ViewRect; UnscaledViewRect is the output's and overran the scene textures below
+        // 100 %, bug 337), clamped to the textures' extent.
+        const FIntRect Rect = View.ViewRect.IsEmpty()
+            ? FIntRect(FIntPoint::ZeroValue, SceneColor->Desc.Extent)
+            : FIntRect(View.ViewRect.Min.ComponentMax(FIntPoint::ZeroValue), View.ViewRect.Max.ComponentMin(SceneColor->Desc.Extent));
         // ADR 0165: the per-vertex work (~30 000 vertices in downtown Los Santos: the vertex format
         // and the screen bounds) runs in the passes' lambdas, which RDG's parallel execution runs
         // on worker threads, not on the render thread while it sets the frame up. Each lambda
@@ -292,6 +294,9 @@ public:
                 });
             FRHICopyTextureInfo Copy;
             Copy.SourcePosition = FIntVector(Rect.Min.X, Rect.Min.Y, 0);
+            // Inside both the source (the rectangle lies in the scene's extent) and the target (the
+            // viewport's size, at least the view's below 100 % render scale; above it the excess is
+            // left out rather than copied out of bounds).
             Copy.Size = FIntVector(FMath::Min(Rect.Width(), MaskTarget->Desc.Extent.X),
                 FMath::Min(Rect.Height(), MaskTarget->Desc.Extent.Y), 1);
             AddCopyTexturePass(GraphBuilder, Full, MaskTarget, Copy);
