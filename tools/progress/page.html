@@ -547,7 +547,7 @@ const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m);
 const LINKS = { gh: GH, repo: REPO, dc: DISCORD, dcs: DISCORD.replace("https://", "") };
 let lang = "en", t = T.en;
 const num = (n, digits) => new Intl.NumberFormat(t.locale, digits == null ? {} : { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
-const pctOf = (d, total) => total ? 100 * d / total : 0;
+const pctOf = (d, total) => total ? Math.min(100, 100 * d / total) : 0;   // never above 100 %
 function day(iso, withYear = true) {   // "2026-12-01" -> a date in the page's language
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
   if (!m) return iso || "";

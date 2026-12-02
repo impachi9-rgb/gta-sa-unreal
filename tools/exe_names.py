@@ -15,8 +15,12 @@ import re
 import sys
 from sa_paths import sa_path  # noqa: E402
 
-# Beside the Ghidra project, not in the checkout: every worktree and tools/exe_mcp.py share it.
-DEFAULT_INDEX = sa_path("SA_TOOLS_DIR") / "exe-names.json"
+
+def default_index() -> Path:
+    """Beside the Ghidra project, not in the checkout: every worktree and tools/exe_mcp.py share it.
+    Looked up only when needed, so build() runs where SA_TOOLS_DIR is not set (CI)."""
+    return sa_path("SA_TOOLS_DIR") / "exe-names.json"
+
 CLASS = re.compile(r"RH_Scoped(?:Virtual)?Class\(\s*(\w+)")
 NAMESPACE = re.compile(r"RH_ScopedNamespace(?:Name)?\(\s*\"?(\w+)")
 INSTALL = re.compile(r"RH_Scoped\w*Install\w*\(\s*(\w+)\s*,(?:\s*\"[^\"]*\"\s*,)?\s*(0x[0-9A-Fa-f]{5,8})")
@@ -64,7 +68,7 @@ def main() -> int:
         print(__doc__)
         return 2
     if arguments[0] == "--find":
-        index = json.loads(Path(arguments[2] if len(arguments) > 2 else DEFAULT_INDEX).read_text(encoding="utf-8"))
+        index = json.loads(Path(arguments[2] if len(arguments) > 2 else default_index()).read_text(encoding="utf-8"))
         text = arguments[1]
         try:
             wanted = str(int(text, 16)) if text.lower().startswith("0x") else None
@@ -75,7 +79,7 @@ def main() -> int:
                 print(f"0x{int(address):X}  {entry['name']}  {entry['file']}:{entry['line']}")
         return 0
     root = Path(arguments[0])
-    output = Path(arguments[1]) if len(arguments) > 1 else DEFAULT_INDEX
+    output = Path(arguments[1]) if len(arguments) > 1 else default_index()
     # An option or a folder that is not a gta-reversed checkout must not replace the shared
     # index with an empty one ("--help" once did).
     if arguments[0].startswith("-") or not (root / "source").is_dir():

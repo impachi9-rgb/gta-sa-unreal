@@ -242,8 +242,11 @@ What a maintainer feature session checks, beyond the contributor rules:
   `tools\cleanup_merged.ps1`: build slots and worktrees of merged branches take 2-5 GB each
   and once filled drive D. A conflict in
   `tools/scenarios.json` is resolved with `python tools/merge_scenarios.py`.
-- After each batch of merges, before the push, run `tools\publish_progress.ps1`: it recounts
-  `site/progress.json`, commits it and posts what grew to Discord (docs/bootstrap.md).
+- The progress site and its Discord post need nothing from the coordinator: every push to `main`
+  recounts and deploys them on GitHub (`.github/workflows/pages.yml`, ADR 0160).
+  `tools\preview_progress.ps1` shows locally what the next push would publish. After the
+  sa-exe Ghidra analysis changes, refresh `data/exe-functions.txt` with
+  `python tools/export_exe_functions.py` and commit it (docs/bootstrap.md).
 - Development happens in the public repository `sonochiwa/gta-sa-unreal` (`origin`, since
   2026-12-02): run `python tools/public_audit.py --tree` before each push (CI runs it too,
   `.github/workflows/audit.yml`), then push `main` (`git push origin main`). Commits in this

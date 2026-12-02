@@ -1,15 +1,23 @@
-# Publishes the progress site (site/) to GitHub Pages. site/progress.json is written on the
-# maintainer's machine by tools/publish_progress.ps1 (coverage needs the Ghidra analysis of the exe,
-# which CI does not have); the page reads PRs and issues from the GitHub API in the browser.
-# It redeploys on every push that changes site/ (tools/publish_progress.ps1 after a batch of
-# merges) and once a day, so the deployed page and its cache never go stale between batches.
+# Recounts the port's progress and publishes the progress site (site/) to GitHub Pages on every
+# push to main, so the page follows each merge without anyone running a script (ADR 0160).
+#
+# Function coverage is counted without Ghidra: the function ranges come from the committed
+# data/exe-functions.txt (tools/export_exe_functions.py), which functions count and their areas
+# from a gta-reversed checkout read here and never committed, the same index tools/exe_names.py
+# builds on the maintainer's machine. Oracles, tests, scenarios and bugs come from the repository;
+# the tests are the ones a clean checkout registers (CMake configure, no game files).
+# The history the page charts and the last nightly summary are carried over from the
+# progress.json the site serves; a site that serves none yet starts from the committed one.
+# What grew is posted to Discord #announcements when the repository secret DISCORD_BOT_TOKEN is
+# set (repository variable DISCORD_GUILD_ID when the bot is on several servers); forks and a
+# repository without the secret skip the post.
+# It also redeploys once a day, so the page's GitHub snapshot (live.json) never goes stale.
 # One-time setting: Settings > Pages > Build and deployment > Source = "GitHub Actions".
 name: Pages
 
 on:
   push:
     branches: [main]
-    paths: ["site/**"]
   schedule:
     - cron: "41 5 * * *"
   workflow_dispatch:
@@ -26,13 +34,81 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  count:
+    # Windows, as the core build (core.yml): the tests are counted from its CMake configure.
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the activity chart and the commit counts read the history
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Read gta-reversed's names (a name map only; nothing of it is committed)
+        env:
+          # Optional repository variable: a gta-reversed commit to count against instead of its
+          # latest one.
+          GTA_REVERSED_REF: ${{ vars.GTA_REVERSED_REF }}
+        run: |
+          dir="$RUNNER_TEMP/gta-reversed"
+          git clone --quiet --filter=blob:none --sparse --no-checkout \
+            https://github.com/gta-reversed/gta-reversed.git "$dir"
+          git -C "$dir" sparse-checkout set source
+          git -C "$dir" checkout --quiet "${GTA_REVERSED_REF:-HEAD}"
+          git -C "$dir" log -1 --format="gta-reversed %h %cs"
+      - name: Fetch the progress the site serves now
+        env:
+          PAGE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          # A query string the CDN has not cached, so the history continues from the last deploy.
+          code=$(curl -sSL -o "$RUNNER_TEMP/previous.json" -w '%{http_code}' \
+            "${PAGE_URL%/}/progress.json?run=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}") || code=000
+          if [ "$code" = 200 ] && python -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$RUNNER_TEMP/previous.json"; then
+            echo "continuing the history of the deployed progress.json"
+          elif [ "$code" = 404 ]; then
+            echo "the site serves no progress.json yet: starting from the committed one"
+            cp site/progress.json "$RUNNER_TEMP/previous.json"
+          else
+            # Starting over from the committed file would drop the history deployed since.
+            echo "::error::could not read ${PAGE_URL%/}/progress.json (HTTP $code)"
+            exit 1
+          fi
+      - name: Configure the headless core (ctest -N counts its tests)
+        run: cmake -S . -B build/headless -A x64
+      - name: Count
+        run: |
+          out="$RUNNER_TEMP/progress"
+          python tools/progress_report.py --site --site-dir "$out" --build build --ref HEAD \
+            --exe-functions data/exe-functions.txt --gta-reversed "$RUNNER_TEMP/gta-reversed" \
+            --previous "$RUNNER_TEMP/previous.json"
+          cp "$RUNNER_TEMP/previous.json" "$out/previous.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: progress
+          path: ${{ runner.temp }}/progress
+          retention-days: 7
+
   deploy:
+    needs: count
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: progress
+          path: ${{ runner.temp }}/progress
+      - name: Put the counted progress into the site
+        run: cp "$RUNNER_TEMP/progress/progress.json" "$RUNNER_TEMP/progress/index.html" site/
       - name: Snapshot live GitHub numbers (the page's fallback when the browser is rate-limited)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,3 +119,16 @@ jobs:
           path: site
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Post what grew to Discord
+        # After merges only: the daily redeploy changes nothing of ours.
+        if: github.event_name != 'schedule'
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_GUILD_ID: ${{ vars.DISCORD_GUILD_ID }}
+        run: |
+          if [ -z "$DISCORD_BOT_TOKEN" ]; then
+            echo "DISCORD_BOT_TOKEN is not set: not posting"
+            exit 0
+          fi
+          python3 tools/discord/progress_post.py --new site/progress.json \
+            --old "$RUNNER_TEMP/progress/previous.json" ${DISCORD_GUILD_ID:+--guild "$DISCORD_GUILD_ID"}

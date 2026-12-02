@@ -21,11 +21,20 @@ Usage:
   python tools/progress_report.py --site --render-only   redraws site/index.html from the committed
                                                   site/progress.json (after a template change)
 
+Without the Ghidra analysis (CI, .github/workflows/pages.yml), coverage is counted from the committed
+function list and a gta-reversed checkout, which give the same number as the analysis (ADR 0160):
+  python tools/progress_report.py --site --site-dir OUT --exe-functions data/exe-functions.txt
+         --gta-reversed DIR --previous deployed-progress.json --ref HEAD
+
 --build is where the headless core build (ctest -N) and the nightly summaries are; a worktree has
 none of its own, so point it at the main checkout's build folder.
 
 Each run also appends the headline numbers to a history the page charts: build/progress/history.json,
-or with --site the "history" of the previous site/progress.json (so it is kept in Git).
+or with --site the "history" of the previous site/progress.json, or of --previous (CI passes the
+progress.json the site serves, so the history lives in the deployed site). A nightly summary the
+build folder does not have (CI) is carried over from --previous.
+
+Percentages are capped at 100 here and in the page.
 """
 from __future__ import annotations
 
@@ -41,6 +50,8 @@ from collections import Counter, defaultdict
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import port_coverage  # noqa: E402
+import exe_names  # noqa: E402
+from export_exe_functions import ranges_from_file  # noqa: E402
 
 # gta-reversed folders shown as their own rows; files directly under game_sa are "Game systems".
 AREAS = {
@@ -67,12 +78,22 @@ ROOT_AREAS = [
 AREAS_ROOT_FALLBACK = "Other game systems"
 
 
-def git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout
+def git(*args: str, cwd: pathlib.Path = ROOT) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8").stdout
 
 
-def coverage() -> dict:
-    names, cited = port_coverage.citations()
+def percent(done: int, total: int) -> float:
+    """done of total in percent, never above 100."""
+    return min(100.0, 100 * done / total) if total else 0.0
+
+
+def coverage(exe_functions: pathlib.Path | None = None, gta_reversed: pathlib.Path | None = None) -> dict:
+    """Functions the port cites. Which functions count (and their gta-reversed file, for the areas)
+    comes from tools/exe_names.py's index in SA_TOOLS_DIR or, with gta_reversed, is built from that
+    checkout; the function ranges come from the Ghidra analysis or from exe_functions."""
+    names = exe_names.build(gta_reversed) if gta_reversed else None
+    ranges = ranges_from_file(exe_functions) if exe_functions else None
+    names, cited = port_coverage.citations(names=names, ranges=ranges)
     areas: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     files: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for address, entry in names.items():
@@ -93,13 +114,14 @@ def coverage() -> dict:
         files[stem][1] += done
     total = sum(t for t, _ in areas.values())
     done = sum(d for _, d in areas.values())
-    top = sorted(((f, t, d) for f, (t, d) in files.items() if t >= 15), key=lambda r: (-r[2] / r[1], -r[1]))
+    top = sorted(((f, t, d) for f, (t, d) in files.items() if t >= 15), key=lambda r: (-r[2] / r[1], -r[1], r[0]))
     return {
         "total": total, "cited": done,
         "areas": sorted(({"name": a, "total": t, "cited": d} for a, (t, d) in areas.items()),
-                        key=lambda r: -r["total"]),
+                        key=lambda r: (-r["total"], r["name"])),
         "complete_classes": [{"name": f, "total": t, "cited": d} for f, t, d in top[:12]],
         "skipped_areas": sorted(SKIP_AREAS - {"source"}),
+        "names_from": (git("rev-parse", "--short", "HEAD", cwd=gta_reversed).strip() or None) if gta_reversed else None,
     }
 
 
@@ -160,15 +182,15 @@ def story() -> dict:
     return {"missions": rows, "updated": updated}
 
 
-def activity(days: int = 42) -> dict:
+def activity(ref: str, days: int = 42) -> dict:
     since = (dt.date.today() - dt.timedelta(days=days)).isoformat()
-    merges = Counter(git("log", "main", "--merges", f"--since={since}", "--format=%cs").split())
-    commits = Counter(git("log", "main", "--no-merges", f"--since={since}", "--format=%cs").split())
-    first = git("log", "main", "--reverse", "--format=%cs").split()[:1]
+    merges = Counter(git("log", ref, "--merges", f"--since={since}", "--format=%cs").split())
+    commits = Counter(git("log", ref, "--no-merges", f"--since={since}", "--format=%cs").split())
+    first = git("log", ref, "--reverse", "--format=%cs").split()[:1]
     span = [(dt.date.today() - dt.timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
     return {"days": [{"date": d, "merges": merges.get(d, 0), "commits": commits.get(d, 0)} for d in span],
-            "total_commits": int(git("rev-list", "--count", "main").strip() or 0),
-            "total_merges": int(git("rev-list", "--count", "--merges", "main").strip() or 0),
+            "total_commits": int(git("rev-list", "--count", ref).strip() or 0),
+            "total_merges": int(git("rev-list", "--count", "--merges", ref).strip() or 0),
             "started": first[0] if first else None}
 
 
@@ -213,6 +235,14 @@ def main() -> None:
     ap.add_argument("--render-only", action="store_true",
                     help="redraw index.html from the progress.json already in the output folder (after a "
                          "change of the template) without recounting; only the setup times are re-read")
+    ap.add_argument("--exe-functions", type=pathlib.Path,
+                    help="function ranges from this file (data/exe-functions.txt) instead of the Ghidra analysis")
+    ap.add_argument("--gta-reversed", type=pathlib.Path,
+                    help="build the name index from this gta-reversed checkout instead of SA_TOOLS_DIR/exe-names.json")
+    ap.add_argument("--previous", type=pathlib.Path,
+                    help="the last published progress.json: its history is continued and its nightly "
+                         "summary kept when the build folder has none")
+    ap.add_argument("--ref", default="main", help="the revision whose history is counted (CI: HEAD)")
     args = ap.parse_args()
     out = pathlib.Path(args.site_dir if args.site else args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -223,21 +253,28 @@ def main() -> None:
         write_pages(out, report)
         return
 
+    previous = json.loads(args.previous.read_text(encoding="utf-8")) \
+        if args.previous and args.previous.exists() else None
     report = {
         "generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "commit": git("rev-parse", "--short", "main").strip(),
-        "coverage": coverage(),
+        "commit": git("rev-parse", "--short", args.ref).strip(),
+        "coverage": coverage(args.exe_functions, args.gta_reversed),
         "checks": oracles_and_tests(build),
         "scenarios": scenarios(build),
         "bugs": bugs(),
         "adrs": len(list((ROOT / "docs" / "adr").glob("[0-9][0-9][0-9][0-9]-*.ru.md"))) - 1,  # minus the template
         "story": story(),
-        "activity": activity(),
+        "activity": activity(args.ref),
         "setup": setup_times(),
     }
+    if report["scenarios"]["nightly"] is None and previous:
+        # The nightly run plays on the maintainer's machine; CI keeps the last summary published.
+        report["scenarios"]["nightly"] = previous.get("scenarios", {}).get("nightly")
     # The site keeps its history inside progress.json, which is committed; the first site run starts
     # from <build>/progress/history.json if there is one.
-    if not args.site:
+    if previous:
+        history = previous.get("history", [])
+    elif not args.site:
         history = load_history(out / "history.json", False)
     elif (out / "progress.json").exists():
         history = load_history(out / "progress.json", True)
@@ -263,7 +300,7 @@ def write_pages(out: pathlib.Path, report: dict) -> None:
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
     c = report["coverage"]
     print(f"{out / 'index.html'}: {c['cited']} of {c['total']} functions cited "
-          f"({100 * c['cited'] / c['total']:.1f} %), {report['checks']['oracles']} oracles, "
+          f"({percent(c['cited'], c['total']):.1f} %), {report['checks']['oracles']} oracles, "
           f"{report['scenarios']['count']} scenarios")
 
 

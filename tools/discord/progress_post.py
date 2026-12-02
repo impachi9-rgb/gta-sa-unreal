@@ -2,7 +2,8 @@
 
 Compares a freshly written site/progress.json (tools/progress_report.py --site) with the one committed
 at a Git revision and builds one embed: functions of the exe the port cites, oracles, scenarios and
-bugs fixed, each with its change. tools/publish_progress.ps1 calls it; by hand:
+bugs fixed, each with its change. The Pages workflow (.github/workflows/pages.yml) calls it with
+--old set to the progress.json the site served before the deploy; by hand:
 
     python tools/discord/progress_post.py --new site/progress.json --dry-run    print the embed only
     python tools/discord/progress_post.py --new site/progress.json              post it
@@ -41,7 +42,7 @@ def load_old(ref: str, path: str) -> dict | None:
 def metrics(d: dict) -> list[tuple[str, int, str]]:
     c = d["coverage"]
     return [
-        ("Функции exe / exe functions", c["cited"], f" из/of {c['total']:,} ({100 * c['cited'] / c['total']:.1f} %)"),
+        ("Функции exe / exe functions", c["cited"], f" из/of {c['total']:,} ({min(100.0, 100 * c['cited'] / c['total']) if c['total'] else 0.0:.1f} %)"),
         ("Оракулы (бит в бит) / Oracles (bit-exact)", d["checks"]["oracles"], ""),
         ("Сценарии / Scenarios", d["scenarios"]["count"], ""),
         ("Исправлено багов / Bugs fixed", d["bugs"].get("fixed", 0), ""),
