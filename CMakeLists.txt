@@ -14,6 +14,7 @@ add_library(SaGameCore STATIC Source/SaGameCore/Private/GameClock.cpp
     Source/SaGameCore/Private/Weather.cpp
     Source/SaGameCore/Private/WorldRenderer.cpp
     Source/SaGameCore/Private/CullZones.cpp
+    Source/SaGameCore/Private/Occlusion.cpp
     Source/SaGameCore/Private/ColModel.cpp
     Source/SaGameCore/Private/Collision.cpp
     Source/SaGameCore/Private/CollisionWorld.cpp
@@ -2111,6 +2112,7 @@ else()
 endif()
 include(cmake/Blood.cmake)
 include(cmake/Money.cmake)
+include(cmake/Occlusion.cmake)
 include(cmake/BreakObject.cmake)
 
 include(cmake/Bodies.cmake)

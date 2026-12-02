@@ -1,5 +1,7 @@
 #include "WorldRenderer.h"
 
+#include "Occlusion.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -361,8 +363,64 @@ void EntityReach() {
     Check(!Drawn(r.ConstructRenderList(in), index), "reach: a slot past the count keeps its own");
 }
 
+// COcclusion (docs/notes/occlusion.ru.md): a 60 m wide, 40 m high wall 50 m ahead hides an entity
+// behind it from the lists (CEntity::IsEntityOccluded makes it count as off the screen), not one
+// in front of it; without RendererInputs::occlusion both are drawn.
+void Occluded() {
+    sa::WorldRenderer r;
+    sa::RenderModel model;
+    model.drawDistance = 300.0f;
+    model.boundRadius = 3.0f;
+    model.boxMin = {-2, -2, -2};
+    model.boxMax = {2, 2, 2};
+    const auto m = r.AddModel(model);
+    sa::RenderEntity entity;
+    entity.model = m;
+    entity.position = {0, 40, 10};
+    const auto behind = r.AddEntity(entity);
+    entity.position = {0, -20, 10};
+    const auto before = r.AddEntity(entity);
+    r.SetupLods(1.0f);
+
+    sa::Occlusion occlusion;
+    occlusion.Init();
+    occlusion.AddOne(0, 0, 10, 60, 2, 40, 0, 0, 0, 0, false);
+    Check(occlusion.Occluders().size() == 1 && occlusion.FarAwayList() == 0, "AddOne puts the wall in the far list");
+    occlusion.AddOne(0, 0, 10, 0.5f, 0.5f, 40, 0, 0, 0, 0, false);
+    Check(occlusion.Occluders().size() == 1, "a box with two sides under a metre is dropped");
+
+    auto in = CameraAt(-50.0f);
+    in.occlusion = &occlusion;
+    occlusion.ProcessBeforeRendering(sa::OcclusionCamera::Make({0, -50, 10}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, 70.0f,
+                                                               640, 480),
+                                     0);
+    Check(occlusion.NearbyList() == 0 && occlusion.FarAwayList() == -1, "the wall within 250 m moves to the near list");
+    Check(occlusion.NumActiveOccluders() == 1, "the wall ahead becomes active");
+    auto lists = r.ConstructRenderList(in);
+    Check(!Drawn(lists, behind), "the entity behind the wall is hidden");
+    Check(Drawn(lists, before), "the entity in front of the wall is drawn");
+    Check(r.OccludedCount() >= 1, "the list counts the occluded entity");
+
+    // An interior (currArea != 0) uses only the interior occluders: none here.
+    occlusion.ProcessBeforeRendering(sa::OcclusionCamera::Make({0, -50, 10}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, 70.0f,
+                                                               640, 480),
+                                     1);
+    Check(occlusion.NumActiveOccluders() == 0, "in an interior the open-air wall is not active");
+
+    in.occlusion = nullptr;
+    lists = r.ConstructRenderList(in);
+    Check(Drawn(lists, behind) && Drawn(lists, before), "without COcclusion both are drawn");
+
+    // Looking away, the wall is behind the camera and nothing is active.
+    occlusion.ProcessBeforeRendering(sa::OcclusionCamera::Make({0, -50, 10}, {-1, 0, 0}, {0, -1, 0}, {0, 0, 1}, 70.0f,
+                                                               640, 480),
+                                     0);
+    Check(occlusion.NumActiveOccluders() == 0, "a wall behind the camera is not active");
+}
+
 int main() {
     Frustum();
+    Occluded();
     Multipliers();
     HighDetailAndLod();
     SingleChild();

@@ -1,5 +1,7 @@
 #include "WorldRenderer.h"
 
+#include "Occlusion.h"
+
 #include <bit>
 #include <cmath>
 
@@ -167,6 +169,8 @@ void WorldRenderer::SetupLods(float lodDistMultiplierAtLoad, bool countLodChildr
                 // DeleteCollisionModel, then SetColModel(child's, false): the LOD model shares it.
                 lodModel.boundRadius = model.boundRadius;
                 lodModel.boundCentre = model.boundCentre;
+                lodModel.boxMin = model.boxMin;
+                lodModel.boxMax = model.boxMax;
                 lodModel.hasColModel = true;
             }
         }
@@ -186,6 +190,24 @@ bool WorldRenderer::IsOnScreen(const RenderEntity& entity) const {
                          entity.right.y * c.x + entity.forward.y * c.y + entity.up.y * c.z + entity.position.y,
                          entity.right.z * c.x + entity.forward.z * c.y + entity.up.z * c.z + entity.position.z};
     return inputs_.camera.IsSphereVisible(centre, model.boundRadius);
+}
+
+bool WorldRenderer::IsOccluded(const RenderEntity& entity) const {
+    if (!inputs_.occlusion) {
+        return false;
+    }
+    const auto& model = models_[static_cast<std::size_t>(entity.model)];
+    Matrix matrix;
+    matrix.right = entity.right;
+    matrix.forward = entity.forward;
+    matrix.up = entity.up;
+    matrix.position = entity.position;
+    const bool occluded =
+        inputs_.occlusion->IsEntityOccluded(matrix, model.boundCentre, model.boundRadius, model.boxMin, model.boxMax);
+    if (occluded) {
+        ++occludedCount_;
+    }
+    return occluded;
 }
 
 float WorldRenderer::CameraDistance(const Vector3& position) const {
@@ -311,7 +333,8 @@ RendererVisibility WorldRenderer::SetupMapEntityVisibility(std::int32_t index, f
         if (!entity.visible) {
             return RendererVisibility::Invisible;
         }
-        if (!IsOnScreen(entity)) {
+        // 0x5540B8: an occluded entity takes the off-screen path.
+        if (!IsOnScreen(entity) || IsOccluded(entity)) {
             if (!model.hasBeenPreRendered) {
                 model.alpha = 255;
             }
@@ -345,7 +368,8 @@ RendererVisibility WorldRenderer::SetupMapEntityVisibility(std::int32_t index, f
         if (!entity.visible) {
             return RendererVisibility::Invisible;
         }
-        if (!IsOnScreen(entity)) {
+        // 0x55417F
+        if (!IsOnScreen(entity) || IsOccluded(entity)) {
             if (!model.hasBeenPreRendered) {
                 model.alpha = 255;
             }
@@ -395,7 +419,8 @@ RendererVisibility WorldRenderer::SetupEntityVisibility(std::int32_t index, floa
         if (!entity.hasRwObject || !entity.visible) {
             return RendererVisibility::Invisible;
         }
-        if (!IsOnScreen(entity)) {
+        // 0x5543CD
+        if (!IsOnScreen(entity) || IsOccluded(entity)) {
             MarkKept(index, true);
             return RendererVisibility::Culled;
         }
@@ -728,6 +753,7 @@ void WorldRenderer::BeginScan(const RendererInputs& inputs) {
     lodRenderList_.clear();
     // ScanWorld (0x555469): ms_loadingPriority starts each scan cleared.
     loadingPriority_ = false;
+    occludedCount_ = 0;
 }
 
 // The switch of ScanSectorList (0x554840) for one entity. Ungated, a StreamMe model is always
@@ -750,10 +776,10 @@ void WorldRenderer::ScanSectorEntity(std::int32_t index, bool nearCamera, bool g
         if (!IsOnScreen(entity) || inputs_.inTheSky) {
             break;
         }
-        // 0x554977: an unloaded model near or ahead raises ms_loadingPriority (COcclusion is not
-        // ported: IsEntityOccluded is false). Away from the camera a model is requested only
-        // while ms_loadingPriority is clear or no priority request waits.
-        if (!models_[static_cast<std::size_t>(entity.model)].loaded && nearCamera) {
+        // 0x554977: an unloaded model near or ahead that COcclusion does not hide (0x55498B)
+        // raises ms_loadingPriority. Away from the camera a model is requested only while
+        // ms_loadingPriority is clear or no priority request waits.
+        if (!models_[static_cast<std::size_t>(entity.model)].loaded && !IsOccluded(entity) && nearCamera) {
             loadingPriority_ = true;
         }
         if (!nearCamera && loadingPriority_ && inputs_.numPriorityRequests > 0) {

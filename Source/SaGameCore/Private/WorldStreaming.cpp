@@ -154,6 +154,8 @@ void WorldStreaming::SetModelData(std::int32_t model, const StreamingModelData& 
         auto& render = renderer_.Model(model);
         render.boundCentre = data.sphereCentre;
         render.boundRadius = data.sphereRadius;
+        render.boxMin = data.boxMin;
+        render.boxMax = data.boxMax;
     }
 }
 
@@ -454,6 +456,8 @@ void WorldStreaming::LoadSceneIpl(const std::string& logicalPath, const IplFile&
                 modelData_[static_cast<std::size_t>(lodEntity.model)].sizeBytes = lodSize;
                 renderer_.Model(lodEntity.model).boundCentre = hd.sphereCentre;
                 renderer_.Model(lodEntity.model).boundRadius = hd.sphereRadius;
+                renderer_.Model(lodEntity.model).boxMin = hd.boxMin;
+                renderer_.Model(lodEntity.model).boxMax = hd.boxMax;
             }
         } else if (ownsColModel_[static_cast<std::size_t>(model)]) {
             renderer_.Model(model).drawDistance = 400.0f;

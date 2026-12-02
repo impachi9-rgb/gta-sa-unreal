@@ -1124,6 +1124,23 @@ git-ignored `Plugins/Vendor/` and the targets enable it (`SaVendorPlugins` in
 `Source/SaUnreal.Target.cs`); such a build must not be published (docs/notes/upscalers.ru.md,
 docs/adr/0153-render-scale.ru.md).
 
+## Occluders (COcclusion, docs/notes/occlusion.ru.md)
+
+The `occl` boxes of the level IPLs hide the map entities behind them from the renderer's lists, as
+in the executable (`sa::Occlusion`, log `LogSaOcclusion`: `Occluders: 962 in the open, 33 in
+interiors ...` at start); a hidden entity's instance is not drawn. On by default (it is the
+executable's behaviour, docs/adr/0157-occlusion.ru.md).
+
+- `-SaNoOcclusion` nothing is occluded (the port before COcclusion; for comparisons).
+- `-SaOcclusionLog` every two seconds: the camera, the active occluders and how many entities the
+  last list hid.
+- `-SaInstanceOcclusion=0|1` Unreal's own per-instance occlusion of the world instances on the GPU
+  (`r.InstanceCulling.OcclusionCull`, the previous frame's depth pyramid); not set by default, so
+  the engine keeps it off. The per-instance frustum test (`r.CullInstances`) is always on.
+
+The oracle: `-DSA_OCCLUSION_EXE=<gta_sa.exe>` and, for the real occl lines, `-DSA_OCCLUSION_CONTENT=<content>`;
+`ctest -R occlusion`.
+
 ## Ped combat (peds that fight back)
 
 An ambient ped the player punches answers through its decision maker (`data/decision/allowed`):
