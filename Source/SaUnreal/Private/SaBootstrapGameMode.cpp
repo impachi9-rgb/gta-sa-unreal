@@ -4440,6 +4440,8 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
 {
     CSV_SCOPED_TIMING_STAT(SaUnreal, GameModeTick);
     Super::Tick(DeltaSeconds);
+    SA_CSV_PHASES(TickPhase);
+    SA_CSV_PHASE(TickPhase, "TickRecordInput");
     Recorder.Record(DeltaSeconds, ElapsedMilliseconds / 1000.0);
     SaProfileSystems::Frame(DeltaSeconds);
     if (GraphicsOptions)
@@ -4462,6 +4464,7 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
     const int32 MaxTicks = InterfaceHz() == SimHz ? MaxStepsPerFrame : 5;
     InterfaceStepThisFrame = 0.f;
     InterfaceAccumulator += DeltaSeconds;
+    SA_CSV_PHASE(TickPhase, "TickInterface");
     for (int32 Ticks = 0; InterfaceAccumulator >= InterfaceStep && Ticks < MaxTicks; ++Ticks)
     {
         InterfaceAccumulator -= InterfaceStep;
@@ -4478,6 +4481,7 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
         return;
     }
     // The game's steps; none while the pause menu is open or the loading screen shows.
+    SA_CSV_PHASE_END(TickPhase);
     const bool LoadingScreenBusy = TickLoadingScreen(DeltaSeconds);
     if (!LoadingScreenBusy && bInitialiseGamePending)
     {
@@ -4527,7 +4531,9 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
         SimAccumulator = FMath::Fmod(SimAccumulator, Step);
     }
     StepSurvey(DeltaSeconds);
+    SA_CSV_PHASE_END(TickPhase);
     DrawFrame(static_cast<float>(FMath::Clamp(SimAccumulator / Step, 0.0, 1.0)), DeltaSeconds);
+    SA_CSV_PHASE(TickPhase, "TickAfterDraw");
     if (!MenuActive)
     {
         PhotoFrame(DeltaSeconds); // CPostEffects::Render and CSpecialFX::Render2DFXs (SaBootstrapPhoto.cpp)

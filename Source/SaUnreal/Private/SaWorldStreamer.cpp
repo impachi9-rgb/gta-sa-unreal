@@ -387,6 +387,7 @@ bool FSaWorldStreamer::Initialise(UWorld* InWorld, const FString& ContentRoot, s
 // package that cooks one area never requests the packages it does not have. The other models
 // still stream, count their sizes and create their entities as before; they draw nothing, like
 // a model without an imported mesh.
+
 void FSaWorldStreamer::ApplyWorldRegion()
 {
     FString Region;
@@ -1488,6 +1489,8 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
         EntityFade.SetNumZeroed(static_cast<int32>(Entities.size()));
     }
     TArray<float>& Fade = DrawFade;
+    SA_CSV_PHASES(PhaseScope);
+    SA_CSV_PHASE(PhaseScope, "StreamerListFades");
     Fade.SetNumUninitialized(static_cast<int32>(Entities.size()), EAllowShrinking::No);
     FMemory::Memzero(Fade.GetData(), Fade.Num() * sizeof(float));
     for (const auto Index : Lists.visibleEntities)
@@ -1515,7 +1518,9 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
         }
     }
     // Bug 188 stage B: an opaque far proxy draws in place of its cell's HD instances and their LODs.
+    SA_CSV_PHASE_END(PhaseScope);
     Proxies.Draw(RendererInputs.camera.Position(), RendererInputs.farClipPlane, Entities, Fade);
+    SA_CSV_PHASE(PhaseScope, "StreamerLodOverlaps");
     LodOverlaps = 0;
     LodOverlapSample.Reset();
     for (int32 Entity = 0; Entity < Fade.Num(); ++Entity)
@@ -1576,6 +1581,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
                 Entities[Entity].bigBuilding ? 1 : 0, Added[0], Added[1], Added[2], Added[3]);
         }
     }
+    SA_CSV_PHASE(PhaseScope, "StreamerInstances");
     Drawn = 0;
     DrawnLodCount = 0;
     ChangedFades = 0;
@@ -1679,6 +1685,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
         }
     }
     ++PopInFrameCount;
+    SA_CSV_PHASE(PhaseScope, "StreamerSwapMeter");
     {
         // LOD <-> HD swaps (sa::LodSwapMeter): only instances draw, so an entity without one is 0.
         SwapFades.SetNumUninitialized(static_cast<int32>(Entities.size()));
@@ -1746,6 +1753,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     // With HD models drawn to 800 m (StreamingOptions::hdMaxDistance) the preload ring keeps
     // thousands of models loaded whose instances are hidden. -SaKeepHiddenComponents draws them
     // as before (diagnostic).
+    SA_CSV_PHASE(PhaseScope, "StreamerComponents");
     const bool bKeepHiddenComponents = SaRunParam(TEXT("SaKeepHiddenComponents"));
     int32 ComponentToggles = 0;
     HiddenComponents = 0;
@@ -1794,6 +1802,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     CSV_CUSTOM_STAT(SaUnreal, HiddenComponents, HiddenComponents, ECsvCustomStatOp::Set);
     CSV_CUSTOM_STAT(SaUnreal, FadeSetMoves, Moves.Num(), ECsvCustomStatOp::Set);
     CSV_CUSTOM_STAT(SaUnreal, FadesChanged, ChangedFades, ECsvCustomStatOp::Set);
+    SA_CSV_PHASE_END(PhaseScope);
     CSV_SCOPED_TIMING_STAT(SaUnreal, FadeRenderState);
     int32 DirtyComponents = 0, DirtyInstances = 0;
     for (auto& [Model, ModelSets] : Components)
