@@ -23,12 +23,16 @@
 # A script with a line "OWN_EDITOR = True" (ue_probe_scene.py) runs in an editor of its own, as
 # when every script had one: its saved result depends on it.
 # -StepEnv @{ '<entry>' = @{ NAME = 'value' } } sets environment variables for one entry only.
+# When the scripts saved a material under Content\SaMaterials, the run ends with
+# tools\material_compile_check.ps1 (every material compiles with ray tracing on and has a shader
+# map, bug 338); its failure fails the run. -NoMaterialCheck skips it.
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$OneEditor,
     [hashtable]$StepEnv = @{},
     # Memory one PARALLEL_SHARDS editor is given (ue_world_lods.py, which unloads what it saved).
     [double]$GBPerShard = 8,
+    [switch]$NoMaterialCheck,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$Scripts
 )
 (Get-Process -Id $PID).PriorityClass = 'Normal'
@@ -39,6 +43,20 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $failed = 0
 $SaGpuLockDefer = $true
 . (Join-Path $PSScriptRoot 'gpu_lock.ps1')
+
+$runStart = Get-Date
+
+function Invoke-MaterialCheck {
+    # 1 when a material the scripts saved does not compile (tools/material_compile_check.ps1).
+    if ($NoMaterialCheck) { return 0 }
+    $materials = Join-Path $root 'Content\SaMaterials'
+    $changed = @(Get-ChildItem -LiteralPath $materials -Recurse -Filter *.uasset -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -gt $runStart })
+    if ($changed.Count -eq 0) { return 0 }
+    Write-Host "$($changed.Count) material asset(s) changed: tools\material_compile_check.ps1"
+    & (Join-Path $PSScriptRoot 'material_compile_check.ps1') -NoWait | ForEach-Object { Write-Host "    $_" }
+    return $(if ($LASTEXITCODE -eq 0) { 0 } else { 1 })
+}
 
 function Wait-OtherEditors {
     while (@(Get-Process UnrealEditor-Cmd -ErrorAction SilentlyContinue).Count -gt 0 -or
@@ -84,6 +102,7 @@ if (-not $OneEditor) {
         if ($renders) { Exit-SaGpuLock }
         if (Write-Summary $entry $log $code ((Get-Date) - $start).TotalMinutes) { $failed++ }
     }
+    $failed += Invoke-MaterialCheck
     exit $failed
 }
 
@@ -237,4 +256,5 @@ for ($index = 0; $index -lt $groups.Count; $index++) {
     }
 }
 $statusAll | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $out 'run-status.json') -Encoding UTF8
+if (-not $stopped) { $failed += Invoke-MaterialCheck }
 exit $failed

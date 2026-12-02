@@ -61,7 +61,7 @@ WORLD_PARAMETERS = "/Game/SaMaterials/World/MPC_GtaWorld"
 # specular grey in alpha.
 VERTEX_SHADER = """
 float3 ColS = saturate(Colour.rgb);
-ColS = ColS <= 0.0031308 ? ColS * 12.92 : 1.055 * pow(ColS, 1.0 / 2.4) - 0.055;
+ColS = select(ColS <= 0.0031308, ColS * 12.92, 1.055 * pow(ColS, 1.0 / 2.4) - 0.055);
 float Length = length(Normal);
 float3 N = Length > 0.0 ? Normal / Length : float3(0.0, 0.0, 0.0);
 float3 Ma = ColS * Ambient.rgb * Surface.x;
@@ -120,9 +120,9 @@ return Uvq.xy / Q;
 # Pixel stage: the texture stages, the specular add, fog; display bytes out.
 PIXEL_SHADER = """
 float3 TexS = saturate(Tex.rgb);
-TexS = TexS <= 0.0031308 ? TexS * 12.92 : 1.055 * pow(TexS, 1.0 / 2.4) - 0.055;
+TexS = select(TexS <= 0.0031308, TexS * 12.92, 1.055 * pow(TexS, 1.0 / 2.4) - 0.055);
 float3 EnvS = saturate(Env.rgb);
-EnvS = EnvS <= 0.0031308 ? EnvS * 12.92 : 1.055 * pow(EnvS, 1.0 / 2.4) - 0.055;
+EnvS = select(EnvS <= 0.0031308, EnvS * 12.92, 1.055 * pow(EnvS, 1.0 / 2.4) - 0.055);
 float3 Result = saturate(TexS * saturate(Light.rgb));
 Result = lerp(Result, EnvS, saturate(Params.y));
 Result = saturate(Result + EnvS * saturate(Params.x));

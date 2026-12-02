@@ -129,6 +129,9 @@ $ImportSteps = @(
     # Lit copies of the final world, ped and car parents and MPC_GtaSun for the Modern sun
     # (ADR 0155); adds assets only, the unlit parents stay.
     @{ Kind = 'editor'; Run = 'ue_lit_materials.py' }
+    # Every material compiles in every permutation the cook needs, ray tracing included, and has a
+    # shader map (bug 338, ADR 0180); a few minutes from the derived data cache.
+    @{ Kind = 'ps1'; Run = 'material_compile_check.ps1' }
     # Unreal LODs of the large props (about 8 min); after the final material parents.
     @{ Kind = 'editor'; Run = 'ue_world_lods.py'; Env = @{ SA_CONTENT_ROOT = '{content}' }; Profiles = @('full') }
     # HLOD proxies of the whole map (about 8 min; NEEDS_RENDERER: a GPU, no window).
@@ -382,7 +385,7 @@ if ($SkipImport) {
             Write-Host "   tools\run_content_scripts.ps1 -OneEditor $shownEntries"
             if (-not $DryRun) {
                 $batchStart = Get-Date
-                & (Join-Path $PSScriptRoot 'run_content_scripts.ps1') -OneEditor -StepEnv $envs @entries
+                & (Join-Path $PSScriptRoot 'run_content_scripts.ps1') -OneEditor -NoMaterialCheck -StepEnv $envs @entries
                 $code = $LASTEXITCODE
                 $status = @(Get-Content -LiteralPath (Join-Path $root 'build\content-scripts\run-status.json') -Raw | ConvertFrom-Json)
                 foreach ($b in $batch) {
@@ -427,7 +430,7 @@ if ($SkipImport) {
             'editor' {
                 $entry = (@($step.Run) + $stepArgs) -join ' '
                 $shown = "${envText}tools\run_content_scripts.ps1 `"$entry`""
-                $action = { & (Join-Path $PSScriptRoot 'run_content_scripts.ps1') $entry }
+                $action = { & (Join-Path $PSScriptRoot 'run_content_scripts.ps1') -NoMaterialCheck $entry }
             }
         }
         $saved = @{}

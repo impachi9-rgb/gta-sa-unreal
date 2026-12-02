@@ -101,6 +101,64 @@ RT нет: тени — стенсильные объёмы и тени педо
    в каталоге.
 6. `-d3d11 -SaGfx=light:sunrt`: строка отката, каскады, без падения.
 
+## Кук с RT потерял материалы (баг 338) и проверка компиляции
+
+Первый чистый кук с `r.RayTracing=True` сохранил мир, педов и машины без карты шейдеров («Cooking
+a material resource (in M_GtaWorld hierarchy) that doesn't have a valid ShaderMap»), игра
+рисовала всё материалом по умолчанию: чёрный мир, 12 FPS. Координатор вернул `r.RayTracing=False`.
+
+**Причина** (кук одних `Content\SaMaterials` во временном проекте с RT, 2026-12-03): не экранный
+код (SvPosition, `View.TemporalAAParams` компилируются в hit-шейдерах), а HLSL 2021. С RT кук
+строит для каждого материала hit-шейдеры (`RayTracingMaterialHitShaders.usf`,
+`PathTracingMaterialHitShader.usf`), а DXC собирает их как HLSL 2021: там `?:` и `&&` требуют
+скалярного условия. Растровые шейдеры (HLSL 2018) векторное условие принимали. 36 материалов,
+166 ошибок пяти видов:
+
+- `TexS/ColS/DayS/EnvS = X <= 0.0031308 ? X * 12.92 : 1.055 * pow(X, 1.0 / 2.4) - 0.055;`
+  (float3, кодирование sRGB; мир, педы, машины, FX, короны, вода и копии `_Lit`);
+- `Inside *= (Stencil > 0.5 && Stencil < 1.5) ? 0.0 : 1.0;` (декали теней педов, Stencil — вектор).
+
+**Решение.** Те же выражения в форме HLSL 2021: `select(X <= 0.0031308, ..., ...)` и
+`select(and(Stencil > 0.5, Stencil < 1.5), 0.0, 1.0)`. `select`/`and` определены в
+`Engine/Shaders/Public/Platform.ush` для всех шейдеров, растровые тоже; вычисляют то же самое
+(векторный `?:` HLSL 2018 считает обе ветви и выбирает по компонентам). Генераторы
+(`ue_world_import.py`, `ue_world_day_colours.py`, `ue_ped_import.py`, `ue_ped_vertex_material.py`,
+`ue_car_vertex_material.py`, `ue_ped_shadow_materials.py`) пишут новую форму; готовый Content
+переводит `tools/ue_material_hlsl2021.py` (идемпотентен, `--dry-run`, `--audit`). Исключать
+материалы из BVH не понадобилось.
+
+**Инструмент.** `tools\material_compile_check.ps1` кукает папки `Content\` (по умолчанию
+`SaMaterials`, только чтение) во временном проекте `build\material-check\project` с настройками
+рендера из `Config/DefaultEngine.ini` и `r.RayTracing=True` (`-AsConfigured` — как в конфиге) и
+падает на материале без карты шейдеров, с ошибкой компиляции и её строкой. Проект отдельный, так
+что `Saved\Cooked`, `Saved\Shaders` и ключи шейдеров главного checkout не трогаются, и проверку
+можно гонять во время кука. Запускается сам: в конце `tools\run_content_scripts.ps1`, если скрипты
+сохранили материал в `Content\SaMaterials` (`-NoMaterialCheck` — пропустить), и шагом
+`tools\setup_content.ps1` после проходов материалов. Отвергнуто: `r.ShaderDevelopmentMode` и
+ShaderCompileWorker вручную (нет итога «какой материал остался без карты»); Python
+`recompile_material` (компилирует для платформы редактора, без решения кука, и на Null RHI);
+кук главного проекта с `-CookDir` (пишет в `Saved\` главного checkout, в том числе
+`ShaderStableInfo-*.shk`, которые нужны `record_pso.ps1`).
+
+**Проверено:** временный проект с копией `Content\SaMaterials` главного checkout (2026-12-03):
+`material_compile_check.ps1` на Content главного checkout — 36 материалов без карты шейдеров,
+166 ошибок пяти видов (4 мин); на копии после `ue_material_hlsl2021.py` (94 строки в 36
+материалах) — 0 материалов без карты, 0 ошибок, 72 карты шейдеров скомпилированы заново с
+`r.RayTracing:1` (1,3 мин, глобальные RT-шейдеры уже в DDC). Сам Content главного checkout не
+менялся. **Не проверено:** полный кук игры с RT, игра с RT, кадры; материалы вне
+`Content\SaMaterials` (экземпляры со своими статическими параметрами, если появятся) проверка
+не кукает — `-Dir`.
+
+### Шаги координатора после бага 338 (главный checkout)
+
+1. `tools\run_content_scripts.ps1 "ue_material_hlsl2021.py --dry-run"` — ожидание
+   «94 line(s) in 36 material(s)» (или больше, если с тех пор появились копии).
+2. `tools\run_content_scripts.ps1 ue_material_hlsl2021.py` — в конце прогон сам вызовет
+   `tools\material_compile_check.ps1`; ожидание: «materials without a shader map: 0», exit 0.
+3. Слить коммит «r.RayTracing=True again» этой ветки (или вернуть строку руками), затем
+   шаги 2-6 выше (`tools\package.ps1 -Full -CleanCook` и дальше). В логе кука не должно быть
+   «doesn't have a valid ShaderMap».
+
 ## Как вернуть поведение exe / выключить
 
 Опция по умолчанию выключена: без `light:sunrt` / `-SaSunRayTraced` ничего не трассируется
@@ -116,5 +174,7 @@ RT и, если переменная осталась 0, выбирает кас
   `tests/graphics_settings_behavior.cpp`
 - Хост: `Source/SaUnreal/Private/SaBootstrapSunLight.cpp`, `SaSunLight.h`, `SaGraphicsOptions.cpp`
 - Конфиг: `Config/DefaultEngine.ini`, `Config/DefaultDeviceProfiles.ini`
-- Материалы: `tools/ue_lit_materials.py`
+- Материалы: `tools/ue_lit_materials.py`; HLSL 2021: `tools/ue_material_hlsl2021.py`;
+  проверка компиляции: `tools/material_compile_check.ps1` (вызовы в `tools/run_content_scripts.ps1`,
+  `tools/setup_content.ps1`)
 - План: `docs/notes/ray-tracing.ru.md`; солнце: ADR 0155, `docs/notes/sun-light.ru.md`

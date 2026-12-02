@@ -47,9 +47,9 @@ def content_root():
 # Fog as the world shader: RenderWare linear table fog from FogStart to FarClip.
 PED_SHADER = """
 float3 TexS = saturate(Tex.rgb);
-TexS = TexS <= 0.0031308 ? TexS * 12.92 : 1.055 * pow(TexS, 1.0 / 2.4) - 0.055;
+TexS = select(TexS <= 0.0031308, TexS * 12.92, 1.055 * pow(TexS, 1.0 / 2.4) - 0.055);
 float3 ColS = saturate(Colour.rgb);
-ColS = ColS <= 0.0031308 ? ColS * 12.92 : 1.055 * pow(ColS, 1.0 / 2.4) - 0.055;
+ColS = select(ColS <= 0.0031308, ColS * 12.92, 1.055 * pow(ColS, 1.0 / 2.4) - 0.055);
 float3 N = normalize(Normal);
 float Facing = max(dot(N, -LightAt.xyz), 0.0);
 float3 Sum = Ambient.rgb + Directional.rgb * Facing;

@@ -43,6 +43,10 @@ A later run with a larger profile continues the import with the steps it lacks.
    up to 4 editors at once on disjoint sets of models, as many as the free RAM holds at about
    6 GB each (`-ImportWorkers <n>`; 1 = the sequential import). `-SeparateEditors -ImportWorkers 1`
    is the former one-process-per-step import. ADR 0148.
+   After the material passes, `tools\material_compile_check.ps1` cooks `Content\SaMaterials` in a
+   throwaway project with ray tracing on and fails on a material without a shader map (a custom
+   HLSL node that does not compile as HLSL 2021; bug 338, ADR 0180). `run_content_scripts.ps1`
+   runs it too, after scripts that saved a material there (`-NoMaterialCheck` skips it).
    Only in the main checkout: a worktree has no `Content\`.
 5. **Package**: `tools\package.ps1 -Full`. Then
    `build\package-play\Play.cmd "<Out>\content" "-SaGameDir=<game>"`: `<Out>` is not the game
