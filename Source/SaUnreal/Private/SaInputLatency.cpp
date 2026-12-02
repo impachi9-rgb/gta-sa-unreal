@@ -204,7 +204,7 @@ public:
                 LoadUsPerMove.Add(Ms * 1000.0 / Count);
             }
         }
-        if (InjectEvery > 0 && CurrentFrame % static_cast<uint64>(InjectEvery) == 0)
+        if (InjectEvery > 0 && Now >= RecordFrom && CurrentFrame % static_cast<uint64>(InjectEvery) == 0)
         {
             Inject(Now);
         }
@@ -263,8 +263,8 @@ public:
             *Summary(MovesPerFrame),
             LoadHz > 0.f ? *FString::Printf(TEXT(" raw load %.0f Hz: %s ms a frame, %s us a move;"), LoadHz, *Summary(LoadMs), *Summary(LoadUsPerMove)) : TEXT(""),
             *Vendor);
-        UE_LOG(LogSaInputLatency, Display, TEXT("Input latency: %d moves injected (%d without a player controller), %d frames read nonzero counts."),
-            Injected, InjectNoController, ReadsNonzero);
+        UE_LOG(LogSaInputLatency, Display, TEXT("Input latency: %d moves injected (%d without a player controller, %d never read), %d frames read nonzero counts."),
+            Injected, InjectNoController, Lost, ReadsNonzero);
         InputMs.Reset();
         SampleMs.Reset();
         FramesMs.Reset();
@@ -292,9 +292,13 @@ private:
         }
         {
             FScopeLock Lock(&Mutex);
+            if (PendingArrival != 0 && CurrentFrame - PendingFrame < 30)
+            {
+                return; // the last one is not read yet
+            }
             if (PendingArrival != 0)
             {
-                return; // the last one is not read yet (a menu owns the input)
+                ++Lost; // never read (a menu owned the input): not counted
             }
             PendingArrival = Now;
             PendingFrame = CurrentFrame;
@@ -355,7 +359,7 @@ private:
     bool bInLoad = false;
     float LastLatencyMs = 0.f;
     int32 InjectEvery = 0;
-    int32 Injected = 0, InjectNoController = 0, ReadsNonzero = 0;
+    int32 Injected = 0, InjectNoController = 0, ReadsNonzero = 0, Lost = 0;
     int32 InjectSign = 1;
     int32 ReportEvery = 2000;
     float LoadHz = 0.f;
