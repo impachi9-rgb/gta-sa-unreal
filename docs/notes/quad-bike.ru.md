@@ -89,4 +89,5 @@
   отключённом управлении, наклон назад поднимает нос сильнее, выход водителя, у машины поля
   квадроцикла не меняются.
 - Сценарии `cheat-quad-weapons-weather` и `quad-drive` (logic, nogpu) записаны, **не запускались**.
-- Unreal: см. отчёт сессии.
+- Unreal: `SaUnreal Win64 Development` собран (`toolsuild_branch.ps1`, 701db7c). Редактор (ядро как
+  DLL) не собирался, только `sa_core_dll_interface_check`. Игра не запускалась.
