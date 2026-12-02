@@ -3197,6 +3197,24 @@
       ]
     },
     {
+      "name": "stat-box-327",
+      "kind": "visual",
+      "seconds": 14,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaPedAt=1530.1,-1692.8,13.3 -SaStat=21:185 -SaStatMessage=21:-:25:11 -SaBootstrapCapture -SaCaptureHud -SaCaptureName=stat-box-327",
+      "expect": [
+        "Stats: help  stat=21 increase=0 difference=25\\.0000 maximum=1000\\.0",
+        "Stats: -SaStatMessage stat 21 -25, value 185\\.000"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*Stats*",
+        "Source/*HelpBox*",
+        "Source/SaUnreal/Private/SaInterface.cpp"
+      ]
+    },
+    {
       "name": "stats-hunger",
       "kind": "logic",
       "nogpu": true,

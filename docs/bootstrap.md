@@ -1872,6 +1872,11 @@ from his clothes (CClothes::RebuildPlayer).` after BUILD_PLAYER_MODEL or a load.
 
 ### Hunger and CJ's body (docs/notes/stats.ru.md)
 
+- `-SaStatMessage=<id>:<+|->:<amount>[:<seconds>]` (checks only) calls
+  `CStats::DisplayScriptStatUpdateMessage` once, that many seconds into the run (default at
+  once), and logs `Stats: -SaStatMessage stat <id> <sign><amount>, value <v>.`: the stat update
+  box for a frame (scenario `stat-box-327`, bug 327). The box reads the stat on every drawn frame,
+  as `CHud::DrawHelpText` does (stat 0x150: the player group's members without the leader).
 - `-SaHungerHours=<n>` (checks only) sets the hours without food of the new game
   (`CPlayerInfo::m_nNumHoursDidntEat`); above 48 the next game hour shows NOTEAT, each later hour
   takes 25 fat, then 25 muscle or 2 health. Every counted hour and every rumble logs

@@ -4652,6 +4652,7 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
     {
         Streamer->ResetDeletedOnScreen();
     }
+    TickStatMessageOption();
     // -SaCaptureEvery=<seconds> (diagnostic, with -SaBootstrapCapture): a frame every that many
     // seconds of the run, <name>_t<ms>.png, for transitions longer than a burst (bug 255).
     {
