@@ -1240,6 +1240,11 @@ saved to `SaUnrealSettings.ini` beside `sa_unreal.set` (imported from it once).
   `prev`, `pageup`, `pagedown`, `apply`, `revert`, `clear`; `click:<row id>` and `tab:<tab>`
   directly; `mouse:<row id>`, `mousetab:<tab>` and `rclick` through the pointer and hit testing
   (logged as `Menu: mouse click on <id> released; ...`). Row ids are in `GameMenu.cpp`.
+  `hovertab:<tab>` puts the pointer over a tab without a click; `shot:<name>` saves a frame of the
+  menu as it is to `Saved\Screenshots\<-SaCaptureName>_<name>.png` (`Menu: frame ... requested`).
+  `tools\capture_menu_tabs.ps1 -Package <...> -Name <...> -ResX 2560 -ResY 1440 [-Wav]` takes a
+  frame of every tab and the hover state (`-ForceRes` keeps sizes larger than the desktop); with
+  `-Wav` it also records fast navigation to `<package>\<name>.wav` to listen to.
 - `-SaClassicMenu` runs the original front end as before (`sa::ui::FrontendMenu`), with its
   `GRAPHICS: ORIGINAL / MODERN` entry; there is no graphics screen then.
 - Scenarios: `game-menu-*` (frames of each page; `game-menu-mouse` and `game-menu-keys` logic).

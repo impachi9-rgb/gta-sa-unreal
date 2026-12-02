@@ -394,6 +394,123 @@ void GarageFrontendChecks() {
     Check(engine.Sounds().ActiveSounds() == beforeClosing + 1, "closing at once: one sound");
 }
 
+// Bug 329: menu sounds reported faster than CAESoundManager::Service runs (the menu at the drawn
+// frame rate, the service at 30 Hz). Every event's pair must reach a channel and play to its end.
+void RapidMenuSoundChecks(sa::AudioFileSystem& fs, const char* what) {
+    sa::CrtRandom random(1);
+    sa::AudioEngine engine;
+    std::string error;
+    Check(engine.Initialise(fs, random, &error, false), error.c_str());
+    sa::AudioHardware& hw = engine.Hardware();
+    sa::AudioFrameInputs in;
+    in.clock.timeMs = 1000;
+    in.clock.timeMsPauseMode = 1000;
+    in.listener.hasPlayer = true;
+    double now = 1000.0, nextService = 1000.0;
+    const auto service = [&] {
+        in.clock.frameCounter++;
+        in.clock.timeMsPauseMode = static_cast<std::uint32_t>(now);
+        engine.Service(in);
+    };
+    for (int i = 0; i < 40 && !hw.IsSoundBankLoaded(sa::audio_bank::kFrontendMenu, sa::audio_slot::kFrontendMenu); ++i) {
+        now += 33.0;
+        hw.Mix(std::vector<float>(1584 * 2).data(), 1584, 48000);
+        service();
+    }
+    Check(hw.IsSoundBankLoaded(sa::audio_bank::kFrontendMenu, sa::audio_slot::kFrontendMenu), "menu bank");
+    // The menu holds the game: the clock is paused, menu sounds are unpausable.
+    in.clock.paused = true;
+    nextService = now;
+
+    struct Tracked {
+        std::size_t slot;
+        bool physical = false;
+        std::int16_t furthest = -1;
+        bool ended = false;
+    };
+    std::vector<Tracked> tracked;
+    const auto inUse = [&] {
+        std::vector<bool> used;
+        for (const sa::AudioSound& s : engine.Sounds().Sounds()) {
+            used.push_back(s.inUse);
+        }
+        return used;
+    };
+    const auto observe = [&] {
+        const auto& sounds = engine.Sounds().Sounds();
+        for (Tracked& t : tracked) {
+            if (t.ended) {
+                continue;
+            }
+            const sa::AudioSound& s = sounds[t.slot];
+            if (!s.inUse) {
+                t.ended = true;
+                continue;
+            }
+            t.physical |= s.physicallyPlaying;
+            if (s.physicallyPlaying) {
+                t.furthest = std::max(t.furthest, s.playTime);
+            }
+        }
+    };
+    const auto report = [&](std::int32_t event) {
+        const std::vector<bool> before = inUse();
+        engine.ReportFrontendAudioEvent(event);
+        const std::vector<bool> after = inUse();
+        for (std::size_t i = 0; i < after.size(); ++i) {
+            if (after[i] && !before[i]) {
+                tracked.push_back({i});
+            }
+        }
+    };
+    // Drawn frames at 144 Hz: the mixer takes each frame's samples, the service runs every
+    // 33.3 ms. Highlights every 90 ms (a held arrow), then four in consecutive frames (the pointer
+    // swept over rows), then a select right after a highlight.
+    const double frameMs = 1000.0 / 144.0;
+    std::vector<double> times;
+    for (int i = 0; i < 12; ++i) {
+        times.push_back(now + 10.0 + 90.0 * i);
+    }
+    const double sweep = times.back() + 200.0;
+    for (int i = 0; i < 4; ++i) {
+        times.push_back(sweep + frameMs * i);
+    }
+    times.push_back(sweep + 300.0);
+    times.push_back(sweep + 300.0 + frameMs);
+    std::size_t next = 0;
+    const double end = times.back() + 600.0;
+    double mixed = 0.0;
+    while (now < end) {
+        now += frameMs;
+        while (next < times.size() && times[next] <= now) {
+            report(next + 1 == times.size() ? sa::audio_event::kFrontendSelect : sa::audio_event::kFrontendHighlight);
+            ++next;
+        }
+        mixed += 48.0 * frameMs;
+        const auto frames = static_cast<std::uint32_t>(mixed);
+        mixed -= frames;
+        std::vector<float> chunk(frames * 2, 0.f);
+        hw.Mix(chunk.data(), frames, 48000);
+        if (now >= nextService) {
+            nextService += 1000.0 / 30.0;
+            service();
+            observe();
+        }
+    }
+    std::int32_t lost = 0, cut = 0, unfinished = 0;
+    for (const Tracked& t : tracked) {
+        lost += t.physical ? 0 : 1;
+        cut += t.physical && t.furthest < 50 ? 1 : 0;
+        unfinished += t.ended ? 0 : 1;
+    }
+    std::cout << "rapid menu sounds (" << what << "): " << tracked.size() << " sounds, " << lost << " never on a channel, " << cut
+              << " cut before 50 ms, " << unfinished << " still held\n";
+    Check(tracked.size() == 2 * times.size(), "every event requested its pair");
+    Check(lost == 0, "every menu sound reached a channel");
+    Check(cut == 0, "no menu sound was cut short");
+    Check(unfinished == 0, "every menu sound finished and let go of its channel");
+}
+
 void GameChecks(const std::string& dir) {
     sa::StdAudioFileSystem fs(dir);
     sa::CrtRandom random(7);
@@ -638,8 +755,14 @@ int main(int argc, char** argv) {
     UtilityChecks();
     SyntheticEngineChecks();
     GarageFrontendChecks();
+    {
+        MemoryFiles synthetic = SyntheticInstall();
+        RapidMenuSoundChecks(synthetic, "synthetic");
+    }
     if (argc > 1) {
         GameChecks(argv[1]);
+        sa::StdAudioFileSystem game(argv[1]);
+        RapidMenuSoundChecks(game, "game data");
     }
     if (failures == 0) {
         std::cout << "audio_engine_behavior passed\n";

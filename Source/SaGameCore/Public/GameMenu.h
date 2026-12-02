@@ -146,7 +146,11 @@ struct SA_CORE_API Box {
 };
 struct SA_CORE_API Layout {
     ui::Rect header, tabs, title, list, panel, footer, dialog;
+    ui::Rect content;        // the column everything but the backdrop sits in: 16:9 at most, centred
     float unit = 1.0f;       // screen height / 1080
+    // The one font height (1080 units) of every tab label and of every graphics category: the
+    // labels shrink together when the row is too narrow, never one alone (bug 330).
+    float tabTextHeight = 0.0f, subTabTextHeight = 0.0f;
     float rowHeight = 56.0f;
     std::int32_t visibleRows = 0;
     std::vector<Box> boxes;  // in drawing order; the last box containing a point wins
@@ -285,6 +289,10 @@ private:
     std::int32_t graphicsTab_ = 0;   // sa::gfx::Category shown
     std::unique_ptr<sa::gfx::ScreenModel> graphics_;
     std::int32_t pendingResolution_ = -1, pendingWindowMode_ = -1;
+    // The labels' widths in 1080 units at the full tab and category heights, measured with the
+    // game's font when the menu is drawn (0: not measured yet, the cells are then equal).
+    std::array<float, kTabCount> tabLabelWidths_{};
+    std::array<float, sa::gfx::kCategoryCount> subTabLabelWidths_{};
 public:
     // Unported functions the menu showed disabled, once each (the host logs them).
     std::vector<std::string> TakeUnportedNotes() { return std::exchange(unportedNotes_, {}); }

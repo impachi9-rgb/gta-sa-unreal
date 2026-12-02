@@ -251,6 +251,50 @@ void MouseHoverClickSliderAndBack() {
     Check(!f.menu.Active(), "the right button goes back (here: resumes)");
 }
 
+// Bug 329: fast navigation reports one AE_FRONTEND_HIGHLIGHT per move, by keys (several in one
+// frame or one a frame) and by the pointer across rows (CMenuManager::UserInput, 0x57FFCD).
+void RapidNavigationSounds() {
+    constexpr std::int32_t kHighlight = 3;
+    const auto highlights = [](const std::vector<std::int32_t>& events) {
+        return std::count(events.begin(), events.end(), kHighlight);
+    };
+    Fixture f;
+    f.menu.Open(f.context, Tab::Display);
+    f.Frame();
+    f.menu.TakeAudioEvents();
+    Input burst;
+    burst.keys = {Key::Down, Key::Down, Key::Down, Key::Down, Key::Down};
+    f.Frame(burst);
+    Check(highlights(f.menu.TakeAudioEvents()) == 5, "five moves in one frame report five highlights");
+    for (int i = 0; i < 12; ++i) {
+        f.Key(i % 3 == 2 ? Key::Up : Key::Down);
+    }
+    Check(highlights(f.menu.TakeAudioEvents()) == 12, "a move a frame, taken late, loses none");
+    // The pointer down the rows: a highlight for each row it moves the selection to, none while it
+    // stays on one.
+    std::vector<Box> rows;
+    for (const Box& box : f.menu.LastLayout().boxes) {
+        if (box.hit.kind == HitKind::Row) {
+            rows.push_back(box);
+        }
+    }
+    Check(rows.size() >= 6, "the display list shows rows");
+    std::int32_t moves = 0;
+    std::int32_t last = f.menu.Selected();
+    for (std::size_t i = 0; i < 6; ++i) {
+        for (int twice = 0; twice < 2; ++twice) {
+            Input move;
+            move.mouseMoved = true;
+            move.mouseX = rows[i].rect.x1 + 20.0f + static_cast<float>(twice);
+            move.mouseY = (rows[i].rect.y1 + rows[i].rect.y2) * 0.5f;
+            f.Frame(move);
+        }
+        moves += f.menu.Selected() != last ? 1 : 0;
+        last = f.menu.Selected();
+    }
+    Check(moves > 0 && highlights(f.menu.TakeAudioEvents()) == moves, "the pointer reports a highlight per row it selects");
+}
+
 void DialogIsModal() {
     Fixture f;
     f.menu.Open(f.context);
@@ -460,6 +504,7 @@ int main() {
     PauseNewGameAsks();
     LoadDeleteAndSave();
     MouseHoverClickSliderAndBack();
+    RapidNavigationSounds();
     DialogIsModal();
     EmbeddedPagesFilterInput();
     Rebinding();
