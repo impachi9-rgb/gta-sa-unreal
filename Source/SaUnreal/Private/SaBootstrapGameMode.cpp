@@ -4160,6 +4160,8 @@ void ASaBootstrapGameMode::SimulationStep()
             // C3dMarkers::Update and Render, CRadar::Draw3dMarkers, CMessages::Process of the
             // big messages: once a 30 FPS frame after the scripts placed their markers.
             StepMissionSystems();
+            // CSpecialFX::Update's CBulletTraces::Update (SaBootstrapBulletTraces.cpp).
+            StepBulletTraces();
             MarkerStepsSinceFrame = 0;
         }
         else
@@ -4445,6 +4447,8 @@ void ASaBootstrapGameMode::DrawFrame(float Alpha, float DeltaSeconds)
         // Game::RenderEffects: CPlayerPed::DrawTriangleForMouseRecruitPed; CPostEffects::SpeedFX.
         DrawPedMouseTarget();
         DrawSpeedFx();
+        // CSpecialFX::Render's CBulletTraces::Render (SaBootstrapBulletTraces.cpp).
+        DrawBulletTraces(Alpha);
     }
     {
         CSV_SCOPED_TIMING_STAT(SaUnreal, DrawPedShadows);

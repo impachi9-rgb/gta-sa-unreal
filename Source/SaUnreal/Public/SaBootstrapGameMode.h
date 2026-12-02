@@ -57,6 +57,7 @@
 #include "CollisionWorld.h"
 #include "BulletInfo.h"
 #include "MouseTarget.h"
+#include "BulletTraces.h"
 #include "PlayerGroup.h"
 #include "SpeedFx.h"
 #include "CameraZoom.h"
@@ -1518,6 +1519,17 @@ private:
     sa::MouseTargetState PedMouseTarget;
     void ComputePedMouseTarget(const sa::ShotCamera& Camera, std::int32_t Type, std::int32_t Skill);
     void DrawPedMouseTarget();             // Game::RenderEffects' DrawTriangleForMouseRecruitPed
+    // CBulletTraces (SaBootstrapBulletTraces.cpp, docs/notes/bullet-traces.ru.md, bug 319):
+    // DoBulletImpact's AddTrace of every instant-hit shot, CSpecialFX::Update's Update once a
+    // 30 FPS frame, and CSpecialFX::Render's streaks every frame.
+    sa::BulletTraces BulletTraceState;
+    void AddShotTrace(const sa::Vector3& Start, const sa::Vector3& End, bool bPlayerFirer);
+    void StepBulletTraces();
+    void DrawBulletTraces(float Alpha);
+    TWeakObjectPtr<AActor> BulletTraceActor;
+    TWeakObjectPtr<UProceduralMeshComponent> BulletTraceMesh;
+    int32 BulletTracesAdded{};
+    int32 BulletPassSounds{};
     // The player's gang (SaBootstrapPlayerGroup.cpp, docs/notes/player-group.ru.md): recruiting
     // ambient peds into the scripts' player group, the follow and wait orders, the followers'
     // CTaskComplexGangFollower, their seats in the player's car and the attack order.

@@ -176,6 +176,7 @@ private:
     sa::Vector3 JackTestPosition{};
     float JackTestHeading{};
     bool bJackTestPassenger{};
+    bool bJackTestDriveBy{};
     uint32 LastPositionLog{};
     // The script's own sprites and text (CTheScripts::IntroRectangles / IntroTextLines): logged
     // when a script starts and stops drawing them (the arcade games, bug 306).

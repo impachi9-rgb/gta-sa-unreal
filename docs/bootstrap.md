@@ -782,7 +782,9 @@ CCarEnterExit::IsPlayerToQuitCarEnter (log `Car task quit (...)`).
 A script car's peds are jacked the same way (bug 309): `-SaScriptJackCarAt=ms:x,y,heading[,passenger]` (with
 the scripts running) makes at that CTimer time a mission GREENWOO with a BALLAS1 driver and, with `passenger`,
 a BALLAS2 in seat 0, on the ground at x, y (log `Scripts: -SaScriptJackCarAt: ...`; scenarios
-`carjack-script-left` and `carjack-script-right`).
+`carjack-script-left` and `carjack-script-right`). With `,passenger,driveby` the passenger gets INTRO1's
+Ballas set-up (`GIVE_WEAPON_TO_CHAR 28 30000`, `SET_CHAR_ACCURACY 25`) and `TASK_DRIVE_BY` at the player
+(bug 319; scenario `script-driveby-player`, log `LogSaBulletTraces` for the shot traces).
 
 `-SaPickupAt=type,model,x,y,z[,ammo]` (several separated by `;`; GTA metres, `z` of -100 or lower is the
 ground) creates pickups at start through the ported CPickups (docs/notes/pickups.ru.md): for example

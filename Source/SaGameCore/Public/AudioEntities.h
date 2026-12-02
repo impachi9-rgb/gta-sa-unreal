@@ -97,6 +97,11 @@ private:
     std::uint32_t lastFrameGeneral_{};
     std::uint32_t lastFrameMissionComplete_{};
     std::uint32_t lastTimeCarRespray_{}; // +0x90
+    // The bullet passes (events 27..30): m_dwLastFrameBulletPass (+0x8C), m_nNumBulletSounds (+0x80)
+    // and the bank of slot 42 they play from (+0x82, banks 28..31 in turn).
+    std::uint32_t lastFrameBulletPass_{};
+    std::int16_t numBulletSounds_{};
+    std::int16_t bulletPassBank_{audio_bank::kBulletPass1};
     std::int16_t loadingTuneSeed_{};
     bool amplifierWakeUp_{};
     AudioSound* amplifierSound_{};
