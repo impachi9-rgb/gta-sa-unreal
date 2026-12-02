@@ -2125,6 +2125,7 @@ include(cmake/BreakObject.cmake)
 include(cmake/Bodies.cmake)
 include(cmake/LeaveCar.cmake)
 include(cmake/CarLineUp.cmake)
+include(cmake/WaitPedOutCar.cmake)
 
 include(cmake/VehicleFx.cmake)
 include(cmake/WeaponFx.cmake)
