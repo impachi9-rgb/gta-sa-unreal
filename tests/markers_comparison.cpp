@@ -148,8 +148,63 @@ void BetweenSteps()
     Check(MatrixBetweenSteps(steps.back(), turned, 0.5f).right.y == 1.0f, "a marker turned far is drawn as placed");
 }
 
+// Bug 318: CRadar::Draw3dMarkers puts a blipped car's cone at its collision box max.z times 1.2
+// (0.6 for model 0x229) plus 2 m over the car's position; the host passed 0 and the cone stood
+// 2 m over the bike's origin, its tip at the bike's frame. Two steps place the same cone over
+// the same car with different box heights; the cones differ by exactly that share of the box.
+float CarConeZ(float boxMaxZ, std::int32_t model)
+{
+    Markers3d state;
+    Init(state);
+    MarkerWorld world;
+    world.playerCentre = {970.0f, -1106.8f, 23.9f};
+    world.cameraPosition = {967.4f, -1106.3f, 24.7f};
+    world.timeInMilliseconds = 5000;
+    std::array<ui::RadarTrace, ui::kMaxRadarTraces> traces{};
+    ui::RadarTrace& car = traces[3];
+    car.colour = 7;
+    car.entityHandle = 0x1505;
+    car.counter = 2;
+    car.flags = 0x01 | 0x02 | 0x08; // bright, tracking, friendly
+    car.kind = static_cast<std::uint8_t>(ui::kBlipCar << 2 | ui::kBlipDisplayBoth);
+    BlipMarkerWorld blips;
+    blips.playerExists = true;
+    blips.entity = [boxMaxZ, model](std::uint8_t type, std::int32_t handle) {
+        BlipEntity e;
+        if (type == ui::kBlipCar && handle == 0x1505)
+        {
+            e.exists = true;
+            e.position = {971.5f, -1108.0f, 23.4f};
+            e.colModelMaxZ = boxMaxZ;
+            e.modelIndex = model;
+        }
+        return e;
+    };
+    // The first step leaves the new marker at the clone's identity frame; the second places it.
+    for (int step = 0; step < 2; ++step)
+    {
+        Update(state, 1.0f);
+        Render(state, nullptr);
+        Draw3dMarkers(state, world, traces, blips);
+    }
+    const Marker& m = state.markers[0];
+    Check(m.isUsed && m.type == kCone && m.identifier == (2u << 16 | 3u), "the car's blip places a cone");
+    Check(m.matrix.pos.x == 971.5f && m.matrix.pos.y == -1108.0f, "the cone stands over the car");
+    return m.matrix.pos.z;
+}
+
+void CarConeHeight()
+{
+    const float none = CarConeZ(0.0f, 481);
+    const float bmx = CarConeZ(0.9f, 481);
+    const float nevada = CarConeZ(0.9f, 0x229);
+    Check(std::fabs((bmx - none) - 0.9f * 1.2f) < 1e-4f, "the box height times 1.2 lifts the cone");
+    Check(std::fabs((nevada - none) - 0.9f * 0.6f) < 1e-4f, "model 0x229 takes 0.6 of it");
+}
+
 void Behaviour()
 {
+    CarConeHeight();
     Markers3d state;
     Init(state);
     MarkerWorld world;
