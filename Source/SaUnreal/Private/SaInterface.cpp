@@ -5,6 +5,7 @@
 #include "SaControls.h"
 #include "SaGraphicsSettings.h"
 #include "PauseMapZones.h"
+#include "UiMips.h"
 
 #include "AudioRadio.h"
 
@@ -40,7 +41,14 @@ DEFINE_LOG_CATEGORY_STATIC(LogSaInterface, Log, All);
 
 namespace {
 
-UTexture2D* LoadPng(const FString& Path)
+// Bug 308 (ADR 0168): the HD replacements of the radar blips and tiles get a mip chain and are
+// sampled trilinearly. -SaHdRadarNoMips keeps the executable's single level for them too.
+bool HdRadarMips()
+{
+    return !SaRunParam(TEXT("SaHdRadarNoMips"));
+}
+
+UTexture2D* LoadPng(const FString& Path, bool bMips = false)
 {
     TArray<uint8> Bytes;
     if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent))
@@ -62,15 +70,31 @@ UTexture2D* LoadPng(const FString& Path)
     }
     // The interface draws with rwFILTERLINEAR and rwTEXTUREADDRESSCLAMP (CHud::Draw,
     // CMenuManager::SetFrontEndRenderStates); no mip maps, as in the texture dictionaries.
-    Texture->Filter = TF_Bilinear;
+    // Deviation (bug 308): an HD replacement drawn smaller than its texels (bMips) gets the
+    // levels of sa::ui::BuildMipChain and trilinear filtering, so it does not shimmer while it
+    // moves by fractions of a pixel. Magnified textures sample level 0 only either way.
+    Texture->Filter = bMips ? TF_Trilinear : TF_Bilinear;
     Texture->AddressX = TA_Clamp;
     Texture->AddressY = TA_Clamp;
     Texture->SRGB = true;
     Texture->NeverStream = true;
-    FTexture2DMipMap& Mip = Texture->GetPlatformData()->Mips[0];
+    FTexturePlatformData* Platform = Texture->GetPlatformData();
+    FTexture2DMipMap& Mip = Platform->Mips[0];
     void* Data = Mip.BulkData.Lock(LOCK_READ_WRITE);
     FMemory::Memcpy(Data, Raw.GetData(), Raw.Num());
     Mip.BulkData.Unlock();
+    if (bMips)
+    {
+        for (const sa::ui::MipLevel& Level : sa::ui::BuildMipChain(Raw.GetData(), Width, Height))
+        {
+            FTexture2DMipMap* Lower = new FTexture2DMipMap(Level.width, Level.height);
+            Platform->Mips.Add(Lower);
+            Lower->BulkData.Lock(LOCK_READ_WRITE);
+            void* LowerData = Lower->BulkData.Realloc(static_cast<int64>(Level.bgra.size()));
+            FMemory::Memcpy(LowerData, Level.bgra.data(), Level.bgra.size());
+            Lower->BulkData.Unlock();
+        }
+    }
     Texture->UpdateResource();
     return Texture;
 }
@@ -251,7 +275,10 @@ UTexture2D* FSaInterface::Texture(int32 Id)
         const FString Relative = UTF8_TO_TCHAR(sa::ui::TexturePath(Id).c_str());
         if (const FString* File = UiFiles.Find(Relative.ToLower()))
         {
-            Textures[Id] = LoadPng(*File);
+            // Bug 308: only the HD radar blips and tiles, which the radar draws minified.
+            const FString& HdRoot = SaHdOverrides::Root();
+            const bool bHd = !HdRoot.IsEmpty() && FPaths::IsUnderDirectory(*File, HdRoot);
+            Textures[Id] = LoadPng(*File, bHd && Id >= sa::ui::kRadarBlipFirst && HdRadarMips());
         }
         if (!Textures[Id] && !Relative.IsEmpty())
         {
