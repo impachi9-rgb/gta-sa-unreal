@@ -1229,7 +1229,12 @@ bool FSaInterface::OpenGameMenuAtScreen(int32 Screen, const FPlayer& Player)
         return true;
     default: break;
     }
+    // WorldFor fills what the pages read (the map's gang zones) as the original's OpenAt did.
+    const sa::ui::MenuWorld World = WorldFor(Player);
+    (void)World;
     GameMenu->Open(Context, Target.IsSet() ? Target.GetValue() : Tab::Game);
+    // The scripted steps wait for a frame laid out for the page (mouse: needs its boxes).
+    bScriptKeyGap = true;
     // The clicks come first, at once: -SaMenuKeys= then answers the question they open.
     for (const FString& Step : Then)
     {
