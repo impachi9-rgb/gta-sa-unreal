@@ -348,7 +348,7 @@ semantics and a native DDS path are separate work.
 
 - [Unreal modules](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-modules)
 - [glTF format support](https://dev.epicgames.com/documentation/unreal-engine/gltf-file-format-support-in-unreal-engine)
-- [Forward renderer](https://dev.epicgames.com/documentation/en-us/unreal-engine/forward-shading-renderer-in-unreal-engine)
+- [Anti-aliasing and upscaling](https://dev.epicgames.com/documentation/en-us/unreal-engine/anti-aliasing-and-upscaling-in-unreal-engine)
 
 
 ## World crop probe (P3)
@@ -395,6 +395,12 @@ full rendering resolution:
 build/package-play/Play.cmd "<converted content>"
 ```
 
+Usage: `Play.cmd ["<converted content>"] [options...]`. A first argument that starts with `-` is an
+option, not the content folder, which then comes from `SA_CONTENT_ROOT` or `paths.json`
+(`Play.cmd -SaSunLight`; PowerShell drops an empty `""`, so `Play.cmd "" -SaSunLight` arrives the
+same way). Every option after it reaches the game as typed, any number of them, `=` included
+(`-SaGfx=aa:smaa,bloom:soft`).
+
 A development package of one area (docs/notes/dev-region.ru.md) cooks only the world models that
 can be seen from there instead of the whole `/Game/WorldProbe`. In the main checkout:
 
@@ -412,37 +418,23 @@ into `build/package-grove`, leaving the whole-map package alone. Its `Play.cmd` 
 `Content/World/Regions/grove.txt` and requests no other package (a deviation: the others stream
 and collide but draw nothing); the log says once how many models it skipped.
 
-### Deferred renderer package (docs/notes/deferred-vs-forward.ru.md, ADR 0156)
+### Renderer: deferred only (ADR 0159)
 
-The default package is forward + MSAA (ADR 0040). A deferred one, which ray tracing, Lumen and the
-vendor upscalers will need, is a second cook with its own folders; the default is untouched:
+The project renders deferred (`r.ForwardShading=False` in `Config/DefaultEngine.ini`; SSAO and
+DBuffer decals off, as they change no pixel of this content): SM6 on D3D12, the default RHI, and
+SM5 on D3D11 (`-d3d11`, `Play-D3D11.cmd`, the capture scripts). The forward renderer with MSAA
+(ADR 0040) is retired: ADR 0156 measured the two as close (equal GPU time, a frame 2-8 % slower on
+the render thread in deferred), and ray tracing, Lumen and the vendor upscalers need deferred.
+There is one package, one cook and one PSO cache (SM6); the forward era's comparison is history
+(docs/notes/deferred-vs-forward.ru.md). Each `-SaPerf` report has a `rendering` block (renderer,
+RHI, feature level, AA method, screen percentage) and the video memory.
 
-```powershell
-tools\package.ps1 -Renderer Deferred -Full
-build\package-deferred\Play.cmd "<converted content>"
-tools\perf_renderer.ps1
-```
-
-The cooker reads `Config/Custom/Deferred/DefaultEngine.ini` over the project config
-(`-CustomConfig=Deferred`, Saved in `Saved_Deferred`) into `build\cook-deferred`, stages into
-`build\stage-deferred` and archives into `build\package-deferred` (`renderer.txt` marks it). A
-cooked game never reads `Config/Custom`, so the same keys reach the game as `-ini:` arguments:
-`tools\renderer_args.ps1` writes them into the launcher `Windows\SaUnreal.exe` after staging
-(with `/Game/Maps/WorldStream` before them: the engine takes the map from the first token), so
-`Play.cmd` and every script that starts the launcher (`run_scenarios.ps1`, `colour_survey.ps1`) run
-it deferred. Scripts that start the inner game add `tools\renderer_args.ps1 -Game <exe>` after the
-map (`perf_routes.ps1`, `capture_view.ps1`, `capture_series.ps1`, `capture_scenario_series.ps1`,
-`record_pso.ps1`). Development only: Shipping ignores `-ini:`. Its PSO cache:
-`tools\record_pso.ps1 -Renderer Deferred` (SM6, `Build\Windows\PipelineCaches\Deferred`), then
-`-Full` again. The game logs `Deferred renderer: the antialiasing level has no effect` once, and
-each `-SaPerf` report has a `rendering` block (renderer, RHI, feature level, AA method, screen
-percentage) and the video memory.
-
-`tools\perf_renderer.ps1` runs both packages through `perf_routes.ps1` (routes lscentre, fastdrive,
-flight, turn, crowd; one run each, ~3 h) for forward MSAA 4x / TAA / TSR, deferred TAA / TSR / SMAA / SM5 and
-render scales 67 and 50 % (`-Scales`), and writes `build\perf-routes\renderer-report.md` (frame mean
-and p99, GPU and render-thread p50/p99, draw calls, peak video memory, the packages' sizes, a check
-that every run rendered with its configuration).
+`tools\perf_aa.ps1` runs the package through `perf_routes.ps1` (routes lscentre, fastdrive,
+flight, turn, crowd; one run each, ~12 min per configuration) for each anti-aliasing (TSR, TAA,
+SMAA, FXAA, none, DLAA with its plugin) and render scale (`-Scales`, TSR and TAA's own upscale, or
+`<s>spatial`), and writes `build\perf-routes\aa-report.md` (frame mean and p99, GPU and
+render-thread p50/p99, draw calls, peak video memory, against TSR, and a check that every run
+rendered with its configuration).
 
 ### Shipping package, LTO and PGO (docs/notes/shipping.ru.md)
 
@@ -539,15 +531,18 @@ same streamer and renderer over a turning camera, a drive through Los Santos or 
 (`PROBE_ROUTE`, `PROBE_SPEED`) with a simulated read latency (`PROBE_MEMORY_KB` sets another
 budget, `PROBE_POP_LOG=<m>` names the pop-ins nearer than that).
 
-Antialiasing is MSAA on the forward renderer (`r.ForwardShading`, `r.AntiAliasingMethod=3`), as
-RenderWare multisamples the back buffer; no TAA, TSR or FXAA is added. By default the menu offers
-SilentPatch's levels, `OFF, 2x, 4x, 8x` (a deviation, as the user plays the original:
-docs/notes/seams-aa.ru.md): level n asks for `1 << (n - 1)` samples. `-SaExeAntialiasing` gives
-the executable's own levels, `OFF, 1, 2, 3`, where the level is the `D3DMULTISAMPLE_TYPE` itself
-(1 is off, n is n samples; RwD3D9ChangeMultiSamplingLevels 0x7F8A90). Either way a count the
-device rejects steps down to the next one it accepts (`sa::MultiSampleCount`); Unreal
-multisamples only 2, 4 or 8, so the executable's level 3 runs 2x, which is also what the exe gets
-on an RTX 5070 (its D3D9 accepts 2, 4 and 8 samples). The game is per-monitor DPI aware (the exe
+Antialiasing: the renderer is deferred only (ADR 0159), which has no MSAA. The method is the
+graphics settings' **Anti-aliasing** (`aa`): TSR (the modern default, `kModernAa` in
+`GraphicsSettings.h`), TAA, SMAA, FXAA, DLAA (NVIDIA's plugin) or **Game menu**, the Original
+mode's: the original Display menu's level, off for none and any level for SMAA, the method that
+like RenderWare's multisampling smooths edges within one frame. The menu itself is the
+executable's: by default SilentPatch's levels, `OFF, 2x, 4x, 8x` (a deviation, as the user plays the
+original: docs/notes/seams-aa.ru.md), level n meaning `1 << (n - 1)` samples; `-SaExeAntialiasing`
+gives the executable's own levels, `OFF, 1, 2, 3`, where the level is the `D3DMULTISAMPLE_TYPE`
+itself (1 is off, n is n samples; RwD3D9ChangeMultiSamplingLevels 0x7F8A90). Either way a count
+the device rejects steps down to the next one it accepts (`sa::MultiSampleCount`, 2, 4 or 8); the
+log says which method the level gives (`Antialiasing level n (kx in the executable): F10's "Game
+menu" anti-aliasing draws SMAA`). The game is per-monitor DPI aware (the exe
 manifest via `bForceHighDPIInGameMode`, and Slate via `bAllowHighDPIInGameMode`): otherwise at 125%
 Windows scaling it renders at 2048x1152 and that is stretched onto a 2560x1440 panel, which blurs
 and widens every edge step. The manifest matters because Unreal reads the desktop size for the
@@ -562,10 +557,10 @@ and no ped shadow is drawn.
 Alpha materials of draw-last models (IDE flag `drawLast` without `noZBufferWrite`) pass the alpha
 test at 100/255 as CVisibilityPlugins::RenderEntity sets it, and SA then blends the passing pixels
 by their alpha, which softens palm fronds and wires. A UE translucent material writes no depth,
-so these instances use the masked parent `M_GtaWorld_AlphaTest` with alpha to coverage
-(`tools/ue_world_blend_modes.py`). Deviation: a passing pixel covers about alpha of its MSAA
-samples instead of being blended (quantised to the sample count), and with antialiasing off it is
-opaque. Alpha materials of models that are neither draw-last nor additive are drawn by the exe in
+so these instances use the masked parent `M_GtaWorld_AlphaTest`
+(`tools/ue_world_blend_modes.py`). Deviation: a passing pixel is opaque instead of being blended,
+and the anti-aliasing smooths the cut-out edges (the forward era's alpha to coverage, a passing
+pixel covering about alpha of the MSAA samples, went with forward, ADR 0159). Alpha materials of models that are neither draw-last nor additive are drawn by the exe in
 the opaque lists (CRenderer::RenderEverythingBarRoads): z writes on and alpha test 140/255
 outside interiors; they use the masked parent `M_GtaWorld_AlphaTestOpaque` at 140/255 (bug 183,
 the lattice of the Watts towers). Models with `noZBufferWrite` stay translucent (blended without
@@ -933,12 +928,12 @@ Shaders (bug 168): the game loads every material of `/Game/SaMaterials` before t
 `-SaNoShaderWarmup` skips the loading (diagnostic). The log line `Shaders: RHI …; PSO file cache …` says what the RHI
 supports: D3D11 has no PSO cache. `Play.cmd` runs on D3D12 by default since bug 254 (`DefaultGraphicsRHI_DX12`;
 `Play-D3D11.cmd`, written by `tools\package.ps1`, sets `SA_RHI=d3d11` for the former default; the measurement
-scripts still pass `-d3d11` unless given `-Rhi d3d12`, docs/notes/frame-budget.ru.md). D3D12 runs with the same cooked shaders, Unreal's PSO precaching and the bundled PSO cache, precompiled in
+scripts still pass `-d3d11` unless given `-Rhi d3d12`, docs/notes/frame-budget.ru.md). D3D12 runs the SM6 shaders (D3D11 the SM5 ones, ADR 0159) with Unreal's PSO precaching and the bundled PSO cache, precompiled in
 the fast mode under the loading screen and in the background after it. `-logPSO` records the PSOs a D3D12 run binds,
 saved at the end of the run to `Saved/CollectedPSOs`; `tools\record_pso.ps1` runs the package that way along the fly
 and play paths and expands the recordings with the cook's stable shader keys into
-`Build\Windows\PipelineCaches\PSO_SaUnreal_PCD3D_SM5.spc` (ignored by Git), which the next `tools\package.ps1 -Full`
-bundles; the package script reports `PSO cache bundled: …`.
+`Build\Windows\PipelineCaches\PSO_SaUnreal_PCD3D_SM6.spc` (ignored by Git; it deletes the forward era's SM5 file),
+which the next `tools\package.ps1 -Full` bundles; the package script reports `PSO cache bundled: …`.
 
 ### A branch's binary in a package without packaging
 
@@ -1179,8 +1174,9 @@ rate).
 
 For weaker GPUs the graphics screen's Upscaling & frame generation tab has **Render scale** (`scale`: 100, 85, 77, 67, 58, 50 % via
 `r.ScreenPercentage`, or Auto 60/120 FPS via dynamic resolution between 50 and 100 %),
-**Upscaler** (`upscaler`: Auto, Spatial = the game menu's MSAA upscaled after it, TSR, and DLSS,
-FSR or XeSS when their plugin is installed) and **Frame generation** (`framegen`: vendor plugins
+**Upscaler** (`upscaler`: Auto = the anti-aliasing's own upscale for TSR, TAA and DLAA, TSR for
+SMAA, FXAA and the game menu's; Spatial = TAA and a spatial upscale after it, `r.TemporalAA.Upsampling 0`;
+TSR; and DLSS, FSR or XeSS when their plugin is installed) and **Frame generation** (`framegen`: vendor plugins
 only, Direct3D 12). `-SaGfx=scale:67,upscaler:tsr` runs one test. The HUD and menus stay at the output
 resolution. Vendor plugins are never in the repository: a developer puts one under the
 git-ignored `Plugins/Vendor/` and the targets enable it (`SaVendorPlugins` in

@@ -39,20 +39,6 @@
 #                                runs the whole loop); -As ship-x stages into build\package-ship-x
 #   -SkipPak                       with -Shipping: keep the pak already staged in the folder
 #
-#   tools\package.ps1 -Renderer Deferred [-Full]
-#                                the deferred renderer (docs/adr/0156-deferred-package.ru.md,
-#                                docs/notes/deferred-vs-forward.ru.md) in build\package-deferred: the
-#                                cooker reads Config/Custom/Deferred/DefaultEngine.ini over the project
-#                                config (-CustomConfig=Deferred) and keeps its Saved in Saved_Deferred
-#                                (-saveddirsuffix: the shader stable keys of Saved\Shaders\<format>
-#                                stay the forward cook's), with its own cook (build\cook-deferred) and
-#                                staging (build\stage-deferred). The launcher Windows\SaUnreal.exe gets
-#                                the profile as -ini: arguments (tools\renderer_args.ps1 -Patch), so
-#                                Play.cmd, run_scenarios and perf_routes start it as deferred;
-#                                renderer.txt marks the folder. The default package is untouched.
-#                                Development only (Shipping ignores -ini:). Without -Full it cooks
-#                                only the first time.
-#
 # Waits while another Unreal build, cook or package runs (UnrealBuildTool allows one instance) and
 #   tools\package.ps1 -Full -CleanCook   cook every asset again instead of only the changed ones
 #   -Priority BelowNormal|AboveNormal|High   another priority (default Normal)
@@ -60,26 +46,17 @@
 # retries on ConflictingInstance. Runs at Normal priority without a window. Copies
 # tools\Play.cmd into the package afterwards.
 param([switch]$Full, [string]$Region = '', [string]$As = '', [switch]$CleanCook, [ValidateSet('BelowNormal', 'Normal', 'AboveNormal', 'High')][string]$Priority = 'Normal',
-    [switch]$Shipping, [switch]$PGOProfile, [switch]$PGOOptimize, [switch]$SkipPak, [switch]$NoLTO,
-    [ValidateSet('Forward', 'Deferred')][string]$Renderer = 'Forward')
+    [switch]$Shipping, [switch]$PGOProfile, [switch]$PGOOptimize, [switch]$SkipPak, [switch]$NoLTO)
 $ErrorActionPreference = 'Continue'
 (Get-Process -Id $PID).PriorityClass = $Priority
 $root = Split-Path -Parent $PSScriptRoot
 $uat = 'C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\RunUAT.bat'
 $name = $Region.ToLowerInvariant()
-$deferred = $Renderer -eq 'Deferred'
-$out = Join-Path $root $(if ($name) { "build\package-$name" } elseif ($As) { "build\package-$($As.ToLowerInvariant())" } elseif ($deferred) { 'build\package-deferred' } else { 'build\package-play' })
+$out = Join-Path $root $(if ($name) { "build\package-$name" } elseif ($As) { "build\package-$($As.ToLowerInvariant())" } else { 'build\package-play' })
 $paks = Join-Path $out 'Windows\SaUnreal\Content\Paks'
 $regionArgs = @()
 $config = 'Development'
 if (($PGOProfile -or $PGOOptimize -or $SkipPak) -and -not $Shipping) { Write-Output '-PGOProfile, -PGOOptimize and -SkipPak go with -Shipping.'; exit 2 }
-if ($deferred -and ($Shipping -or $name)) { Write-Output '-Renderer Deferred is a Development package of the whole map: no -Shipping or -Region.'; exit 2 }
-if ($deferred) {
-    # The cooker alone reads the profile; a cook, staging and Saved of its own keep the forward
-    # package's Saved\Cooked, Saved\StagedBuilds and Saved\Shaders\<format> stable keys intact.
-    $regionArgs = @("-CookOutputDir=$root\build\cook-deferred\Windows", "-stagingdirectory=$root\build\stage-deferred",
-        '-AdditionalCookerOptions=-CustomConfig=Deferred -saveddirsuffix=Deferred')
-}
 if ($Shipping) {
     if ($Full -or $name) { Write-Output '-Shipping stages an existing cook: no -Full or -Region (package -Full first).'; exit 2 }
     $config = 'Shipping'
@@ -158,14 +135,14 @@ for ($attempt = 1; $attempt -le 20; $attempt++) {
     $log = & $uat @common @mode 2>&1
     $text = $log -join "`n"
     New-Item -ItemType Directory -Force (Join-Path $root 'build') | Out-Null
-    $text | Set-Content (Join-Path $root $(if ($Shipping) { 'build\package-ship.log' } elseif ($deferred) { 'build\package-deferred.log' } else { 'build\package.log' })) -Encoding utf8
+    $text | Set-Content (Join-Path $root $(if ($Shipping) { 'build\package-ship.log' } else { 'build\package.log' })) -Encoding utf8
     if ($text -match 'ConflictingInstance|conflicting instance') { Start-Sleep -Seconds 30; continue }
     break
 }
 if ($lockHandle) { $lockHandle.Close() }
 $ok = $text -match 'BUILD SUCCESSFUL'
 $log | Select-String -Pattern 'error C|error LNK|Error:|BUILD SUCCESSFUL|BUILD FAILED' | Select-Object -Last 12 | ForEach-Object { $_.Line }
-Write-Output $(if ($Shipping) { "Full log: $root\build\package-ship.log" } elseif ($deferred) { 'Full log: build\package-deferred.log' } else { 'Full log: build\package.log' })
+Write-Output $(if ($Shipping) { "Full log: $root\build\package-ship.log" } else { 'Full log: build\package.log' })
 # UnrealBuildTool's own time: the compile and link of the game target.
 $log | Select-String -Pattern 'Total execution time|Total time in Unreal Build Tool' | Select-Object -Last 2 | ForEach-Object { "UBT: $($_.Line.Trim())" }
 if ($ok) {
@@ -182,17 +159,8 @@ if ($ok) {
         $play = $play -replace '(?m)^(rem Usage:)', "rem Region package: -SaWorldRegion=$name requests only the models of Content/World/Regions/$name.txt.`r`n`$1"
         $play = $play -replace '-SaPed ', "-SaPed -SaWorldRegion=$name "
     }
-    $marker = Join-Path $out 'renderer.txt'
-    if ($deferred) {
-        # The launcher passes the deferred profile to the game on every start (Play.cmd, the run
-        # scripts); the inner game started directly needs tools\renderer_args.ps1 -Game.
-        $play = $play -replace '(?m)^(rem Usage:)', "rem Deferred renderer package (tools\package.ps1 -Renderer Deferred): Windows\SaUnreal.exe passes Config/Custom/Deferred as -ini: arguments.`r`n`$1"
-        & (Join-Path $PSScriptRoot 'renderer_args.ps1') -Renderer Deferred -Patch (Join-Path $out 'Windows\SaUnreal.exe')
-        if (-not $?) { $ok = $false }
-        Set-Content -NoNewline -Encoding ascii -Path $marker -Value 'Deferred'
-    } else {
-        Remove-Item $marker -ErrorAction SilentlyContinue
-    }
+    # The marker of the retired second renderer (ADR 0156, retired by ADR 0159).
+    Remove-Item (Join-Path $out 'renderer.txt') -ErrorAction SilentlyContinue
     Set-Content -NoNewline -Encoding ascii -Path (Join-Path $out 'Play.cmd') -Value $play
     # Bug 254: Play.cmd runs on D3D12 (the bundled PSO cache, tools\record_pso.ps1); the same start
     # on D3D11, the former default, for comparisons (docs/notes/frame-budget.ru.md).
@@ -201,13 +169,13 @@ if ($ok) {
         'rem Play.cmd on D3D11, the former default (docs/notes/frame-budget.ru.md).',
         'set SA_RHI=d3d11', 'call "%~dp0Play.cmd" %*')
     # Whether the cook bundled a PSO cache (tools\record_pso.ps1 writes its source, Build\Windows\PipelineCaches).
-    $psoCook = if ($Shipping) { $cook } elseif ($deferred) { Join-Path $root 'build\cook-deferred\Windows' } else { Join-Path $root 'Saved\Cooked\Windows' }
+    $psoCook = if ($Shipping) { $cook } else { Join-Path $root 'Saved\Cooked\Windows' }
     $pso = @(Get-ChildItem (Join-Path $psoCook 'SaUnreal\Content\PipelineCaches') -Filter '*.stable.upipelinecache' -Recurse -ErrorAction SilentlyContinue)
     Write-Output $(if ($pso.Count -gt 0) { "PSO cache bundled: $($pso.Name -join ', ') (D3D12 only)" } else { 'No PSO cache bundled (tools\record_pso.ps1, then -Full).' })
 }
 Write-Output ("{0} package{1} {2} in {3:N1} min" -f ($(if ($Shipping) { 'Shipping' + $(if ($PGOProfile) { ' PGO-instrumented' } elseif ($PGOOptimize) { ' PGO-optimized' } else { '' }) } elseif ($Full) { 'Full' } else { 'Code-only' })),
-    ($(if ($name) { " ($name)" } elseif ($deferred) { ' (deferred)' } else { '' })), ($(if ($ok) { 'built' } else { 'FAILED' })), ((Get-Date) - $start).TotalMinutes)
-# The cook's own share of the time (docs/notes/deferred-vs-forward.ru.md, the cost of two renderers).
+    ($(if ($name) { " ($name)" } else { '' })), ($(if ($ok) { 'built' } else { 'FAILED' })), ((Get-Date) - $start).TotalMinutes)
+# The cook's own share of the time.
 $log | Select-String -Pattern 'Cook by the book total time|Took [0-9.,]+s to run UnrealEditor-Cmd|Took [0-9.,]+s to run UnrealPak' | ForEach-Object { "Cook: $($_.Line.Trim())" }
 if ($ok) {
     $pak = Get-ChildItem $paks -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum

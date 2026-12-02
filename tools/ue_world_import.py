@@ -58,9 +58,9 @@ return float4(Result, Tex.a * Colour.a * Prelit.a);
 # blend, so opaque materials dither the fade with interleaved gradient noise.
 FAR_CLIP_SHADER = "return Depth <= FarClip ? Fade : 0.0;"
 # The noise moves with the temporal jitter index (View.TemporalAAParams.x, SceneRendering.cpp): 0
-# without a temporal method, so forward + MSAA keeps the same still pattern; under TAA/TSR (the
-# deferred package, ADR 0156, or F10's TSR) each jitter frame sees another threshold and the
-# temporal resolve averages the dither into a fade instead of fixed holes.
+# without a temporal method (SMAA, FXAA, none), a still pattern; under TSR (the default, ADR 0159),
+# TAA or DLAA each jitter frame sees another threshold and the temporal resolve averages the
+# dither into a fade instead of fixed holes (ADR 0156).
 FAR_CLIP_DITHER_SHADER = """
 float2 P = Parameters.SvPosition.xy + View.TemporalAAParams.x * float2(47.0, 17.0);
 float Noise = frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715))));

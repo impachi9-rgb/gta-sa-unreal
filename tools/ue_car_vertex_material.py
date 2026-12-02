@@ -38,9 +38,9 @@ CVisibilityPlugins::RenderAlphaAtomics 0x733E90 turns them off), while a translu
 material writes no depth and, two-sided, draws a BMX tyre's inner faces over the outer ones
 (docs/bugs.ru.md, 34). The host gives it the materials whose alpha has one bit (a DXT1 texture,
 the colour's alpha 255), for which blending with z writes is an alpha test. The reference is
-CRenderer::RenderEverythingBarRoads's 140 (0x553AA0, outside); the pixels that pass it cover
-about alpha of the samples under MSAA (alpha to coverage, as M_GtaWorld_AlphaTest), opaque
-without it. The other alpha materials (glass) stay translucent.
+CRenderer::RenderEverythingBarRoads's 140 (0x553AA0, outside); the pixels that pass it are
+opaque, as M_GtaWorld_AlphaTest's (the renderer is deferred only, ADR 0159: no MSAA, no alpha to
+coverage; the anti-aliasing smooths the edges). The other alpha materials (glass) stay translucent.
 
 The host sets per vehicle: LightAmbient, LightDirectional, LightAt, GameLight (xyz the light's
 direction, Unreal axes), ExtraColour0..5 (rgb, alpha 1 when the light is on), ExtraAt0..5 and
@@ -180,7 +180,10 @@ def build(path, blended, tested=False):
                                  unreal.BlendMode.BLEND_TRANSLUCENT if blended else unreal.BlendMode.BLEND_OPAQUE)
     if tested:
         material.set_editor_property("opacity_mask_clip_value", ALPHA_REFERENCE)
-        material.set_editor_property("use_alpha_to_coverage", True)
+        # Deferred only (ADR 0159): alpha to coverage is a forward + MSAA feature (MaterialTemplate.ush,
+        # MATERIALBLENDING_MASKED_USING_COVERAGE needs FORWARD_SHADING), so the mask is a plain alpha
+        # test and the anti-aliasing smooths its edges. Off, so a re-run clears the old flag.
+        material.set_editor_property("use_alpha_to_coverage", False)
     # CVehicle::SetupRender (0x6D64F0) sets rwRENDERSTATECULLMODE to rwCULLMODECULLNONE for the
     # whole vehicle (CVehicle::ResetAfterRender restores back-face culling): both sides of every
     # triangle are drawn, lit with the same vertex normal. The BMX tyres face inwards and are

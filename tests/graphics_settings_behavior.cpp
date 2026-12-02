@@ -7,6 +7,7 @@
 #include <iostream>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -92,16 +93,50 @@ void CatalogIsComplete() {
     Check(categories.size() == static_cast<std::size_t>(kCategoryCount), "every category has options");
 }
 
+void AntiAliasingIsDeferredOnly() {
+    // ADR 0159: no MSAA value; the enum the host maps to r.AntiAliasingMethod names the catalog's order.
+    const Registry registry = Builtin();
+    const Setting* aa = registry.Find("aa");
+    Check(aa != nullptr && aa->values.size() == 6, "six anti-aliasing values");
+    if (!aa || aa->values.size() != 6) {
+        return;
+    }
+    const std::pair<std::int32_t, const char*> names[] = {{kAaTsr, "TSR"}, {kAaTaa, "TAA"}, {kAaSmaa, "SMAA"},
+                                                          {kAaFxaa, "FXAA"}, {kAaDlaa, "DLAA"}, {kAaGameMenu, "Game menu"}};
+    for (const auto& [index, name] : names) {
+        Check(aa->values[index].name == name, std::string("value ") + std::to_string(index) + " is " + name);
+        Check(Registry::FindValue(*aa, name) == index, std::string("-SaGfx=aa:") + name + " finds it");
+    }
+    for (const Value& value : aa->values) {
+        Check(value.name.find("MSAA") == std::string::npos, "no value names MSAA: " + value.name);
+        Check(value.switches.empty(), "a live option: no start switch on " + value.name);
+    }
+    Check(aa->original == kAaGameMenu, "Original follows the original Display menu");
+    Check(aa->modern == kModernAa, "the modern default is the header's one line");
+    Check(aa->presets[0] == kAaTaa && aa->presets[1] == kModernAa && aa->presets[2] == kModernAa && aa->presets[3] == kAaTsr,
+          "Low TAA (its own cheaper upscale at Low's scale), Medium and High the default, Ultra TSR");
+    // An ini of the forward era keeps its other choices; its MSAA value is reported and dropped.
+    Profile old(registry);
+    const auto warnings = old.Read("mode=modern\n[modern]\naa=Game menu (MSAA)\nbloom=Soft\n");
+    Check(warnings.size() == 1 && old.Value("aa") == kModernAa && old.Value("bloom") == 1,
+          "aa=Game menu (MSAA) falls back to the modern default with one warning");
+    Profile original(registry);
+    original.SetMode(Mode::Original);
+    Check(original.Value("aa") == kAaGameMenu, "the Original mode draws as the game menu says");
+}
+
 void ModernDefaultsAreThePortsDefaults() {
     // No ini and no -SaGfx: exactly the port as it ran before the registry (no switch, no effect).
     const Registry registry = Builtin();
     const Profile profile(registry);
     Check(profile.GetMode() == Mode::Modern, "a new profile is Modern");
     Check(profile.Switches().empty(), "the modern defaults add no switch: " + profile.Switches());
-    for (const char* id : {"aa", "bloom", "lensflares", "motionblur", "sharpen", "tonecurve", "vivid", "vignette",
+    for (const char* id : {"bloom", "lensflares", "motionblur", "sharpen", "tonecurve", "vivid", "vignette",
                            "filmgrain", "fringe", "scale", "upscaler", "framegen", "framelimit", "vsync"}) {
         Check(profile.Value(id) == 0, std::string("the modern default of ") + id + " is as the game is");
     }
+    // The anti-aliasing has no "as the game is" in deferred (ADR 0159): its default is kModernAa.
+    Check(profile.Value("aa") == kModernAa && kModernAa == kAaTsr, "the modern anti-aliasing is TSR");
     Check(profile.CurrentPreset() == Preset::High, "the defaults are the High preset");
 }
 
@@ -148,7 +183,7 @@ void Presets() {
     Check(profile.Value("scale") == 3 && profile.Value("grass") == 1, "Low lowers the render scale and the grass");
     profile.ApplyPreset(Preset::Ultra);
     Check(profile.CurrentPreset() == Preset::Ultra, "Ultra is recognised");
-    Check(profile.Value("aa") == 3 && profile.Value("bloom") == 1, "Ultra has TSR and bloom");
+    Check(profile.Value("aa") == kAaTsr && profile.Value("bloom") == 1, "Ultra has TSR and bloom");
     profile.SetModernValue("vignette", 1);
     Check(profile.CurrentPreset() == Preset::Ultra, "an option the presets leave alone keeps the preset");
     profile.SetModernValue("bloom", 2);
@@ -182,7 +217,7 @@ void Persistence() {
     Profile legacy(registry);
     const auto legacyWarnings = legacy.Read("; SA-Unreal: Unreal post effects (F10 in the game).\naa=TSR\nbloom=Strong\nvsync=On\nscale=67 %\n");
     Check(legacyWarnings.empty(), "the old file reads without warnings");
-    Check(legacy.GetMode() == Mode::Modern && legacy.Value("aa") == 3 && legacy.Value("bloom") == 2 && legacy.Value("vsync") == 1 &&
+    Check(legacy.GetMode() == Mode::Modern && legacy.Value("aa") == kAaTsr && legacy.Value("bloom") == 2 && legacy.Value("vsync") == 1 &&
               legacy.Value("scale") == 3,
           "the old file's choices become the modern profile");
 
@@ -198,23 +233,23 @@ void CommandLineOverrides() {
     const Registry registry = Builtin();
     Profile profile(registry);
     profile.SetModernValue("bloom", 1);
-    auto unknown = profile.ApplyOverrides("aa:tsr, scale:67,vsync,mode:original,nothing:1,bloom:huge");
+    auto unknown = profile.ApplyOverrides("aa:smaa, scale:67,vsync,mode:original,nothing:1,bloom:huge");
     Check(unknown.size() == 2, "two items are not understood");
     Check(profile.HasOverrides(), "the run has overrides");
     Check(profile.GetMode() == Mode::Original, "mode:original sets the run's mode");
-    Check(profile.Value("aa") == 3 && profile.Value("scale") == 2 + 1 && profile.Value("vsync") == 1,
+    Check(profile.Value("aa") == kAaSmaa && profile.Value("scale") == 2 + 1 && profile.Value("vsync") == 1,
           "an override wins over Original and the profile; an item without ':' means 1");
     Check(profile.Value("bloom") == 0, "a Look option not overridden takes Original's value");
-    Check(Contains(profile.Write(), "mode=modern") && Contains(profile.Write(), "bloom=Soft") && !Contains(profile.Write(), "aa=TSR"),
+    Check(Contains(profile.Write(), "mode=modern") && Contains(profile.Write(), "bloom=Soft") && !Contains(profile.Write(), "aa=SMAA"),
           "the run's overrides are never written");
     Profile preset(registry);
     preset.ApplyOverrides("preset:low");
     Check(preset.Value("scale") == 3 && preset.ModernValue("scale") == 0, "preset:low overrides the run only");
     profile.SetMode(Mode::Modern);
     Check(profile.GetMode() == Mode::Modern, "the menu's mode replaces the run's");
-    Check(profile.Value("aa") == 3, "the run's override stays until the option is changed");
-    profile.SetModernValue("aa", 1);
-    Check(profile.Value("aa") == 1, "the menu's choice replaces the run's override");
+    Check(profile.Value("aa") == kAaSmaa, "the run's override stays until the option is changed");
+    profile.SetModernValue("aa", kAaFxaa);
+    Check(profile.Value("aa") == kAaFxaa, "the menu's choice replaces the run's override");
 }
 
 void RestartOptions() {
@@ -328,6 +363,7 @@ int main() {
     RegistryRejectsBadSettings();
     ValueNames();
     CatalogIsComplete();
+    AntiAliasingIsDeferredOnly();
     ModernDefaultsAreThePortsDefaults();
     OriginalIsTheExecutablesLook();
     Presets();

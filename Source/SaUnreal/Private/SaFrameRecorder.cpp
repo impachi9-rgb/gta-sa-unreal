@@ -131,9 +131,10 @@ FString FSaFrameRecorder::Finish(const FString& Name, const FString& Scenario)
     Root->SetNumberField(TEXT("warmup_seconds"), Warmup);
     Root->SetNumberField(TEXT("peak_used_physical_mb"), static_cast<double>(PeakUsedPhysical) / (1024.0 * 1024.0));
     Root->SetNumberField(TEXT("peak_video_memory_mb"), static_cast<double>(PeakVideoMemory) / (1024.0 * 1024.0));
-    // What the run actually rendered with (tools/perf_renderer.ps1 checks it against the configuration
-    // it asked for): the renderer is fixed by the cook (docs/adr/0156-deferred-package.ru.md), the
-    // anti-aliasing method is the project's or F10's, MSAA counts only in forward.
+    // What the run actually rendered with: tools/perf_aa.ps1 checks it against the configuration it
+    // asked for, and the nightly benchmarks compare only runs that rendered alike
+    // (tools/nightly_regression.ps1). The renderer is deferred only (docs/adr/0159-deferred-only.ru.md);
+    // it stays in the block to tell these runs from the forward era's.
     {
         const auto ConsoleInt = [](const TCHAR* Name) {
             const IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name);
@@ -148,7 +149,6 @@ FString FSaFrameRecorder::Finish(const FString& Name, const FString& Scenario)
         Render->SetStringField(TEXT("rhi"), GDynamicRHI ? GDynamicRHI->GetName() : TEXT(""));
         Render->SetStringField(TEXT("feature_level"), LexToString(GMaxRHIFeatureLevel));
         Render->SetNumberField(TEXT("anti_aliasing_method"), ConsoleInt(TEXT("r.AntiAliasingMethod")));
-        Render->SetNumberField(TEXT("msaa_count"), ConsoleInt(TEXT("r.MSAACount")));
         Render->SetNumberField(TEXT("screen_percentage"), ConsoleFloat(TEXT("r.ScreenPercentage")));
         Render->SetNumberField(TEXT("dynamic_resolution"), ConsoleInt(TEXT("r.DynamicRes.OperationMode")));
         Root->SetObjectField(TEXT("rendering"), Render);

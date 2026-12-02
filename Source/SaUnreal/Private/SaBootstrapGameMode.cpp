@@ -38,7 +38,6 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
-#include "RenderUtils.h"
 #include "Misc/Paths.h"
 #include "EntityLighting.h"
 #include "AnimBlendClump.h"
@@ -206,31 +205,22 @@ void ASaBootstrapGameMode::ApplyAntialiasing()
     AppliedAntialiasing = MenuSettings.antialiasing;
     // RwD3D9ChangeMultiSamplingLevels: the executable passes the menu's antialiasing level as the
     // D3DMULTISAMPLE_TYPE (1 is off), SilentPatch 1 << (level - 1) (FSaInterface::SilentPatchAntialiasing);
-    // either steps down to a supported count. Unreal's forward renderer multisamples 2, 4 or 8 and
-    // reallocates its targets when r.MSAACount changes, so no SetVideoMode is needed.
-    constexpr uint32 UnrealSampleCounts = (1u << 2) | (1u << 4) | (1u << 8);
+    // either steps down to a count the device supports (2, 4 or 8 on any current card).
+    constexpr uint32 DeviceSampleCounts = (1u << 2) | (1u << 4) | (1u << 8);
     const uint32 Type = FSaInterface::SilentPatchAntialiasing()
         ? sa::SilentPatchMultiSampleType(MenuSettings.antialiasing)
         : static_cast<uint32>(MenuSettings.antialiasing);
-    const int32 Samples = static_cast<int32>(sa::MultiSampleCount(static_cast<int32>(Type), UnrealSampleCounts));
-    if (IConsoleVariable* Msaa = IConsoleManager::Get().FindConsoleVariable(TEXT("r.MSAACount")))
+    const int32 Samples = static_cast<int32>(sa::MultiSampleCount(static_cast<int32>(Type), DeviceSampleCounts));
+    // Deviation (docs/adr/0159-deferred-only.ru.md): the renderer is deferred only and has no MSAA.
+    // The level is kept and saved as the executable keeps it; F10's "Game menu" anti-aliasing (the
+    // Original mode's) draws SMAA, an edge-only method of one frame like multisampling, for any level
+    // above off, and nothing for off. The sample count itself has no equivalent.
+    if (GraphicsOptions)
     {
-        // The project ini sets r.MSAACount at SetByProjectSetting, which outranks a game setting;
-        // the player's menu level overrides the project default, a command line still wins.
-        SaNoteConsoleVariable(Msaa);
-        Msaa->Set(Samples, ECVF_SetByGameOverride);
+        GraphicsOptions->SetMenuAntialiasing(Samples > 1);
     }
-    UE_LOG(LogSaBootstrap, Display, TEXT("Antialiasing level %d: MSAA %dx."), MenuSettings.antialiasing, Samples);
-    // A package cooked for the deferred renderer (tools\package.ps1 -Renderer Deferred, ADR 0156):
-    // MSAA is forward-only, the engine resolves method 3 to no anti-aliasing there, and the
-    // project's TAA (or F10's choice) is what draws the edges. The menu level is kept and saved.
-    static bool bDeferredNoted = false;
-    if (!bDeferredNoted && !IsForwardShadingEnabled(GMaxRHIShaderPlatform))
-    {
-        bDeferredNoted = true;
-        UE_LOG(LogSaBootstrap, Display, TEXT("Deferred renderer: the antialiasing level has no effect (MSAA is forward-only); edges come from r.AntiAliasingMethod %d (F10 Anti-aliasing)."),
-            IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"))->GetInt());
-    }
+    UE_LOG(LogSaBootstrap, Display, TEXT("Antialiasing level %d (%dx in the executable): F10's \"Game menu\" anti-aliasing draws %s."),
+        MenuSettings.antialiasing, Samples, Samples > 1 ? TEXT("SMAA") : TEXT("none"));
 }
 
 void ASaBootstrapGameMode::ApplyAnisotropy()
