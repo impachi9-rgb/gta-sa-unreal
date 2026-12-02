@@ -2110,7 +2110,7 @@ private:
     // and 1 with the executable's stacking (-SaShadowsStack) or without stencil shadows.
     UTexture* StencilShadowStackMask(float& OutShade) const;
     // The alpha this frame's stencil shadows darken with ((strength * 50) >> 8), 0 when none are
-    // drawn: "Shadow darkness: Even" scales the real-time ped shadow to it (bug 322, ADR 0173).
+    // drawn: "Shadow darkness: Even" scales the real-time ped shadow to it (bug 322, ADR 0179).
     uint8 StencilShadowAlpha() const;
     void DrawSunLight();                   // the Modern sun's light and lit materials (SaBootstrapSunLight.cpp)
     // Coronas (SaBootstrapCoronas.cpp, docs/notes/lights.ru.md): the sun, the 2dfx lights of

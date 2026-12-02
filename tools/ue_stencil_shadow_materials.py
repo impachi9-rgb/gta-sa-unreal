@@ -1,6 +1,6 @@
 """Makes the soft stencil shadow material (Source/SaUnreal/Private/SaBootstrapStencilShadows.cpp).
 
-Not in the executable (bug 322, docs/adr/0173-soft-stencil-shadows.ru.md, graphics option
+Not in the executable (bug 322, docs/adr/0179-soft-stencil-shadows.ru.md, graphics option
 "Soft shadows"). CStencilShadows::RenderStencilShadows (0x7113B0) darkens the frame by
 CRGBA(0, 0, 0, (strength * 50) >> 8) wherever the stencil counts a shadow volume, a hard edge.
 With soft shadows the host's shade pass only resets the stencil, and this post process material

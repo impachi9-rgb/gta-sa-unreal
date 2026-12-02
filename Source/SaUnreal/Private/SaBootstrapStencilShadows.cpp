@@ -66,7 +66,7 @@ struct FStencilShadowFrame
     // "Overlapping shadows: Single" (ADR 0168): the target the frame's stencil shadow screen is
     // copied into for the ped shadow materials and the soft shadows; null with neither.
     FTextureRenderTargetResource* Mask{};
-    // "Soft shadows" (bug 322, ADR 0173): each vertex's reach along the light (BuildVolume), the
+    // "Soft shadows" (bug 322, ADR 0179): each vertex's reach along the light (BuildVolume), the
     // target the nearest reach behind each pixel is copied into, and whether the post process
     // material darkens this frame instead of the shade pass.
     TArray<float> Reach;
@@ -256,7 +256,7 @@ public:
                     RHICmdList.DrawPrimitive(0, Volume.Num() / 3, 1);
                 });
         }
-        // Soft shadows (ADR 0173): the post process material darkens from the mask and the reach;
+        // Soft shadows (ADR 0179): the post process material darkens from the mask and the reach;
         // without either target the shade pass darkens as the executable does.
         FRDGTextureRef ReachTarget = nullptr;
         if (bSoft && MaskTarget && Reach.IsValid() && ReachResource && SceneDepth->Desc.NumSamples == 1)
@@ -303,7 +303,7 @@ public:
             GraphBuilder.UseExternalAccessMode(MaskTarget, ERHIAccess::SRVMask);
             if (ReachTarget)
             {
-                // Not in the executable (ADR 0173): the volumes once more, colour = each vertex's
+                // Not in the executable (ADR 0179): the volumes once more, colour = each vertex's
                 // reach along the light, where they lie behind the scene (the faces the z-fail count
                 // meets), the nearest one kept (min blend). At a shadow's edge that face meets the
                 // receiver, so its reach is the receiver's distance from the caster along the light.
@@ -387,7 +387,7 @@ private:
         bool bBoundsReady{};
 
         // The batched elements' vertices: translated world positions rounded to float; with Reach
-        // (ADR 0173), each vertex's reach as its colour.
+        // (ADR 0179), each vertex's reach as its colour.
         TArray<FSimpleElementVertex> MakeVolume(const TArray<float>* Reach = nullptr) const
         {
             TArray<FSimpleElementVertex> Out;
@@ -506,7 +506,7 @@ struct ASaBootstrapGameMode::FStencilShadowHost
     // copied into Mask for the ped shadow materials (ADR 0168).
     bool bStack{};
     TStrongObjectPtr<UTextureRenderTarget2D> Mask;
-    // "Soft shadows" (bug 322, ADR 0173; -SaStencilShadowsHard turns it off): the post process
+    // "Soft shadows" (bug 322, ADR 0179; -SaStencilShadowsHard turns it off): the post process
     // material that darkens from Mask and Reach, the world it was added to and its weight.
     bool bSoft{};
     bool bSoftTried{};
@@ -696,7 +696,7 @@ void ASaBootstrapGameMode::DrawStencilShadows()
         Host.Extension->bFullScreen = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowFullScreen"));
         Host.Extension->bSetupOnRenderThread = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowsSetupOnRenderThread"));
     }
-    // The soft shadow material's blendable weight in the level's post process volumes (ADR 0173).
+    // The soft shadow material's blendable weight in the level's post process volumes (ADR 0179).
     const auto SetSoftShadowWeight = [](FStencilShadowHost& Host, UWorld* World, float Weight)
     {
         UMaterialInstanceDynamic* Soft = Host.Soft.Get();
@@ -740,7 +740,7 @@ void ASaBootstrapGameMode::DrawStencilShadows()
         {
             Host.Soft.Reset(UMaterialInstanceDynamic::Create(Parent, GetTransientPackage()));
         }
-        UE_LOG(LogSaStencilShadows, Display, TEXT("Stencil shadows: %s (ADR 0173)."),
+        UE_LOG(LogSaStencilShadows, Display, TEXT("Stencil shadows: %s (ADR 0179)."),
             Parent ? *FString::Printf(TEXT("soft edges, penumbra %.3f m + %.3f per metre from the caster, at most %.0f px at 1080 lines"),
                          Host.Penumbra.X, Host.Penumbra.Y, Host.Penumbra.Z)
                    : TEXT("hard edges: M_GtaStencilShadow_Soft is missing (tools/ue_stencil_shadow_materials.py)"));

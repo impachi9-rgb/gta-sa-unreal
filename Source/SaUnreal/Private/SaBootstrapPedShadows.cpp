@@ -130,7 +130,7 @@ struct ASaBootstrapGameMode::FPedShadowHost
     // set on every projector; none and 1 keep the executable's stacking.
     TWeakObjectPtr<UTexture> StackMask;
     float StackShade = 1.0f;
-    // "Shadow darkness: Even" (bug 322, ADR 0173); -SaPedShadowExeDarkness keeps the executable's.
+    // "Shadow darkness: Even" (bug 322, ADR 0179); -SaPedShadowExeDarkness keeps the executable's.
     bool bEvenDarkness = true;
     bool bLoggedEven{};
     // The cars marked in the custom stencil last frame (bug 248).
@@ -635,7 +635,7 @@ void ASaBootstrapGameMode::DrawPedShadows()
             Picture = Capture.Blurred.Get();
         }
         Host.Place(Capture.Projector, *Stored, GtaOrigin, Picture);
-        // Not in the executable ("Shadow darkness: Even", bug 322, ADR 0173). At the same timecycle
+        // Not in the executable ("Shadow darkness: Even", bug 322, ADR 0179). At the same timecycle
         // strength s the executable darkens the real-time shadow by up to I / 255 * 128 / 255 (I =
         // trunc(fade * 0.01 * s), the gradient row 0 of DrawBlurryRaster2) and the stencil shadows
         // by ((s * 50) >> 8) / 255 (RenderStencilShadows 0x7113B0): CJ's about 2.6 times darker.
@@ -657,7 +657,7 @@ void ASaBootstrapGameMode::DrawPedShadows()
             {
                 Host.bLoggedEven = true;
                 UE_LOG(LogSaPedShadows, Display, TEXT("Ped shadows: real-time shadows darken like the stencil shadows "
-                    "(intensity x %.3f at strength %d; -SaPedShadowExeDarkness keeps the executable's, ADR 0173)."),
+                    "(intensity x %.3f at strength %d; -SaPedShadowExeDarkness keeps the executable's, ADR 0179)."),
                     FMath::Min(Scale, 1.0f), static_cast<int32>(Colours.shadowStrength));
             }
         }

@@ -251,7 +251,7 @@ void HoleClosing() {
     BuildVolume({&box.vertices, &box.triangles}, identity, LightDirection(0.3f, 0.2f), 5.0f, volume);
     Check(volume.size() % 3 == 0 && volume.size() >= 36, "the closed box gives a volume");
 
-    // ADR 0173: the reach of each vertex leaves the volume as it was and, stepped back along the
+    // ADR 0179: the reach of each vertex leaves the volume as it was and, stepped back along the
     // light, lands on the box (the shadow mesh): 0 on the near cap, the extrusion on the far one.
     const Vector3 light = LightDirection(0.3f, 0.2f);
     std::vector<Vector3> withReach;

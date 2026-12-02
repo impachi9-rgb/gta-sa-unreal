@@ -63,7 +63,7 @@ struct ShadowMesh {
 // The buffer holds 15 vertices per triangle; a triangle or quad that would not fit with room
 // to spare (count + 3 or + 6 not below the capacity) ends the build.
 // `reach`, when given, gets one value per vertex of `out` (not in the executable; the port's soft
-// shadows, ADR 0173): how far along the light the vertex lies from the shadow mesh, 0 on the near
+// shadows, ADR 0179): how far along the light the vertex lies from the shadow mesh, 0 on the near
 // cap and the near end of a side, `extrusion` on the far cap and the far end.
 SA_CORE_API void BuildVolume(const ShadowMesh& mesh, const Matrix& entity, const Vector3& light, float extrusion,
     std::vector<Vector3>& out, std::vector<float>* reach = nullptr);
@@ -84,7 +84,7 @@ struct ShadowObject {
     Kind kind{Kind::Object};
     std::int16_t triangleCount{};   // CCollisionData::m_nNumShadowTriangles when registered
     std::vector<Vector3> volume;    // the last volume built (+0x10, +0xC)
-    std::vector<float> reach;       // BuildVolume's reach of each vertex (the port's, ADR 0173)
+    std::vector<float> reach;       // BuildVolume's reach of each vertex (the port's, ADR 0179)
 };
 
 // What RegisterStencilShadows asks of an entity that has a pool entry, or of a candidate.
