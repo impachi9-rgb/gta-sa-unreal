@@ -6,7 +6,9 @@
 #
 #   tools\package.ps1 -Full                       the forward package (build\package-play)
 #   tools\package.ps1 -Renderer Deferred -Full    the deferred package (build\package-deferred)
-#   tools\perf_renderer.ps1                       the default set below (~2 h with -Runs 2)
+#   tools\perf_renderer.ps1                       the default set below: 15 configurations x 5 routes,
+#                                                 ~12 min per configuration, ~3 h
+#   tools\perf_renderer.ps1 -Configs fwd-msaa4,def-taa,def-tsr -Runs 3              the key three again
 #   tools\perf_renderer.ps1 -Configs fwd-msaa4,def-taa -Routes lscentre -Runs 1     a quick check
 #   tools\perf_renderer.ps1 -Scales 85,77,67,58,50                                   every scale of ADR 0153
 #   tools\perf_renderer.ps1 -ReportOnly           the report again from the runs already there
@@ -32,10 +34,12 @@
 param(
     [string]$Forward = 'build\package-play',
     [string]$Deferred = 'build\package-deferred',
-    [string[]]$Routes = @('lscentre', 'fastdrive', 'flight', 'turn'),
+    # Streaming routes and scenes of the bench set, plus crowd: 24 peds whose shadows are scene captures
+    # (SaBootstrapPedShadows.cpp), each a whole render of the scene in the renderer under test.
+    [string[]]$Routes = @('lscentre', 'fastdrive', 'flight', 'turn', 'crowd'),
     [string[]]$Configs = @('fwd-msaa4', 'fwd-taa', 'fwd-tsr', 'def-taa', 'def-tsr', 'def-smaa', 'def-sm5-taa'),
     [int[]]$Scales = @(67, 50),
-    [int]$Runs = 2,
+    [int]$Runs = 1,
     [string]$Prefix = 'renderer',
     [switch]$ReportOnly
 )
