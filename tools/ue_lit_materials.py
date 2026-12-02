@@ -24,6 +24,24 @@ is the light's depth, and fog-limited far clips (100 m in the rain) would cut th
 depth goes to them in ray tracing (Ray Tracing Quality Switch; the ray-traced sun shadows of ADR
 0180 run the copies' any-hit shaders with the hit's camera depth).
 
+Ray-traced reflections (ADR 0184, docs/notes/ray-tracing.ru.md stage 2, SaReflections.h) need a
+Specular and a Roughness on the copies; with the option off both keep the values above (no
+reflection; nothing else changes, the sun has no specular):
+
+    world copies   Specular  = ReflectRoad x WetRoadSurface.r
+                   Roughness = lerp(1, WetRoadSurface.g, ReflectRoad)
+                   (ReflectRoad: a scalar parameter, default 0, the host sets 1 on the copies of road
+                   textures; WetRoadSurface: MPC_GtaSun, the host's sa::reflections::WetRoadSurface,
+                   (0, 1) while the reflections do not run)
+    car copies     Specular  = ReflectionSurface.r x Reflections
+                   Roughness = lerp(1, ReflectionSurface.g, Reflections)
+                   the env map's strengths (EnvParams.xy into the pixel stage) times
+                   (1 - ReflectionSurface.b x Reflections): a reflecting material leaves out its own
+                   env map (ReflectionSurface: a vector parameter, default (0, 1, 0), the host's
+                   sa::reflections::CarSurface; Reflections: MPC_GtaSun, 1 while they run)
+
+Plain nodes plus one Custom node with scalar arithmetic only (HLSL 2021-safe, bug 338).
+
 LIT parents get the split. SHADOW_ONLY parents (the blended world material) stay unlit in their
 copy and only cast, as masked by their opacity: forward translucency takes no dynamic shadows, but
 tree leaves drawn blended should still cast. M_GtaWorld_Additive, the sky, FX, water, the blended
@@ -51,6 +69,13 @@ WORLD = "/Game/SaMaterials/World"
 PEDS = "/Game/SaMaterials/Peds"
 COLLECTION = "/Game/SaMaterials/MPC_GtaSun"
 SHARE = "SunShare"
+REFLECTIONS = "Reflections"        # MPC_GtaSun scalar: 1 while ray-traced reflections run (ADR 0184)
+WET_ROADS = "WetRoadSurface"       # MPC_GtaSun vector: (specular, roughness) of a wet road
+ROAD = "ReflectRoad"               # world copies' scalar: the host sets 1 on road textures
+CAR_SURFACE = "ReflectionSurface"  # car copies' vector: (specular, roughness, replaces the env map)
+# The pixel stage of M_GtaCarVertex (tools/ue_car_vertex_material.py): its env strengths, gated.
+ENV_GATE_SHADER = ("return float4(Params.x * (1.0 - Replace * On), Params.y * (1.0 - Replace * On), "
+                   "Params.z, Params.w);")
 LIT = [
     f"{WORLD}/M_GtaWorld",
     f"{WORLD}/M_GtaWorld_AlphaTest",
@@ -64,6 +89,8 @@ LIT = [
 SHADOW_ONLY = [
     f"{WORLD}/M_GtaWorld_Alpha",
 ]
+WORLD_REFLECTS = {f"{WORLD}/M_GtaWorld", f"{WORLD}/M_GtaWorld_AlphaTest", f"{WORLD}/M_GtaWorld_AlphaTestOpaque"}
+CAR_REFLECTS = {f"{PEDS}/M_GtaCarVertex", f"{PEDS}/M_GtaCarVertex_AlphaTest"}
 SUFFIXES = (("_Lit", False), ("_Lit_TwoSided", True))
 MP = unreal.MaterialProperty
 
@@ -155,18 +182,94 @@ def shadow_pass_depth(material, clips):
         connect(traced, "", node, "Depth")
 
 
-def split(material):
-    """Emissive C (1 - k), BaseColor C k; no specular."""
+def mask(material, source, output, channel, x, y):
+    node = lib().create_material_expression(material, unreal.MaterialExpressionComponentMask, x, y)
+    for name in ("r", "g", "b", "a"):
+        node.set_editor_property(name, name == channel)
+    connect(source, output, node, "")
+    return node
+
+
+def collection_parameter(material, name, x, y):
+    node = lib().create_material_expression(material, unreal.MaterialExpressionCollectionParameter, x, y)
+    node.set_editor_property("collection", unreal.EditorAssetLibrary.load_asset(COLLECTION))
+    node.set_editor_property("parameter_name", name)
+    return node
+
+
+def gated_surface(material, gate, surface, surface_output, x, y):
+    """Specular = surface.r x gate, Roughness = lerp(1, surface.g, gate)."""
+    specular = lib().create_material_expression(material, unreal.MaterialExpressionMultiply, x + 400, y)
+    connect(mask(material, surface, surface_output, "r", x + 200, y), "", specular, "A")
+    connect(gate, "", specular, "B")
+    one = lib().create_material_expression(material, unreal.MaterialExpressionConstant, x + 200, y + 200)
+    one.set_editor_property("r", 1.0)
+    rough = lib().create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, x + 400, y + 150)
+    connect(one, "", rough, "A")
+    connect(mask(material, surface, surface_output, "g", x + 200, y + 100), "", rough, "B")
+    connect(gate, "", rough, "Alpha")
+    return specular, rough
+
+
+def road_surface(material, x, y):
+    """World copies: a road's copy reflects as the host's wet road surface says (ADR 0184)."""
+    road = lib().create_material_expression(material, unreal.MaterialExpressionScalarParameter, x, y)
+    road.set_editor_property("parameter_name", ROAD)
+    road.set_editor_property("default_value", 0.0)
+    wet = collection_parameter(material, WET_ROADS, x, y + 150)
+    return gated_surface(material, road, wet, "", x, y)
+
+
+def pixel_stage(material):
+    """The car material's pixel stage: the Custom node with the inputs Tex and Params."""
+    for node in subgraph(material, MP.MP_EMISSIVE_COLOR):
+        if isinstance(node, unreal.MaterialExpressionCustom):
+            names = [str(item.get_editor_property("input_name")) for item in node.get_editor_property("inputs")]
+            if "Tex" in names and "Params" in names:
+                return node
+    raise RuntimeError(f"{material.get_path_name()}: no pixel stage Custom node (Tex, Params) under Emissive")
+
+
+def car_surface(material, x, y):
+    """Car copies: the host's ReflectionSurface while the reflections run, and the env map gated
+    off where the reflection replaces it (ADR 0184: never both)."""
+    surface = lib().create_material_expression(material, unreal.MaterialExpressionVectorParameter, x, y)
+    surface.set_editor_property("parameter_name", CAR_SURFACE)
+    surface.set_editor_property("default_value", unreal.LinearColor(0, 1, 0, 0))
+    on = collection_parameter(material, REFLECTIONS, x, y + 150)
+    specular, rough = gated_surface(material, on, surface, "RGBA", x, y)
+    pixel = pixel_stage(material)
+    px = pixel.get_editor_property("material_expression_editor_x")
+    py = pixel.get_editor_property("material_expression_editor_y")
+    # The same parameter as the env stage's node: one value for both.
+    params = lib().create_material_expression(material, unreal.MaterialExpressionVectorParameter, px - 650, py + 600)
+    params.set_editor_property("parameter_name", "EnvParams")
+    params.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
+    gate = lib().create_material_expression(material, unreal.MaterialExpressionCustom, px - 350, py + 600)
+    gate.set_editor_property("code", ENV_GATE_SHADER)
+    gate.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT4)
+    inputs = []
+    for input_name in ("Params", "Replace", "On"):
+        item = unreal.CustomInput()
+        item.set_editor_property("input_name", input_name)
+        inputs.append(item)
+    gate.set_editor_property("inputs", inputs)
+    connect(params, "RGBA", gate, "Params")
+    connect(mask(material, surface, "RGBA", "b", px - 550, py + 750), "", gate, "Replace")
+    connect(on, "", gate, "On")
+    connect(gate, "", pixel, "Params")
+    return specular, rough
+
+
+def split(material, path):
+    """Emissive C (1 - k), BaseColor C k; Specular and Roughness for the reflections (none when off)."""
     emissive = lib().get_material_property_input_node(material, MP.MP_EMISSIVE_COLOR)
     output = lib().get_material_property_input_node_output_name(material, MP.MP_EMISSIVE_COLOR)
     if emissive is None:
         raise RuntimeError(f"{material.get_path_name()} has nothing on Emissive")
-    collection = unreal.EditorAssetLibrary.load_asset(COLLECTION)
     x = emissive.get_editor_property("material_expression_editor_x") + 250
     y = emissive.get_editor_property("material_expression_editor_y")
-    share = lib().create_material_expression(material, unreal.MaterialExpressionCollectionParameter, x, y + 250)
-    share.set_editor_property("collection", collection)
-    share.set_editor_property("parameter_name", SHARE)
+    share = collection_parameter(material, SHARE, x, y + 250)
     keep = lib().create_material_expression(material, unreal.MaterialExpressionOneMinus, x + 200, y + 250)
     connect(share, "", keep, "")
     glow = lib().create_material_expression(material, unreal.MaterialExpressionMultiply, x + 400, y)
@@ -175,32 +278,69 @@ def split(material):
     diffuse = lib().create_material_expression(material, unreal.MaterialExpressionMultiply, x + 400, y + 150)
     connect(emissive, output, diffuse, "A")
     connect(share, "", diffuse, "B")
-    specular = lib().create_material_expression(material, unreal.MaterialExpressionConstant, x + 400, y + 400)
-    specular.set_editor_property("r", 0.0)
-    rough = lib().create_material_expression(material, unreal.MaterialExpressionConstant, x + 400, y + 500)
-    rough.set_editor_property("r", 1.0)
+    zero = lib().create_material_expression(material, unreal.MaterialExpressionConstant, x + 400, y + 400)
+    zero.set_editor_property("r", 0.0)
+    if path in WORLD_REFLECTS:
+        specular, rough = road_surface(material, x, y + 650)
+    elif path in CAR_REFLECTS:
+        specular, rough = car_surface(material, x, y + 650)
+    else:
+        specular = zero
+        rough = lib().create_material_expression(material, unreal.MaterialExpressionConstant, x + 400, y + 500)
+        rough.set_editor_property("r", 1.0)
     lib().connect_material_property(glow, "", MP.MP_EMISSIVE_COLOR)
     lib().connect_material_property(diffuse, "", MP.MP_BASE_COLOR)
     lib().connect_material_property(specular, "", MP.MP_SPECULAR)
-    lib().connect_material_property(specular, "", MP.MP_METALLIC)
+    lib().connect_material_property(zero, "", MP.MP_METALLIC)
     lib().connect_material_property(rough, "", MP.MP_ROUGHNESS)
     material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
 
 
+def collection_parameters():
+    share = unreal.CollectionScalarParameter()
+    share.set_editor_property("parameter_name", SHARE)
+    share.set_editor_property("default_value", 0.0)
+    on = unreal.CollectionScalarParameter()
+    on.set_editor_property("parameter_name", REFLECTIONS)
+    on.set_editor_property("default_value", 0.0)
+    wet = unreal.CollectionVectorParameter()
+    wet.set_editor_property("parameter_name", WET_ROADS)
+    wet.set_editor_property("default_value", unreal.LinearColor(0, 1, 0, 0))
+    return [share, on], [wet]
+
+
 def ensure_collection(dry):
+    """MPC_GtaSun with SunShare (ADR 0155), Reflections and WetRoadSurface (ADR 0184); an existing
+    collection keeps its parameters and gets the missing ones."""
+    scalars, vectors = collection_parameters()
     if unreal.EditorAssetLibrary.does_asset_exist(COLLECTION):
-        unreal.log(f"Lit materials: {COLLECTION} exists")
+        collection = unreal.EditorAssetLibrary.load_asset(COLLECTION)
+        have_scalars = list(collection.get_editor_property("scalar_parameters"))
+        have_vectors = list(collection.get_editor_property("vector_parameters"))
+        names = {str(p.get_editor_property("parameter_name")) for p in have_scalars + have_vectors}
+        add_scalars = [p for p in scalars if str(p.get_editor_property("parameter_name")) not in names]
+        add_vectors = [p for p in vectors if str(p.get_editor_property("parameter_name")) not in names]
+        missing = [str(p.get_editor_property("parameter_name")) for p in add_scalars + add_vectors]
+        if not missing:
+            unreal.log(f"Lit materials: {COLLECTION} exists with every parameter")
+            return
+        if dry:
+            unreal.log(f"Lit materials: would add {', '.join(missing)} to {COLLECTION}")
+            return
+        collection.set_editor_property("scalar_parameters", have_scalars + add_scalars)
+        collection.set_editor_property("vector_parameters", have_vectors + add_vectors)
+        unreal.EditorAssetLibrary.save_loaded_asset(collection, False)
+        unreal.log(f"Lit materials: {', '.join(missing)} added to {COLLECTION}")
         return
     if dry:
-        unreal.log(f"Lit materials: would create {COLLECTION} with {SHARE} = 0")
+        unreal.log(f"Lit materials: would create {COLLECTION} with {SHARE} = 0, {REFLECTIONS} = 0, "
+                   f"{WET_ROADS} = (0, 1, 0, 0)")
         return
     folder, name = COLLECTION.rsplit("/", 1)
     collection = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         name, folder, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
-    parameter = unreal.CollectionScalarParameter()
-    parameter.set_editor_property("parameter_name", SHARE)
-    parameter.set_editor_property("default_value", 0.0)
-    collection.set_editor_property("scalar_parameters", [parameter])
+    collection.set_editor_property("scalar_parameters", scalars)
+    collection.set_editor_property("vector_parameters", vectors)
     unreal.EditorAssetLibrary.save_loaded_asset(collection, False)
     unreal.log(f"Lit materials: {COLLECTION} created")
 
@@ -225,7 +365,7 @@ def make(path, kind, dry):
         copy.set_editor_property("two_sided", two_sided)
         shadow_pass_depth(copy, depth_clips(copy))
         if kind == "lit":
-            split(copy)
+            split(copy, path)
         else:
             copy.set_editor_property("cast_dynamic_shadow_as_masked", True)
         errors = lib().recompile_material(copy)

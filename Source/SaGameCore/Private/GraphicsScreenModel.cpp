@@ -92,7 +92,7 @@ void ScreenModel::Step(const ScreenRow& row, std::int32_t direction) {
         // Values that are not available are skipped; there is always the current one.
         for (std::int32_t tries = 0; tries < count; ++tries) {
             value = (value + direction + count) % count;
-            if (!available_ || available_(setting, value)) {
+            if ((!available_ || available_(setting, value)) && ValueNeedsMet(edited_, setting, value)) {
                 break;
             }
         }

@@ -1861,6 +1861,13 @@ add_executable(sun_light_behavior tests/sun_light_behavior.cpp)
 target_link_libraries(sun_light_behavior PRIVATE SaGameCore)
 add_test(NAME sun_light_behavior COMMAND sun_light_behavior)
 
+# Ray-traced reflections of the "Modern" graphics (Reflections.h, docs/notes/ray-tracing.ru.md
+# stage 2, ADR 0184): a deviation behind an option, not a port, so behaviour checks only.
+target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/Reflections.cpp)
+add_executable(reflections_behavior tests/reflections_behavior.cpp)
+target_link_libraries(reflections_behavior PRIVATE SaGameCore)
+add_test(NAME reflections_behavior COMMAND reflections_behavior)
+
 # Peds walking round cars (PedGeometry.h, PedWalkRoundCar.h, docs/notes/ped-avoidance.ru.md),
 # with an optional executable oracle.
 target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/PedGeometry.cpp
