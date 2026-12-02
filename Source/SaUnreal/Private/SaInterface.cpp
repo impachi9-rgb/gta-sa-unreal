@@ -43,7 +43,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogSaInterface, Log, All);
 
 namespace {
 
-// Bug 308 (ADR 0168): the HD replacements of the radar blips and tiles get a mip chain and are
+// Bug 308 (ADR 0172): the HD replacements of the radar blips and tiles get a mip chain and are
 // sampled trilinearly. -SaHdRadarNoMips keeps the executable's single level for them too.
 bool HdRadarMips()
 {

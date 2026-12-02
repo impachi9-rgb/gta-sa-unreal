@@ -833,6 +833,18 @@ any rate, `-SaSimRateScaled` turns the scaling on at 30 Hz too. A frame runs at 
 and milliseconds pass until the drawn ped and camera first change; `-SaLatencyProbeExit` quits
 after the last one. `tools\measure_input_latency.ps1 [-Kinds ...] [-MaxFps n]` runs it off screen.
 
+`-SaInputLatencyLog` logs (`LogSaInputLatency`) input-to-present time per frame through the engine's latency
+markers (docs/adr/0171-input-latency.ru.md): input->present p50/p99/max over the mouse moves read, in which frame
+the game mode read each move (+0 is this frame's), sample->present, frame time, the message pump's length and raw
+mouse moves a frame, every `-SaInputLatencyEvery=<frames>` (2000) and at the end of play, leaving out the first
+`-SaInputLatencySkip=<s>` (20). Off screen there is no mouse: `-SaInputLatencyInject=<frames>` (11 off screen, 0
+with a window) gives the player controller a one-count move right after the pump. `-SaRawMouseLoad=<Hz>` gives
+Slate that many raw moves a second one by one (Unreal's game-thread raw input of a fast mouse) and logs their cost.
+`tools\measure_frame_latency.ps1 [-Cases off,60,144,240] [-Extra ...]` runs it off screen. The game mode reads input
+after the player controller's tick (`-SaInputBeforeController`: the engine's unordered ticks, a frame late); raw
+mouse input is read on Unreal's worker thread (`WindowsApplication.UseWorkerThreadForRawInput`;
+`-SaRawInputOnGameThread`: on the game thread).
+
 A change of the camera mode (aiming with the right mouse button, entering or leaving a car) flies
 the view to the new mode through the ported CCamera::StartTransition and the blend of
 CCamera::Process (docs/notes/camera-transition.ru.md). `-SaCameraNoTransition` shows the new mode
@@ -942,7 +954,8 @@ the budget (`-SaNoFadingPrecreate`: on its first fade, outside it). 30 drawn fra
 game trims memory once (`Streaming: memory trimmed after the first scene in ...`, docs/adr/0129-trim-after-first-scene.ru.md;
 `-SaNoSceneTrim`: at the first garbage collection, a 45-100 ms frame a minute in). `-SaConsoleAt=<s>:sa.memtrim`
 logs what `FMemory::Trim` costs at that moment (`Memory trim: ...`). The graphics screen's "Frame limit" (`t.MaxFPS`, off by default) waits on a fixed grid of frame starts with a
-high-resolution timer (`-SaEngineFrameLimiter`: the engine's wait); "VSync" sets `r.VSync`; `-SaGfx=framelimit:120`.
+high-resolution timer (`-SaEngineFrameLimiter`: the engine's wait); "VSync" sets `r.VSync`; `-SaGfx=framelimit:120`. "Low latency" (`lowlatency`: Off, On, On + boost) enables
+Unreal's NVIDIA Reflex plugin, which then paces the frames instead (ADR 0171); unavailable without an NVIDIA GPU.
 `tools\run_play_routes.ps1 -Name <run>` measures frame evenness along walk, drive (Grove Street to downtown), spin,
 cutscene and gunfight routes on D3D12 (`build\play-routes\<run>`, `tools/frame_evenness.py`: p50/p95/p99/max,
 frames over 8 ms, frame-to-frame change, each long frame's cause); `-Insights` adds a trace, and
@@ -1743,7 +1756,7 @@ The vehicles need `tools/ue_car_vertex_material.py`, the other peds `tools/ue_pe
   the content's. `-SaNoHd` ignores the folder. Log category `LogSaHd`
   (docs/notes/hd-assets.ru.md).
 - `-SaHdRadarNoMips`: the HD radar blips and tiles without mip maps, sampled bilinearly as before
-  bug 308 (by default they get a mip chain and trilinear filtering, ADR 0168).
+  bug 308 (by default they get a mip chain and trilinear filtering, ADR 0172).
 - `-SaOvalHud`: the executable's horizontal stretch for the radar, its blips, the gun crosshair
   and the sniper scope / camera viewfinder (ovals on a wide screen). By default they are round,
   as the user's sa-aspect-ratio-fixes draws them (a deviation, docs/notes/hd-assets.ru.md).

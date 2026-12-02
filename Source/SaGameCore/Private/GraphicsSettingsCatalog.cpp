@@ -52,6 +52,17 @@ void AddBuiltinSettings(Registry& registry) {
         s.scope = Scope::Shared;
         Add(registry, std::move(s));
     }
+    {
+        // ADR 0171: the vendor's frame pacing (NVIDIA Reflex, Unreal's own plugin): the driver
+        // starts the frame late enough that the GPU queue stays empty. The host enables it only
+        // where a vendor handler reports itself available.
+        Setting s = Make("lowlatency", "Low latency", Category::Display, {{"Off"}, {"On"}, {"On + boost"}},
+                         "NVIDIA Reflex: starts each frame just in time for the GPU, so input reaches the screen "
+                         "sooner. Needs an NVIDIA graphics card; boost also keeps its clocks up.");
+        s.scope = Scope::Shared;
+        s.reference = "docs/adr/0171-input-latency.ru.md";
+        Add(registry, std::move(s));
+    }
 
     // Quality.
     {

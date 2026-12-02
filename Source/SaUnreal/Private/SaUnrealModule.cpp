@@ -67,6 +67,19 @@ public:
             GetMutableDefault<UEngine>()->LocalPlayerClassName = FSoftClassPath(PlayerClass);
             GetMutableDefault<UGameEngine>()->LocalPlayerClassName = FSoftClassPath(PlayerClass);
         }
+        // ADR 0171, a mouse polled at 8 kHz: Unreal reads raw mouse input on the game thread, one
+        // WM_INPUT message (two GetRawInputData calls and a Slate mouse move) per packet. Its
+        // WindowsApplication.UseWorkerThreadForRawInput reads them on a worker thread of highest
+        // priority instead, and the game thread takes the frame's moves after the message pump
+        // as one summed Slate move (FWindowsApplication::ProcessWorkerInputs). Read when the
+        // viewport captures the mouse, which is later. -SaRawInputOnGameThread: the engine's way.
+        if (!GIsEditor && !FParse::Param(FCommandLine::Get(), TEXT("SaRawInputOnGameThread")))
+        {
+            if (IConsoleVariable* Worker = IConsoleManager::Get().FindConsoleVariable(TEXT("WindowsApplication.UseWorkerThreadForRawInput")))
+            {
+                Worker->Set(true, ECVF_SetByCode);
+            }
+        }
         // Bug 156 (docs/notes/sky-dither.ru.md): Config/DefaultEngine.ini sets an 8-bit back buffer
         // (r.DefaultBackBufferPixelFormat=0) so the tonemapper's quantisation dither is sized for
         // the 8 bits the desktop shows. The variable has to come from configuration: set here, the

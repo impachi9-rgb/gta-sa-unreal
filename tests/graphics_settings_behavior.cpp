@@ -75,7 +75,7 @@ void CatalogIsComplete() {
     const Registry registry = Builtin();
     // Every option the F10 menu and the render-scale work had, and the visual deviations.
     for (const char* id : {"aa", "bloom", "lensflares", "motionblur", "sharpen", "tonecurve", "vivid", "vignette",
-                           "filmgrain", "fringe", "scale", "upscaler", "framegen", "framelimit", "vsync", "viewdist",
+                           "filmgrain", "fringe", "scale", "upscaler", "framegen", "framelimit", "vsync", "lowlatency", "viewdist",
                            "lodfade", "carfade", "grass", "skysmooth", "deband", "lightsmooth", "weaponalpha",
                            "hdtextures", "hlod", "farpose", "light", "shadowstack"}) {
         Check(registry.Find(id) != nullptr, std::string("the catalog registers ") + id);
@@ -132,7 +132,7 @@ void ModernDefaultsAreThePortsDefaults() {
     Check(profile.GetMode() == Mode::Modern, "a new profile is Modern");
     Check(profile.Switches().empty(), "the modern defaults add no switch: " + profile.Switches());
     for (const char* id : {"bloom", "lensflares", "motionblur", "sharpen", "tonecurve", "vivid", "vignette",
-                           "filmgrain", "fringe", "scale", "upscaler", "framegen", "framelimit", "vsync"}) {
+                           "filmgrain", "fringe", "scale", "upscaler", "framegen", "framelimit", "vsync", "lowlatency"}) {
         Check(profile.Value(id) == 0, std::string("the modern default of ") + id + " is as the game is");
     }
     // The anti-aliasing has no "as the game is" in deferred (ADR 0159): its default is kModernAa.

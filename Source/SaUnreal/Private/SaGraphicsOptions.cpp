@@ -15,6 +15,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
+#include "Performance/LatencyMarkerModule.h"
 #include "Performance/MaxTickRateHandlerModule.h"
 #include "RHI.h"
 #if PLATFORM_WINDOWS
@@ -47,12 +49,14 @@ enum : int32
     // Bug 280: frame pacing, the player's choice only (off: the frame rate is not limited).
     FrameLimit,
     VSync,
+    // ADR 0171: the vendor's frame pacing (NVIDIA Reflex).
+    LowLatency,
     OptionCount
 };
 // The graphics settings' ids of the options above (GraphicsSettingsCatalog.cpp).
 const TCHAR* const OptionIds[OptionCount] = {TEXT("aa"), TEXT("bloom"), TEXT("lensflares"), TEXT("motionblur"), TEXT("sharpen"),
     TEXT("tonecurve"), TEXT("vivid"), TEXT("vignette"), TEXT("filmgrain"), TEXT("fringe"), TEXT("scale"), TEXT("upscaler"),
-    TEXT("framegen"), TEXT("framelimit"), TEXT("vsync")};
+    TEXT("framegen"), TEXT("framelimit"), TEXT("vsync"), TEXT("lowlatency")};
 // The first "Auto" value of the render scale option (dynamic resolution).
 constexpr int32 FirstAutoScale = 6;
 // The upscaler's values; the vendor ones follow VendorPlugins' order.
@@ -207,6 +211,38 @@ private:
     HANDLE Timer = nullptr;
 #endif
 };
+
+FSaFrameLimiter& SaFrameLimiter()
+{
+    static FSaFrameLimiter Limiter;
+    return Limiter;
+}
+
+// ADR 0171: the frame pacing handlers of vendor plugins (NVIDIA Reflex, Unreal's own plugin
+// Engine/Plugins/Runtime/Nvidia/Reflex): every IMaxTickRateHandlerModule but the port's limiter.
+// The engine asks them in registration order and the first that handles the frame waits; Reflex
+// registers at its module's start, before the port's limiter, so while it is enabled it paces
+// the frames (NvAPI_D3D_Sleep, with the frame limit as its minimum interval) and the port's
+// limiter only paces when it is off.
+TArray<IMaxTickRateHandlerModule*> VendorTickRateHandlers()
+{
+    TArray<IMaxTickRateHandlerModule*> Handlers = IModularFeatures::Get().GetModularFeatureImplementations<IMaxTickRateHandlerModule>(
+        IMaxTickRateHandlerModule::GetModularFeatureName());
+    Handlers.Remove(&SaFrameLimiter());
+    return Handlers;
+}
+
+bool VendorLowLatencyAvailable()
+{
+    for (IMaxTickRateHandlerModule* Handler : VendorTickRateHandlers())
+    {
+        if (Handler->GetAvailable())
+        {
+            return true;
+        }
+    }
+    return false;
+}
 }
 
 void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
@@ -251,12 +287,20 @@ void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
     {
         UE_LOG(LogSaGraphics, Warning, TEXT("Unreal graphics: the level has no post process volume; only the console variable options apply."));
     }
-    static FSaFrameLimiter Limiter;
     static bool bLimiterRegistered = false;
     if (!bLimiterRegistered)
     {
-        IModularFeatures::Get().RegisterModularFeature(IMaxTickRateHandlerModule::GetModularFeatureName(), &Limiter);
+        // Unreal's Reflex plugin (SaUnreal.uproject); a package whose project file predates it
+        // has the module linked but not started. Started here, before the port's limiter, so
+        // that it comes first among the frame pacing handlers.
+        if (!FModuleManager::Get().IsModuleLoaded(TEXT("Reflex")) && FModuleManager::Get().ModuleExists(TEXT("Reflex")))
+        {
+            FModuleManager::Get().LoadModule(TEXT("Reflex"));
+        }
+        IModularFeatures::Get().RegisterModularFeature(IMaxTickRateHandlerModule::GetModularFeatureName(), &SaFrameLimiter());
         bLimiterRegistered = true;
+        UE_LOG(LogSaGraphics, Display, TEXT("Unreal graphics: low latency (Reflex) %s; %d vendor frame pacing handler(s)."),
+            VendorLowLatencyAvailable() ? TEXT("available") : TEXT("not available on this GPU/driver/RHI"), VendorTickRateHandlers().Num());
     }
     // -SaGfxMenu: the screen opens on the first frame with a player.
     // -SaGfxMenuAt=<seconds>: that much later, once the scene is there (the screen pauses the game).
@@ -333,6 +377,10 @@ bool FSaGraphicsOptions::IsAvailable(int32 Option, int32 Value) const
     if (Option == FrameGeneration && Value > FrameGenerationOff)
     {
         return HasConsoleVariable(VendorPlugins[Value - FrameGenerationDlss].FrameGenerationVariable);
+    }
+    if (Option == LowLatency && Value > 0)
+    {
+        return VendorLowLatencyAvailable();
     }
     return true;
 }
@@ -462,6 +510,24 @@ void FSaGraphicsOptions::ApplyValues()
     static constexpr float FrameLimits[] = {0.f, 60.f, 120.f, 144.f, 165.f, 240.f};
     ApplyConsoleVariable(TEXT("t.MaxFPS"), Options[FrameLimit].Value != 0, FrameLimits[Options[FrameLimit].Value]);
     ApplyConsoleVariable(TEXT("r.VSync"), Options[VSync].Value != 0, 1.f);
+    {
+        // ADR 0171: as UReflexBlueprintLibrary::SetReflexMode does (flags: 1 low latency, 2 boost),
+        // to the vendor handlers only, and the vendor's latency markers on with it.
+        const int32 Mode = IsAvailable(LowLatency, Options[LowLatency].Value) ? Options[LowLatency].Value : 0;
+        for (IMaxTickRateHandlerModule* Handler : VendorTickRateHandlers())
+        {
+            Handler->SetEnabled(Mode != 0);
+            Handler->SetFlags(Mode == 0 ? 0u : Mode == 1 ? 1u : 3u);
+        }
+        if (Mode != 0)
+        {
+            for (ILatencyMarkerModule* Markers : IModularFeatures::Get().GetModularFeatureImplementations<ILatencyMarkerModule>(
+                     ILatencyMarkerModule::GetModularFeatureName()))
+            {
+                Markers->SetEnabled(true);
+            }
+        }
+    }
 
     for (const FVolume& Entry : Volumes)
     {

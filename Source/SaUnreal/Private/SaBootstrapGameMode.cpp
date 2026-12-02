@@ -2,6 +2,7 @@
 #include "SaScenarioSequence.h"
 #include "SaProfile.h"
 #include "SaProfileSystems.h"
+#include "SaInputLatency.h"
 #include "SaShaderWarmup.h"
 #include "MapData.h"
 #include "SaScriptEntities.h"
@@ -494,6 +495,7 @@ void ASaBootstrapGameMode::StartPlay()
     InitCameraTransition();
     InitTrace();
     InitLatencyProbe();
+    SaInputLatency::Start();
     if (FlythroughSeconds > 0 && SmokeSeconds <= 0)
     {
         SmokeSeconds = FlythroughSeconds;
@@ -3821,6 +3823,16 @@ void ASaBootstrapGameMode::PollInput()
     // a step still reaches it), and the mouse counts summed until a step takes them. The pause
     // menu owns the input while it is open.
     APlayerController* Player = GetWorld()->GetFirstPlayerController();
+    // ADR 0171: the player controller's tick folds the input the message pump delivered this
+    // frame into PlayerInput (UPlayerInput::EvaluateKeyMapState); without an order between the
+    // two actors the game mode ticked first and read the previous frame's keys and mouse counts.
+    // A prerequisite added now orders the ticks from the next frame on.
+    if (Player && !bInputAfterController && !SaRunParam(TEXT("SaInputBeforeController")))
+    {
+        AddTickPrerequisiteActor(Player);
+        bInputAfterController = true;
+        UE_LOG(LogSaBootstrap, Display, TEXT("Input: the game mode ticks after %s (reads this frame's input)."), *Player->GetName());
+    }
     if (!Player || (Interface && Interface->MenuActive()) || (GraphicsOptions && GraphicsOptions->TakesInput()))
     {
         KeysDown.reset();
@@ -3852,6 +3864,7 @@ void ASaBootstrapGameMode::PollInput()
     {
         const float X = Player->PlayerInput->GetRawKeyValue(EKeys::MouseX);
         const float Y = Player->PlayerInput->GetRawKeyValue(EKeys::MouseY);
+        SaInputLatency::InputRead(X, Y);
         PendingMouseX += X;
         PendingMouseY += Y;
         FrameMouseX += X;
@@ -5107,6 +5120,7 @@ void ASaBootstrapGameMode::EndPlay(const EEndPlayReason::Type Reason)
     TraceFile.Reset();
     TraceFramesFile.Reset();
     LatencyProbeReport();
+    SaInputLatency::Report(TEXT("end of play"));
     // -SaHitchLog in a game the player quits: the summary (a timed run logged it already).
     SaProfileSystems::FinishHitches();
     SaShaderWarmup::Finish();

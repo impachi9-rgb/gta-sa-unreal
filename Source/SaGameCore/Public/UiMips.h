@@ -7,7 +7,7 @@
 
 namespace sa::ui {
 
-// Deviation for the user's HD interface textures only (bug 308, ADR 0168). The executable draws
+// Deviation for the user's HD interface textures only (bug 308, ADR 0172). The executable draws
 // the interface with rwFILTERLINEAR and no mip maps; its own radar blips (16 x 16) and radar
 // tiles (128 x 128) are magnified on screen, so that is enough. HD replacements are 4 times
 // larger (64 x 64 blips, 512 x 512 tiles) and end up 1.5 to 4 times minified on the radar:
