@@ -44,9 +44,16 @@ def containing(ranges, starts, address):
     return None
 
 
-def citations(root: Path = ROOT):
-    """Function entry -> list of "file:line" where the port's source writes an address inside it."""
-    names, ranges = load()
+def citations(root: Path = ROOT, names=None, ranges=None):
+    """Function entry -> list of "file:line" where the port's source writes an address inside it.
+
+    names (address -> {"name", "file", "line"}, tools/exe_names.py) and ranges (sorted (entry, last
+    address) pairs) default to the Ghidra analysis in SA_TOOLS_DIR; tools/progress_report.py passes
+    data/exe-functions.txt and a gta-reversed checkout instead, where that analysis is missing (CI)."""
+    if names is None or ranges is None:
+        loaded_names, loaded_ranges = load()
+        names = loaded_names if names is None else names
+        ranges = loaded_ranges if ranges is None else ranges
     starts = [entry for entry, _ in ranges]
     cited = {}
     for folder in ("Source", "tests"):

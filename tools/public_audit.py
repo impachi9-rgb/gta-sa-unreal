@@ -19,7 +19,9 @@ Categories:
   binary         any other binary blob (exe bytes, dumps); the project's own icon is allowed
   exe-table      a run of literal-only data lines (long or dense) next to a citation of gta_sa.exe, an address
                  of it or a game data file: a table copied from the executable or the game data
-               (reviewed exceptions, each with its reason, are in ALLOWED_TABLES;
+               (reviewed exceptions, each with its reason, are in ALLOWED_TABLES; every file under
+                 data/ is checked whatever its extension, and the one list of exe addresses there is
+                 allowed by ADDRESS_LISTS only while it holds nothing but address pairs;
                  reviewed paths and addresses that are not personal are in ALLOWED_PERSONAL)
   secret         tokens, keys, private keys and webhook URLs
   third-party    files that THIRD_PARTY_NOTICES.md says adapt gta-reversed, and files that carry
@@ -141,6 +143,16 @@ ALLOWED_TABLES = {
     ("converter/src/vehicle/surface_names.cpp", '"DEFAULT", "TARMAC", "TARMAC_FUCKED",'):
         "the same surface names for the plugin's vehicle loader",
 }
+# Files that may hold a list of gta_sa.exe addresses and nothing else (ADR 0160): where functions
+# start and end, facts of the kind plugin-sdk publishes, with no bytes, values or names of the game.
+# The whole file is allowed only while each line is "XXXXXXXX XXXXXXXX" (scan_address_list); a
+# line of anything else in it is still reported as exe-table.
+ADDRESS_LISTS = {
+    "data/exe-functions.txt":
+        "the entry point and last address of each function Ghidra finds in gta_sa.exe, so that CI "
+        "can count the port's coverage without the analysis (tools/export_exe_functions.py)",
+}
+ADDRESS_PAIR = re.compile(r"([0-9A-F]{8}) ([0-9A-F]{8})")
 
 # --- third-party ---------------------------------------------------------------------------
 # The attribution header as Plugin-SDK and gta-reversed write it: a comment line of its own,
@@ -238,10 +250,27 @@ def is_data_line(line: str, py: bool) -> bool:
     return True
 
 
+def scan_address_list(text: str) -> list[tuple[int, str, str]]:
+    """An ADDRESS_LISTS file: every line that is not a "#" comment must be two hexadecimal
+    addresses of eight digits, a function's entry and its last address. Anything else is reported,
+    so the allowance never covers a value, a byte or a name."""
+    out = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.startswith("#"):
+            continue
+        match = ADDRESS_PAIR.fullmatch(line)
+        if not match or int(match.group(2), 16) < int(match.group(1), 16):
+            out.append((number, "not an address pair in an address list", line[:80]))
+    return out
+
+
 def scan_tables(path: str, text: str) -> list[tuple[int, str, str]]:
-    if Path(path).suffix.lower() not in TEXT_EXT_TABLES:
+    if path in ADDRESS_LISTS:
+        return scan_address_list(text)
+    # Every file under data/ is data, whatever its extension.
+    if Path(path).suffix.lower() not in TEXT_EXT_TABLES and not path.startswith("data/"):
         return []
-    py = path.endswith(".py")
+    py = path.endswith(".py") or path.startswith("data/")
     lines = text.splitlines()
     head = "\n".join(lines[:20])
     out, i = [], 0

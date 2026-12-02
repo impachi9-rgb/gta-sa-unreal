@@ -109,23 +109,40 @@ docstring). Two outputs from one template, `tools/progress/page.html`:
 - `python tools/progress_report.py` writes `build/progress/index.html` with the data embedded
   (the claude.ai Artifact) and `build/progress/progress.json`.
 - `python tools/progress_report.py --site [--build <main checkout>\build]` writes the GitHub Pages
-  site: `site/index.html` fetches `site/progress.json` next to it. The history the page charts is
-  kept inside the committed `progress.json`. `--build` is where `headless\` (`ctest -N`) and
-  `scenarios\nightly-*.txt` are; a worktree has none of its own.
+  site: `site/index.html` fetches `site/progress.json` next to it. `--build` is where `headless\`
+  (`ctest -N`) and `scenarios\nightly-*.txt` are; a worktree has none of its own.
 
-Coverage needs `exe-names.json`/`exe-functions.json` from `SA_TOOLS_DIR` (the Ghidra analysis of
-the exe), so CI cannot recount it: the coordinator does, after each batch of merges:
+CI publishes the site on every push to `main` (ADR 0160): `.github/workflows/pages.yml` recounts
+everything, deploys `site/` with `actions/deploy-pages` and posts what grew to Discord
+`#announcements`. Nobody runs a script for it. How each number is counted there:
 
-    tools\publish_progress.ps1            recount site/progress.json, commit it if anything but
-                                          the time stamp changed, post what grew to #announcements
-    tools\publish_progress.ps1 -DryRun    (or --dry-run) recount into a temporary folder and print
-                                          the Discord embed; nothing is committed or posted
+- Function coverage without Ghidra: the function ranges come from the committed
+  `data/exe-functions.txt`, which functions count (and their areas) from a gta-reversed checkout
+  the workflow clones and never commits (`--exe-functions`, `--gta-reversed`). It gives the same
+  count as the analysis in `SA_TOOLS_DIR` (3172 of 9218 at `f384f5ae`). After the analysis changes,
+  `python tools/export_exe_functions.py` rewrites the list (`--check` only compares) and the
+  maintainer commits it; `tools/public_audit.py` allows that one file only while it holds
+  nothing but address pairs.
+- Tests: what a clean checkout registers (`cmake` configure on `windows-2022`, then `ctest -N`),
+  without the oracle tests that need `gta_sa.exe`; fewer than on the maintainer's machine.
+- The history the page charts ("+79 since 30 Nov") and the last nightly summary come from the
+  `progress.json` the site serves; the workflow reads it before counting (`--previous`). The
+  committed `site/progress.json` is only the seed for a site that serves none yet, and is not
+  updated any more. If the deployed file cannot be read (other than a 404), the run fails rather
+  than drop the history.
+- The Discord embed (`tools/discord/progress_post.py`) lists functions cited, oracles, scenarios and
+  bugs fixed with the change since the deployed `progress.json`; it is not posted when none of them
+  grew, nor by the daily redeploy. It needs the repository secret `DISCORD_BOT_TOKEN` (the owner
+  adds it once: Settings > Secrets and variables > Actions; the bot's token as in
+  `~/.sa-unreal/discord-token.txt`), plus the variable `DISCORD_GUILD_ID` if the bot is on more than
+  one server. Without the secret (forks) the post is skipped. Optional variable
+  `GTA_REVERSED_REF` pins the gta-reversed commit the names are read from (default: its latest).
 
-then `git push origin main`. The push of `site/**` runs `.github/workflows/pages.yml`, which
-deploys `site/` with `actions/deploy-pages`. The embed (`tools/discord/progress_post.py`) lists
-functions cited, oracles, scenarios and bugs fixed with the change since the `progress.json` at
-the previous commit; it is not posted when none of them grew. The bot token is read as by
-`tools/discord/setup.py`: `DISCORD_BOT_TOKEN` or `~/.sa-unreal/discord-token.txt`.
+To see locally what the next push would publish (nothing is committed or posted):
+
+    tools\preview_progress.ps1           count as CI does into build\progress-preview and print
+                                         the Discord embed against the deployed page
+    tools\preview_progress.ps1 -Ghidra   count with the Ghidra analysis instead; the two must agree
 
 The page also shows live numbers from the GitHub REST API in the visitor's browser
 (unauthenticated, cached for 10 minutes in `sessionStorage`): open and merged PRs, the last 10
