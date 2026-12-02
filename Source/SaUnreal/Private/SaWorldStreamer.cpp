@@ -628,6 +628,12 @@ void FSaWorldStreamer::AddReferencedObjects(FReferenceCollector& Collector)
         Collector.AddReferencedObject(Entry.Value);
     }
     Collector.AddReferencedObject(BlendedParent);
+    for (TPair<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInterface>>& Entry : InteriorMaterials)
+    {
+        Collector.AddReferencedObject(Entry.Key);
+        Collector.AddReferencedObject(Entry.Value);
+    }
+    Collector.AddReferencedObject(DitherParent);
     Proxies.AddReferencedObjects(Collector);
 }
 
@@ -886,7 +892,11 @@ int32 FSaWorldStreamer::ApplyInteriorBlend(UInstancedStaticMeshComponent& Compon
         {
             continue;
         }
-        UMaterialInterface* Blended = FadeMaterial(Source);
+        UMaterialInterface* Blended = InteriorMaterial(Source);
+        if (Blended == Source)
+        {
+            continue;
+        }
         UMaterialInterface* Current = Component.GetMaterial(Slot);
         UMaterialInterface* Wanted = bInterior ? Blended : Source;
         if (Current == Wanted)
@@ -901,6 +911,31 @@ int32 FSaWorldStreamer::ApplyInteriorBlend(UInstancedStaticMeshComponent& Compon
         Component.SetMaterial(Slot, Wanted);
     }
     return Skipped;
+}
+
+UMaterialInterface* FSaWorldStreamer::InteriorMaterial(UMaterialInterface* Source)
+{
+    if (const TObjectPtr<UMaterialInterface>* Known = InteriorMaterials.Find(Source))
+    {
+        return *Known;
+    }
+    if (!bDitherParentTried)
+    {
+        bDitherParentTried = true;
+        DitherParent = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/SaMaterials/World/M_GtaWorld_AlphaDither.M_GtaWorld_AlphaDither"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+        UE_CLOG(!DitherParent, LogSaStreaming, Warning, TEXT("Draw-last alpha: M_GtaWorld_AlphaDither is missing "
+            "(tools/ue_world_interior_alpha.py); interiors keep the alpha test at 100/255 (bug 324)."));
+    }
+    UMaterialInterface* Result = Source;
+    if (UMaterialInstance* Instance = Cast<UMaterialInstance>(Source); Instance && DitherParent)
+    {
+        UMaterialInstanceDynamic* Dithered = UMaterialInstanceDynamic::Create(DitherParent, Root.Get());
+        Dithered->CopyParameterOverrides(Instance);
+        Result = Dithered;
+    }
+    InteriorMaterials.Add(Source, Result);
+    return Result;
 }
 
 void FSaWorldStreamer::AddInstance(int32 Entity, int32 ModelOrKey, int32 SetIndex, float Fade)
@@ -1514,7 +1549,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
         }
         UE_LOG(LogSaStreaming, Log, TEXT("Draw-last alpha: %s (area %d; CVisibilityPlugins::RenderEntity, bug 324); "
             "%d drawn components checked, %d slots kept by another system (Modern sun, layer alpha)."),
-            bInterior ? TEXT("blended without the alpha test in the interior") : TEXT("alpha test at 100/255 outside"),
+            bInterior ? TEXT("dithered coverage of the alpha in the interior") : TEXT("alpha test at 100/255 outside"),
             static_cast<int32>(RendererInputs.currArea), Swapped, Skipped);
     }
     // Instances that waited for the component budget, before this frame's fades (all of them in a

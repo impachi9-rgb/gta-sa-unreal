@@ -183,10 +183,13 @@ private:
     UMaterialInterface* FadeMaterial(UMaterialInterface* Source);
     // Bug 324: CVisibilityPlugins::RenderEntity (0x732B40) tests a draw-last entity's alpha
     // against 100 only while CGame::currArea is 0; in an interior the reference is 0 and the
-    // pixels blend. The drawn set's M_GtaWorld_AlphaTest slots take the blended material
-    // (FadeMaterial) while bInterior, their own outside. Slots another system replaced (the Modern
-    // sun's lit copies, a layer alpha) are left alone; returns how many were skipped so.
+    // pixels blend. The drawn set's M_GtaWorld_AlphaTest slots take InteriorMaterial while
+    // bInterior, their own outside. Slots another system replaced (the Modern sun's lit copies, a
+    // layer alpha) are left alone; returns how many were skipped so.
     int32 ApplyInteriorBlend(UInstancedStaticMeshComponent& Component, bool bInterior);
+    // The source's parameters on M_GtaWorld_AlphaDither (tools/ue_world_interior_alpha.py): masked
+    // with depth, the alpha dithered against the temporal noise. The source itself without it.
+    UMaterialInterface* InteriorMaterial(UMaterialInterface* Source);
     // This frame's fade (ADR 0162, sa::gfx::ChooseWorldFade): dithered under a temporal
     // anti-aliasing, blended otherwise or with -SaFadeAlpha; -SaFadeDither dithers with any. Read
     // from r.AntiAliasingMethod each frame, so it follows the "aa" option live; logs each change.
@@ -233,6 +236,9 @@ private:
     TMap<int32, float> EntityLayerAlpha;                // entity -> slot 1 alpha (own component)
     TMap<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInterface>> FadeMaterials; // world -> blended
     TObjectPtr<UMaterialInterface> BlendedParent;      // M_GtaWorld_Alpha
+    TMap<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInterface>> InteriorMaterials; // world -> dithered
+    TObjectPtr<UMaterialInterface> DitherParent;       // M_GtaWorld_AlphaDither
+    bool bDitherParentTried{};
     TMap<int32, bool> DitherModels;                     // model -> ModelDithersFade's answer
     TMap<FString, bool> DitherClipBases;                // alpha-tested parent -> BaseDithersClip's answer
     bool bFadeDither{};                                 // FadesDither, once per Draw
