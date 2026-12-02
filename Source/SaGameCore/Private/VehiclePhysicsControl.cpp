@@ -429,6 +429,158 @@ void ProcessAI(Context& c, const VehicleFrameInput& input, std::uint32_t& extraF
     DoSoftGroundResistance(c, extraFlags);
 }
 
+// --- CQuadBike (docs/notes/quad-bike.ru.md) ------------------------------------------------
+
+// CQuadBike::ProcessControl (0x6CDCC0) before CAutomobile::ProcessControl: for the player
+// (STATUS_PLAYER and the static 0x8D3450, which is 1 and written nowhere) the turn speed in the
+// quad's axes is damped about its right axis and its forward axis, more gently with both front
+// wheels hanging free (a wheelie) or with m_fWheelCounts of both rear wheels at 1 (a stoppie).
+void QuadStabilise(Context& c) {
+    auto& car = c.car;
+    if (car.status != kStatusPlayer) {
+        return;
+    }
+    const BikeHandling& bh = car.quad.handling;
+    const Matrix& m = car.matrix;
+    const Vector3 local = VectorTimesMatrix(car.turnSpeed, m);      // 0x59C810
+    constexpr float kOnOneAxle = std::bit_cast<float>(0x3F7EB852u); // 0.995 (0x871ABC)
+    float rollKeep = std::bit_cast<float>(0x3F7EB852u);             // 0.995 (0x8D3458)
+    float rollWeight = 0.5f;                                         // 0x871AC0
+    float pitchWeight = 1.0f;                                        // 0x871AC4
+    const float pitchKeep = std::bit_cast<float>(0x3F7EB852u);      // 0.995 (0x8D345C)
+    const auto& ratio = car.wheelsSuspensionCompression;
+    if (ratio[0] == 1.0f && ratio[2] == 1.0f) {
+        // 0x6CDD37: both front wheels hang free.
+        rollWeight = kOnOneAxle;
+        if ((ratio[1] < 1.0f || ratio[3] < 1.0f) && m.forward.z > 0.0f) {
+            const float d = std::fabs(bh.wheelieAngle - m.forward.z) * 0.25f;
+            rollKeep = rollKeep - (0.07f < d ? 0.07f : d);
+        } else {
+            rollKeep = kOnOneAxle;
+            pitchWeight = 1.0f; // 0x871AC8
+        }
+    } else if (car.wheelCounts[1] == 1.0f && car.wheelCounts[3] == 1.0f) {
+        // 0x6CDDC4.
+        rollWeight = kOnOneAxle;
+        if (m.forward.z < 0.0f) {
+            const float d = std::fabs(bh.stoppieAngle - m.forward.z) * 0.3f;
+            rollKeep = ((0.1f < d ? 0.1f : d) + 0.9f) * rollKeep;
+        }
+    }
+    const float rollDamp = rollKeep / (local.x * local.x * rollWeight + 1.0f);
+    const float pitchDamp = pitchKeep / (local.y * local.y * pitchWeight + 1.0f);
+    const float rollPow = pedphys::Pow(rollDamp, c.ts()); // pow (0x822130) stored as a float
+    const double pitchPow = PowDouble(pitchDamp, c.ts()); // left on the x87 stack
+    const float dRoll = local.x * rollPow - local.x;
+    const float dPitch = MulPow(pitchPow, local.y) - local.y;
+    const float tm = car.turnMass;
+    const Vector3 a{-1.0f * m.up.x * dPitch, -1.0f * m.up.y * dPitch, -1.0f * m.up.z * dPitch};
+    ApplyTurnForce(car, {a.x * tm, a.y * tm, a.z * tm}, Add(Multiply3x3(m, car.centreOfMass), m.right)); // 0x59C790
+    const Vector3 b{dRoll * m.up.x, dRoll * m.up.y, dRoll * m.up.z};
+    ApplyTurnForce(car, {b.x * tm, b.y * tm, b.z * tm}, Add(Multiply3x3(m, car.centreOfMass), m.forward));
+}
+
+// CQuadBike::ProcessControlInputs (0x6CE020) after CAutomobile's: the rider's lean follows the
+// steering up/down by 0.2 of the gap per time step, within -1..1, and is 0 while the player's
+// controls are disabled. The mouse branch (CVehicle::m_bEnableMouseSteering, 0xC1CC02, off by
+// default; the port's cars have no mouse steering) is not ported.
+void QuadProcessControlInputs(Context& c, const VehicleFrameInput& input) {
+    auto& q = c.car.quad;
+    const float target = static_cast<float>(-static_cast<std::int32_t>(input.pad.steerUpDown)) * 0.0078125f;
+    q.leanInput = (target - q.leanInput) * c.ts() * 0.2f + q.leanInput;
+    if (q.leanInput <= -1.0f || q.leanInput < 1.0f) {
+        q.leanInput = q.leanInput <= -1.0f ? -1.0f : q.leanInput;
+    } else {
+        q.leanInput = 1.0f;
+    }
+    if (input.pad.disablePlayerControls) {
+        q.leanInput = 0.0f;
+    }
+}
+
+// CQuadBike::ProcessAI (0x6CE460) for the player (STATUS_PLAYER), in place of CAutomobile's
+// player branch: no PerfectHandling centre of mass, no three-wheel balance, no control in the
+// air of CAutomobile and no DoSoftGroundResistance.
+void QuadProcessAI(Context& c, const VehicleFrameInput& input) {
+    auto& car = c.car;
+    const BikeHandling& bh = car.quad.handling;
+    car.centreOfMass = car.handling.centreOfMass; // 0x6CE4B2
+    if (input.driverLeaving) {
+        // 0x6CEAAC: the driver gets out, is dragged out or arrested.
+        car.vehicleFlags |= VehicleFlag::kIsHandbrakeOn;
+        car.brakePedal = 1.0f;
+        car.gasPedal = 0.0f;
+        return;
+    }
+    ProcessControlInputs(c, input);
+    QuadProcessControlInputs(c, input);
+    const Matrix& m = car.matrix;
+    const float tm = car.turnMass;
+    const float lean = car.quad.leanInput;
+    // 0x6CE5B1: the turn speed about the right axis against the lean limits; leaning back lifts
+    // the nose (without the brake or the handbrake), leaning forward lowers it (with the brake).
+    const float pitch = DotZYX(car.turnSpeed, m.right);
+    bool push = false;
+    float torque = 0.0f;
+    const auto speed = [&] {
+        const float v = pedphys::Magnitude(car.moveSpeed); // 0x4082C0
+        return v <= 0.1f ? pedphys::Magnitude(car.moveSpeed) : 0.1f;
+    };
+    if (lean < 0.0f && pitch < bh.leanBackCOM) {
+        push = true;
+        if (car.numContactWheels == 0) {
+            torque = tm * lean * 0.0015f; // 0x871ACC
+        } else if (car.brakePedal == 0.0f && !car.IsHandbrakeOn()) {
+            const float v = speed();
+            torque = bh.leanBackForce * tm * lean * v;
+        }
+    } else if (lean > 0.0f && pitch > -bh.leanForwardCOM) {
+        push = true;
+        if (car.numContactWheels == 0) {
+            torque = tm * lean * 0.0015f;
+        } else if (car.brakePedal > 0.0f) {
+            const float v = speed();
+            torque = bh.leanForwardForce * tm * lean * v;
+        }
+    }
+    if (push) {
+        ApplyTurnForce(car, Scale(m.up, -(c.ts() * torque)), Add(car.centreOfMass, m.forward));
+    }
+    // 0x6CE7D9: all four wheels in the air, steering turns the quad.
+    const auto& ratio = car.wheelsSuspensionCompression;
+    if (ratio[0] == 1.0f && ratio[1] == 1.0f && ratio[2] == 1.0f && ratio[3] == 1.0f) {
+        float steer = static_cast<float>(input.pad.steerLeftRight) * 0.0078125f;
+        if (input.useMouse3rdPerson && std::fabs(steer) < 0.05f) {
+            const float mouse = input.mouseX * 0.01f;        // 0x871AD4
+            const float low = mouse < -1.5f ? -1.5f : mouse; // 0x420800
+            steer = 1.5f < low ? 1.5f : low;                 // 0x404330
+        }
+        const auto turns = [&](float dot) {
+            return (dot < 0.02f && steer < 0.0f) || (dot > -0.02f && steer > 0.0f);
+        };
+        const auto force = [&] { return Scale(m.right, c.ts() * tm * 0.0015f * steer); };
+        if (car.IsHandbrakeOn()) {
+            if (turns(DotZYX(car.turnSpeed, m.up))) {
+                ApplyTurnForce(car, force(), Add(car.centreOfMass, m.forward));
+            }
+        } else if (input.pad.accelerate == 0) {
+            if (turns(DotZYX(car.turnSpeed, m.forward))) {
+                ApplyTurnForce(car, force(), Add(car.centreOfMass, m.up));
+            }
+        }
+    }
+    // 0x6CEA39: the rider's animation lean follows the steering.
+    const double keep = PowDouble(bh.desiredLean, c.ts());
+    const float toward = bh.fullAnimationLean * car.steerAngle /
+        (car.handling.steeringLock * std::bit_cast<float>(0x3C8EFA35u)); // 0.0174533 (0x8595EC)
+    car.quad.animLean = MulPow(keep, car.quad.animLean) - static_cast<float>(1.0 - keep) * toward;
+    // CVehicle::DoDriveByShootings runs in the host (SaBootstrapDriveBy.cpp). CARS_ON_WATER calls
+    // CAutomobile::DoHoverSuspensionRatios (0x6A45C0), which is not ported.
+    if (input.carsOnWater) {
+        ++c.world.unportedPaths;
+    }
+}
+
 }
 
 }
@@ -439,6 +591,13 @@ using namespace vehphys;
 
 VehiclePhysicsWorld::VehiclePhysicsWorld(CollisionWorld& world, const SurfaceInfos& surfaces)
     : riderCollision(PedPhysicsWorld::MakePedColModel()), world_(world), surfaces_(surfaces) {}
+
+void MakeQuadBike(VehiclePhysicsState& car, const BikeHandling& bikeHandling) {
+    car.subTypeOverride = 2;
+    car.quad = {};
+    car.quad.handling = bikeHandling;
+    car.steerAngle = 0.0f;
+}
 
 VehiclePhysicsState MakeAutomobile(const VehicleModelSetup& model, const VehicleHandling& handling,
                                    const Vector3& position, float heading) {
@@ -542,6 +701,9 @@ void VehiclePhysicsWorld::ProcessVehicleControl(VehiclePhysicsState& car, const 
         BikeProcessControl(c, input);
         return;
     }
+    if (car.IsQuad()) {
+        QuadStabilise(c);
+    }
     std::uint32_t extraFlags = 0;
     car.doingBurnout = false;
     car.autoFlags &= ~0x40;
@@ -555,7 +717,11 @@ void VehiclePhysicsWorld::ProcessVehicleControl(VehiclePhysicsState& car, const 
         car.handlingFlags |= kHandlingNos;
         car.nitroBoosts = 101;
     }
-    ProcessAI(c, input, extraFlags);
+    if (car.IsQuad() && car.status == kStatusPlayer && !input.aiDriven) {
+        QuadProcessAI(c, input); // virtual CQuadBike::ProcessAI; other statuses take CAutomobile's
+    } else {
+        ProcessAI(c, input, extraFlags);
+    }
     // CAutomobile::VehicleDamage (CarDamage.h); model controls (tanks, tow trucks, hydraulics,
     // nitro) and car bombs are not ported.
     if (vehicleDamage) {

@@ -489,10 +489,27 @@ bool ASaVehicle::Spawn(const FSaVehicleData& Data, TSharedPtr<FSaVehicleModel> M
         // CMonsterTruck's constructor (0x6C8D60) sets m_nVehicleSubType 1 (VEHICLE_MTRUCK): its
         // wheels keep width 1 (UpdateWheelMatrix 0x6AA5A8), its doors stand at the road (0x64E94F).
         if (VehicleModel->MonsterTruck) State.subTypeOverride = 1;
+        if (VehicleModel->Quad)
+        {
+            const sa::BikeHandling* Bike = Handlings.GetBikeHandlingPointer(static_cast<unsigned>(HandlingId));
+            if (!Bike)
+            {
+                Error = TEXT("no bike handling line ") + VehicleModel->HandlingName;
+                return false;
+            }
+            sa::MakeQuadBike(State, *Bike);
+            UE_LOG(LogSaVehicle, Display, TEXT("Vehicle %s: CQuadBike, bike handling row %d (lean forward %.2f, back %.2f); "
+                "its rider animations (ProcessDrivingAnims, PreRender's handlebars) are not ported."),
+                *VehicleModel->Name, Bike->vehicleId, Bike->leanForwardForce, Bike->leanBackForce);
+        }
         // A plane takes CPlane::VehicleDamage (0x6CC4B0) instead of CAutomobile's (InitDamage
         // chooses by the subtype set below).
         bDamage = false;
         InitDamage();
+        if (VehicleModel->Quad)
+        {
+            Damage.subType = 2; // VEHICLE_QUAD: CAutomobile::VehicleDamage's quad branches
+        }
         if (VehicleModel->Heli || VehicleModel->Plane)
         {
             const sa::FlyingHandling* Flying = Handlings.GetFlyingPointer(static_cast<std::uint8_t>(HandlingId));

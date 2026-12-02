@@ -604,11 +604,11 @@ bool FSaCheats::SpawnVehicle(std::int32_t Model)
             TEXT("Cheats: CMonsterTruck is not ported (ProcessSuspension, SetupSuspensionLines, ProcessEntityCollision): "
                  "%s is made as a CAutomobile (deviation; -SaNoMonsterTruckAsCar refuses it)."), *Name);
     }
-    // 0x43A162: the model's vehicle type picks the class; helicopters and planes are made and
-    // put on the road as automobiles are. CQuadBike (0x6CE370) and CTrailer (0x6D03A0) are not
-    // ported.
+    // 0x43A162: the model's vehicle type picks the class; helicopters, planes and quads
+    // (CQuadBike, 0x6CE370) are made and put on the road as automobiles are. CTrailer (0x6D03A0) is
+    // not ported.
     const bool bPorted = Class == TEXT("car") || Class == TEXT("heli") || Class == TEXT("plane") ||
-        (bMonsterTruck && bMonsterTruckAsCar);
+        Class == TEXT("quad") || (bMonsterTruck && bMonsterTruckAsCar);
     if (!bPorted)
     {
         Missing(*FString::Printf(TEXT("vehicle class '%s' of %s"), *Class, *Name));

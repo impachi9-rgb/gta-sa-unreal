@@ -1423,6 +1423,48 @@
       ]
     },
     {
+      "name": "cheat-quad-weapons-weather",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaCheat=AKJJYGLC,LXGIWYL,AUIFRVQS -SaCheatAt=3",
+      "expect": [
+        "Cheats: Quad \\(row 85\\) ran",
+        "Vehicle quad: CQuadBike, bike handling row 170",
+        "Cheats: vehicle quad \\(471\\) at",
+        "Cheats: WeaponSet1 \\(row 0\\) ran",
+        "Cheats: ForceWeatherNow\\(16\\)"
+      ],
+      "forbid": [
+        "vehicle class 'quad'",
+        "Quad \\(row 85\\) recognised, system not ported",
+        "only automobiles, quads, bikes"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/SaUnreal/*SaVehicle*.cpp",
+        "Source/SaGameCore/*VehiclePhysicsControl*"
+      ]
+    },
+    {
+      "name": "quad-drive",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=quad -SaDrive -SaKeyPress=5:W:15000 -SaSeatLog",
+      "expect": [
+        "Vehicle quad: CQuadBike",
+        "Seat: speed [1-9][0-9]*[.][0-9]+ m/s"
+      ],
+      "forbid": [
+        "only automobiles, quads, bikes"
+      ],
+      "covers": [
+        "Source/SaGameCore/*VehiclePhysicsControl*",
+        "Source/SaUnreal/*SaVehicle*.cpp"
+      ]
+    },
+    {
       "name": "cheat-weapons",
       "kind": "logic",
       "seconds": 20,

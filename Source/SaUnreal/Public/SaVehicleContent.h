@@ -106,6 +106,9 @@ struct FSaVehicleModel
     // vehicleType "monsterTruck": CMonsterTruck is not ported, so it is driven as an automobile
     // (deviation, docs/notes/cheats.ru.md; -SaNoMonsterTruckAsCar refuses the model).
     bool MonsterTruck{};
+    // vehicleType "quad": CQuadBike (0x6CE370), an automobile with the model's bike handling row,
+    // m_nVehicleSubType 2 (sa::MakeQuadBike).
+    bool Quad{};
     // vehicleType "bike" or "bmx": the frames CBike::SetupSuspensionLines reads (Setup above is
     // unused but for its collision).
     bool IsBike{};
