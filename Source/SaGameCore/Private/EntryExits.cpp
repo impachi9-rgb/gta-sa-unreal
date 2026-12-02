@@ -56,6 +56,37 @@ std::optional<bool> ProcessStealableObject(EntryExitCarriedObject* object,
     return std::nullopt;
 }
 
+Vector3 EntryExitManager::PositionRelativeToOutside(std::int32_t index, Vector3 position) const {
+    // 0x43EA00: the entrance centre belongs to this marker, the exit to its linked partner.
+    const auto& entry = pool_[static_cast<std::size_t>(index)];
+    const auto& exit = pool_[static_cast<std::size_t>(entry.link == -1 ? index : entry.link)];
+    if (exit.area != 0) {
+        const auto centre = entry.Position();
+        position.x = (centre.x + position.x) - exit.exitPosition.x;
+        position.y = (centre.y + position.y) - exit.exitPosition.y;
+        position.z = (centre.z + position.z) - exit.exitPosition.z;
+    }
+    return position;
+}
+
+Vector3 EntryExitManager::PositionRelativeToOutside(Vector3 position) const {
+    // 0x43F150 -> 0x1566880: the newest interior is applied first.
+    for (std::int32_t depth = stackPosn_; depth > 0; --depth) {
+        position = PositionRelativeToOutside(stack_[static_cast<std::size_t>(depth - 1)], position);
+    }
+    return position;
+}
+
+std::int32_t ResetVisibleObjectAreas(std::span<std::uint8_t*> areas, std::uint8_t previousArea) {
+    // 0x43ED80 -> 0x15678A0: the final decrement leaves the global count at -1.
+    auto count = static_cast<std::int32_t>(areas.size());
+    while (count != 0) {
+        --count;
+        *areas[static_cast<std::size_t>(count)] = previousArea;
+    }
+    return count - 1;
+}
+
 void EntryExitManager::Init(std::function<bool()> randomHalf) {
     // 0x43F880: compared with the executable's empty pool and reset state.
     pool_.clear();
@@ -68,6 +99,16 @@ void EntryExitManager::Init(std::function<bool()> randomHalf) {
     exitEnterState_ = 0;
     burglaryHousesEnabled = false;
     randomHalf_ = std::move(randomHalf);
+}
+
+void EntryExitManager::EnableBurglaryHouses(bool enable) {
+    // 0x43F180 -> 0x156C6D0.
+    burglaryHousesEnabled = enable;
+    for (auto& entry : pool_) {
+        if (!entry.deleted && (entry.flags & kEnexBurglaryAccess)) {
+            entry.enableAccess = enable;
+        }
+    }
 }
 
 std::int32_t EntryExitManager::AddOne(const IplEntryExit& line) {

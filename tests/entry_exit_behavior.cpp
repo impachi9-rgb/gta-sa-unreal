@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <bit>
 #include <string>
 
 namespace {
@@ -343,9 +344,159 @@ int CarriedObjectComparison(const char* fixture) {
     return failures == 0 ? 0 : 1;
 }
 
+int BurglaryComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    int enable, flags, deleted, expected;
+    int cases = 0;
+    while (in >> enable >> flags >> deleted >> expected) {
+        sa::EntryExitManager manager;
+        manager.Init();
+        sa::EntryExit entry;
+        entry.flags = static_cast<std::uint16_t>(flags & ~sa::kEnexEnableAccess);
+        entry.enableAccess = (flags & sa::kEnexEnableAccess) != 0;
+        entry.deleted = deleted != 0;
+        manager.MutableEntryExits().push_back(entry);
+        manager.EnableBurglaryHouses(enable != 0);
+        const auto& result = manager.EntryExits().front();
+        const int actual = result.flags | (result.enableAccess ? sa::kEnexEnableAccess : 0);
+        Check(actual == expected, "burglary access flags match the executable");
+        Check(manager.burglaryHousesEnabled == (enable != 0), "burglary global matches the executable");
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete burglary fixture");
+    std::printf("burglary access: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int RelativeComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    int linked, area, cases = 0;
+    while (in >> linked >> area) {
+        sa::EntryExitManager manager;
+        manager.Init();
+        sa::EntryExit entry, partner;
+        sa::Vector3 position;
+        unsigned expected[3]{};
+        in >> entry.left >> entry.bottom >> entry.right >> entry.top >> entry.entranceZ
+           >> partner.exitPosition.x >> partner.exitPosition.y >> partner.exitPosition.z
+           >> position.x >> position.y >> position.z >> expected[0] >> expected[1] >> expected[2];
+        if (!in) {
+            Check(false, "truncated relative position fixture");
+            return 1;
+        }
+        partner.area = static_cast<std::uint8_t>(area);
+        entry.exitPosition = partner.exitPosition;
+        entry.area = linked ? static_cast<std::uint8_t>((area + 1) % 4) : partner.area;
+        if (linked) {
+            entry.exitPosition = {-partner.exitPosition.x, -partner.exitPosition.y, -partner.exitPosition.z};
+        }
+        entry.link = linked ? 1 : -1;
+        manager.MutableEntryExits() = {entry, partner};
+        const auto actual = manager.PositionRelativeToOutside(0, position);
+        Check(std::bit_cast<unsigned>(actual.x) == expected[0] &&
+              std::bit_cast<unsigned>(actual.y) == expected[1] &&
+              std::bit_cast<unsigned>(actual.z) == expected[2], "relative position matches executable bits");
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete relative position fixture");
+    std::printf("relative positions: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int StackRelativeComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    int depth, cases = 0;
+    while (in >> depth) {
+        if (depth < 0 || depth > 4) {
+            Check(false, "invalid interior stack depth");
+            return 1;
+        }
+        sa::EntryExitManager manager;
+        manager.Init();
+        sa::Vector3 position;
+        unsigned expected[3]{};
+        in >> position.x >> position.y >> position.z >> expected[0] >> expected[1] >> expected[2];
+        for (int i = 0; i < depth; ++i) {
+            sa::EntryExit entry;
+            int area;
+            in >> entry.left >> entry.bottom >> entry.right >> entry.top >> entry.entranceZ
+               >> entry.exitPosition.x >> entry.exitPosition.y >> entry.exitPosition.z >> area;
+            entry.area = static_cast<std::uint8_t>(area);
+            manager.MutableEntryExits().push_back(entry);
+        }
+        if (!in) {
+            Check(false, "truncated stack relative fixture");
+            return 1;
+        }
+        manager.SetStack(depth, {0, 1, 2, 3});
+        const auto actual = manager.PositionRelativeToOutside(position);
+        Check(std::bit_cast<unsigned>(actual.x) == expected[0] &&
+              std::bit_cast<unsigned>(actual.y) == expected[1] &&
+              std::bit_cast<unsigned>(actual.z) == expected[2], "stack relative position matches executable bits");
+        ++cases;
+    }
+    Check(in.eof() && cases == 512, "complete stack relative fixture");
+    std::printf("stack relative positions: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
+int VisibleAreaComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    unsigned count, area;
+    int expectedCount, cases = 0;
+    while (in >> count >> area >> expectedCount) {
+        if (count > 40 || area > 255) {
+            Check(false, "invalid visible area fixture");
+            return 1;
+        }
+        std::array<std::uint8_t, 48> objects{};
+        std::array<std::uint8_t*, 40> pointers{};
+        unsigned value;
+        for (auto& object : objects) {
+            in >> value;
+            object = static_cast<std::uint8_t>(value);
+        }
+        for (unsigned i = 0; i < count; ++i) {
+            in >> value;
+            if (value >= objects.size()) {
+                Check(false, "invalid visible entity index");
+                return 1;
+            }
+            pointers[i] = &objects[value];
+        }
+        const auto actualCount = sa::ResetVisibleObjectAreas(
+            std::span<std::uint8_t*>(pointers.data(), count), static_cast<std::uint8_t>(area));
+        Check(actualCount == expectedCount, "visible area list count matches executable");
+        for (auto object : objects) {
+            in >> value;
+            Check(object == value, "visible and unlisted object areas match executable");
+        }
+        if (!in) {
+            Check(false, "truncated visible area fixture");
+            return 1;
+        }
+        ++cases;
+    }
+    Check(in.eof() && cases == 1024, "complete visible area fixture");
+    std::printf("visible area reset: %d cases compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--visible-areas") {
+        return VisibleAreaComparison(argv[2]);
+    }
     if (argc == 3 && std::string(argv[1]) == "--carried") {
         return CarriedObjectComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--burglary") {
+        return BurglaryComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--stack-relative") {
+        return StackRelativeComparison(argv[2]);
+    }
+    if (argc == 3 && std::string(argv[1]) == "--relative") {
+        return RelativeComparison(argv[2]);
     }
     if (argc == 2) {
         return InitComparison(argv[1]);

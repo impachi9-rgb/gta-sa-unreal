@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -85,6 +86,11 @@ struct EntryExitCarriedObject {
 // Return the boolean argument for the carry-object manager call, when one is required.
 SA_CORE_API std::optional<bool> ProcessStealableObject(EntryExitCarriedObject* object,
                                                        std::uint8_t destinationArea, bool registered);
+
+// Restore the tracked entities' area bytes. The returned list count is -1, even if empty.
+// Each pointer must identify a live entity's area byte; list size is at most 40.
+SA_CORE_API std::int32_t ResetVisibleObjectAreas(std::span<std::uint8_t*> areas,
+                                               std::uint8_t previousArea);
 
 // What the host does in the step of CEntryExitManager::Update.
 struct EntryExitFrame {
@@ -169,6 +175,10 @@ public:
     void WalkFinished() { walk_.active = false; }
     // CEntryExit::IsInArea (0x43E460).
     bool IsInArea(std::int32_t index, const Vector3& position) const;
+    // CEntryExit::GetPositionRelativeToOutsideWorld (0x43EA00).
+    Vector3 PositionRelativeToOutside(std::int32_t index, Vector3 position) const;
+    // CEntryExitManager::GetPositionRelativeToOutsideWorld (0x43F150).
+    Vector3 PositionRelativeToOutside(Vector3 position) const;
     // CEntryExitManager::GetEntryExitIndex (0x43EFD0): the pool walked from its end.
     std::int32_t GetEntryExitIndex(const std::string& name, std::uint16_t enabledFlags,
                                    std::uint16_t disabledFlags) const;
@@ -177,6 +187,8 @@ public:
     // ms_entryExitStack / ms_entryExitStackPosn (4 entries at 0x96A720).
     std::int32_t StackPosition() const { return stackPosn_; }
     std::int32_t StackAt(std::int32_t i) const { return stack_[static_cast<std::size_t>(i)]; }
+    // CEntryExitManager::EnableBurglaryHouses (0x43F180).
+    void EnableBurglaryHouses(bool enable);
     bool burglaryHousesEnabled{};
     // The pool and the stack as a saved game or a test sets them.
     std::vector<EntryExit>& MutableEntryExits() { return pool_; }

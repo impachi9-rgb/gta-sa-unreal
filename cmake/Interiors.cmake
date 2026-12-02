@@ -1,12 +1,21 @@
 # Interiors and mission audio: CEntryExitManager / CEntryExit transitions (EntryExits.cpp, listed
 # with the world streaming sources) and CAEScriptAudioEntity's mission audio slots (AudioScript.cpp):
 # docs/notes/interiors.ru.md. The bank lookup is compared with the executable in Unicorn.
-
 target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/AudioScript.cpp
     Source/SaGameCore/Private/ScriptCommandsInteriors.cpp)
 add_executable(entry_exit_behavior tests/entry_exit_behavior.cpp)
 target_link_libraries(entry_exit_behavior PRIVATE SaGameCore)
 add_test(NAME entry_exit_behavior COMMAND entry_exit_behavior)
+set(SA_ENTRY_EXIT_VISIBLE_AREAS_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for visible entity area restoration")
+if(SA_ENTRY_EXIT_VISIBLE_AREAS_EXE)
+    set(visible_areas_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_visible_areas.txt")
+    sa_add_oracle(entry_exit_visible_areas SCRIPT tools/prepare_entry_exit_visible_areas_oracle.py
+        OUTPUT "${visible_areas_fixture}"
+        ARGS "${SA_ENTRY_EXIT_VISIBLE_AREAS_EXE}" "${visible_areas_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_VISIBLE_AREAS_EXE}" FOR entry_exit_behavior)
+    add_test(NAME entry_exit_visible_areas_comparison
+        COMMAND entry_exit_behavior --visible-areas "${visible_areas_fixture}")
+endif()
 set(SA_ENTRY_EXIT_INIT_EXE "" CACHE FILEPATH "Reviewed local gta_sa.exe for the entry-exit initialization comparison")
 if(SA_ENTRY_EXIT_INIT_EXE)
     set(entry_exit_init_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_init_oracle/fixture.txt")
@@ -44,4 +53,37 @@ if(SA_ENTRY_EXIT_CARRIED_EXE)
         DEPENDS "${SA_ENTRY_EXIT_CARRIED_EXE}" FOR entry_exit_behavior)
     add_test(NAME entry_exit_carried_comparison
         COMMAND entry_exit_behavior --carried "${carried_fixture}")
+endif()
+
+set(SA_ENTRY_EXIT_BURGLARY_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for burglary access")
+if(SA_ENTRY_EXIT_BURGLARY_EXE)
+    set(burglary_fixture "${CMAKE_CURRENT_BINARY_DIR}/burglary_oracle.txt")
+    sa_add_oracle(entry_exit_burglary SCRIPT tools/prepare_entry_exit_burglary_oracle.py
+        OUTPUT "${burglary_fixture}"
+        ARGS "${SA_ENTRY_EXIT_BURGLARY_EXE}" "${burglary_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_BURGLARY_EXE}" FOR entry_exit_behavior)
+    add_test(NAME entry_exit_burglary_comparison
+        COMMAND entry_exit_behavior --burglary "${burglary_fixture}")
+endif()
+
+set(SA_ENTRY_EXIT_RELATIVE_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for relative interior coordinates")
+if(SA_ENTRY_EXIT_RELATIVE_EXE)
+    set(relative_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_relative.txt")
+    sa_add_oracle(entry_exit_relative SCRIPT tools/prepare_entry_exit_relative_oracle.py
+        OUTPUT "${relative_fixture}"
+        ARGS "${SA_ENTRY_EXIT_RELATIVE_EXE}" "${relative_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_RELATIVE_EXE}" FOR entry_exit_behavior)
+    add_test(NAME entry_exit_relative_comparison
+        COMMAND entry_exit_behavior --relative "${relative_fixture}")
+endif()
+
+set(SA_ENTRY_EXIT_STACK_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for nested interior coordinates")
+if(SA_ENTRY_EXIT_STACK_EXE)
+    set(stack_relative_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_stack.txt")
+    sa_add_oracle(entry_exit_stack SCRIPT tools/prepare_entry_exit_stack_oracle.py
+        OUTPUT "${stack_relative_fixture}"
+        ARGS "${SA_ENTRY_EXIT_STACK_EXE}" "${stack_relative_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_STACK_EXE}" FOR entry_exit_behavior)
+    add_test(NAME entry_exit_stack_comparison
+        COMMAND entry_exit_behavior --stack-relative "${stack_relative_fixture}")
 endif()
