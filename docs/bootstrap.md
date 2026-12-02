@@ -867,7 +867,7 @@ are created over the budget in one frame. A model's blended (fading) component i
 the budget (`-SaNoFadingPrecreate`: on its first fade, outside it). 30 drawn frames after the first `LoadScene` the
 game trims memory once (`Streaming: memory trimmed after the first scene in ...`, docs/adr/0129-trim-after-first-scene.ru.md;
 `-SaNoSceneTrim`: at the first garbage collection, a 45-100 ms frame a minute in). `-SaConsoleAt=<s>:sa.memtrim`
-logs what `FMemory::Trim` costs at that moment (`Memory trim: ...`). F10's "Frame limit" (`t.MaxFPS`, off by default) waits on a fixed grid of frame starts with a
+logs what `FMemory::Trim` costs at that moment (`Memory trim: ...`). The graphics screen's "Frame limit" (`t.MaxFPS`, off by default) waits on a fixed grid of frame starts with a
 high-resolution timer (`-SaEngineFrameLimiter`: the engine's wait); "VSync" sets `r.VSync`; `-SaGfx=framelimit:120`.
 `tools\run_play_routes.ps1 -Name <run>` measures frame evenness along walk, drive (Grove Street to downtown), spin,
 cutscene and gunfight routes on D3D12 (`build\play-routes\<run>`, `tools/frame_evenness.py`: p50/p95/p99/max,
@@ -1100,21 +1100,47 @@ text, no zone/vehicle names on screen), stats and briefs (their pages show only 
 audio (no radio preview on the audio page, radio settings have no effect),
 control redefinition, the blips menu on the map page (Space) and mission packs.
 
-## Unreal graphics (F10, not in the original)
+## Graphics settings: Original / Modern, the graphics screen (F10)
 
-F10 opens an overlay of Unreal post effects the executable does not have: anti-aliasing method
-(the game menu's MSAA, FXAA, TAA, TSR), bloom, lens flares, motion blur, sharpen, a filmic tone
-curve, vivid colours, vignette, film grain and chromatic aberration (`FSaGraphicsOptions`, log
-`LogSaGraphics`, docs/notes/ue-graphics.ru.md). Up/Down choose, Left/Right/Enter change, F10
-closes; the keyboard does not reach the game while it is open. Everything is off by default, and
-off is the level's post process volume as it was. The choice is saved in `SaUnrealGraphics.ini`
-in the port's user files (`-SaGfxSettings=<file>` names another). `-SaGfx=bloom:strong,aa:tsr`
-sets options for one run without saving, `-SaGfxMenu` opens the overlay at start (with
-`-SaCaptureHud` for a capture), `-SaGfxBench[=<seconds>]` (`-SaGfxBenchRounds=`,
-`-SaGfxBenchWarmup=`) measures each value against the all-off states around it and writes
-`Saved/SaGfxBench.txt`.
+Not in the original game (docs/notes/graphics-settings.ru.md, ADR 0154). Every graphics option
+of the port is registered once (`Source/SaGameCore/Private/GraphicsSettingsCatalog.cpp`): the
+Unreal post effects (anti-aliasing method, bloom, lens flares, motion blur, sharpen, filmic tone
+curve, vivid colours, vignette, film grain, chromatic aberration; docs/notes/ue-graphics.ru.md),
+render scale, upscaler and frame generation (ADR 0153), frame limit and VSync, and the visual
+deviations from the executable that are otherwise launch switches (detail distance, LOD fade,
+traffic fade-in, grass distance, smooth sky gradients, texture debanding, smooth lights, weapon
+edges, HD interface textures) plus two performance options (far city proxies, far ped animation
+rate).
 
-For weaker GPUs the overlay also has **Render scale** (`scale`: 100, 85, 77, 67, 58, 50 % via
+- **Graphics: Original** gives every look option its original value: no Unreal post effect, 100 %
+  render scale, and the executable's behaviour for every visual deviation. SilentPatch fixes and
+  widescreen are not graphics options and stay as they are. **Modern** uses the player's modern
+  profile; switching never loses it.
+- The Options page of the pause menu has a port-only entry under Language, `GRAPHICS: ORIGINAL`
+  / `GRAPHICS: MODERN`: Left/Right switch (applied and saved at once), Enter on Modern opens the
+  graphics screen, Enter on Original switches to Modern. `-SaNoGraphicsEntry` leaves the page as
+  the executable's table has it.
+- **F10** (or that entry) opens the graphics screen: category tabs (Display, Quality, Upscaling &
+  frame generation, Effects, View distance, Performance), the mode and a preset (Low, Medium,
+  High, Ultra, Custom; High is the default) on every tab, a description of the selected option,
+  Apply / Revert / Defaults / Close. Keys: arrows or D-pad / left stick move and change, Enter / A
+  choose, Esc / B / F10 back (asks when changes are not applied), Q / E, Tab, PageUp / PageDown or
+  LB / RB switch tabs, Space / X apply, Backspace / Y revert. The game is paused while it is open.
+  No mouse. Options marked "restart" (the visual deviations) take effect at the next start.
+- The choice is saved in `SaUnrealGraphics.ini` in the port's user files (`mode=`, `[shared]`,
+  `[modern]`; the older flat F10 file is read as the modern profile); `-SaGfxSettings=<file>`
+  names another. Restart options reach their systems as switches appended to `SaCommandLine()`
+  (log: `Graphics settings: ... switches ...`); a switch typed on the command line applies anyway.
+- `-SaGfx=<id>:<value>,...` sets options for one run without saving (`-SaGfx=bloom:strong,aa:tsr`,
+  `scale:67`, an index works too; `mode:original`, `preset:low`). `-SaGfxMenu` opens the screen at
+  start (`-SaGfxMenuAt=<seconds>` that much later, once the scene is loaded; with
+  `-SaCaptureHud` for a capture), `-SaGfxKeys=<keys>` presses the screen's keys one
+  every 0.5 s after it opens (up, down, left, right, enter, back, next, prev, apply, revert).
+  `-SaGfxBench[=<seconds>]` (`-SaGfxBenchRounds=`, `-SaGfxBenchWarmup=`) measures each effect's
+  value against the all-off states around it and writes `Saved/SaGfxBench.txt`. Log categories
+  `LogSaGraphics`, `LogSaGraphicsSettings`.
+
+For weaker GPUs the graphics screen's Upscaling & frame generation tab has **Render scale** (`scale`: 100, 85, 77, 67, 58, 50 % via
 `r.ScreenPercentage`, or Auto 60/120 FPS via dynamic resolution between 50 and 100 %),
 **Upscaler** (`upscaler`: Auto, Spatial = the game menu's MSAA upscaled after it, TSR, and DLSS,
 FSR or XeSS when their plugin is installed) and **Frame generation** (`framegen`: vendor plugins

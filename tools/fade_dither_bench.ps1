@@ -1,4 +1,4 @@
-# The measurement of ADR 0151: the LOD fade drawn alpha-blended (the exe's way, the default) against
+# The measurement of ADR 0152: the LOD fade drawn alpha-blended (the exe's way, the default) against
 # -SaFadeDither (the model's own material dithers the fade), on one game binary, off screen, under
 # the GPU lock (every step's script dot-sources tools\gpu_lock.ps1). Three steps, ~18 runs, ~60 min:
 #

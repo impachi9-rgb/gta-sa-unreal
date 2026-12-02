@@ -32,7 +32,14 @@ add_library(SaGameCore STATIC Source/SaGameCore/Private/GameClock.cpp
     Source/SaGameCore/Private/PathFind.cpp
     Source/SaGameCore/Private/PathFindQueries.cpp
     Source/SaGameCore/Private/PathFindSearch.cpp
-    Source/SaGameCore/Private/Placement.cpp)
+    Source/SaGameCore/Private/Placement.cpp
+    Source/SaGameCore/Private/GraphicsSettings.cpp
+    Source/SaGameCore/Private/GraphicsSettingsCatalog.cpp
+    Source/SaGameCore/Private/GraphicsScreenModel.cpp)
+# The port's graphics settings: registry, profiles, the modern screen (docs/notes/graphics-settings.ru.md).
+add_executable(graphics_settings_behavior tests/graphics_settings_behavior.cpp)
+target_link_libraries(graphics_settings_behavior PRIVATE SaGameCore)
+add_test(NAME graphics_settings_behavior COMMAND graphics_settings_behavior)
 add_executable(placement_behavior tests/placement_behavior.cpp)
 target_link_libraries(placement_behavior PRIVATE SaGameCore)
 add_test(NAME placement_behavior COMMAND placement_behavior)

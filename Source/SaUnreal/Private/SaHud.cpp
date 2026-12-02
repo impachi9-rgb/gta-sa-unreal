@@ -6,7 +6,6 @@
 #include "Engine/Font.h"
 #include "Engine/World.h"
 #include "SaBootstrapGameMode.h"
-#include "SaGraphicsOptions.h"
 
 void ASaBootstrapGameMode::DrawFpsOverlay(UCanvas* Target) const
 {
@@ -58,14 +57,6 @@ void ASaBootstrapGameMode::DrawFpsOverlay(UCanvas* Target) const
     }
 }
 
-void ASaBootstrapGameMode::DrawGraphicsOptions(UCanvas* Target) const
-{
-    if (GraphicsOptions)
-    {
-        GraphicsOptions->Draw(Target);
-    }
-}
-
 void ASaHud::DrawHUD()
 {
     Super::DrawHUD();
@@ -80,7 +71,6 @@ void ASaHud::DrawHUD()
                 Mode->DrawInterface(Canvas);
             }
             Mode->DrawFpsOverlay(Canvas);
-            Mode->DrawGraphicsOptions(Canvas);
             Mode->FlushHelpBoxAudio();
         }
     }

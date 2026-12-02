@@ -1,4 +1,5 @@
 #include "SaScenarioSequence.h"
+#include "SaGraphicsSettings.h"
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -252,11 +253,25 @@ const TCHAR* SaCommandLine()
 {
     Load();
     const FSequenceState& S = State();
-    if (S.bActive && S.Scenarios.IsValidIndex(S.Index))
+    const TCHAR* Base = S.bActive && S.Scenarios.IsValidIndex(S.Index) ? *S.Scenarios[S.Index].CommandLine : FCommandLine::Get();
+    // The graphics settings' switches (SaGraphicsSettings.h): what the player chose in the
+    // graphics menu, as the run started, after the run's own options.
+    const FString& Switches = SaGraphicsSettings::RunSwitches(Base);
+    if (Switches.IsEmpty())
     {
-        return *S.Scenarios[S.Index].CommandLine;
+        return Base;
     }
-    return FCommandLine::Get();
+    // per-process: the composed lines, kept so that a pointer returned earlier stays valid.
+    static TArray<TUniquePtr<FString>> Composed;
+    static const TCHAR* ComposedBase = nullptr; // per-process, with Composed
+    static FString ComposedSwitches; // per-process, with Composed
+    if (Composed.IsEmpty() || ComposedBase != Base || ComposedSwitches != Switches || !Composed.Last()->StartsWith(Base))
+    {
+        Composed.Add(MakeUnique<FString>(FString::Printf(TEXT("%s %s"), Base, *Switches)));
+        ComposedBase = Base;
+        ComposedSwitches = Switches;
+    }
+    return **Composed.Last();
 }
 
 bool SaRunParam(const TCHAR* Switch)

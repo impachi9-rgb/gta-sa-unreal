@@ -2629,7 +2629,8 @@ void ASaBootstrapGameMode::TickCamera(float Alpha)
     bCameraAimHeadingSet = false;
     const float MouseX = FrameMouseX, MouseY = FrameMouseY;
     FrameMouseX = FrameMouseY = 0.f;
-    if (TraceReplaying() || (Interface && Interface->MenuActive()) || CutsceneCameraActive())
+    if (TraceReplaying() || (Interface && Interface->MenuActive()) || (GraphicsOptions && GraphicsOptions->IsOpen()) ||
+        CutsceneCameraActive())
     {
         return;
     }
@@ -3750,7 +3751,7 @@ void ASaBootstrapGameMode::PollInput()
     // a step still reaches it), and the mouse counts summed until a step takes them. The pause
     // menu owns the input while it is open.
     APlayerController* Player = GetWorld()->GetFirstPlayerController();
-    if (!Player || (Interface && Interface->MenuActive()) || (GraphicsOptions && GraphicsOptions->IsOpen()))
+    if (!Player || (Interface && Interface->MenuActive()) || (GraphicsOptions && GraphicsOptions->TakesInput()))
     {
         KeysDown.reset();
         KeysPressed.reset();
@@ -3877,7 +3878,26 @@ void ASaBootstrapGameMode::InterfaceFrame(float DeltaSeconds)
         return;
     }
     Interface->SetHasPlayerCheated(Cheats && Cheats->HasPlayerCheated());
-    Interface->ProcessMenu(GetWorld()->GetFirstPlayerController(), InterfacePlayer());
+    // The graphics screen (SaGraphicsOptions.h) over the pause menu takes its keys: the menu
+    // waits, paused, until it closes. The menu's "Graphics" entry shows and switches the mode and
+    // opens the screen (docs/notes/graphics-settings.ru.md).
+    sa::ui::FrontendMenu& Menu = Interface->FrontendMenuState();
+    if (GraphicsOptions)
+    {
+        Menu.SetGraphicsModern(GraphicsOptions->IsModern());
+    }
+    if (!GraphicsOptions || !GraphicsOptions->TakesInput())
+    {
+        Interface->ProcessMenu(GetWorld()->GetFirstPlayerController(), InterfacePlayer());
+    }
+    if (Menu.TakeGraphicsModeChanged() && GraphicsOptions)
+    {
+        GraphicsOptions->SetMode(Menu.GraphicsModern() ? sa::gfx::Mode::Modern : sa::gfx::Mode::Original, TEXT("pause menu"));
+    }
+    if (Menu.TakeGraphicsScreenRequest() && GraphicsOptions)
+    {
+        GraphicsOptions->OpenScreen(GetWorld()->GetFirstPlayerController(), TEXT("pause menu"));
+    }
     ApplyAntialiasing();
     ApplyAnisotropy();
     ApplyBrightness();
@@ -3885,7 +3905,7 @@ void ASaBootstrapGameMode::InterfaceFrame(float DeltaSeconds)
     {
         SaveMenuSettings();
     }
-    const bool MenuActive = Interface->MenuActive();
+    const bool MenuActive = Interface->MenuActive() || (GraphicsOptions && GraphicsOptions->IsOpen());
     Timer.SetUserPause(MenuActive);
     if (Audio)
     {
@@ -4425,7 +4445,7 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
     {
         Cheats->PollKeys(GetWorld()->GetFirstPlayerController());
     }
-    if (Interface)
+    if (Interface && !(GraphicsOptions && GraphicsOptions->TakesInput()))
     {
         Interface->PollInput(GetWorld()->GetFirstPlayerController());
     }
@@ -4457,7 +4477,8 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
     {
         FinishInitialiseGame();
     }
-    const bool MenuActive = (Interface && Interface->MenuActive()) || LoadingScreenBusy;
+    // The graphics screen pauses the game too, as the pause menu does.
+    const bool MenuActive = (Interface && Interface->MenuActive()) || (GraphicsOptions && GraphicsOptions->IsOpen()) || LoadingScreenBusy;
     // CGame::Initialise runs CStreaming::LoadScene at the start position before the game loop
     // takes its first step. Here the first drawn frame loads the scene (UpdateStreamedWorld)
     // and puts the ped on its ground; the steps wait for it. Without the wait a long first frame
@@ -5415,6 +5436,12 @@ void ASaBootstrapGameMode::LoadInterface()
     if (bFirstLevel && FParse::Value(SaCommandLine(), TEXT("SaMenuKeys="), MenuKeys, false) && !Loaded->ScriptMenuKeys(MenuKeys))
     {
         UE_LOG(LogSaBootstrap, Warning, TEXT("Interface: -SaMenuKeys=%s lists a key that is not up, down or enter."), *MenuKeys);
+    }
+    // The port's "Graphics: Original / Modern" entry on the Options page (not in the executable;
+    // -SaNoGraphicsEntry leaves the page as the executable's table has it).
+    if (!SaRunParam(TEXT("SaNoGraphicsEntry")))
+    {
+        Loaded->FrontendMenuState().EnableGraphicsEntry();
     }
     Interface = Loaded;
 }

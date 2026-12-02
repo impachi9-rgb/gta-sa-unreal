@@ -177,6 +177,14 @@ public:
 
     // WinMain's state 6 (0x748C6B): m_bStartUpFrontEndRequested and m_bGameNotLoaded; the next
     // Process opens the menu, whose first screen is then the main menu.
+    // Not in the executable: the port's "Graphics: Original / Modern" entry on the Options page
+    // (docs/notes/graphics-settings.ru.md). The host enables it and keeps its mode; the menu
+    // reports a switch of the mode and a request to open the port's graphics screen.
+    void EnableGraphicsEntry();
+    void SetGraphicsModern(bool modern) { graphicsModern_ = modern; }
+    bool GraphicsModern() const { return graphicsModern_; }
+    bool TakeGraphicsModeChanged() { return std::exchange(graphicsModeChanged_, false); }
+    bool TakeGraphicsScreenRequest() { return std::exchange(graphicsScreenRequested_, false); }
     void FrontendLoaded() { startUpRequested_ = true; gameNotLoaded_ = true; }
     bool GameNotLoaded() const { return gameNotLoaded_; }
     // WinMain's state 7 after Game::FrontendIdle (0x748CCA), called after Process: true once the
@@ -322,6 +330,9 @@ private:
     std::uint32_t antialiasingLevelCap_{4};
     bool silentPatchAntialiasing_{};
     bool saveRequested_{};
+    bool graphicsModern_{true};
+    bool graphicsModeChanged_{};
+    bool graphicsScreenRequested_{};
     std::uint32_t timeInMsPauseMode_{};
     MenuWorld world_;                   // this frame's world, for DrawStandardMenus
     // The stats and Brief pages.

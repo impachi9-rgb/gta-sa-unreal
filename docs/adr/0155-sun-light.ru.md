@@ -19,7 +19,7 @@ real-time тени педов (`CPed::PreRenderAfterTest` 0x5E65A0), запеч�
 ## Решение
 
 Опция «Sun and shadows», по умолчанию **выключена** (`-SaSunLight`, `-SaGfx=light:sun`; запись для
-реестра ADR 0153 — в `sun-light.ru.md`):
+реестра ADR 0154 — в `sun-light.ru.md`):
 
 1. Один `ADirectionalLight` (Movable), 3 каскада CSM до 120 м. Значения только из timecycle,
    новых формул цвета нет (`sa::sunlight::Compute`):
