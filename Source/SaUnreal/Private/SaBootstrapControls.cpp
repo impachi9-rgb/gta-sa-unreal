@@ -274,7 +274,11 @@ void ASaBootstrapGameMode::StepControls(bool bPlayerControl)
             }
         }
         const bool bDriverDead = bPedSawDeadDriver;
-        if (PedAutoFire && !bDriverDead)
+        // With -SaPedAimAtPed / -SaPedAimAtDriver the button is held only while the aim is on a
+        // target, as a player aims before firing: a shot into the air before the camera has
+        // turned makes the peds around flee (CEventGunShot) before one is hit.
+        const bool bAimReady = (!PedAimAtPed && !PedAimAtDriver) || bPedAimOnTarget;
+        if (PedAutoFire && !bDriverDead && bAimReady)
         {
             StepPadState.buttonCircle = 255;
         }
