@@ -30,7 +30,7 @@ WORLD_PARAMETERS = "/Game/SaMaterials/World/MPC_GtaWorld"
 # already (the host writes FColor without conversion, and Unreal reads vertex colours raw).
 SHADER = """
 float3 TexS = saturate(Tex.rgb);
-TexS = TexS <= 0.0031308 ? TexS * 12.92 : 1.055 * pow(TexS, 1.0 / 2.4) - 0.055;
+TexS = select(TexS <= 0.0031308, TexS * 12.92, 1.055 * pow(TexS, 1.0 / 2.4) - 0.055);
 float3 Result = saturate(TexS * saturate(Light.rgb));
 float FogFactor = saturate((FarClip - Depth) / max(FarClip - FogStart, 1e-4));
 Result = lerp(saturate(FogColour.rgb), Result, FogFactor);

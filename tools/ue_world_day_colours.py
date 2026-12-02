@@ -28,7 +28,7 @@ MATERIALS = [
 ]
 OLD = "float4 Prelit = lerp(float4(Day, DayAlpha), float4(NightRG, NightBA), saturate(Balance));"
 NEW = ("float3 DayS = saturate(Day);\n"
-       "DayS = DayS <= 0.0031308 ? DayS * 12.92 : 1.055 * pow(DayS, 1.0 / 2.4) - 0.055;\n"
+       "DayS = select(DayS <= 0.0031308, DayS * 12.92, 1.055 * pow(DayS, 1.0 / 2.4) - 0.055);\n"
        "float4 Prelit = lerp(float4(DayS, DayAlpha), float4(NightRG, NightBA), saturate(Balance));")
 OUTPUTS = [unreal.MaterialProperty.MP_EMISSIVE_COLOR, unreal.MaterialProperty.MP_OPACITY,
            unreal.MaterialProperty.MP_OPACITY_MASK]

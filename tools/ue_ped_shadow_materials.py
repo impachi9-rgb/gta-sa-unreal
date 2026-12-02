@@ -58,7 +58,7 @@ float U = 0.5 + 0.5 * dot(Rel, Side);
 float V = 0.5 - 0.5 * dot(Rel, Front);
 float3 Normal = normalize(cross(ddx(ScenePos), ddy(ScenePos)));
 float Inside = Parameters.TwoSidedSign < 0.0 ? 1.0 : 0.0;
-Inside *= (Stencil > 0.5 && Stencil < 1.5) ? 0.0 : 1.0;
+Inside *= select(and(Stencil > 0.5, Stencil < 1.5), 0.0, 1.0);
 Inside *= (U >= 0.0 && U <= 1.0 && V >= 0.0 && V <= 1.0) ? 1.0 : 0.0;
 Inside *= (Rel.z >= Range.x && Rel.z <= Range.y) ? 1.0 : 0.0;
 Inside *= abs(Normal.z) > 0.1 ? 1.0 : 0.0;

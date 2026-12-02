@@ -37,11 +37,13 @@ def asset_file(project, object_path):
 GLTF_INSTANCE_ROOT = "/InterchangeAssets/gltf/MaterialInstances"
 WORLD_MATERIAL_ROOT = "/Game/SaMaterials/World"
 WORLD_PARAMETERS = "MPC_GtaWorld"
+# Custom HLSL of every material must compile as HLSL 2021 (the ray tracing hit shaders, bug 338):
+# a vector condition takes select() / and() / or(), never ?: or && (tools/ue_material_hlsl2021.py).
 WORLD_SHADER = """
 float3 TexS = saturate(Tex.rgb);
-TexS = TexS <= 0.0031308 ? TexS * 12.92 : 1.055 * pow(TexS, 1.0 / 2.4) - 0.055;
+TexS = select(TexS <= 0.0031308, TexS * 12.92, 1.055 * pow(TexS, 1.0 / 2.4) - 0.055);
 float3 ColS = saturate(Colour.rgb);
-ColS = ColS <= 0.0031308 ? ColS * 12.92 : 1.055 * pow(ColS, 1.0 / 2.4) - 0.055;
+ColS = select(ColS <= 0.0031308, ColS * 12.92, 1.055 * pow(ColS, 1.0 / 2.4) - 0.055);
 float4 Prelit = lerp(float4(Day, DayAlpha), float4(NightRG, NightBA), saturate(Balance));
 Prelit.rgb = saturate(Prelit.rgb + Ambient.rgb * Lit);
 float3 Result = saturate(TexS * ColS * Prelit.rgb);
