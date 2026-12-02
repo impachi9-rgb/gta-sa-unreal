@@ -77,31 +77,30 @@ NVIDIA, первичного документа нет. Лог в начале �
 
 ## Измеренный результат
 
-**Не измерено** (владелец играл; координатор отложил прогоны на пакет слияний). Что запустить,
-на 2560×1440, D3D12, вне экрана:
+`tools\perf_render_scale.ps1` на пакете `build\package-play` (main `c549e9d3`, Development, 2560×1440,
+D3D12, вне экрана, RTX 5070), по 1 прогону на конфигурацию, 2026-12-02; отчёт
+`build\perf-routes\scale-report.md`.
 
-```powershell
-tools\build_branch.ps1
-tools\branch_package.ps1
-tools\perf_render_scale.ps1 -Game build\package-branchN\Windows\SaUnreal\Binaries\Win64\SaUnreal.exe
-```
+| конфигурация | fastdrive mean / p99 | fastdrive GPU p50 | lscentre mean / p99 | lscentre GPU p50 |
+|---|---|---|---|---|
+| 100 % MSAA | 2,35 / 4,42 | 0,58 | 3,25 / 5,04 | 0,72 |
+| 100 % TSR | 2,29 / 4,49 | 1,02 | 3,34 / 5,17 | 1,15 |
+| 67 % spatial | 2,22 / 4,39 | 0,51 | 3,27 / 5,10 | 0,63 |
+| 67 % TSR | 2,32 / 4,60 | 0,82 | 3,37 / 5,08 | 0,94 |
+| 50 % spatial | 2,21 / 4,38 | 0,49 | 3,23 / 5,00 | 0,59 |
+| 50 % TSR | 2,40 / 4,80 | 0,74 | 3,40 / 5,09 | 0,86 |
 
-`perf_render_scale.ps1` прогоняет `lscentre` и `fastdrive` для 100 % MSAA, 100 % TSR, 67 %
-spatial, 67 % TSR, 50 % spatial, 50 % TSR (12 запусков, ≈ 35 мин) и пишет
-`build\perf-routes\scale-report.md` (кадр mean/p50/p99, GPU p50). Кадры (≈ 8 мин), HUD в кадре:
+Ожидание подтвердилось. На RTX 5070 в 1440p кадр упирается в игровой и рендер-поток, а не в GPU:
+- 50 % экономит ≈ 0,1 мс GPU, и кадр почти не меняется;
+- TSR дороже MSAA на 0,25–0,45 мс GPU при любом масштабе, а при 50 % ещё и даёт больше рывков
+  (`fastdrive` >8 мс: 6 против 1).
 
-```powershell
-foreach ($c in @{ '100msaa' = ''; '67spatial' = '-SaGfx=scale:67,upscaler:spatial'; '67tsr' = '-SaGfx=scale:67,upscaler:tsr';
-                 '50spatial' = '-SaGfx=scale:50,upscaler:spatial'; '50tsr' = '-SaGfx=scale:50,upscaler:tsr' }.GetEnumerator()) {
-    tools\capture_view.ps1 -Package build\package-branchN -Name "scale-$($c.Key)" -Camera '2441,-1662,26.9' -LookAt '2520,-1668,14.6' -Clock '12:00' -Extra "-SaFreezeClock -SaCaptureHud $($c.Value)"
-}
-python tools\frame_diff.py <100msaa.png> <другой.png>
-```
+Опция нужна слабым видеокартам и 4K, где доля GPU больше; там она не мерилась.
 
-Заполнить: GPU p50 и кадр mean/p99 по каждой конфигурации; разница кадров с 100 % MSAA; HUD в
-разрешении вывода; цены в меню (`Costs` опций `scale` и `upscaler`); подтвердить или поменять
-`bAutoUpscalerIsTsr`. Ожидание: при кадре 2–4 мс на RTX 5070 в 1440p выигрыш мал (часть кадра
-не зависит от разрешения); смысл опции — слабые видеокарты и 4K.
+`bAutoUpscalerIsTsr` пока не меняется. По цене Spatial дешевле, но выбор Auto зависит от
+качества картинки ниже 100 %, а кадры качества (`capture_view` + `frame_diff`) ещё не сняты.
+
+Не проверено: кадры, HUD в разрешении вывода, вендорные плагины.
 
 ## Как вернуть поведение exe / выключить
 

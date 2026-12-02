@@ -70,6 +70,17 @@ void AddBuiltinSettings(Registry& registry) {
         Add(registry, std::move(s));
     }
     {
+        // Read at start (-SaSunLight): turning it on in a running game leaves the cars made before
+        // it unlit until they are made again (docs/notes/sun-light.ru.md).
+        Setting s = Make("light", "Sun and shadows", Category::Quality, {{"Off", "", ""}, {"Sun", "+0.3 ms GPU", "-SaSunLight"}},
+                         "A sun from the time cycle with real shadows on the world, peds and cars. Replaces the "
+                         "game's own shadows of cars, poles, trees and peds.");
+        s.presets = {0, 0, 0, 1};
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0155-sun-light.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
         Setting s = Make("skysmooth", "Smooth sky gradients", Category::Quality,
                          {{"On", "", ""}, {"Original", "", "-SaNoOutputDither -SaSkyLinear"}},
                          "Removes banding from the sky and the colour filter: a half-float post chain, a final dither "

@@ -78,28 +78,17 @@
 `-SaSunLight` или `-SaGfx=light:sun` (старое меню F10 на main это значение не знает и пишет
 предупреждение `not an option` — безвредно). Живое переключение — `SaSunLight::SetOn(bool)`.
 
-### Регистрация в реестре настроек графики (ветка modern-menu, ADR 0154)
+### В реестре настроек графики (ADR 0154)
 
-Когда реестр (`sa::gfx`, `GraphicsSettingsCatalog.cpp`) будет в main, опция добавляется одной
-записью в категорию качества:
+Опция `light` в категории Quality (`GraphicsSettingsCatalog.cpp`), значения `Off` и `Sun`. Значение
+`Sun` добавляет к запуску `-SaSunLight`, поэтому применяется после перезапуска: машины, созданные до
+включения на ходу, остались бы unlit.
+- По умолчанию (Modern и пресет High) — Off.
+- Пресет Ultra — Sun.
+- «Original» — Off.
+- Цена в меню: +0.3 ms GPU (замер ADR 0155).
 
-```cpp
-{
-    Setting s = Make("light", "Sun and shadows", Category::Quality,
-                     {{"Off", "", ""}, {"Sun", "+X ms (sun-light.ru.md)", "-SaSunLight"}},
-                     "A sun from the time cycle with real shadows on the world, peds and cars. "
-                     "Replaces the game's own shadows of cars, poles, trees and peds.");
-    s.presets = {0, 0, 1, 1};
-    s.applies = Applies::Live;
-    s.reference = "docs/adr/0155-sun-light.ru.md";
-    Add(registry, std::move(s));
-}
-```
-
-Оригинал — значение 0 (Off), Modern по умолчанию тоже 0: опция не добавляет ключ в Modern по
-умолчанию (условие `tests/graphics_settings_behavior.cpp`), id `light` вписать в
-`CatalogIsComplete`. Применение на ходу — в `FSaGraphicsOptions::ApplyValues`:
-`SaSunLight::SetOn(Value == 1)` (заголовок `SaSunLight.h`).
+`SaSunLight::SetOn` остаётся для ручной проверки.
 
 ## Что не сделано
 
