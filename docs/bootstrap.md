@@ -1217,13 +1217,14 @@ bike checks). Details: docs/notes/knock-off-bike.ru.md.
 UnrealBuildTool embeds the icon into `SaUnreal.exe` (the exe's, the window's and the taskbar's
 icon). `Source/SaUnreal.Target.cs` sets `WindowsPlatform.ApplicationIcon` to
 `Build/Windows/Application.local.ico` of the project being built when that file exists; otherwise
-the tracked `Build/Windows/Application.ico` (drawn by `tools/make_icon.py`) is used. The local file
-is git-ignored and is never committed: it is the user's own icon and may hold the original game's
-artwork. To use it, copy it into the main checkout (and into a build slot, which does not copy
-`Build/`):
+the tracked `Build/Windows/Application.ico` is used: the project icon, a black square with a white
+"SA", drawn by `tools/make_icon.py` (the same picture as the Discord server and the progress site).
+The local file is git-ignored and is never committed: it is a user's own icon and may hold the
+original game's artwork, which the repository must not carry. To use one, copy it into the main
+checkout (and into a build slot, which does not copy `Build/`):
 
 ```powershell
-Copy-Item "$env:USERPROFILE\Desktop\gta_sa_hd.ico" Build\Windows\Application.local.ico
+Copy-Item "<your icon>.ico" Build\Windows\Application.local.ico
 ```
 
 Replacing or deleting the local icon recompiles the resource and relinks the exe on the next
