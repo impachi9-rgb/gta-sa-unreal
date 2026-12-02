@@ -7,6 +7,7 @@
 #include "SaveBytes.h"
 
 #include <cctype>
+#include <bit>
 #include <cmath>
 
 namespace sa {
@@ -35,6 +36,27 @@ bool TimeInRange(std::uint8_t hours, std::uint8_t on, std::uint8_t off) {
     return on > off ? hours >= on || hours < off : hours >= on && hours < off;
 }
 
+}
+
+EntryExitObjectRequest RequestObjectsInFrustum(const EntryExit& entry, const EntryExit& spawnPoint) {
+    // 0x43E690: position comes from ms_spawnPoint, heading from this entry.
+    return {spawnPoint.exitPosition, entry.exitAngle, 0x20};
+}
+
+EntryExitPedGeneration PrepareAmbientPeds(const EntryExit& entry, const EntryExit& spawnPoint,
+    const EntryExit* linkedEntry, const Vector3& position, std::int32_t currentArea) {
+    // 0x43E8B0: reset station state before choosing exterior or interior population generation.
+    EntryExitPedGeneration result;
+    result.position = position;
+    if (currentArea == 0) {
+        result.exteriorHeadingRadians = spawnPoint.exitAngle * 0.017453292f;
+        return result;
+    }
+    result.inPoliceStation = SameName(entry.name, "POLICE1") || SameName(entry.name, "POLICE2") ||
+                            SameName(entry.name, "POLICE3") || SameName(entry.name, "POLICE4");
+    const auto rawCount = linkedEntry ? linkedEntry->numPeds : entry.numPeds;
+    result.interiorPedBudget = std::bit_cast<std::int8_t>(rawCount);
+    return result;
 }
 
 std::optional<bool> ProcessStealableObject(EntryExitCarriedObject* object,

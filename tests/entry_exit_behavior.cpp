@@ -658,7 +658,81 @@ int NearestComparison(const char* fixture) {
     return failures == 0 ? 0 : 1;
 }
 
+int RequestsComparison(const char* fixture) {
+    std::ifstream in(fixture);
+    std::int32_t area;
+    unsigned linked, nameLength;
+    int cases = 0;
+    auto readFloat = [&]() {
+        std::uint32_t value{};
+        in >> value;
+        return std::bit_cast<float>(value);
+    };
+    auto vectorBits = [](const sa::Vector3& vector) {
+        return std::array<std::uint32_t, 3>{std::bit_cast<std::uint32_t>(vector.x),
+            std::bit_cast<std::uint32_t>(vector.y), std::bit_cast<std::uint32_t>(vector.z)};
+    };
+    while (in >> area >> linked >> nameLength) {
+        if (linked > 1 || nameLength > 8) {
+            Check(false, "invalid entry-exit requests fixture header");
+            return 1;
+        }
+        sa::EntryExit entry, spawn, partner;
+        unsigned value{};
+        for (unsigned index = 0; index < nameLength; ++index) {
+            in >> value;
+            if (value > 127) {
+                Check(false, "invalid ASCII entry name");
+                return 1;
+            }
+            entry.name.push_back(static_cast<char>(value));
+        }
+        entry.exitPosition = {readFloat(), readFloat(), readFloat()};
+        entry.exitAngle = readFloat();
+        spawn.exitPosition = {readFloat(), readFloat(), readFloat()};
+        spawn.exitAngle = readFloat();
+        const sa::Vector3 position{readFloat(), readFloat(), readFloat()};
+        in >> value;
+        entry.numPeds = static_cast<std::uint8_t>(value);
+        in >> value;
+        partner.numPeds = static_cast<std::uint8_t>(value);
+        const auto objects = sa::RequestObjectsInFrustum(entry, spawn);
+        const auto peds = sa::PrepareAmbientPeds(entry, spawn, linked ? &partner : nullptr, position, area);
+        std::array<std::uint32_t, 3> objectPosition{}, pedPosition{};
+        std::uint32_t objectHeading{}, flags{}, pedHeading{};
+        int station{}, budget{}, kind{}, argumentBudget{};
+        for (auto& coordinate : objectPosition) in >> coordinate;
+        in >> objectHeading >> flags >> station >> budget >> kind;
+        for (auto& coordinate : pedPosition) in >> coordinate;
+        in >> pedHeading >> argumentBudget;
+        if (!in) {
+            Check(false, "truncated entry-exit requests fixture");
+            return 1;
+        }
+        Check(vectorBits(objects.position) == objectPosition &&
+              std::bit_cast<std::uint32_t>(objects.headingDegrees) == objectHeading && objects.flags == flags,
+              "object request arguments match executable bits");
+        Check(peds.inPoliceStation == (station != 0) && peds.interiorPedBudget == budget,
+              "population station state and budget match executable");
+        Check(vectorBits(peds.position) == pedPosition, "population request position matches executable bits");
+        Check(peds.exteriorHeadingRadians.has_value() == (kind == 0), "population generation branch matches executable");
+        if (peds.exteriorHeadingRadians) {
+            Check(std::bit_cast<std::uint32_t>(*peds.exteriorHeadingRadians) == pedHeading,
+                  "exterior population heading matches executable bits");
+        } else {
+            Check(peds.interiorPedBudget == argumentBudget, "interior population count argument matches executable");
+        }
+        ++cases;
+    }
+    Check(in.eof() && cases == 1024, "complete entry-exit requests fixture");
+    std::printf("entry-exit requests: %d cases, two executable functions compared\n", cases);
+    return failures == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--requests") {
+        return RequestsComparison(argv[2]);
+    }
     if (argc == 3 && std::string(argv[1]) == "--nearest") {
         return NearestComparison(argv[2]);
     }

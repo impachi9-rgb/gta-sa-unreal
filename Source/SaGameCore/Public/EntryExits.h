@@ -96,6 +96,26 @@ struct EntryExitSearchBounds {
     float left{}, bottom{}, right{}, top{};
 };
 
+struct EntryExitObjectRequest {
+    Vector3 position{};
+    float headingDegrees{};
+    std::uint32_t flags{};
+};
+
+struct EntryExitPedGeneration {
+    Vector3 position{};
+    bool inPoliceStation{};
+    std::int32_t interiorPedBudget{};
+    // Outside: invoke exterior population generation with this heading. Inside: create interior peds.
+    std::optional<float> exteriorHeadingRadians;
+};
+
+SA_CORE_API EntryExitObjectRequest RequestObjectsInFrustum(const EntryExit& entry,
+                                                         const EntryExit& spawnPoint);
+SA_CORE_API EntryExitPedGeneration PrepareAmbientPeds(const EntryExit& entry,
+    const EntryExit& spawnPoint, const EntryExit* linkedEntry, const Vector3& position,
+    std::int32_t currentArea);
+
 // What the host does in the step of CEntryExitManager::Update.
 struct EntryExitFrame {
     // C3dMarkers::PlaceMarkerCone(id, centre + (0, 0, 1), 2.0, 255, 255, 0, 255, 1024, 1.0, 5, 0)

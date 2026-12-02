@@ -109,3 +109,14 @@ if(SA_ENTRY_EXIT_NEAREST_EXE)
     add_test(NAME entry_exit_nearest_comparison
         COMMAND entry_exit_behavior --nearest "${nearest_fixture}")
 endif()
+
+set(SA_ENTRY_EXIT_REQUESTS_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for object and population requests")
+if(SA_ENTRY_EXIT_REQUESTS_EXE)
+    set(requests_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_requests.txt")
+    sa_add_oracle(entry_exit_requests SCRIPT tools/prepare_entry_exit_requests_oracle.py
+        OUTPUT "${requests_fixture}"
+        ARGS "${SA_ENTRY_EXIT_REQUESTS_EXE}" "${requests_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_REQUESTS_EXE}" FOR entry_exit_behavior)
+    add_test(NAME entry_exit_requests_comparison
+        COMMAND entry_exit_behavior --requests "${requests_fixture}")
+endif()
