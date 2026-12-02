@@ -90,7 +90,7 @@ exe** за опциями Modern graphics: Original и значение Modern �
 **Гейт этапа 2** (закрывает координатор; команды — ADR 0184, «Шаги координатора»):
 
 - [x] ядро: `ctest -R "reflections|graphics_settings|sun_light"` проходит, 5 намеренных поломок пойманы;
-- [ ] игровой таргет собран `tools\build_branch.ps1` (отчёт ветки);
+- [x] игровой таргет `SaUnreal Win64 Development` собран `tools\build_branch.ps1` (309408a7);
 - [ ] `ue_lit_materials.py` прогнан, `material_compile_check.ps1` без материалов без карты шейдеров;
 - [ ] отражения видны на мокрой дороге ночью и на кузове днём, env-map exe не удваивается;
 - [ ] GPU-цена на `lscentre`/`fastdrive` записана; без опции цена «ничего» (кадр и время как с `light:sun`);
