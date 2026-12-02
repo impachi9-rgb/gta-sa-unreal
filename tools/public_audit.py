@@ -25,7 +25,9 @@ Categories:
                  reviewed paths and addresses that are not personal are in ALLOWED_PERSONAL)
   secret         tokens, keys, private keys and webhook URLs
   third-party    files that THIRD_PARTY_NOTICES.md says adapt gta-reversed, and files that carry
-                 the Plugin-SDK attribution header (--tree only)
+                 the Plugin-SDK attribution header (--tree only). An inventory, not a failure: since
+                 ADR 0174 adapted upstream code is allowed with its attribution, so this category
+                 runs only when asked for (--category third-party)
 
 Each finding prints its category, the place (file:line, and in --history the first commit that
 introduced that blob plus how many versions repeat it) and the matched text. The exit code is 1
@@ -521,7 +523,8 @@ def main() -> int:
     except (AttributeError, ValueError):
         pass
     all_cats = {"personal", "original-media", "binary", "exe-table", "secret", "third-party"}
-    categories = set(args.category.split(",")) if args.category else all_cats
+    # third-party lists adapted upstream code, which ADR 0174 allows: only on request.
+    categories = set(args.category.split(",")) if args.category else all_cats - {"third-party"}
     if not categories <= all_cats:
         ap.error(f"unknown category: {', '.join(sorted(categories - all_cats))}")
     if not args.tree and not args.history:

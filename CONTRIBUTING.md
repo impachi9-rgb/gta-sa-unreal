@@ -29,9 +29,10 @@ Questions: [Discussions](https://github.com/sonochiwa/gta-sa-unreal/discussions)
 6. Proof is the oracle, not the agent's word: every ported function cites its exe address and
    matches the executable bit for bit; the agent breaks the port on purpose and shows that the
    oracle catches it.
-7. The executable is the source of truth. gta-reversed and other projects are a name map only:
-   look there for names, never copy their code (gta-reversed has no license). Projects whose code
-   may be used, with attribution: [`docs/sources.md`](docs/sources.md).
+7. The executable is the source of truth. gta-reversed, re3/reVC and the other projects in
+   [`docs/sources.md`](docs/sources.md) may be used directly: adapt their code, record where it
+   came from (project, revision, file) and keep their attribution; the oracle proves the result
+   against the executable.
 8. No silent fixes of the original: any difference from the executable sits behind a launch
    option, with a decision record (`docs/adr/`).
 9. Name the model: the pull request template has a required **Model** line (for example
