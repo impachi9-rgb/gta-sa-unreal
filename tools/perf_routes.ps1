@@ -122,22 +122,7 @@ for ($i = 1; $i -le $Runs; $i++) {
             if (Test-Path $side) { Move-Item $side (Join-Path $out "$name$suffix") -Force }
         }
         if ($Insights -and (Test-Path $utrace)) {
-            # As tools\run_frame_profile.ps1 -Insights: UnrealInsights 5.8 runs exports without UI only from a
-            # response file and only to paths without spaces, so they go to TEMP first.
-            $stage = Join-Path ([IO.Path]::GetTempPath()) "sa-insights-$name"
-            $dest = Join-Path $out "$name-insights"
-            New-Item -ItemType Directory -Force $stage, $dest | Out-Null
-            $groups = [ordered]@{ game = 'GameThread'; render = 'RenderThread*'; rhi = 'RHIThread'; gpu = 'GPU*' }
-            $commands = foreach ($group in $groups.Keys) {
-                "TimingInsights.ExportTimerStatistics $stage\timers-$group.csv -threads=$($groups[$group]) -startTime=$($r.Warmup + 5)"
-            }
-            Set-Content -Encoding ascii (Join-Path $stage 'commands.txt') $commands
-            $insightsArgs = "-OpenTraceFile=`"$utrace`" -ABSLOG=`"$dest\insights.log`" -AutoQuit -NoUI -unattended " +
-                "-ExecOnAnalysisCompleteCmd=`"@=$stage\commands.txt`" -log"
-            Start-Process -FilePath $UnrealInsights -ArgumentList $insightsArgs -WindowStyle Hidden -Wait
-            Get-ChildItem $stage -Filter 'timers-*.csv' | Move-Item -Destination $dest -Force
-            Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
-            python "$PSScriptRoot\insights_report.py" $dest | Set-Content -Encoding utf8 (Join-Path $dest 'insights.txt')
+            & "$PSScriptRoot\insights_export.ps1" -Trace $utrace -Out (Join-Path $out "$name-insights") -From ($r.Warmup + 5) -UnrealInsights $UnrealInsights | Out-Null
         }
         $w = (Get-Content (Join-Path $out "$name.json") -Raw | ConvertFrom-Json).warm
         Write-Output ("{0} - {1:N0} s; warm frames {2}, p50 {3:N2} p99 {4:N2} p99.9 {5:N2} max {6:N1} ms, >8 ms {7}" -f $name, $took, $w.frames,

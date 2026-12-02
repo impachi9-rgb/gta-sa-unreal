@@ -128,7 +128,7 @@ if ($Insights -and (Test-Path $utrace)) {
         "TimingInsights.ExportTimerStatistics $stage\timers-$group.csv -threads=$($groups[$group]) -startTime=$InsightsFrom"
     }
     Set-Content -Encoding ascii (Join-Path $stage 'commands.txt') $commands
-    $insightsArgs = "-OpenTraceFile=`"$utrace`" -ABSLOG=`"$out\insights.log`" -AutoQuit -NoUI -unattended " +
+    $insightsArgs = "-OpenTraceFile=`"$utrace`" -ABSLOG=`"$out\insights.log`" -AutoQuit -NoUI -nullrhi -unattended " +
         "-ExecOnAnalysisCompleteCmd=`"@=$stage\commands.txt`" -log"
     Start-Process -FilePath $UnrealInsights -ArgumentList $insightsArgs -WindowStyle Hidden -Wait
     Get-ChildItem $stage -Filter 'timers-*.csv' | Move-Item -Destination $out -Force
