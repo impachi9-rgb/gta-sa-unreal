@@ -420,6 +420,9 @@ bool LoadShots() {
         if (n >= 2 && std::strcmp(name, "slot") == 0) {
             continue; // read by the menu hook
         }
+        if (std::strcmp(name, "resolution") == 0) {
+            continue; // read at start-up by HookedGetVideoModeList
+        }
         if (n < 10) {
             Log("Skipped a line: %s", line);
             continue;
@@ -1349,6 +1352,73 @@ bool PatchCall(uintptr_t call, uintptr_t expected, void* hook, uintptr_t* origin
     return true;
 }
 
+// The resolution of the frames: a "resolution W H" or "resolution native" line of
+// frame_capture.txt (written by tools/capture_original.ps1 before the game starts) picks the
+// video mode, instead of whatever the copy's gta_sa.set holds. Ps::psSelectDevice (0x746190)
+// calls GetVideoModeList (0x745AF0) at 0x74629C after RwEngineOpen and then takes
+// CMenuManager::m_nPrefsVideoMode (0xBA6820, read from gta_sa.set) when that mode is valid and
+// not 0. The hook writes the index of the matching full-screen 32-bit mode there first; the
+// game saves it back to gta_sa.set as its own setting.
+constexpr uintptr_t kVideoModeListCall = 0x74629C;
+constexpr uintptr_t kGetVideoModeList = 0x745AF0;
+constexpr uintptr_t kPrefsVideoMode = 0xBA6820;
+uintptr_t g_getVideoModeList = 0;
+
+bool WantedResolution(int32_t& width, int32_t& height) {
+    char path[MAX_PATH];
+    std::snprintf(path, sizeof(path), "%sframe_capture.txt", g_dir);
+    FILE* file = std::fopen(path, "r");
+    if (!file) {
+        return false;
+    }
+    char line[512];
+    bool found = false;
+    while (!found && std::fgets(line, sizeof(line), file)) {
+        char word[32]{};
+        int w = 0, h = 0;
+        if (std::sscanf(line, "resolution %d %d", &w, &h) == 2 && w > 0 && h > 0) {
+            width = w;
+            height = h;
+            found = true;
+        } else if (std::sscanf(line, "resolution %31s", word) == 1 && std::strcmp(word, "native") == 0) {
+            // The desktop's own mode (not DPI-scaled, unlike GetSystemMetrics).
+            DEVMODEA mode{};
+            mode.dmSize = sizeof(mode);
+            if (EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &mode)) {
+                width = static_cast<int32_t>(mode.dmPelsWidth);
+                height = static_cast<int32_t>(mode.dmPelsHeight);
+                found = true;
+            }
+        }
+    }
+    std::fclose(file);
+    return found;
+}
+
+int32_t* __cdecl HookedGetVideoModeList() {
+    int32_t* valid = reinterpret_cast<int32_t*(__cdecl*)()>(g_getVideoModeList)();
+    int32_t width = 0, height = 0;
+    if (!valid || !WantedResolution(width, height)) {
+        return valid;
+    }
+    struct RwVideoMode {
+        int32_t width, height, depth, flags, refRate, format;
+    };
+    const int32_t count = reinterpret_cast<int32_t(__cdecl*)()>(0x7F2CC0)();
+    for (int32_t i = 1; i < count; ++i) {
+        RwVideoMode m{};
+        reinterpret_cast<RwVideoMode*(__cdecl*)(RwVideoMode*, int32_t)>(0x7F2CF0)(&m, i);
+        if (valid[i] && m.width == width && m.height == height && m.depth == 32 && (m.flags & 1)) {
+            Log("Resolution %dx%d: video mode %d (gta_sa.set had %d).", width, height, i, Read<int32_t>(kPrefsVideoMode));
+            Write<int32_t>(kPrefsVideoMode, i);
+            return valid;
+        }
+    }
+    Log("Resolution %dx%d: no valid full-screen 32-bit video mode; gta_sa.set's mode %d is kept.", width, height,
+        Read<int32_t>(kPrefsVideoMode));
+    return valid;
+}
+
 void Install() {
     const DWORD exeLength = GetModuleFileNameA(nullptr, g_dir, MAX_PATH);
     char* slash = exeLength < MAX_PATH ? std::strrchr(g_dir, '\\') : nullptr;
@@ -1381,6 +1451,10 @@ void Install() {
         g_menuProcess = reinterpret_cast<void(__thiscall*)(uintptr_t)>(menu);
     } else {
         Log("The menu hook was not installed: no call at 0x53E7A5.");
+    }
+    if (!PatchCall(kVideoModeListCall, kGetVideoModeList, reinterpret_cast<void*>(&HookedGetVideoModeList),
+                   &g_getVideoModeList)) {
+        Log("The resolution hook was not installed: no call at 0x74629C; gta_sa.set picks the video mode.");
     }
     Log("Installed; waiting for frame_capture.txt in %s.", g_dir);
 }

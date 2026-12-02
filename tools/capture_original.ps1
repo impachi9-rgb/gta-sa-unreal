@@ -8,6 +8,10 @@
 #
 # A shot line: name x y z lookX lookY lookZ hour minute weather [hud] (GTA metres, the same
 # camera as the port's -SaCamera/-SaLookAt). "wait N" sets the frames waited per shot.
+# -Resolution: the game's video mode, 'native' (the desktop's, the default) or 'WxH'; the plugin
+# selects it when the game starts, whatever the copy's gta_sa.set holds (a running game keeps its
+# own). -Width: the width of the PNGs (downscaled; 0 keeps the full size); the BMPs in
+# <game>\frame-capture are always the full frame.
 # Opens a borderless game window: only when the user is not playing (AGENTS.md).
 # CheatMenu.asi overrides the timecycle colours (the clock and weather of a frame would not
 # show), so the script starts the game with it renamed to CheatMenu.asi.off; at the end it stops the
@@ -26,6 +30,7 @@ param(
     [Parameter(Mandatory)][string]$Out,
     [string]$Game = (& "$PSScriptRoot\sa_path.ps1" SA_ORIGINAL_DIR),
     [int]$Width = 1280,
+    [string]$Resolution = 'native',
     [int]$TimeoutSeconds = 600,
     [switch]$Restart,
     [switch]$Reuse,
@@ -75,13 +80,18 @@ if (-not ($lines | Where-Object { $_ -match '^\s*wait\s+\d+' })) {
     Write-Output "no 'wait' line: adding 'wait 6000' (docs/notes/frame-capture.ru.md)"
     $lines = @('wait 6000') + $lines
 }
-$names = @($lines | Where-Object { $_ -and -not $_.StartsWith('#') -and -not $_.StartsWith('wait') -and -not $_.StartsWith('slot') } |
+# The video mode, read by FrameCapture.asi when the game starts (not by a running game).
+if ($Resolution -notmatch '^(native|\d+x\d+)$') { throw "-Resolution is 'native' or WxH, not '$Resolution'." }
+$lines = @($lines | Where-Object { $_ -notmatch '^\s*resolution\s' })
+$lines = @("resolution $($Resolution -replace 'x', ' ')") + $lines
+$names = @($lines | Where-Object { $_ -and -not $_.StartsWith('#') -and -not $_.StartsWith('wait') -and -not $_.StartsWith('slot') -and -not $_.StartsWith('resolution') } |
     ForEach-Object { ($_ -split '\s+')[0] })
 $log = Join-Path $Game 'FrameCapture.log'
 $before = if (Test-Path $log) { (Get-Content $log).Count } else { 0 }
 $frames = Join-Path $Game 'frame-capture'
 foreach ($n in $names) { Remove-Item (Join-Path $frames "$n.bmp") -Force -ErrorAction SilentlyContinue }
 $lines | Set-Content -Encoding ascii (Join-Path $Game 'frame_capture.txt')
+if ($running) { Write-Output "the game is already running: it keeps its video mode (-Resolution applies at its start)" }
 if (-not $running) { Start-Process -FilePath (Join-Path $Game 'gta_sa.exe') -WorkingDirectory $Game | Out-Null }
 
 $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -98,7 +108,10 @@ import sys
 from PIL import Image
 src, dst, width = sys.argv[1], sys.argv[2], int(sys.argv[3])
 im = Image.open(src)
-im.resize((width, round(im.height * width / im.width)), Image.LANCZOS).save(dst)
+if width <= 0 or width >= im.width:
+    im.save(dst)
+else:
+    im.resize((width, round(im.height * width / im.width)), Image.LANCZOS).save(dst)
 "@
 foreach ($n in $names) {
     $bmp = Join-Path $frames "$n.bmp"

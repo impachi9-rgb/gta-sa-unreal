@@ -15,6 +15,15 @@ tools\capture_original.ps1 -ShotFile shots.txt -Out build\frames -KeepRunning   
 кадров игры ждать перед снимком (стриминг и плавное появление), `slot N` — какой слот сохранения
 грузить (по умолчанию 0, `GTASAsf1.b`).
 
+Разрешение: `resolution W H` или `resolution native` (скрипт пишет строку сам, `-Resolution`,
+по умолчанию `native` — режим рабочего стола, `EnumDisplaySettings`). Плагин перехватывает вызов
+`GetVideoModeList` (0x745AF0) из `Ps::psSelectDevice` по 0x74629C и до чтения
+`CMenuManager::m_nPrefsVideoMode` (0xBA6820) пишет туда номер полноэкранного 32-битного режима
+этого размера; в журнале `Resolution WxH: video mode N (gta_sa.set had M)`. Номера режимов не
+постоянны (2026-12-02: 73 режима в одном запуске, 49 в другом), поэтому выбирать по номеру из
+`gta_sa.set` нельзя. `-Width` скрипта только уменьшает PNG (`-Width 0` — полный размер); BMP в
+`frame-capture\` всегда полного размера.
+
 - `hud` — оставить HUD (иначе `CHud::Draw` 0x58FAE0 на время съёмки патчится в `ret`);
 - `nowater` — без воды (`CWaterLevel::RenderWater` 0x6EF650 → `ret`): виден фон под водой;
 - `nostencil` — без стенсильных теней машин и объектов (`CStencilShadows::RenderStencilShadows`
