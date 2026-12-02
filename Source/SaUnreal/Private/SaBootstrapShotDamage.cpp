@@ -342,6 +342,7 @@ void ASaBootstrapGameMode::NoteAimShot(const sa::Vector3& Start, const sa::Vecto
 
 void ASaBootstrapGameMode::AimAtNearestPed(sa::FollowCameraInputs& In, const sa::FollowCameraState& Camera, bool bFirstPerson)
 {
+    bPedAimOnTarget = false;
     if ((!PedAimAtPed && !PedAimAtDriver) || !Streamed)
     {
         return;
@@ -472,11 +473,16 @@ void ASaBootstrapGameMode::AimAtNearestPed(sa::FollowCameraInputs& In, const sa:
         // alpha += fov * 0.0125 * accel * (Y * 3); the scope's centre is the line, no offset.
         In.mouseX = static_cast<float>(0.5 * FMath::FindDeltaAngleRadians(Yaw(Front), Yaw(Wanted)) / (-3.0 * Scale * In.mouseAccelHorizontal));
         In.mouseY = static_cast<float>(0.5 * (Pitch(Wanted) - Pitch(Front)) / (3.0 * Scale * In.mouseAccelVertical));
+        bPedAimOnTarget = FMath::Abs(FMath::FindDeltaAngleRadians(Yaw(Front), Yaw(Wanted))) < 0.01 &&
+            FMath::Abs(Pitch(Wanted) - Pitch(Front)) < 0.01;
     }
     else if (In.mouseAccelHorizontal > 0.f && In.mouseAccelVertical > 0.f && Scale > 0.f)
     {
         In.mouseX = static_cast<float>(0.5 * YawError / (-2.5 * Scale * In.mouseAccelHorizontal));
         In.mouseY = static_cast<float>(0.5 * PitchError / (4.0 * Scale * In.mouseAccelVertical));
+        // The crosshair's offset comes from the mouse target's line (NoteAimShot); before it is
+        // known the camera's front is not where the shot goes.
+        bPedAimOnTarget = bPedAimShotValid && FMath::Abs(YawError) < 0.01 && FMath::Abs(PitchError) < 0.01;
     }
     static TSaPerRun<uint32> LastLogged; // once a second of simulation, not every drawn frame
     if (Timer.State().frameCounter % 30 == 0 && LastLogged != Timer.State().frameCounter && (LastLogged = Timer.State().frameCounter, true))
