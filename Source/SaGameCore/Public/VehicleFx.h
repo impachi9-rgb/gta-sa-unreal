@@ -189,6 +189,10 @@ SA_CORE_API void AddWaterSplashParticles(Vehicle& vehicle, World& world);
 // CBike::PreRender's wheel loop (0x6BD1E2..0x6BD39B): AddSingleWheelParticles of the front and
 // the rear wheel.
 SA_CORE_API void BikeWheelParticles(Vehicle& vehicle, World& world);
+// CBmx::PreRender's wheel loop (0x6C0962..0x6C0B10), its only particles and the BMX's skidmarks:
+// the same loop as CBike's but with CBmx's "no skid smoke" flag (front wheel always, rear wheel
+// while the rear wheel is fixed). CBmx::PreRender adds no exhaust and no damage smoke.
+SA_CORE_API void BmxWheelParticles(Vehicle& vehicle, World& world);
 // CBike::PreRender's particles: the two wheels' AddSingleWheelParticles (0x6BD1E2..0x6BD39B), then
 // the exhaust while the engine runs below 130 km/h forwards (0x6BD3AD..0x6BD40A, no
 // bDisableParticles test here) and AddDamagedVehicleParticles.

@@ -2115,6 +2115,18 @@
       ]
     },
     {
+      "name": "bmx-skidmarks",
+      "kind": "logic",
+      "seconds": 35,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed=cj -SaVehicle=bmx -SaDrive -SaKeyPress=4:W:8000,12:S:3000",
+      "expect": [
+        "VehicleFx: [0-9]+ particles so far, [1-9][0-9]* skidmarks \\([1-9][0-9]* parts\\), [0-9]+ smoking engines, 1 vehicles"
+      ],
+      "covers": [
+        "Source/*VehicleFx*"
+      ]
+    },
+    {
       "name": "bike-knock-off",
       "kind": "logic",
       "nogpu": true,

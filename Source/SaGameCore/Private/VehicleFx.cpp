@@ -974,13 +974,20 @@ void AddWaterSplashParticles(Vehicle& v, World& world) {
     }
 }
 
-void BikeWheelParticles(Vehicle& v, World& world) {
+namespace {
+
+// The wheel loop CBike::PreRender (0x6BD1E2..0x6BD39B) and CBmx::PreRender (0x6C0962..0x6C0B10)
+// share, while the status is 0..3: per wheel the suspension line that touches (front 0 or 1,
+// rear 3 or 2) at its contact point, shifted along the right axis by sin(lean) * the bounding
+// box's min z * 0.8 (0x858C98). Only the "no skid smoke" flag (4) differs: CBike gives it to the
+// front wheel while the rear one does not skid (wheelStates[1] != 2, 0x6BD1FC); CBmx gives it to
+// the front wheel always and to the rear one while the rear wheel is fixed (wheelStates[1] == 3,
+// 0x6C0A06), so a BMX's skidding front wheel never marks the road.
+void TwoWheelParticles(Vehicle& v, World& world, bool bmx) {
     const VehiclePhysicsState& bike = v.physics;
-    // The wheels (0x6BD1E2..0x6BD39B), while the status is 0..3: per wheel the suspension line
-    // that touches (front 0 or 1, rear 3 or 2) at its contact point, shifted along the right
-    // axis by sin(lean) * the bounding box's min z * 0.8 (0x858C98).
     if (bike.status <= 3) {
         const bool rearSkidding = bike.wheelStates[1] == 2;
+        const bool rearFixed = bike.wheelStates[1] == 3;
         const float speed = Magnitude(bike.moveSpeed);
         for (int wheel = 0; wheel < 2; ++wheel) {
             const auto w = static_cast<std::size_t>(wheel);
@@ -995,7 +1002,10 @@ void BikeWheelParticles(Vehicle& v, World& world) {
                     line = 2;
                 }
             }
-            std::uint32_t flags = (wheel == 0 && !rearSkidding) ? 4u : 0u;
+            std::uint32_t flags = 0u;
+            if (bmx ? (wheel == 0 || rearFixed) : (wheel == 0 && !rearSkidding)) {
+                flags = 4u;
+            }
             if (v.state.wheelBloody[w]) {
                 flags += 1;
             }
@@ -1013,6 +1023,16 @@ void BikeWheelParticles(Vehicle& v, World& world) {
                                     wheel, bike.wheelSkidmarkType[w], v.state.wheelBloody[w], flags, world);
         }
     }
+}
+
+} // namespace
+
+void BikeWheelParticles(Vehicle& v, World& world) {
+    TwoWheelParticles(v, world, false);
+}
+
+void BmxWheelParticles(Vehicle& v, World& world) {
+    TwoWheelParticles(v, world, true);
 }
 
 void BikePreRenderParticles(Vehicle& v, World& world) {
