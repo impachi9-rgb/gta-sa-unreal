@@ -27,6 +27,15 @@ std::vector<ScreenRow> ScreenModel::Rows() const {
     return rows;
 }
 
+void ScreenModel::SelectRow(std::int32_t row) {
+    selected_ = std::clamp(row, 0, static_cast<std::int32_t>(Rows().size()) - 1);
+}
+
+void ScreenModel::SelectTab(std::int32_t tab) {
+    tab_ = std::clamp(tab, 0, kCategoryCount - 1);
+    selected_ = std::min(selected_, static_cast<std::int32_t>(Rows().size()) - 1);
+}
+
 bool ScreenModel::Enabled(const ScreenRow& row) const {
     if (row.kind != RowKind::Setting || !row.setting) {
         return true;

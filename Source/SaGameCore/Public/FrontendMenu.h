@@ -186,6 +186,27 @@ public:
     bool TakeGraphicsModeChanged() { return std::exchange(graphicsModeChanged_, false); }
     bool TakeGraphicsScreenRequest() { return std::exchange(graphicsScreenRequested_, false); }
     void FrontendLoaded() { startUpRequested_ = true; gameNotLoaded_ = true; }
+    // Not in the executable: the port's game menu (GameMenu.h) in place of the original screens.
+    // It starts the game's actions here, where the executable's flags are kept, by the same paths
+    // as the screens' answers, and shows the map, Brief and stats pages through this class
+    // without the original's frame (title, rows, helper text, pointer).
+    void MenuOpened(const MenuWorld& world, Radar& radar);   // Initialise (0x5744D0) on opening
+    void MenuClosed(Radar& radar);                           // the closing side of CheckForMenuClosing
+    void EmbedPage(std::int8_t screen);                      // shows a page: kScreenMap, kScreenBrief, kScreenStats
+    void LeaveEmbeddedPage();
+    bool Embedded() const { return embedded_; }
+    void SetStatsPage(std::int32_t page) { currentItem_ = page; }
+    void SetMapLegend(bool on) { mapLegend_ = on; settings_.mapLegend = on; }
+    void StartNewGame();                       // screen 6's Yes (kActionStandardGame); before a game, at once
+    bool LoadGame(std::int32_t slot);          // screens 11 / 13: false when CheckSlotDataValid refuses
+    bool DeleteGame(std::int32_t slot);        // screens 12 / 14: false when DeleteSlot fails
+    bool SaveGame(std::int32_t slot);          // screens 17 / 18: false when SaveSlot fails
+    void QuitGame();                           // screen 43: DrawQuitGameScreen
+    void RefreshSlots() { PopulateSlots(); }
+    // The save menu a script asked for (m_bSaveMenuActive), taken by the game menu.
+    bool TakeSaveMenuRequest() { return std::exchange(saveMenuActive_, false); }
+    // WinMain's state 7 test (LeaveFrontend) with the game menu's own open state.
+    bool LeaveFrontendWith(bool menuOpen);
     bool GameNotLoaded() const { return gameNotLoaded_; }
     // WinMain's state 7 after Game::FrontendIdle (0x748CCA), called after Process: true once the
     // menu has closed or a load is wanted, when state 8 initialises the game and clears
@@ -333,6 +354,7 @@ private:
     bool graphicsModern_{true};
     bool graphicsModeChanged_{};
     bool graphicsScreenRequested_{};
+    bool embedded_{};                   // a page shown inside the game menu
     std::uint32_t timeInMsPauseMode_{};
     MenuWorld world_;                   // this frame's world, for DrawStandardMenus
     // The stats and Brief pages.

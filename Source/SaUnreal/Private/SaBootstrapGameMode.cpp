@@ -180,6 +180,7 @@ void ASaBootstrapGameMode::LoadMenuSettings()
         UE_LOG(LogSaBootstrap, Warning, TEXT("Settings: %s: %hs; the game's defaults apply."), *Path, Error.c_str());
         Bytes.Reset();
     }
+    LoadSettingsIni();
     // Checks: -SaFxQuality=<0..3> sets the menu's effects quality for this run (not saved), as
     // FrameCapture's fx= sets Fx_c::m_fxQuality in the original.
     if (int32 Fx = -1; FParse::Value(SaCommandLine(), TEXT("SaFxQuality="), Fx) && Fx >= 0 && Fx <= 3)
@@ -194,6 +195,55 @@ void ASaBootstrapGameMode::LoadMenuSettings()
         TEXT("Settings: mouse %.7f, invert %s, draw distance %.3f, antialiasing %d, widescreen %d."),
         MenuSettings.mouseAccelHorizontal, MenuSettings.invertMouseY ? TEXT("off") : TEXT("on"), MenuSettings.drawDistance,
         MenuSettings.antialiasing, MenuSettings.widescreen ? 1 : 0);
+}
+
+void ASaBootstrapGameMode::LoadSettingsIni()
+{
+    // The port's own settings file (docs/notes/game-menu.ru.md): SaUnrealSettings.ini beside
+    // sa_unreal.set. The first run imports what sa_unreal.set holds (itself copied once from the
+    // original's gta_sa.set, SaUserFiles.h) and writes the ini; from then on the ini is read and the
+    // game menu writes it. -SaSettings=<file> keeps the gta_sa.set format only, as before.
+    SettingsIniPath.Empty();
+    FString Ignored;
+    if (FParse::Value(SaCommandLine(), TEXT("SaSettings="), Ignored))
+    {
+        return;
+    }
+    SettingsIniPath = FPaths::Combine(FPaths::GetPath(SaUserFiles::SettingsFile()), TEXT("SaUnrealSettings.ini"));
+    FString Text;
+    if (!FFileHelper::LoadFileToString(Text, *SettingsIniPath))
+    {
+        UE_LOG(LogSaBootstrap, Display, TEXT("Settings: %s is new; it takes the settings of %s."), *SettingsIniPath,
+            MenuSettingsFile.IsEmpty() ? TEXT("the game's defaults") : *MenuSettingsPath);
+        SaveSettingsIni();
+        return;
+    }
+    const std::vector<std::string> Warnings = sa::menu::ReadSettingsIni(TCHAR_TO_UTF8(*Text), MenuSettings, PlayerControls);
+    for (const std::string& Line : Warnings)
+    {
+        UE_LOG(LogSaBootstrap, Warning, TEXT("Settings: %s: ignored line \"%hs\"."), *SettingsIniPath, Line.c_str());
+    }
+    UE_LOG(LogSaBootstrap, Display, TEXT("Settings: read %s."), *SettingsIniPath);
+}
+
+void ASaBootstrapGameMode::SaveSettingsIni()
+{
+    if (SettingsIniPath.IsEmpty() || !SaUserFiles::MayWrite(SettingsIniPath, TEXT("Settings")))
+    {
+        return;
+    }
+    const FString Text = UTF8_TO_TCHAR(sa::menu::WriteSettingsIni(MenuSettings, PlayerControls).c_str());
+    FString Previous;
+    if (FFileHelper::LoadFileToString(Previous, *SettingsIniPath) && Previous == Text)
+    {
+        return;
+    }
+    if (!FFileHelper::SaveStringToFile(Text, *SettingsIniPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+    {
+        UE_LOG(LogSaBootstrap, Warning, TEXT("Settings: could not write %s."), *SettingsIniPath);
+        return;
+    }
+    UE_LOG(LogSaBootstrap, Display, TEXT("Settings saved to %s."), *SettingsIniPath);
 }
 
 void ASaBootstrapGameMode::ApplyAntialiasing()
@@ -257,6 +307,12 @@ void ASaBootstrapGameMode::ApplyAnisotropy()
 
 void ASaBootstrapGameMode::SaveMenuSettings()
 {
+    if (!SettingsIniPath.IsEmpty())
+    {
+        // The port's ini holds everything, the key table too; sa_unreal.set is left as it was.
+        SaveSettingsIni();
+        return;
+    }
     // SaveSettings rewrites the whole file; the controller bindings, pad flags, user track and
     // RenderWare subsystem are not ported, so a file is written only over one LoadSettings
     // accepted, keeping those parts.
@@ -3912,6 +3968,14 @@ void ASaBootstrapGameMode::InterfaceFrame(float DeltaSeconds)
     {
         GraphicsOptions->OpenScreen(GetWorld()->GetFirstPlayerController(), TEXT("pause menu"));
     }
+    if (Interface->TakeGraphicsApplied() && GraphicsOptions)
+    {
+        GraphicsOptions->ProfileApplied(TEXT("game menu"));
+    }
+    if (GraphicsOptions)
+    {
+        Interface->GraphicsFrameTime = GraphicsOptions->LiveFrameText();
+    }
     ApplyAntialiasing();
     ApplyAnisotropy();
     ApplyBrightness();
@@ -5450,6 +5514,33 @@ void ASaBootstrapGameMode::LoadInterface()
     // The pause menu's stats pages read the player's CStats and weapon skills.
     Loaded->MenuStats = &PlayerStats;
     Loaded->MenuWeaponSkill = [this](std::int32_t Type) { return static_cast<std::int8_t>(PedWeaponOwner(Type).skill); };
+    // The port's game menu in place of the original front end (docs/notes/game-menu.ru.md, ADR
+    // 0166); -SaClassicMenu keeps the executable's, with the port's "Graphics: Original / Modern"
+    // entry on its Options page (-SaNoGraphicsEntry leaves the page as the executable's table has it).
+    if (!SaRunParam(TEXT("SaClassicMenu")))
+    {
+        Loaded->EnableGameMenu(PlayerControls);
+        Loaded->GraphicsAvailable = [this](const sa::gfx::Setting& Setting, std::int32_t Value)
+        {
+            return !GraphicsOptions || GraphicsOptions->IsValueAvailable(Setting, Value);
+        };
+        if (GraphicsOptions)
+        {
+            FSaInterface* Menus = Loaded.Get();
+            GraphicsOptions->OpenGameMenu = [Menus](const TCHAR* Why) { Menus->OpenGameMenu(sa::menu::Tab::Graphics, Why); };
+            GraphicsOptions->GameMenuKeys = [Menus](const FString& Keys)
+            {
+                if (!Menus->ScriptMenuKeys(Keys))
+                {
+                    UE_LOG(LogSaBootstrap, Warning, TEXT("Interface: -SaGfxKeys=%s lists a key the game menu does not know."), *Keys);
+                }
+            };
+        }
+    }
+    else if (!SaRunParam(TEXT("SaNoGraphicsEntry")))
+    {
+        Loaded->FrontendMenuState().EnableGraphicsEntry();
+    }
     // -SaMenu= and -SaMenuKeys= apply to the first level only: a new game they choose reopens
     // the level, which must not open the menu again.
     static TSaPerRun<bool> bMenuOptionsUsed;
@@ -5470,12 +5561,6 @@ void ASaBootstrapGameMode::LoadInterface()
     if (bFirstLevel && FParse::Value(SaCommandLine(), TEXT("SaMenuKeys="), MenuKeys, false) && !Loaded->ScriptMenuKeys(MenuKeys))
     {
         UE_LOG(LogSaBootstrap, Warning, TEXT("Interface: -SaMenuKeys=%s lists a key that is not up, down or enter."), *MenuKeys);
-    }
-    // The port's "Graphics: Original / Modern" entry on the Options page (not in the executable;
-    // -SaNoGraphicsEntry leaves the page as the executable's table has it).
-    if (!SaRunParam(TEXT("SaNoGraphicsEntry")))
-    {
-        Loaded->FrontendMenuState().EnableGraphicsEntry();
     }
     Interface = Loaded;
 }

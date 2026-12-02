@@ -316,6 +316,8 @@ private:
     void ApplyAnisotropy();
     // CMenuManager::SaveSettings into the settings file LoadMenuSettings read.
     void SaveMenuSettings();
+    void LoadSettingsIni();
+    void SaveSettingsIni();
     void PlaceCamera();
     void UpdateWorldParameters();
     sa::Vector3 GtaCamera(sa::Vector3* Forward) const;
@@ -1758,6 +1760,7 @@ private:
     sa::MenuSettings MenuSettings;          // sa_unreal.set (CMenuManager::LoadSettings)
     FString MenuSettingsPath;
     TArray<uint8> MenuSettingsFile;         // the bytes last read or written; empty when invalid
+    FString SettingsIniPath;                // SaUnrealSettings.ini (the game menu's settings); empty with -SaSettings=
     int32 AppliedAntialiasing{-1};
     int32 AppliedAnisotropy{-1};
     // The HUD, radar and pause menu (needs -SaContentRoot=); null without content.

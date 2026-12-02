@@ -2,6 +2,7 @@
 
 #include "SaCoreExport.h"
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -33,6 +34,9 @@ struct MenuSettings {
     std::int32_t radarMode{};
     bool savePhotos{};
     bool mapLegend{};                    // m_bMapLegend
+    // m_bPrefsInvertPadX1, InvertPadY1, InvertPadX2, InvertPadY2, SwapPadAxis1, SwapPadAxis2: read
+    // from the file (the pad itself does not use them yet).
+    std::array<bool, 6> padFlags{};
     std::int8_t radioMode{};             // m_RadioMode (0xBA67F8): user tracks radio / random / sequential
     std::uint32_t userTrackIndex{};      // m_UserTrackIndex (0xBA67F4): the user track played last
 };
