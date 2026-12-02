@@ -28,7 +28,7 @@ constexpr int32 kCount = static_cast<int32>(ESaSystem::Count);
 
 const TCHAR* const kNames[kCount] = {TEXT("streaming"), TEXT("hlod"), TEXT("grass"), TEXT("haze"), TEXT("weather"),
     TEXT("shadows"), TEXT("pedshadows"), TEXT("coronas"), TEXT("peds"), TEXT("traffic"), TEXT("water"), TEXT("sky"),
-    TEXT("scripts"), TEXT("audio")};
+    TEXT("scripts"), TEXT("audio"), TEXT("hud")};
 
 // Systems whose drawing can be hidden for the A/B windows.
 bool Hideable(ESaSystem System)
@@ -44,6 +44,7 @@ bool Hideable(ESaSystem System)
     case ESaSystem::Coronas:
     case ESaSystem::Water:
     case ESaSystem::Sky:
+    case ESaSystem::Hud:
         return true;
     default:
         return false;

@@ -304,6 +304,10 @@ private:
     int32 LoggedTrackedBlips{-1};
     bool ZonesLoaded{};
     bool HudInitialised{};   // CFont::Initialise done
+    // -SaHudBatchLog (ADR 0169): the canvas batches, textures and triangles a frame, every 600 frames.
+    bool bHudBatchLog{};
+    int64 HudLogFrames{}, HudLogBatches{}, HudLogTextures{}, HudLogTriangles{};
+    int32 HudLogMostBatches{};
     bool HudReady{};         // CHud::ReInitialise done
     // Frames drawn before the first game frame, for the log line that reports it.
     int32 FramesBeforeGame[3]{}; // loading screen, menu, black

@@ -36,6 +36,7 @@ enum class ESaSystem : uint8
     Scripts,
     Audio,       // CAudioEngine::Service, the audio entities (vehicles, peds, weapons, collisions)
                  // on the game thread and the hand-over of the mix to the audio render thread
+    Hud,         // the interface's canvas items (HUD, radar, text, menus): hidden = built, not submitted
     Count
 };
 
