@@ -29,7 +29,7 @@
 | View distance | `viewdist` (ADR 0011) | `-SaStreamExe` | 800 m | после перезапуска |
 | View distance | `lodfade` (ADR 0013, 0162) | `-SaLodFadeExe -SaFadeAlpha` | Per object (дизеринг при временном сглаживании, меняется вместе с `aa` сразу; «Per object blended» — `-SaFadeAlpha`) | после перезапуска |
 | View distance | `carfade` (ADR 0027) | `-SaCarFadeExe` | Smooth | после перезапуска |
-| View distance | `grass` (ADR 0026) | `-SaPlantsExe` | Far | после перезапуска |
+| View distance | `grass` (ADR 0026, 0169) | `-SaPlantsExe` | Far (150 м) | после перезапуска |
 | Performance | `hlod` (ADR 0043), `farpose` (ADR 0025) | — (Shared) | On, Every frame | после перезапуска |
 
   Пресеты трогают `scale`, `aa`, `viewdist`, `grass`, `bloom`, `lensflares`; High совпадает с
