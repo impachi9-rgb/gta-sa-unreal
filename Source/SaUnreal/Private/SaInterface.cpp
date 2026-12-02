@@ -1285,8 +1285,8 @@ void FSaInterface::GameMenuFrame(APlayerController* Controller, const FPlayer& P
     const auto Down = [Controller](const FKey& K) { return Controller->IsInputKeyDown(K); };
     struct FBinding
     {
-        FKey Key;
-        Key Action;
+        FKey Button;
+        sa::menu::Key Action;
     };
     static const FBinding Bindings[] = {
         {EKeys::Up, Key::Up}, {EKeys::Gamepad_DPad_Up, Key::Up}, {EKeys::Gamepad_LeftStick_Up, Key::Up},
@@ -1308,7 +1308,7 @@ void FSaInterface::GameMenuFrame(APlayerController* Controller, const FPlayer& P
     {
         for (const FBinding& Binding : Bindings)
         {
-            if (Just(Binding.Key))
+            if (Just(Binding.Button))
             {
                 Input.keys.push_back(Binding.Action);
             }
@@ -1323,7 +1323,7 @@ void FSaInterface::GameMenuFrame(APlayerController* Controller, const FPlayer& P
         {
             const bool bDirection = Binding.Action == Key::Up || Binding.Action == Key::Down || Binding.Action == Key::Left ||
                 Binding.Action == Key::Right;
-            if (bDirection && Down(Binding.Key))
+            if (bDirection && Down(Binding.Button))
             {
                 Held = Binding.Action;
                 break;
