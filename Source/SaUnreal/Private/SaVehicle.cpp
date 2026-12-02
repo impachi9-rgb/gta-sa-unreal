@@ -1297,6 +1297,22 @@ void ASaVehicle::UpdateVisual()
     DrawVisual(1.f);
 }
 
+void ASaVehicle::SetPedShadowStencil(bool bOn, int32 Value)
+{
+    for (UMeshComponent* Mesh : FrameMeshes)
+    {
+        if (!Mesh || (Mesh->bRenderCustomDepth == bOn && (!bOn || Mesh->CustomDepthStencilValue == Value)))
+        {
+            continue;
+        }
+        Mesh->SetRenderCustomDepth(bOn);
+        if (bOn)
+        {
+            Mesh->SetCustomDepthStencilValue(Value);
+        }
+    }
+}
+
 void ASaVehicle::ApplyHiddenMeshes()
 {
     // The fade's alpha 0 hides the clump; the InvisibleCars cheat keeps only the wheels of an

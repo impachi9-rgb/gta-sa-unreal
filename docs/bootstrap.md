@@ -1311,6 +1311,11 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   turns them off for an A/B frame. Scenarios: `stencil-shadows-car`, `stencil-shadows-pole`.
   The volumes' vertices and screen bounds are made in the passes' lambdas, off the render thread (ADR 0165);
   `-SaStencilShadowsSetupOnRenderThread` makes them on the render thread as before (A/B runs).
+- Overlapping shadows (bug 248, ADR 0168; graphics option `shadowstack`): by default a ped's shadow
+  inside a stencil shadow darkens only beyond it (the volumes' screen is copied into a mask the ped
+  shadow materials read); `-SaShadowsStack` darkens twice, as the executable does. Ped shadows never
+  fall on cars (as `CastShadowSectorList` casts them on buildings only): the cars a ped shadow's box
+  reaches are marked in the custom stencil while it does.
 - The Modern sun (off by default; docs/notes/sun-light.ru.md, ADR 0155): `-SaSunLight` (or
   `-SaGfx=light:sun`) adds one movable directional light with cascaded shadow maps, driven by the
   timecycle, and draws the world, peds and cars with the lit copies of their materials that
