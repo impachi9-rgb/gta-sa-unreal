@@ -3,6 +3,8 @@
 # and shot:<tab>), one with the pointer over another tab to show the hover state. The frames land in
 # <package>\Windows\SaUnreal\Saved\Screenshots\<Name>_<tab>.png. With -Wav the run also writes the
 # mix (-SaAudioWav=) after a burst of 24 menu moves, for a listen or tools\wav_onsets.py.
+# -ForceRes keeps the size when it is larger than the desktop; without it Windows clamps the
+# off-screen window (a 2048x1152 desktop gave 888x500 frames for -ResX=1920 -ResY=1080).
 #
 #   tools\capture_menu_tabs.ps1 -Package build\package-branch1 -Name menu-1080 -ResX 1920 -ResY 1080
 #   tools\capture_menu_tabs.ps1 -Package <...> -Name menu-1440 -ResX 2560 -ResY 1440 -Wav
@@ -34,7 +36,7 @@ if ($Wav) {
     $wavFile = Join-Path (Resolve-Path $Package) "$Name.wav"
     $sound = "`"-SaAudioWav=$wavFile`""
 }
-$arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=$ResX -ResY=$ResY " +
+$arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=$ResX -ResY=$ResY -ForceRes " +
     "-unattended `"-SaContentRoot=$Content`" $gameDirArg " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
     "-SaBootstrapSmokeSeconds=16 -SaBootstrapCapture -SaCaptureName=$Name -SaNoScripts -SaPed -SaMenu=41 -SaMenuAt=6 " +

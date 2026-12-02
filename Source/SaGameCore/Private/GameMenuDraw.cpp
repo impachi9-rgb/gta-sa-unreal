@@ -294,6 +294,12 @@ Text TabText(Tab tab, bool mainMenu) {
     return {};
 }
 
+// A graphics category on its tab: the registry's name, shortened where it would shrink the row.
+Text SubTabText(std::int32_t category) {
+    const auto c = static_cast<sa::gfx::Category>(category);
+    return English(c == sa::gfx::Category::Upscaling ? "Upscaling" : sa::gfx::CategoryName(c));
+}
+
 // A page's title: the original page's own (FEO_*: "Controller Setup", "Audio Setup", ...).
 Text PageTitle(Tab tab, bool mainMenu) {
     switch (tab) {
@@ -343,8 +349,7 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
         }
         if (view_ == View::Graphics) {
             for (std::int32_t i = 0; i < sa::gfx::kCategoryCount; ++i) {
-                measure(subTabLabelWidths_[static_cast<std::size_t>(i)],
-                        English(sa::gfx::CategoryName(static_cast<sa::gfx::Category>(i))), kSubTabTextHeight);
+                measure(subTabLabelWidths_[static_cast<std::size_t>(i)], SubTabText(i), kSubTabTextHeight);
             }
         }
         if (changed) {
@@ -374,10 +379,10 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
             const bool hover = hover_ == box.hit;
             const Rect cell{box.rect.x1 + 3.0f * u, box.rect.y1, box.rect.x2 - 3.0f * u, box.rect.y2};
             if (current) {
-                list.Rectangle(cell, {74, 90, 107, 120});
+                list.Rectangle(cell, {74, 90, 107, 170});
                 list.Rectangle({cell.x1, cell.y2 - 5.0f * u, cell.x2, cell.y2}, gold);
             } else if (hover) {
-                list.Rectangle(cell, {172, 203, 241, 34});
+                list.Rectangle(cell, {172, 203, 241, 16});
                 list.Rectangle({cell.x1, cell.y2 - 2.0f * u, cell.x2, cell.y2}, Alpha(lightBlue, 200));
             }
         }
@@ -493,7 +498,7 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
                 static const char* const names[3] = {"Apply", "Revert", "Defaults"};
                 label = English(names[box.hit.index]);
             } else {
-                label = English(sa::gfx::CategoryName(static_cast<sa::gfx::Category>(box.hit.index)));
+                label = SubTabText(box.hit.index);
             }
             const float height = box.hit.kind != HitKind::SubTab ? 26.0f
                                  : l.subTabTextHeight > 0.0f ? l.subTabTextHeight : kSubTabTextHeight;
@@ -553,7 +558,9 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
         const float labelHeight = 26.0f;
         Style(font, ui::FontStyle::Menu, labelHeight, u, labelColour);
         const float textY = r.y1 + (l.rowHeight - font.GetHeight()) * 0.5f;
-        const float valueX = r.x2 - (row.kind == RowKind::Slider ? 380.0f : row.kind == RowKind::Binding ? 470.0f : 340.0f) * u;
+        const bool stepped = row.kind == RowKind::Toggle || row.kind == RowKind::Choice;
+        const float valueX = r.x2 - (row.kind == RowKind::Slider ? 380.0f : row.kind == RowKind::Binding ? 470.0f
+                                     : stepped ? 380.0f : 340.0f) * u;
         std::vector<GxtChar> label = Resolve(row.label, text);
         if (row.restart) {
             // The port's mark for an option that applies after a restart.
@@ -579,8 +586,9 @@ void GameMenu::Draw(ui::DrawList& list, ui::Font& font, const ui::GxtText& text,
                     font.SetScale(font.ScaleX() * 260.0f * u / width, font.ScaleY());
                 }
                 font.PrintString(list, cx, r.y1 + (l.rowHeight - font.GetHeight()) * 0.5f, value.data());
-                // The arrows a click steps the value with.
-                if (row.enabled) {
+                // The arrows a click steps the value with (none around an empty value: a row
+                // chosen by Enter, as a language).
+                if (row.enabled && value.size() > 1) {
                     Style(font, ui::FontStyle::Menu, 24.0f, u, selected ? gold : kTextNormal, ui::FontAlign::Center);
                     font.SetCentreSize(W);
                     const std::vector<GxtChar> left = Ascii("<"), right = Ascii(">");

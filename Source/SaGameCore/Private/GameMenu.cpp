@@ -1058,7 +1058,8 @@ std::vector<Row> GameMenu::LanguageRows() {
         row.id = language == kLanguageAmerican ? "english" : "spanish";
         row.kind = RowKind::Toggle;
         row.label = Gxt(key);
-        row.value = settings_->language == language ? English("*") : English("");
+        // The chosen language says so; the other is chosen by Enter or a click (no arrows).
+        row.value = settings_->language == language ? English("Selected") : English("");
         row.restart = true;
         row.description = "The game's text in this language (its GXT file). The port changes it at the next start.";
         row.enabled = context_.languages[language];
