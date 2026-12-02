@@ -78,8 +78,8 @@ gta-reversed — только карта имён: его `ComputeEntityBounding
   мира педов.
 * Группа событий, приоритеты против других событий и прерывание `CTaskComplexWander` — нет:
   событие обрабатывается сразу, wander просто ждёт.
-* `CTaskSimpleAchieveHeading` и `CTaskSimpleStandStill`: курс ставится сразу (у амбиентных педов
-  нет поворота с `m_fHeadingChangeRate`, как и у их wander); стоит один шаг.
+* `CTaskSimpleAchieveHeading`: пед стоит и поворачивается со скоростью статов, пока курс не в
+  допуске (баг 320, `docs/notes/ped-heading.ru.md`); `CTaskSimpleStandStill` перед ним — один шаг.
 * `CTaskComplexFollowPointRoute`/`CTaskSimpleGoToPoint` — упрощены до хода со скоростью wander к
   каждой точке (радиус 0.5 м), без анимации бега/шага по `moveState`.
 * Прицепы и тягачи (`SetNewVehicle`, длительность таймера через `_ftol`) — нет: прицепов в порте

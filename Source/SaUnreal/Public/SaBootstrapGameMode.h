@@ -439,6 +439,7 @@ private:
         std::int32_t LastTaskType{-1};
         // The reactions (SaBootstrapPedReactions.cpp).
         float HeadingChangeRate{7.5f};          // CPedStats::m_fHeadingChangeRate, degrees per time step
+        float HeadingTurnFactor{0.1f};          // CPed +0x564 (0.1 from CPed::CPed, 0x5E8238): the turn's ramping share (bug 320)
         std::uint32_t LastResponses{};          // PedIntelligence::responses already logged
         bool bReacting{};                       // a response task of the reactions is the active task
         std::int32_t ReactionRoot{-1};
@@ -539,6 +540,9 @@ private:
     // spheres other than Self's, the nearest hit wins; CarId is the entity the route goes round.
     sa::pedgeometry::LineHit PedLineOfSight(const sa::Vector3& Start, const sa::Vector3& End, std::int32_t CarId,
         const sa::PedPhysicsState* Self);
+    // CPed::CalculateNewVelocity's heading turn (sa::CalculateNewHeading, 0x5E4C50) of an ambient
+    // ped: the current heading towards the aiming one at the stats' rate times RateMultiplier.
+    void TurnAmbientPedHeading(FAmbientPedPhysics& Physics, float RateMultiplier);
     bool StepAmbientPedWalkRound(FAmbientPedPhysics& Physics, const sa::PopulationPed& Ped, float StepSeconds,
         float& WalkX, float& WalkY);
     // The walk round another ped (SaBootstrapPedAvoidance.cpp, bug 247): the ped scanner's 16
