@@ -7,7 +7,7 @@
 ## Контекст
 
 Баг 323: в доме CJ ночью (21:41) журналы, чашка и миска с цветами ядовито-розовые и зелёные. Это
-модели `GB_novels05`, `GB_platedirty04`, `Plant_Pot_21` (`int_la_stream1.ipl`, интерьер 3). Их glb
+модели `GB_novels05`, `GB_platedirty04`, `Plant_Pot_21`, на кухне — `GB_kitchplatecln05` (стопка тарелок и мисок, сообщено позже, 22:16) и `gb_foodwrap01` (`int_la_stream1.ipl`, интерьер 3). Их glb
 в конвертированном контенте без `COLOR_0` и без `_NIGHT_COLOR`: у геометрии DFF нет prelit-цветов.
 
 Шейдер мира (`WORLD_SHADER`, `tools/ue_world_import.py`) берёт дневное предосвещение из цвета вершин,
