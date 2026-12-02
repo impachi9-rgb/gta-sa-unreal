@@ -1,6 +1,7 @@
 #include "SaCutscene.h"
 
 #include "SaClothesContent.h"
+#include "Async/ParallelFor.h"
 #include "SaProfile.h"
 #include "SaGltfAnimations.h"
 
@@ -748,12 +749,13 @@ FVector FSaCutscene::ToUnreal(const sa::Vector3& P) const
     return FVector((P.x - Origin.x) * 100.0, -(P.y - Origin.y) * 100.0, (P.z - Origin.z) * 100.0);
 }
 
-void FSaCutscene::Skin(FInstance& Instance, float Alpha)
+void FSaCutscene::Pose(FInstance& Instance, float Alpha)
 {
     const FModel& Model = *Instance.Model;
     const int32 FrameCount = Instance.Rotation.Num();
-    TArray<FTransform> Global, SkinMatrix;
+    TArray<FTransform, TInlineAllocator<64>> Global;
     Global.SetNum(FrameCount);
+    TArray<FTransform>& SkinMatrix = Instance.SkinMatrix;
     SkinMatrix.SetNum(FrameCount);
     // RpHAnimHierarchyUpdateMatrices: G = local key * parent G, the root under the object's frame
     // (translation only: a cutscene object keeps the identity rotation). The local keys are
@@ -798,44 +800,55 @@ void FSaCutscene::Skin(FInstance& Instance, float Alpha)
         static_cast<float>(Position.Z)}));
     Instance.Actor->SetActorHiddenInGame(false);
     Instance.Bounds = FBox(ForceInit);
-    for (int32 S = 0; S < Model.Sections.Num(); ++S)
+    const int32 SectionCount = Model.Sections.Num();
+    Instance.SkinPositions.SetNum(SectionCount);
+    Instance.SkinNormals.SetNum(SectionCount);
+    Instance.SkinColours.SetNum(SectionCount);
+}
+
+FBox FSaCutscene::SkinSection(FInstance& Instance, int32 S) const
+{
+    const FModel& Model = *Instance.Model;
+    const TArray<FTransform>& SkinMatrix = Instance.SkinMatrix;
+    FBox Bounds(ForceInit);
+    const FSection& Section = Model.Sections[S];
+    TArray<FVector>& Positions = Instance.SkinPositions[S];
+    TArray<FVector>& Normals = Instance.SkinNormals[S];
+    TArray<FColor>& Colours = Instance.SkinColours[S];
+    Positions.Reset();
+    Normals.Reset();
+    Colours.Reset();
+    Positions.Reserve(Section.Vertices.Num());
+    Normals.Reserve(Section.Vertices.Num());
+    Colours.Reserve(VertexLighting ? Section.Vertices.Num() : 0);
+    const sa::VertexColour Material{Section.Colour.R, Section.Colour.G, Section.Colour.B};
+    for (const int32 V : Section.Vertices)
     {
-        const FSection& Section = Model.Sections[S];
-        TArray<FVector> Positions, Normals;
-        TArray<FColor> Colours;
-        Positions.Reserve(Section.Vertices.Num());
-        Normals.Reserve(Section.Vertices.Num());
-        Colours.Reserve(Section.Vertices.Num());
-        const sa::VertexColour Material{Section.Colour.R, Section.Colour.G, Section.Colour.B};
-        for (const int32 V : Section.Vertices)
+        FVector Vertex = FVector::ZeroVector, Normal = FVector::ZeroVector;
+        for (int32 K = 0; K < 4; ++K)
         {
-            FVector Vertex = FVector::ZeroVector, Normal = FVector::ZeroVector;
-            for (int32 K = 0; K < 4; ++K)
+            const float Weight = Model.Weights[V][K];
+            const int32 Bone = Model.Joints[V][K];
+            if (Weight == 0.f || !SkinMatrix.IsValidIndex(Bone))
             {
-                const float Weight = Model.Weights[V][K];
-                const int32 Bone = Model.Joints[V][K];
-                if (Weight == 0.f || !SkinMatrix.IsValidIndex(Bone))
-                {
-                    continue;
-                }
-                Vertex += SkinMatrix[Bone].TransformPosition(FVector(Model.Positions[V])) * Weight;
-                Normal += SkinMatrix[Bone].TransformVector(FVector(Model.Normals[V])) * Weight;
+                continue;
             }
-            Instance.Bounds += Vertex;
-            Positions.Add(FVector(Vertex.X, -Vertex.Y, Vertex.Z) * 100.0);
-            Normals.Add(FVector(Normal.X, -Normal.Y, Normal.Z).GetSafeNormal());
-            if (VertexLighting)
-            {
-                const sa::VertexColour Lit = sa::LightPedVertex(StepLights,
-                    {static_cast<float>(Normal.X), static_cast<float>(Normal.Y), static_cast<float>(Normal.Z)}, Material);
-                Colours.Add(FColor(static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Lit.red * 255.f), 0, 255)),
-                    static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Lit.green * 255.f), 0, 255)),
-                    static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Lit.blue * 255.f), 0, 255)), 255));
-            }
+            Vertex += SkinMatrix[Bone].TransformPosition(FVector(Model.Positions[V])) * Weight;
+            Normal += SkinMatrix[Bone].TransformVector(FVector(Model.Normals[V])) * Weight;
         }
-        CSV_CUSTOM_STAT(SaUnreal, ProcSectionsCutscene, 1, ECsvCustomStatOp::Accumulate);
-        Instance.Mesh->UpdateMeshSection(S, Positions, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>());
+        Bounds += Vertex;
+        Positions.Add(FVector(Vertex.X, -Vertex.Y, Vertex.Z) * 100.0);
+        Normals.Add(FVector(Normal.X, -Normal.Y, Normal.Z).GetSafeNormal());
+        if (VertexLighting)
+        {
+            const sa::VertexColour Lit = sa::LightPedVertex(StepLights,
+                {static_cast<float>(Normal.X), static_cast<float>(Normal.Y), static_cast<float>(Normal.Z)}, Material);
+            Colours.Add(FColor(static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Lit.red * 255.f), 0, 255)),
+                static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Lit.green * 255.f), 0, 255)),
+                static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Lit.blue * 255.f), 0, 255)), 255));
+        }
     }
+    return Bounds;
 }
 
 void FSaCutscene::Step(const sa::TimerState& Time, bool SkipPressed, const sa::EntityLights& Lights)
@@ -913,12 +926,43 @@ void FSaCutscene::Draw(float Alpha)
     DrawnCamera.Front = FMath::Lerp(PrevCamera.Front, LastCamera.Front, static_cast<double>(A)).GetSafeNormal();
     DrawnCamera.Up = FMath::Lerp(PrevCamera.Up, LastCamera.Up, static_cast<double>(A)).GetSafeNormal();
     DrawnCamera.Fov = FMath::Lerp(PrevCamera.Fov, LastCamera.Fov, A);
-    for (FInstance& Instance : Instances)
+    // ADR 0164: the poses on the game thread, the skinning of every section of every instance
+    // on worker threads (each writes only its own section's buffers; the vertices are the same
+    // as one thread's), then the uploads on the game thread. It was 1.4 ms of game thread per
+    // drawn frame for the six objects of a cutscene.
+    struct FJob
     {
+        int32 Instance;
+        int32 Section;
+    };
+    TArray<FJob, TInlineAllocator<64>> Jobs;
+    for (int32 I = 0; I < Instances.Num(); ++I)
+    {
+        FInstance& Instance = Instances[I];
         if (Instance.Model && Instance.Rotation.Num() > 0)
         {
-            Skin(Instance, A);
+            Pose(Instance, A);
+            for (int32 S = 0; S < Instance.Model->Sections.Num(); ++S)
+            {
+                Jobs.Add({I, S});
+            }
         }
+    }
+    TArray<FBox, TInlineAllocator<64>> Bounds;
+    Bounds.SetNumUninitialized(Jobs.Num());
+    ParallelFor(TEXT("SaCutsceneSkin"), Jobs.Num(), 1, [&](int32 J)
+        {
+            Bounds[J] = SkinSection(Instances[Jobs[J].Instance], Jobs[J].Section);
+        });
+    for (int32 J = 0; J < Jobs.Num(); ++J)
+    {
+        FInstance& Instance = Instances[Jobs[J].Instance];
+        const int32 S = Jobs[J].Section;
+        // FBox += is a min and max: the same box whatever the order of the sections.
+        Instance.Bounds += Bounds[J];
+        CSV_CUSTOM_STAT(SaUnreal, ProcSectionsCutscene, 1, ECsvCustomStatOp::Accumulate);
+        Instance.Mesh->UpdateMeshSection(S, Instance.SkinPositions[S], Instance.SkinNormals[S], TArray<FVector2D>(),
+            Instance.SkinColours[S], TArray<FProcMeshTangent>());
     }
 }
 

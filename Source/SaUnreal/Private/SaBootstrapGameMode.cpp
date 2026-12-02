@@ -1224,37 +1224,44 @@ void ASaBootstrapGameMode::SkinCjBody(const TArray<FTransform>& Skin, const FQua
     Positions.SetNumUninitialized(Count);
     Normals.SetNumUninitialized(Count);
     Colours.Init(FColor::White, Count);
-    for (int32 V = 0; V < Count; ++V)
-    {
-        const auto& P = PedBodyMesh.positions[V];
-        const auto& N = PedBodyMesh.normals[V];
-        FVector Position = FVector::ZeroVector, Normal = FVector::ZeroVector;
-        for (int32 K = 0; K < 4; ++K)
+    // ADR 0164: the vertices are independent (each reads the skin and the lights and writes its
+    // own slot), so they are skinned and lit on worker threads in chunks: the same values.
+    constexpr int32 Chunk = 256;
+    ParallelFor(TEXT("SaCjSkin"), (Count + Chunk - 1) / Chunk, 1, [&](int32 ChunkIndex)
         {
-            const float Weight = PedBodyMesh.weights[V][K];
-            const int32 Bone = PedBodyMesh.boneIndices[V][K];
-            const int32 Frame = PedBodyBoneFrames.IsValidIndex(Bone) ? PedBodyBoneFrames[Bone] : INDEX_NONE;
-            if (Weight == 0.f || Frame == INDEX_NONE)
+            const int32 End = FMath::Min(Count, (ChunkIndex + 1) * Chunk);
+            for (int32 V = ChunkIndex * Chunk; V < End; ++V)
             {
-                continue;
+                const auto& P = PedBodyMesh.positions[V];
+                const auto& N = PedBodyMesh.normals[V];
+                FVector Position = FVector::ZeroVector, Normal = FVector::ZeroVector;
+                for (int32 K = 0; K < 4; ++K)
+                {
+                    const float Weight = PedBodyMesh.weights[V][K];
+                    const int32 Bone = PedBodyMesh.boneIndices[V][K];
+                    const int32 Frame = PedBodyBoneFrames.IsValidIndex(Bone) ? PedBodyBoneFrames[Bone] : INDEX_NONE;
+                    if (Weight == 0.f || Frame == INDEX_NONE)
+                    {
+                        continue;
+                    }
+                    Position += Skin[Frame].TransformPosition(FVector(P[0], P[1], P[2])) * Weight;
+                    Normal += Skin[Frame].TransformVector(FVector(N[0], N[1], N[2])) * Weight;
+                }
+                Positions[V] = FVector(Position.X, -Position.Y, Position.Z) * 100.0;
+                Normals[V] = FVector(Normal.X, -Normal.Y, Normal.Z).GetSafeNormal();
+                if (PedVertexLighting)
+                {
+                    // The skinned normal in world axes (the ped's frame turned by its matrix), lit as the
+                    // skin pipeline's vertex shader lights it; the colour is the game's bytes. The drawn
+                    // rotation (between steps) stands in for the ped's matrix.
+                    const FVector Turned = DrawnRotation.RotateVector(Normal);
+                    const sa::Vector3 World{static_cast<float>(Turned.X), static_cast<float>(Turned.Y), static_cast<float>(Turned.Z)};
+                    const sa::VertexColour Lit = sa::LightPedVertex(PedLights, World);
+                    Colours[V] = FColor(static_cast<uint8>(FMath::RoundToInt(Lit.red * 255.f)),
+                        static_cast<uint8>(FMath::RoundToInt(Lit.green * 255.f)), static_cast<uint8>(FMath::RoundToInt(Lit.blue * 255.f)), 255);
+                }
             }
-            Position += Skin[Frame].TransformPosition(FVector(P[0], P[1], P[2])) * Weight;
-            Normal += Skin[Frame].TransformVector(FVector(N[0], N[1], N[2])) * Weight;
-        }
-        Positions[V] = FVector(Position.X, -Position.Y, Position.Z) * 100.0;
-        Normals[V] = FVector(Normal.X, -Normal.Y, Normal.Z).GetSafeNormal();
-        if (PedVertexLighting)
-        {
-            // The skinned normal in world axes (the ped's frame turned by its matrix), lit as the
-            // skin pipeline's vertex shader lights it; the colour is the game's bytes. The drawn
-            // rotation (between steps) stands in for the ped's matrix.
-            const FVector Turned = DrawnRotation.RotateVector(Normal);
-            const sa::Vector3 World{static_cast<float>(Turned.X), static_cast<float>(Turned.Y), static_cast<float>(Turned.Z)};
-            const sa::VertexColour Lit = sa::LightPedVertex(PedLights, World);
-            Colours[V] = FColor(static_cast<uint8>(FMath::RoundToInt(Lit.red * 255.f)),
-                static_cast<uint8>(FMath::RoundToInt(Lit.green * 255.f)), static_cast<uint8>(FMath::RoundToInt(Lit.blue * 255.f)), 255);
-        }
-    }
+        });
     for (int32 Index = 0; Index < PedBodySections.Num(); ++Index)
     {
         const FCjSection& Section = PedBodySections[Index];
@@ -4841,7 +4848,7 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
             const auto SwapRate = [PopSeconds](int64 N) { return PopSeconds > 0 ? static_cast<double>(N) / PopSeconds : 0.0; };
             if (Swaps.frames == 0)
             {
-                // ADR 0163: the meter runs with -SaLodSwapMeter (tools/run_streaming_routes.ps1 passes it).
+                // ADR 0164: the meter runs with -SaLodSwapMeter (tools/run_streaming_routes.ps1 passes it).
                 UE_LOG(LogSaBootstrap, Display, TEXT("LOD swaps and world pops: not measured (-SaLodSwapMeter)."));
             }
             else

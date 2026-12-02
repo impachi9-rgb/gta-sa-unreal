@@ -1521,7 +1521,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     SA_CSV_PHASE_END(PhaseScope);
     Proxies.Draw(RendererInputs.camera.Position(), RendererInputs.farClipPlane, Entities, Fade);
     SA_CSV_PHASE(PhaseScope, "StreamerLodOverlaps");
-    // ADR 0163: the measurements below that only the capture burst's log and the streaming
+    // ADR 0164: the measurements below that only the capture burst's log and the streaming
     // routes read (every entity's LOD overlap with its sample text, the changed fades' sample
     // text, sa::LodSwapMeter) run only when one of them asks: -SaCaptureBurst= or -SaLodSwapMeter
     // (-SaSwapLog implies it). Each was a pass over all entities or string formatting per frame.
@@ -1767,7 +1767,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     SA_CSV_PHASE_END(PhaseScope);
     CSV_CUSTOM_STAT(SaUnreal, FadeSetMoves, Moves.Num(), ECsvCustomStatOp::Set);
     CSV_CUSTOM_STAT(SaUnreal, FadesChanged, ChangedFades, ECsvCustomStatOp::Set);
-    // One pass over the instance sets (ADR 0163; it was four: two over the sets, one over all
+    // One pass over the instance sets (ADR 0164; it was four: two over the sets, one over all
     // instances with a map lookup each, and the dirty pass):
     // - A component none of whose instances is drawn this frame (all with a zero scale) still
     //   cost a draw call in each pass whenever its bounds met the view: its proxy submits its mesh
