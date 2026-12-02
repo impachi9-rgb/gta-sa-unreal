@@ -4839,20 +4839,28 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
             // (the HD or the LOD drawn at once at full alpha) within 100 m / 300 m / any distance.
             const sa::LodSwapCounts& Swaps = Streamer->LodSwaps();
             const auto SwapRate = [PopSeconds](int64 N) { return PopSeconds > 0 ? static_cast<double>(N) / PopSeconds : 0.0; };
-            UE_LOG(LogSaBootstrap, Display,
-                TEXT("LOD swaps: instant LOD->HD %.2f / %.2f / %.2f, HD->LOD %.2f / %.2f / %.2f per s (< 100 m / < 300 m / any); with a transition %.2f / %.2f per s; repeats within 1 s %.2f / %.2f / %.2f per s; frames with one %.1f%%, worst frame %d, %lld frames."),
-                SwapRate(Swaps.lodToHdInstant[0]), SwapRate(Swaps.lodToHdInstant[1]), SwapRate(Swaps.lodToHdInstant[2]),
-                SwapRate(Swaps.hdToLodInstant[0]), SwapRate(Swaps.hdToLodInstant[1]), SwapRate(Swaps.hdToLodInstant[2]),
-                SwapRate(Swaps.lodToHdFaded[2]), SwapRate(Swaps.hdToLodFaded[2]), SwapRate(Swaps.repeats[0]), SwapRate(Swaps.repeats[1]),
-                SwapRate(Swaps.repeats[2]), Swaps.frames > 0 ? 100.0 * Swaps.framesWithInstant / static_cast<double>(Swaps.frames) : 0.0,
-                Swaps.worstFrame, static_cast<long long>(Swaps.frames));
-            // Entities appearing or vanishing in view at once, no part of a LOD swap (stage 1 of
-            // docs/plan-streaming.ru.md; sa::LodSwapCounts).
-            UE_LOG(LogSaBootstrap, Display,
-                TEXT("World pops: appear %.2f / %.2f / %.2f, vanish %.2f / %.2f / %.2f per s (< 100 m / < 300 m / any); frames with one %.1f%%, worst frame %d."),
-                SwapRate(Swaps.appearInstant[0]), SwapRate(Swaps.appearInstant[1]), SwapRate(Swaps.appearInstant[2]),
-                SwapRate(Swaps.vanishInstant[0]), SwapRate(Swaps.vanishInstant[1]), SwapRate(Swaps.vanishInstant[2]),
-                Swaps.frames > 0 ? 100.0 * Swaps.framesWithPop / static_cast<double>(Swaps.frames) : 0.0, Swaps.worstPopFrame);
+            if (Swaps.frames == 0)
+            {
+                // ADR 0163: the meter runs with -SaLodSwapMeter (tools/run_streaming_routes.ps1 passes it).
+                UE_LOG(LogSaBootstrap, Display, TEXT("LOD swaps and world pops: not measured (-SaLodSwapMeter)."));
+            }
+            else
+            {
+                UE_LOG(LogSaBootstrap, Display,
+                    TEXT("LOD swaps: instant LOD->HD %.2f / %.2f / %.2f, HD->LOD %.2f / %.2f / %.2f per s (< 100 m / < 300 m / any); with a transition %.2f / %.2f per s; repeats within 1 s %.2f / %.2f / %.2f per s; frames with one %.1f%%, worst frame %d, %lld frames."),
+                    SwapRate(Swaps.lodToHdInstant[0]), SwapRate(Swaps.lodToHdInstant[1]), SwapRate(Swaps.lodToHdInstant[2]),
+                    SwapRate(Swaps.hdToLodInstant[0]), SwapRate(Swaps.hdToLodInstant[1]), SwapRate(Swaps.hdToLodInstant[2]),
+                    SwapRate(Swaps.lodToHdFaded[2]), SwapRate(Swaps.hdToLodFaded[2]), SwapRate(Swaps.repeats[0]), SwapRate(Swaps.repeats[1]),
+                    SwapRate(Swaps.repeats[2]), Swaps.frames > 0 ? 100.0 * Swaps.framesWithInstant / static_cast<double>(Swaps.frames) : 0.0,
+                    Swaps.worstFrame, static_cast<long long>(Swaps.frames));
+                // Entities appearing or vanishing in view at once, no part of a LOD swap (stage 1 of
+                // docs/plan-streaming.ru.md; sa::LodSwapCounts).
+                UE_LOG(LogSaBootstrap, Display,
+                    TEXT("World pops: appear %.2f / %.2f / %.2f, vanish %.2f / %.2f / %.2f per s (< 100 m / < 300 m / any); frames with one %.1f%%, worst frame %d."),
+                    SwapRate(Swaps.appearInstant[0]), SwapRate(Swaps.appearInstant[1]), SwapRate(Swaps.appearInstant[2]),
+                    SwapRate(Swaps.vanishInstant[0]), SwapRate(Swaps.vanishInstant[1]), SwapRate(Swaps.vanishInstant[2]),
+                    Swaps.frames > 0 ? 100.0 * Swaps.framesWithPop / static_cast<double>(Swaps.frames) : 0.0, Swaps.worstPopFrame);
+            }
             UE_LOG(LogSaBootstrap, Display, TEXT("Population: %d peds now, %d created, %d removed, %d ped models with meshes, area %d."),
                 static_cast<int32>(Streamed->PedPopulation.TotalPeds()), Streamed->PopulationSpawned, Streamed->PopulationRemoved,
                 Streamed->PedMeshes.Num(), static_cast<int32>(CurrArea));

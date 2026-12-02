@@ -155,7 +155,7 @@ foreach ($route in $Routes.Split([char[]]', ', [StringSplitOptions]::RemoveEmpty
         $arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$ResX -ResY=$ResY " +
             "-nosound -unattended `"-SaContentRoot=$Content`" " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
-            "$routeArgs -SaPerf=$name -SaPerfWarmup=$Warmup $modeArgs -csvCaptureFrames=10000000 -csvGpuStats $weakArgs " +
+            "$routeArgs -SaPerf=$name -SaPerfWarmup=$Warmup -SaLodSwapMeter $modeArgs -csvCaptureFrames=10000000 -csvGpuStats $weakArgs " +
             "`"-abslog=$log`" $Extra"
         Write-Output "$name ($seconds s)"
         . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
