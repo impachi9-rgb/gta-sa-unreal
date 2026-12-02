@@ -66,22 +66,35 @@ exe** за опциями Modern graphics: Original и значение Modern �
 - [ ] кадры одного вида: CSM против RT (Грув-стрит 12:00, деревья вида бага 167);
 - [ ] D3D11 (`-d3d11`) с `light:sunrt`: откат к каскадам и строка в логе, без падения.
 
-## Этап 2. RT-отражения: лужи, машины, стекло
+## Этап 2. RT-отражения: лужи, машины (ADR 0184)
 
 Отражения в UE 5.8 — только Lumen Reflections (отдельного `RayTracingReflections` нет), допустим
 режим «standalone» без Lumen GI (`r.Lumen.Reflections.Allow`, `ShouldRenderLumenReflections`).
 
-1. Опция `reflections`: Off / RT (Lumen HW, hit lighting), только при `light=Sun`/`Sun RT`.
-2. Материалы: шероховатость и specular, которых в данных SA нет. Машины — из параметров env-map и
-   блика (`car-envmap.ru.md`): lit-копия `M_GtaCarVertex` получает Specular/Roughness вместо
-   своего env-map, когда отражения включены (иначе два отражения). Мокрый асфальт — от
-   `CWeather::WetRoads` (дорожные материалы по имени текстуры). Стекло машин и окна — смешиваемые
-   слои: нужна lit-копия `M_GtaCarVertex_Alpha` (Surface Forward Shading) и отражения прозрачных
-   (Lumen front-layer translucency).
-3. Вода — отдельно, у неё свой отражённый проход exe (`water.ru.md`).
+Сделано в коде (подробности, формулы и шаги координатора — ADR 0184):
 
-Гейт: отражения видны на мокрой дороге ночью и на кузове днём, env-map exe не удваивается;
-GPU-цена на `lscentre`/`fastdrive` записана; Original и Modern по умолчанию без изменений.
+1. Опция `reflections`: Off / RT (`-SaReflections`, `-SaGfx=reflections:rt`). RT — Lumen HW с hit
+   lighting, без Lumen GI (`r.ReflectionMethod=1` на уровне игры только пока отражения идут). Только
+   при `light=Sun`/`Sun RT` (общее условие значения в реестре: `Value::needsSetting`, экран
+   пропускает) и при RT в запуске (`IsValueAvailable`); иначе одна строка и ничего не меняется.
+   `r.RayTracing.Enable` теперь общий для теней солнца и отражений (`SaRayTracing.h`).
+2. Материалы (`tools/ue_lit_materials.py`, ядро `sa::reflections`): машины — Specular из силы
+   env-map exe при нормальном падении (F0 ≤ 0.08), Roughness из степени блика (Фонг → микрограни,
+   ≤ 0.38, чтобы Lumen трассировал), env-map копии гасится там, где есть отражение. Мокрый асфальт —
+   плёнка воды от `CWeather::WetRoads` (F0 до 0.02, roughness 0.38 → 0.08), дорожные копии по имени
+   текстуры (156 из 5135 имён Content). Без опции копии рисуют как до этапа.
+3. **Не перенесено:** стекло машин и окна (смешиваемые слои: lit-копия `M_GtaCarVertex_Alpha` с
+   Surface Forward Shading и Lumen front-layer translucency — отдельная работа с замером цены);
+   вода — свой отражённый проход exe (`water.ru.md`). Строка в логе один раз.
+
+**Гейт этапа 2** (закрывает координатор; команды — ADR 0184, «Шаги координатора»):
+
+- [x] ядро: `ctest -R "reflections|graphics_settings|sun_light"` проходит, 5 намеренных поломок пойманы;
+- [ ] игровой таргет собран `tools\build_branch.ps1` (отчёт ветки);
+- [ ] `ue_lit_materials.py` прогнан, `material_compile_check.ps1` без материалов без карты шейдеров;
+- [ ] отражения видны на мокрой дороге ночью и на кузове днём, env-map exe не удваивается;
+- [ ] GPU-цена на `lscentre`/`fastdrive` записана; без опции цена «ничего» (кадр и время как с `light:sun`);
+- [ ] Original и Modern по умолчанию без изменений; `-d3d11` — откат с одной строкой.
 
 ## Этап 3. Lumen GI
 
