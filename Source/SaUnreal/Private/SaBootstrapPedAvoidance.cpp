@@ -5,6 +5,8 @@
 #include "SaBootstrapGameMode.h"
 #include "SaScenarioSequence.h"
 
+#include "PedHeading.h"
+
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "SaVehicle.h"
@@ -23,6 +25,10 @@ constexpr std::uint32_t kHandlingIsBig = 0x8;
 constexpr float kRoutePointRadius = 0.5f;
 // The wander's walk (SaBootstrapAmbientPeds.cpp): 1.25 m/s.
 constexpr float kWalkSpeed = 1.25f;
+// CTaskSimpleAchieveHeading's tolerance: 0.1 rad for the walk round a car (0x658497), 0.2 for an
+// object (WalkRoundObject::heading).
+constexpr float kWalkRoundCarHeadingTolerance = 0.1f;
+constexpr float kWalkRoundObjectHeadingTolerance = 0.2f;
 // eMoveState of a walking ped (PEDMOVE_WALK) and ePedState's dying and dead (CPed::IsAlive).
 constexpr std::int32_t kMoveWalk = 4;
 constexpr std::int32_t kPedStateDie = 54, kPedStateDead = 55;
@@ -239,10 +245,16 @@ bool ASaBootstrapGameMode::StepAmbientPedWalkRound(FAmbientPedPhysics& Physics, 
     float Heading = Physics.State.currentRotation;
     if (Task.subTask == sa::WalkRoundCar::SubTask::AchieveHeading)
     {
-        // CTaskSimpleStandStill, then CTaskSimpleAchieveHeading. The ambient peds' heading turns at
-        // once (as their wander's does): CPed::m_fHeadingChangeRate is not ported for them.
-        Physics.State.currentRotation = Task.heading;
+        // CTaskSimpleStandStill, then CTaskSimpleAchieveHeading(heading, 1.0, 0.1) (0x668060): the
+        // ped stands and turns at its stats' rate (TurnAmbientPedHeading, bug 320) until the heading
+        // is within 0.1 rad. Standing, it is no go-to: a car it touches meanwhile starts nothing.
         Physics.State.aimingRotation = Task.heading;
+        WalkX = WalkY = 0.f;
+        if (!sa::HeadingAchieved(Task.heading, Physics.State.currentRotation, kWalkRoundCarHeadingTolerance))
+        {
+            return false;
+        }
+        Physics.State.aimingRotation = Physics.State.currentRotation;
         // CreateNextSubTask: the route.
         Task.subTask = sa::WalkRoundCar::SubTask::FollowRoute;
         Physics.WalkRoundPoint = 0;
@@ -271,7 +283,7 @@ bool ASaBootstrapGameMode::StepAmbientPedWalkRound(FAmbientPedPhysics& Physics, 
     {
         return false;
     }
-    Physics.State.currentRotation = Heading;
+    Physics.State.aimingRotation = Heading;
     return true;
 }
 
@@ -445,7 +457,7 @@ bool ASaBootstrapGameMode::StepAmbientPedAvoidPed(FAmbientPedPhysics& Physics, c
     {
         return false;
     }
-    State.currentRotation = Heading;
+    State.aimingRotation = Heading;
     return true;
 }
 
@@ -619,9 +631,14 @@ bool ASaBootstrapGameMode::StepAmbientPedWalkRoundObject(FAmbientPedPhysics& Phy
         Next();
         return Task.subTask == Sub::None ? End(false, TEXT("the object moved, the time ran out or the ped was stuck")) : false;
     case Sub::AchieveHeading:
-        // CTaskSimpleAchieveHeading: the ambient peds' heading turns at once, as for the walk round a car.
-        Physics.State.currentRotation = Task.heading;
+        // CTaskSimpleAchieveHeading(heading, 1.0, 0.2) (0x668060): the ped stands and turns at its
+        // stats' rate until the heading is within 0.2 rad (bug 320), as for the walk round a car.
         Physics.State.aimingRotation = Task.heading;
+        if (!sa::HeadingAchieved(Task.heading, Physics.State.currentRotation, kWalkRoundObjectHeadingTolerance))
+        {
+            return false;
+        }
+        Physics.State.aimingRotation = Physics.State.currentRotation;
         Next();
         return Task.subTask == Sub::None ? End(false, TEXT("no route after turning")) : false;
     case Sub::GoToPointAndStandStill:
@@ -638,7 +655,7 @@ bool ASaBootstrapGameMode::StepAmbientPedWalkRoundObject(FAmbientPedPhysics& Phy
         {
             return false;
         }
-        Physics.State.currentRotation = Heading;
+        Physics.State.aimingRotation = Heading;
         return true;
     }
     case Sub::FollowRoute:
@@ -663,7 +680,7 @@ bool ASaBootstrapGameMode::StepAmbientPedWalkRoundObject(FAmbientPedPhysics& Phy
         {
             return false;
         }
-        Physics.State.currentRotation = Heading;
+        Physics.State.aimingRotation = Heading;
         return true;
     }
     default:

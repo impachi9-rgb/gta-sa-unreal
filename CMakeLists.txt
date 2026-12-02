@@ -1859,6 +1859,24 @@ else()
     set_tests_properties(ped_avoidance_executable_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
 endif()
 
+# The heading turn of a ped that is not the player (PedHeading.h, CPed::CalculateNewVelocity, bug 320,
+# docs/notes/ped-heading.ru.md), with an optional executable oracle.
+target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/PedHeading.cpp)
+add_executable(ped_heading_comparison tests/ped_heading_comparison.cpp)
+target_link_libraries(ped_heading_comparison PRIVATE SaGameCore)
+add_test(NAME ped_heading_behavior COMMAND ped_heading_comparison)
+set(SA_PED_HEADING_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for the ped heading comparison")
+if(SA_PED_HEADING_EXE)
+    set(ped_heading_fixture "${CMAKE_CURRENT_BINARY_DIR}/ped_heading_oracle/fixture.txt")
+    sa_add_oracle(ped_heading SCRIPT tools/prepare_ped_heading_oracle.py OUTPUT "${ped_heading_fixture}"
+        ARGS "${SA_PED_HEADING_EXE}" "${ped_heading_fixture}"
+        DEPENDS "${SA_PED_HEADING_EXE}" FOR ped_heading_comparison)
+    add_test(NAME ped_heading_executable_comparison COMMAND ped_heading_comparison "${ped_heading_fixture}")
+else()
+    add_test(NAME ped_heading_executable_comparison COMMAND "${CMAKE_COMMAND}" -E echo "SKIP: SA_PED_HEADING_EXE is empty")
+    set_tests_properties(ped_heading_executable_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
+endif()
+
 # Peds getting round other peds while they wander (PedAvoidOtherPed.h, bug 247,
 # docs/notes/ped-avoidance.ru.md), with an optional executable oracle.
 target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/PedAvoidOtherPed.cpp)

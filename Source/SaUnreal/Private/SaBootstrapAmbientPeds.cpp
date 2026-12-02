@@ -1,5 +1,6 @@
 #include "SaBootstrapGameMode.h"
 #include "SaScenarioSequence.h"
+#include "PedHeading.h"
 #include "RemoveBodyPart.h"
 
 #include "Engine/World.h"
@@ -98,6 +99,31 @@ void ASaBootstrapGameMode::RemoveAmbientPedPhysics(int32 PopulationId)
     (*Found)->Physics.Reset();
 }
 
+// CPed::CalculateNewVelocity's heading turn (0x5E4C50 .. 0x5E4F3D, sa::CalculateNewHeading): the turn
+// factor ramps while the ped keeps turning one way, so a goal that flips side every step (a ped
+// wedged between two cars, bug 320) turns it by a tenth of its rate, not from corner to corner.
+// The TURN_L / TURN_R move states it gives a standing ped are not played by the ambient peds (their
+// move clip follows walking or standing, as before). CPed::bIsInTheAir and bIsLanding are read as
+// clear: the turn runs only for a ped no task holds, and a fall is a task (CTaskComplexFall).
+void ASaBootstrapGameMode::TurnAmbientPedHeading(FAmbientPedPhysics& Physics, float RateMultiplier)
+{
+    sa::PedPhysicsState& State = Physics.State;
+    sa::PedHeadingState Heading;
+    Heading.current = State.currentRotation;
+    Heading.goal = State.aimingRotation;
+    Heading.turnFactor = Physics.HeadingTurnFactor;
+    Heading.moveState = sa::pedheadingmove::Still;
+    sa::PedHeadingInputs In;
+    In.headingChangeRate = Physics.HeadingChangeRate * RateMultiplier;
+    In.timeStep = Timer.State().timeStep;
+    In.pedType = State.pedType;
+    In.pedState = State.pedState;
+    sa::CalculateNewHeading(Heading, In);
+    State.currentRotation = Heading.current;
+    Physics.HeadingTurnFactor = Heading.turnFactor;
+    Physics.Player.currentRotation = State.currentRotation;
+}
+
 bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float StepSeconds)
 {
     TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(Ped.id);
@@ -179,11 +205,12 @@ bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float S
             const float Length = std::sqrt(Dx * Dx + Dy * Dy);
             if (Length > 0.f)
             {
-                // 1.25 m/s towards the point, as before; the heading follows at once.
+                // 1.25 m/s towards the point, as before; CTaskSimpleGoToPoint aims the heading at
+                // it and the turn below follows at the stats' rate (bug 320).
                 const float Move = std::min(1.25f * StepSeconds, Length);
                 WalkX = Dx / Length * Move;
                 WalkY = Dy / Length * Move;
-                State.currentRotation = std::atan2(-Dx, Dy);
+                State.aimingRotation = std::atan2(-Dx, Dy);
                 bWalking = true;
             }
             // CTaskComplexWander::ControlSubTask (0x674D1F): CPed::Say(CHAT, 0, 0.1) on the way.
@@ -222,6 +249,12 @@ bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float S
                 }
             }
         }
+    }
+    if (!bFollower && !Tasked && !Physics.bStanding && !Physics.bDead)
+    {
+        // CPed::CalculateNewVelocity (0x5E4C50) after the tasks: the wander, the walk rounds and the
+        // avoid task set the aiming heading, the ped turns towards it at its stats' rate.
+        TurnAmbientPedHeading(Physics, 1.f);
     }
     if (!bFollower)
     {
