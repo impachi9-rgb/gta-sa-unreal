@@ -29,6 +29,7 @@
 #include "Modules/ModuleManager.h"
 #include "GlobalRenderResources.h"
 #include "TextureResource.h"
+#include "UnrealClient.h"
 
 #include "SaveGame.h"
 #include "ScriptDrawing.h"
@@ -1506,6 +1507,39 @@ void FSaInterface::GameMenuFrame(APlayerController* Controller, const FPlayer& P
                         bDone = Press(sa::menu::HitKind::Tab, Index, 0.5f);
                     }
                 }
+            }
+            else if (Step.StartsWith(TEXT("hovertab:")))
+            {
+                // The pointer over a tab without a click (its hover state in a frame).
+                const std::vector<sa::menu::Tab> Tabs = GameMenu->Tabs();
+                for (int32 Index = 0; Index < static_cast<int32>(Tabs.size()); ++Index)
+                {
+                    if (!Step.Mid(9).Equals(UTF8_TO_TCHAR(sa::menu::GameMenu::TabName(Tabs[Index])), ESearchCase::IgnoreCase))
+                    {
+                        continue;
+                    }
+                    for (const sa::menu::Box& Box : GameMenu->LastLayout().boxes)
+                    {
+                        if (Box.hit.kind == sa::menu::HitKind::Tab && Box.hit.index == Index)
+                        {
+                            Input.mouseMoved = true;
+                            Input.mouseX = (Box.rect.x1 + Box.rect.x2) * 0.5f;
+                            Input.mouseY = (Box.rect.y1 + Box.rect.y2) * 0.5f;
+                            bDone = true;
+                        }
+                    }
+                }
+            }
+            else if (Step.StartsWith(TEXT("shot:")))
+            {
+                // A frame of the menu as it is now: Saved\Screenshots\<-SaCaptureName>_<name>.png.
+                FString CaptureName = TEXT("menu");
+                FParse::Value(SaCommandLine(), TEXT("SaCaptureName="), CaptureName);
+                const FString File = FPaths::ProjectSavedDir() / TEXT("Screenshots") /
+                    FString::Printf(TEXT("%s_%s.png"), *CaptureName, *Step.Mid(5));
+                FScreenshotRequest::RequestScreenshot(File, false, false);
+                UE_LOG(LogSaInterface, Display, TEXT("Menu: frame %s requested (%dx%d)."), *File, Screen.width, Screen.height);
+                bDone = true;
             }
             else if (Step.Equals(TEXT("rclick"), ESearchCase::IgnoreCase))
             {
