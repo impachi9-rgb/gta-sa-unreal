@@ -412,6 +412,38 @@ into `build/package-grove`, leaving the whole-map package alone. Its `Play.cmd` 
 `Content/World/Regions/grove.txt` and requests no other package (a deviation: the others stream
 and collide but draw nothing); the log says once how many models it skipped.
 
+### Deferred renderer package (docs/notes/deferred-vs-forward.ru.md, ADR 0156)
+
+The default package is forward + MSAA (ADR 0040). A deferred one, which ray tracing, Lumen and the
+vendor upscalers will need, is a second cook with its own folders; the default is untouched:
+
+```powershell
+tools\package.ps1 -Renderer Deferred -Full
+build\package-deferred\Play.cmd "<converted content>"
+tools\perf_renderer.ps1
+```
+
+The cooker reads `Config/Custom/Deferred/DefaultEngine.ini` over the project config
+(`-CustomConfig=Deferred`, Saved in `Saved_Deferred`) into `build\cook-deferred`, stages into
+`build\stage-deferred` and archives into `build\package-deferred` (`renderer.txt` marks it). A
+cooked game never reads `Config/Custom`, so the same keys reach the game as `-ini:` arguments:
+`tools\renderer_args.ps1` writes them into the launcher `Windows\SaUnreal.exe` after staging
+(with `/Game/Maps/WorldStream` before them: the engine takes the map from the first token), so
+`Play.cmd` and every script that starts the launcher (`run_scenarios.ps1`, `colour_survey.ps1`) run
+it deferred. Scripts that start the inner game add `tools\renderer_args.ps1 -Game <exe>` after the
+map (`perf_routes.ps1`, `capture_view.ps1`, `capture_series.ps1`, `capture_scenario_series.ps1`,
+`record_pso.ps1`). Development only: Shipping ignores `-ini:`. Its PSO cache:
+`tools\record_pso.ps1 -Renderer Deferred` (SM6, `Build\Windows\PipelineCaches\Deferred`), then
+`-Full` again. The game logs `Deferred renderer: the antialiasing level has no effect` once, and
+each `-SaPerf` report has a `rendering` block (renderer, RHI, feature level, AA method, screen
+percentage) and the video memory.
+
+`tools\perf_renderer.ps1` runs both packages through `perf_routes.ps1` (routes lscentre, fastdrive,
+flight, turn, crowd; one run each, ~3 h) for forward MSAA 4x / TAA / TSR, deferred TAA / TSR / SMAA / SM5 and
+render scales 67 and 50 % (`-Scales`), and writes `build\perf-routes\renderer-report.md` (frame mean
+and p99, GPU and render-thread p50/p99, draw calls, peak video memory, the packages' sizes, a check
+that every run rendered with its configuration).
+
 ### Shipping package, LTO and PGO (docs/notes/shipping.ru.md)
 
 `build\package-play` stays Development: scenarios and tools read its logs. The Shipping package

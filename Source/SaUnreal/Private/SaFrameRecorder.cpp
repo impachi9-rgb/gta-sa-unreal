@@ -9,8 +9,11 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "HAL/IConsoleManager.h"
 #include "RHIStats.h"
+#include "RHIStrings.h"
 #include "RenderTimer.h"
+#include "RenderUtils.h"
 #include "RenderingThread.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
@@ -61,6 +64,7 @@ void FSaFrameRecorder::Start(double WarmupSeconds)
     Samples.Reset();
     Samples.Reserve(1 << 16);
     PeakUsedPhysical = 0;
+    PeakVideoMemory = 0;
     {
         FScopeLock Lock(&PresentLock);
         PresentSamples.Reset();
@@ -100,6 +104,12 @@ void FSaFrameRecorder::Record(double FrameSeconds, double ElapsedSeconds)
         return;
     }
     LatestElapsedSeconds.store(static_cast<float>(ElapsedSeconds), std::memory_order_relaxed);
+    // The adapter's local memory in use (DXGI QueryVideoMemoryInfo, refreshed by the RHI once a
+    // frame; D3D11 and D3D12 both fill it): textures, buffers and the renderer's targets. The RHI
+    // refreshes it only with STATS or CSV_PROFILER_STATS (UpdateMemoryStats): 0 in Shipping.
+    FRHIMemoryStats MemoryStats;
+    RHIGetMemoryStats(MemoryStats);
+    const uint64 VideoMemory = MemoryStats.UsedLocal;
     // The thread and GPU times are the latest completed values, a frame or two behind.
     Samples.Add({static_cast<float>(FrameSeconds * 1000.0),
         static_cast<float>(FPlatformTime::ToMilliseconds(GGameThreadTime)),
@@ -107,8 +117,9 @@ void FSaFrameRecorder::Record(double FrameSeconds, double ElapsedSeconds)
         static_cast<float>(FPlatformTime::ToMilliseconds(GRHIThreadTime)),
         static_cast<float>(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0))),
         static_cast<float>(GNumDrawCallsRHI[0]), static_cast<float>(GNumPrimitivesDrawnRHI[0]),
-        static_cast<float>(ElapsedSeconds)});
+        static_cast<float>(ElapsedSeconds), static_cast<float>(static_cast<double>(VideoMemory) / (1024.0 * 1024.0))});
     PeakUsedPhysical = FMath::Max<uint64>(PeakUsedPhysical, FPlatformMemory::GetStats().UsedPhysical);
+    PeakVideoMemory = FMath::Max<uint64>(PeakVideoMemory, VideoMemory);
 }
 
 FString FSaFrameRecorder::Finish(const FString& Name, const FString& Scenario)
@@ -119,10 +130,33 @@ FString FSaFrameRecorder::Finish(const FString& Name, const FString& Scenario)
     Root->SetStringField(TEXT("scenario"), Scenario);
     Root->SetNumberField(TEXT("warmup_seconds"), Warmup);
     Root->SetNumberField(TEXT("peak_used_physical_mb"), static_cast<double>(PeakUsedPhysical) / (1024.0 * 1024.0));
+    Root->SetNumberField(TEXT("peak_video_memory_mb"), static_cast<double>(PeakVideoMemory) / (1024.0 * 1024.0));
+    // What the run actually rendered with (tools/perf_renderer.ps1 checks it against the configuration
+    // it asked for): the renderer is fixed by the cook (docs/adr/0156-deferred-package.ru.md), the
+    // anti-aliasing method is the project's or F10's, MSAA counts only in forward.
+    {
+        const auto ConsoleInt = [](const TCHAR* Name) {
+            const IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name);
+            return Variable ? Variable->GetInt() : -1;
+        };
+        const auto ConsoleFloat = [](const TCHAR* Name) {
+            const IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name);
+            return Variable ? Variable->GetFloat() : -1.f;
+        };
+        const auto Render = MakeShared<FJsonObject>();
+        Render->SetStringField(TEXT("renderer"), IsForwardShadingEnabled(GMaxRHIShaderPlatform) ? TEXT("forward") : TEXT("deferred"));
+        Render->SetStringField(TEXT("rhi"), GDynamicRHI ? GDynamicRHI->GetName() : TEXT(""));
+        Render->SetStringField(TEXT("feature_level"), LexToString(GMaxRHIFeatureLevel));
+        Render->SetNumberField(TEXT("anti_aliasing_method"), ConsoleInt(TEXT("r.AntiAliasingMethod")));
+        Render->SetNumberField(TEXT("msaa_count"), ConsoleInt(TEXT("r.MSAACount")));
+        Render->SetNumberField(TEXT("screen_percentage"), ConsoleFloat(TEXT("r.ScreenPercentage")));
+        Render->SetNumberField(TEXT("dynamic_resolution"), ConsoleInt(TEXT("r.DynamicRes.OperationMode")));
+        Root->SetObjectField(TEXT("rendering"), Render);
+    }
     FString Summary;
     for (const bool bWarm : {false, true})
     {
-        TArray<float> Frame, Game, Render, Rhi, Gpu, Draws, Primitives;
+        TArray<float> Frame, Game, Render, Rhi, Gpu, Draws, Primitives, Video;
         double Seconds = 0;
         int32 Over8 = 0, Over16 = 0, Over33 = 0;
         for (const FSample& Sample : Samples)
@@ -138,6 +172,7 @@ FString FSaFrameRecorder::Finish(const FString& Name, const FString& Scenario)
             Gpu.Add(Sample.GpuMs);
             Draws.Add(Sample.DrawCalls);
             Primitives.Add(Sample.Primitives);
+            Video.Add(Sample.VideoMemoryMb);
             Seconds += Sample.FrameMs / 1000.0;
             Over8 += Sample.FrameMs > 8.f;
             Over16 += Sample.FrameMs > 1000.f / 60.f;
@@ -172,6 +207,7 @@ FString FSaFrameRecorder::Finish(const FString& Name, const FString& Scenario)
         // The RHI counters of the previous completed frame.
         Part->SetObjectField(TEXT("draw_calls"), Distribution(Draws));
         Part->SetObjectField(TEXT("primitives"), Distribution(Primitives));
+        Part->SetObjectField(TEXT("video_memory_mb"), Distribution(Video));
         Root->SetObjectField(bWarm ? TEXT("warm") : TEXT("cold"), Part);
         Summary += FString::Printf(TEXT("%s frames=%d p50=%.2f p95=%.2f p99=%.2f p99.9=%.2f max=%.2f >8ms=%d >16.7ms=%d >33.3ms=%d; "),
             bWarm ? TEXT("warm") : TEXT("cold"), Frame.Num(), FrameStats->GetNumberField(TEXT("p50")),
@@ -187,12 +223,12 @@ FString FSaFrameRecorder::Finish(const FString& Name, const FString& Scenario)
     // afterwards; tools/perf_routes_report.py), in every build configuration.
     if (FParse::Param(FCommandLine::Get(), TEXT("SaPerfFrames")))
     {
-        FString Rows = TEXT("elapsed_s,frame_ms,game_ms,render_ms,rhi_ms,gpu_ms,draw_calls,primitives\n");
+        FString Rows = TEXT("elapsed_s,frame_ms,game_ms,render_ms,rhi_ms,gpu_ms,draw_calls,primitives,video_memory_mb\n");
         Rows.Reserve(Samples.Num() * 48);
         for (const FSample& Sample : Samples)
         {
-            Rows += FString::Printf(TEXT("%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.0f,%.0f\n"), Sample.ElapsedSeconds, Sample.FrameMs,
-                Sample.GameMs, Sample.RenderMs, Sample.RhiMs, Sample.GpuMs, Sample.DrawCalls, Sample.Primitives);
+            Rows += FString::Printf(TEXT("%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.0f,%.0f,%.0f\n"), Sample.ElapsedSeconds, Sample.FrameMs,
+                Sample.GameMs, Sample.RenderMs, Sample.RhiMs, Sample.GpuMs, Sample.DrawCalls, Sample.Primitives, Sample.VideoMemoryMb);
         }
         FFileHelper::SaveStringToFile(Rows, *FPaths::ChangeExtension(Path, TEXT("csv")));
         FString PresentRows = TEXT("elapsed_s,present_ms\n");
@@ -203,6 +239,6 @@ FString FSaFrameRecorder::Finish(const FString& Name, const FString& Scenario)
         }
         FFileHelper::SaveStringToFile(PresentRows, *(FPaths::GetPath(Path) / (Name + TEXT("-present.csv"))));
     }
-    return Summary + FString::Printf(TEXT("peak_ram_mb=%.0f report=%s"),
-        static_cast<double>(PeakUsedPhysical) / (1024.0 * 1024.0), *Path);
+    return Summary + FString::Printf(TEXT("peak_ram_mb=%.0f peak_vram_mb=%.0f report=%s"),
+        static_cast<double>(PeakUsedPhysical) / (1024.0 * 1024.0), static_cast<double>(PeakVideoMemory) / (1024.0 * 1024.0), *Path);
 }

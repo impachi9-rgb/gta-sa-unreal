@@ -38,6 +38,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
+#include "RenderUtils.h"
 #include "Misc/Paths.h"
 #include "EntityLighting.h"
 #include "AnimBlendClump.h"
@@ -220,6 +221,16 @@ void ASaBootstrapGameMode::ApplyAntialiasing()
         Msaa->Set(Samples, ECVF_SetByGameOverride);
     }
     UE_LOG(LogSaBootstrap, Display, TEXT("Antialiasing level %d: MSAA %dx."), MenuSettings.antialiasing, Samples);
+    // A package cooked for the deferred renderer (tools\package.ps1 -Renderer Deferred, ADR 0156):
+    // MSAA is forward-only, the engine resolves method 3 to no anti-aliasing there, and the
+    // project's TAA (or F10's choice) is what draws the edges. The menu level is kept and saved.
+    static bool bDeferredNoted = false;
+    if (!bDeferredNoted && !IsForwardShadingEnabled(GMaxRHIShaderPlatform))
+    {
+        bDeferredNoted = true;
+        UE_LOG(LogSaBootstrap, Display, TEXT("Deferred renderer: the antialiasing level has no effect (MSAA is forward-only); edges come from r.AntiAliasingMethod %d (F10 Anti-aliasing)."),
+            IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"))->GetInt());
+    }
 }
 
 void ASaBootstrapGameMode::ApplyAnisotropy()
