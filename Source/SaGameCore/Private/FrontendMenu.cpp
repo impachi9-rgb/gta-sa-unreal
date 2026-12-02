@@ -555,11 +555,21 @@ void FrontendMenu::MapInput(const Screen& screen, const MenuInputs& in, Radar& r
     // block the waypoint (never set here).
     pendingWheelUp_ |= in.wheelUp;
     pendingWheelDown_ |= in.wheelDown;
+    pendingWheelNotches_ += (in.wheelUp ? 1 : 0) - (in.wheelDown ? 1 : 0);
     const bool act = TakeReferenceFrames(mapActionClock_, in.timeInMsPauseMode) > 0;  // 0x57764B: > 20 ms
-    const bool wheelIn = pendingWheelUp_ && act;
-    const bool wheelOut = pendingWheelDown_ && act;
+    bool wheelIn = pendingWheelUp_ && act;
+    bool wheelOut = pendingWheelDown_ && act;
+    // The new menu: the notches of this action, each at the larger step (ADR 0166).
+    float wheelStep = 21.0f;
+    if (modernMapZoom_ && act) {
+        wheelIn = pendingWheelNotches_ > 0;
+        wheelOut = pendingWheelNotches_ < 0;
+        const std::int32_t notches = pendingWheelNotches_ < 0 ? -pendingWheelNotches_ : pendingWheelNotches_;
+        wheelStep = kModernMapWheelStep * static_cast<float>(notches);
+    }
     if (act) {
         pendingWheelUp_ = pendingWheelDown_ = false;
+        pendingWheelNotches_ = 0;
     }
     map_.drawingMap = true;
     radar.InitFrontEndMap();  // the radar state PrintMap leaves for the transforms
@@ -595,7 +605,8 @@ void FrontendMenu::MapInput(const Screen& screen, const MenuInputs& in, Radar& r
             map_.zoom = 1100.0f;
         } else {
             map_.zoom = map_.zoom + 7.0f;
-            if (wheelIn) map_.zoom = map_.zoom + 21.0f;
+            if (wheelIn) map_.zoom = map_.zoom + wheelStep;
+            if (modernMapZoom_ && map_.zoom > 1100.0f) map_.zoom = 1100.0f;  // several notches at once
             zoomAboutCentre();
         }
         for (Vec2 s = marker(); s.x > kMapViewRight; s = marker()) map_.mousePos.x = map_.mousePos.x - 1.0f;
@@ -609,7 +620,8 @@ void FrontendMenu::MapInput(const Screen& screen, const MenuInputs& in, Radar& r
             map_.zoom = 300.0f;
         } else {
             map_.zoom = map_.zoom - 7.0f;
-            if (wheelOut) map_.zoom = map_.zoom - 21.0f;
+            if (wheelOut) map_.zoom = map_.zoom - wheelStep;
+            if (modernMapZoom_ && map_.zoom < 300.0f) map_.zoom = 300.0f;
             zoomAboutCentre();
         }
     }
