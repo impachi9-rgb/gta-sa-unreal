@@ -33,7 +33,7 @@ offset и после него. Ограничение нормализатора
 нативных смещений или адресов. Три калькулятора требуют обязательный
 `AdjustEntitySeekPosition`, соответствующий общей `0x5F5D80`; seeking ped
 и мир хост передаёт через контекст callback. Identity-fallback отсутствует.
-Граница записана в [ADR 0173](../adr/0173-entity-seek-world-service.ru.md).
+Граница записана в [ADR 0183](../adr/0183-entity-seek-world-service.ru.md).
 
 ## Доказательство
 
