@@ -1,18 +1,17 @@
-"""The report of tools/perf_renderer.ps1: forward against deferred, per route and configuration.
+"""The report of tools/perf_aa.ps1: anti-aliasing methods and render scales, per route and configuration.
 
-Every folder is one configuration (<prefix>-<config>, as perf_renderer.ps1 names them) holding
+Every folder is one configuration (<prefix>-<config>, as perf_aa.ps1 names them) holding
 tools/perf_routes.ps1's <label>-<route>-<n>.json (FSaFrameRecorder: the warm part after the route's
 warm-up). Per route and configuration, the mean over the runs of: frame mean and p99, GPU p50 and
 p99, render thread p50 and p99, draw calls and primitives p50, the peak video memory; and the change
-of each against the first configuration (the reference, fwd-msaa4 by default).
+of each against the first configuration (the reference, tsr by default).
 
-Each run's "rendering" block (renderer, RHI, feature level, AA method, screen percentage) is checked
-against what the configuration's name asks for; a mismatch is listed under the table: a forward run
-where deferred was meant (the package was started without its profile, tools/renderer_args.ps1), a
-deferred run on SM5 where SM6 was meant, a method another setting overrode.
+Each run's "rendering" block (RHI, feature level, AA method, screen percentage) is checked against what
+the configuration's name asks for; a mismatch is listed under the table: a method another setting
+overrode, a vendor method whose plugin is missing, D3D12 below SM6.
 
-    python tools/perf_renderer_report.py build/perf-routes/renderer-fwd-msaa4 build/perf-routes/renderer-def-taa \\
-        --prefix renderer --sizes build/perf-routes/renderer-sizes.json --markdown build/perf-routes/renderer-report.md
+    python tools/perf_aa_report.py build/perf-routes/aa-tsr build/perf-routes/aa-taa --prefix aa \\
+        --markdown build/perf-routes/aa-report.md
 """
 import argparse
 import glob
@@ -32,28 +31,20 @@ METRICS = [
     ("draws p50", ("draw_calls", "p50"), 0),
     ("prims p50 (k)", ("primitives", "p50"), 0),
 ]
-METHODS = {"none": 0, "fxaa": 1, "taa": 2, "msaa": 3, "tsr": 4, "smaa": 5}
+# r.AntiAliasingMethod (Engine/Classes/Engine/EngineBaseTypes.h); DLAA is TSR's slot with the plugin.
+METHODS = {"noaa": 0, "fxaa": 1, "taa": 2, "spatial": 2, "tsr": 4, "dlaa": 4, "smaa": 5}
 
 
 def expected(config):
-    """What a configuration name of perf_renderer.ps1 asks for: renderer, AA method, scale, level."""
-    kind, _, rest = config.partition("-")
-    want = {"renderer": "forward" if kind == "fwd" else "deferred"}
-    match = re.match(r"(sm5-)?(\d+)?([a-z0-9]+)$", rest)
+    """What a configuration name of perf_aa.ps1 asks for: AA method, scale, feature level."""
+    want = {"feature_level": "SM6"}
+    match = re.match(r"(\d+)?([a-z]+)$", config)
     if not match:
         return want
-    sm5, scale, mode = match.groups()
-    if scale:
-        want["screen_percentage"] = float(scale)
-    if mode == "msaa4" or (mode == "spatial" and kind == "fwd"):
-        want["anti_aliasing_method"] = METHODS["msaa"]
-        want["msaa_count"] = 4
-    elif mode == "noaa":
-        want["anti_aliasing_method"] = METHODS["none"]
-    elif mode in METHODS:
+    scale, mode = match.groups()
+    want["screen_percentage"] = float(scale) if scale else 100.0
+    if mode in METHODS:
         want["anti_aliasing_method"] = METHODS[mode]
-    if want["renderer"] == "deferred":
-        want["feature_level"] = "SM5" if sm5 else "SM6"
     return want
 
 
@@ -99,8 +90,7 @@ def mean(rows, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folders", nargs="+")
-    parser.add_argument("--prefix", default="renderer")
-    parser.add_argument("--sizes", help="perf_renderer.ps1's <prefix>-sizes.json")
+    parser.add_argument("--prefix", default="aa")
     parser.add_argument("--markdown")
     args = parser.parse_args()
 
@@ -113,7 +103,7 @@ def main():
     columns = [name for name, _, _ in METRICS] + ["VRAM peak MB"]
     digits = {name: d for name, _, d in METRICS}
     digits["VRAM peak MB"] = 0
-    lines = [f"# Forward against deferred ({args.prefix})", "",
+    lines = [f"# Anti-aliasing and render scale ({args.prefix})", "",
              f"Mean over the runs of each route's warm part; in brackets the change against `{reference}`.", ""]
     routes = sorted({route for _, by_route, _ in loaded for route in by_route})
     for route in routes:
@@ -141,19 +131,6 @@ def main():
     lines += ["## Checks", ""]
     lines += [f"- {p}" for p in problems] if problems else ["- every run rendered with what its configuration asks for"]
     lines.append("")
-    if args.sizes and os.path.exists(args.sizes):
-        with open(args.sizes, encoding="utf-8-sig") as handle:
-            sizes = json.load(handle)
-        lines += ["## Disk", "", "| | paks MB | package MB | shader archives MB | PSO caches KB |", "|---|---|---|---|---|"]
-        for name, entry in sizes.items():
-            shaders = ", ".join(f"{s['name']} {s['mb']}" for s in entry.get("shaders") or []) or "-"
-            pso = ", ".join(f"{s['name']} {s['kb']}" for s in entry.get("pso_caches") or []) or "-"
-            lines.append(f"| {name} | {entry.get('paks_mb')} | {entry.get('package_mb')} | {shaders} | {pso} |")
-        lines.append("")
-        for name, entry in sizes.items():
-            for line in entry.get("cook_log") or []:
-                lines.append(f"- {name} cook: `{line}`")
-        lines.append("")
     text = "\n".join(lines)
     print(text)
     if args.markdown:

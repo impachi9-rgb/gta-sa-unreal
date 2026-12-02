@@ -11,6 +11,10 @@
 # into build\perf-routes\nightly-<yyyy-MM-dd>, compared with the latest earlier nightly-* folder by
 # tools\perf_routes_report.py --regression: the table and "p99 regressions: ..." (a route's p99 up
 # by more than 10 % and 0.25 ms) go to the end of the summary (docs/notes/frame-benchmarks.ru.md).
+# Only a nightly that rendered the same way is compared: the "rendering" block of the runs' JSON
+# (RHI, feature level, renderer, AA method, screen percentage; FSaFrameRecorder) must match tonight's.
+# A change of any of them (the switch to deferred SM6 of ADR 0159, another default anti-aliasing)
+# makes that night a new baseline, and the summary says so instead of reporting false regressions.
 #
 # It always finishes and leaves its summary. The run has a budget (-Hours, 10 by default, counted
 # from its start): no scenario starts after the budget less the time kept for the benchmarks, and no
@@ -76,6 +80,16 @@ else { Write-Phase "no game at $game" }
 
 # Runs a script in this process and copies everything it writes (output and Write-Host) into the
 # phase log with the time; returns its exit code.
+# What a benchmark folder rendered with: the "rendering" block of its first report, "" for a folder
+# from before FSaFrameRecorder wrote one (the forward era).
+function Get-RenderingKey([string]$folder) {
+    $json = Get-ChildItem $folder -Filter '*.json' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $json) { return '' }
+    $r = (Get-Content $json.FullName -Raw | ConvertFrom-Json).rendering
+    if (-not $r) { return '' }
+    return '{0} {1} {2} aa {3} at {4} %' -f $r.rhi, $r.feature_level, $r.renderer, $r.anti_aliasing_method, $r.screen_percentage
+}
+
 function Invoke-Logged([string]$what, [scriptblock]$body) {
     $global:LASTEXITCODE = 0
     & $body *>&1 | ForEach-Object { Write-Phase "  $what| $_" } | Out-Null
@@ -96,8 +110,8 @@ if ($DryRun) {
         $perfRoot = Join-Path $repo 'build\perf-routes'
         $previous = Get-ChildItem $perfRoot -Directory -Filter 'nightly-*' -ErrorAction SilentlyContinue |
             Where-Object { Get-ChildItem $_.FullName -Filter '*.csv' } | Sort-Object Name | Select-Object -Last 1
-        Write-Phase ("benchmarks: would run tools\perf_routes.ps1 -Routes bench on $game into $perfRoot\nightly-$date, against {0}" -f
-            $(if ($previous) { $previous.Name } else { 'nothing earlier' }))
+        Write-Phase ("benchmarks: would run tools\perf_routes.ps1 -Routes bench on $game into $perfRoot\nightly-$date, against the latest earlier nightly rendered the same way (the latest of all: {0}, {1})" -f
+            $(if ($previous) { $previous.Name; Get-RenderingKey $previous.FullName } else { 'nothing earlier'; '' }))
     }
     Write-Phase 'dry run: end; no game started, no summary written'
     exit 0
@@ -111,8 +125,8 @@ else { Set-Content $summary ($note + 'no summary written by tools\run_scenarios.
 if ($runPerf) {
     $perfRoot = Join-Path $repo 'build\perf-routes'
     $label = "nightly-$date"
-    $previous = Get-ChildItem $perfRoot -Directory -Filter 'nightly-*' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -ne $label -and (Get-ChildItem $_.FullName -Filter '*.csv') } | Sort-Object Name | Select-Object -Last 1
+    $earlier = @(Get-ChildItem $perfRoot -Directory -Filter 'nightly-*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -ne $label -and (Get-ChildItem $_.FullName -Filter '*.csv') } | Sort-Object Name -Descending)
     $left = ($deadline - (Get-Date)).TotalMinutes
     if ($left -lt 15) {
         Write-Phase ("benchmarks: skipped, {0:0} min of the budget left" -f $left)
@@ -138,6 +152,13 @@ if ($runPerf) {
             $perfRun = Invoke-Logged 'perf' { & (Join-Path $PSScriptRoot 'perf_routes.ps1') -Game $game -Label $label -Routes bench }
             Exit-SaGpuLock
             Write-Phase ("benchmarks: end, exit {0}, {1:0} min" -f $perfRun, ((Get-Date) - $phaseBegan).TotalMinutes)
+            # The latest earlier nightly that rendered as tonight's did; none: tonight is a new baseline.
+            $tonight = Get-RenderingKey (Join-Path $perfRoot $label)
+            $previous = $earlier | Where-Object { $tonight -and (Get-RenderingKey $_.FullName) -eq $tonight } | Select-Object -First 1
+            $against = if ($previous) { $previous.Name } elseif ($earlier.Count) {
+                "nothing earlier rendered as tonight ($tonight; the latest, $($earlier[0].Name), rendered $(Get-RenderingKey $earlier[0].FullName)): a new baseline"
+            } else { 'nothing earlier' }
+            Write-Phase "benchmarks: against $against"
             # @(...) around the pipeline: with no earlier run one folder is left, and a bare string
             # splatted below would pass python its characters one by one.
             $folders = @(@($previous.FullName, (Join-Path $perfRoot $label)) | Where-Object { $_ })
@@ -145,7 +166,7 @@ if ($runPerf) {
             $perfExit = $LASTEXITCODE
             Write-Phase "benchmarks: report exit $perfExit"
             Add-Content $summary (@('', ("frame benchmarks (perf_routes bench, {0:0} min) against {1}:" -f ((Get-Date) - $phaseBegan).TotalMinutes,
-                $(if ($previous) { $previous.Name } else { 'nothing earlier' }))) + $report) -Encoding utf8
+                $against)) + $report) -Encoding utf8
             if ($perfExit -eq 2 -and $failed -eq 0) { $failed = 2 }
         }
     }

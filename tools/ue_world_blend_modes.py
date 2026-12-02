@@ -6,10 +6,12 @@ CEntity rendering of additive models sets the destination blend to ONE, so their
 colour times alpha is added. Translucent UE materials write no depth, so draw-last
 alpha materials get a masked parent at the same reference; additive models get an additive
 parent. SA blends the draw-last pixels that pass the test by their alpha; a masked material
-cannot blend, so the masked parent uses alpha to coverage under the menu's MSAA: a passing
-pixel covers about alpha of its samples (Unreal's DiscardMaterialWithPixelCoverage maps the
-mask above the clip value onto 0..1, so the mask is the reference plus alpha times the rest).
-Without MSAA a passing pixel is opaque.
+cannot blend, so a passing pixel is opaque (the deviation of ADR 0032). The forward renderer's
+alpha to coverage (a passing pixel covering about alpha of the MSAA samples) is gone with forward
+(ADR 0159): the renderer is deferred only and the anti-aliasing smooths the cut-out edges. The
+mask node still writes the reference plus alpha times the rest for a passing pixel (what
+DiscardMaterialWithPixelCoverage mapped onto coverage); against the clip value that is exactly
+the executable's test, alpha >= reference.
 
 Alpha materials of the other models (not draw-last, not additive) are drawn by
 CRenderer::RenderEverythingBarRoads (0x553AA0) in the opaque lists, which sets z writes on
@@ -42,14 +44,18 @@ COVERAGE_SHADER = "return Alpha >= Reference ? Reference + Alpha * (1.0 - Refere
 
 
 def ensure_tested(path, reference):
-    """A masked copy of M_GtaWorld_Alpha that passes alpha >= reference, with alpha to coverage."""
+    """A masked copy of M_GtaWorld_Alpha that passes alpha >= reference."""
     lib = unreal.MaterialEditingLibrary
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         return
     tested = unreal.EditorAssetLibrary.duplicate_asset(ALPHA, path)
     tested.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     tested.set_editor_property("opacity_mask_clip_value", reference)
-    tested.set_editor_property("use_alpha_to_coverage", True)
+    # Deferred only (ADR 0159): alpha to coverage is a forward + MSAA feature (MaterialTemplate.ush,
+    # MATERIALBLENDING_MASKED_USING_COVERAGE needs FORWARD_SHADING), so the mask is a plain alpha
+    # test and the anti-aliasing smooths its edges. A parent made before keeps the flag, which the
+    # deferred shaders compile out.
+    tested.set_editor_property("use_alpha_to_coverage", False)
     amount = lib.get_material_property_input_node(tested, unreal.MaterialProperty.MP_OPACITY)
     coverage = lib.create_material_expression(tested, unreal.MaterialExpressionCustom, 100, 400)
     coverage.set_editor_property("code", COVERAGE_SHADER)
@@ -122,7 +128,7 @@ def apply(mesh_path, flags, additive_parent, tested_parent, opaque_tested_parent
         elif current == ADDITIVE:
             continue
         if target is not additive_parent:
-            # Alpha to coverage follows the parent material's blend mode, not an override.
+            # The alpha test follows the parent material's blend mode and clip value, not an override.
             overrides = instance.get_editor_property("base_property_overrides")
             overrides.set_editor_property("override_blend_mode", False)
             overrides.set_editor_property("override_opacity_mask_clip_value", False)

@@ -70,8 +70,23 @@ enum : int32
     FrameGenerationOff,
     FrameGenerationDlss,
 };
-// "Auto" below 100 %: TSR instead of MSAA with the spatial upscale (docs/adr/0153-render-scale.ru.md).
+// "Auto" below 100 % with an anti-aliasing that has no upscale of its own (SMAA, FXAA, the game
+// menu's): TSR instead of the spatial upscale (docs/adr/0153-render-scale.ru.md).
 constexpr bool bAutoUpscalerIsTsr = true;
+
+// r.AntiAliasingMethod (EAntiAliasingMethod) of each "aa" value, sa::gfx::AntiAliasing's order.
+// DLAA is the DLSS plugin replacing the temporal pass, so it needs a temporal method (TSR) under it.
+// The game menu's is chosen by MenuAntialiasing: SMAA with a level, none without.
+constexpr float AntiAliasingMethods[] = {4.f, 2.f, 5.f, 1.f, 4.f, 0.f};
+static_assert(UE_ARRAY_COUNT(AntiAliasingMethods) == sa::gfx::kAaGameMenu + 1, "one method per aa value");
+constexpr float AaNone = 0.f;
+constexpr float AaTaa = 2.f;
+constexpr float AaTsr = 4.f;
+constexpr float AaSmaa = 5.f;
+bool IsTemporalMethod(float Method)
+{
+    return Method == AaTaa || Method == AaTsr;
+}
 
 // A vendor upscaler and frame generation plugin a developer installs locally
 // (docs/notes/upscalers.ru.md): none may be in the repository or the package, their licences are
@@ -82,15 +97,17 @@ struct FVendorPlugin
     const TCHAR* UpscalerVariable;
     const TCHAR* FrameGenerationVariable;
     const TCHAR* LatencyVariable; // the latency reduction its frame generation requires
+    const TCHAR* NativeVariable;  // its anti-aliasing at 100 % (DLAA), where the plugin has a switch for it
 };
 // The names: XeSS and FSR from their vendors' documentation (GameTechDev/XeSSUnrealPlugin
-// README, gpuopen.com/learn/ue-fsr); DLSS, DLSS-G and Reflex from NVIDIA's forum, not confirmed
-// by a primary document. Start() logs which of them exist in a run.
+// README, gpuopen.com/learn/ue-fsr); DLSS, DLSS-G, Reflex and DLAA from NVIDIA's forum, not
+// confirmed by a primary document. Start() logs which of them exist in a run.
 constexpr FVendorPlugin VendorPlugins[] = {
-    {TEXT("r.NGX.DLSS.Enable"), TEXT("r.Streamline.DLSSG.Enable"), TEXT("t.Streamline.Reflex.Enable")},
-    {TEXT("r.FidelityFX.FSR.Enabled"), TEXT("r.FidelityFX.FI.Enabled"), nullptr},
-    {TEXT("r.XeSS.Enabled"), TEXT("r.XeFG.Enabled"), TEXT("r.XeLL.Enabled")},
+    {TEXT("r.NGX.DLSS.Enable"), TEXT("r.Streamline.DLSSG.Enable"), TEXT("t.Streamline.Reflex.Enable"), TEXT("r.NGX.DLAA.Enable")},
+    {TEXT("r.FidelityFX.FSR.Enabled"), TEXT("r.FidelityFX.FI.Enabled"), nullptr, nullptr},
+    {TEXT("r.XeSS.Enabled"), TEXT("r.XeFG.Enabled"), TEXT("r.XeLL.Enabled"), nullptr},
 };
+constexpr int32 VendorDlss = 0;
 
 bool HasConsoleVariable(const TCHAR* Name)
 {
@@ -213,7 +230,7 @@ void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
     FString Vendors;
     for (const FVendorPlugin& Plugin : VendorPlugins)
     {
-        for (const TCHAR* Name : {Plugin.UpscalerVariable, Plugin.FrameGenerationVariable, Plugin.LatencyVariable})
+        for (const TCHAR* Name : {Plugin.UpscalerVariable, Plugin.FrameGenerationVariable, Plugin.LatencyVariable, Plugin.NativeVariable})
         {
             if (HasConsoleVariable(Name))
             {
@@ -299,13 +316,17 @@ void FSaGraphicsOptions::ApplyConsoleVariable(const TCHAR* Name, bool bSet, floa
         }
         Original = &Originals.Add(Name, Variable->GetFloat());
     }
-    // At the game's override level, like the menu's MSAA count; a command line still wins.
+    // At the game's override level; a command line (or -ini: [ConsoleVariables]) still wins.
     SaNoteConsoleVariable(Variable);
     Variable->Set(bSet ? Value : *Original, ECVF_SetByGameOverride);
 }
 
 bool FSaGraphicsOptions::IsAvailable(int32 Option, int32 Value) const
 {
+    if (Option == AntiAliasing && Value == sa::gfx::kAaDlaa)
+    {
+        return HasConsoleVariable(VendorPlugins[VendorDlss].UpscalerVariable);
+    }
     if (Option == Upscaler && Value >= UpscalerDlss)
     {
         return HasConsoleVariable(VendorPlugins[Value - UpscalerDlss].UpscalerVariable);
@@ -315,6 +336,20 @@ bool FSaGraphicsOptions::IsAvailable(int32 Option, int32 Value) const
         return HasConsoleVariable(VendorPlugins[Value - FrameGenerationDlss].FrameGenerationVariable);
     }
     return true;
+}
+
+void FSaGraphicsOptions::SetMenuAntialiasing(bool bOn)
+{
+    if (bMenuAntialiasing == bOn)
+    {
+        return;
+    }
+    bMenuAntialiasing = bOn;
+    // Before Start the options are not read yet; Start applies them with this value.
+    if (Options.Num() == OptionCount && Options[AntiAliasing].Value == sa::gfx::kAaGameMenu)
+    {
+        ApplyValues();
+    }
 }
 
 void FSaGraphicsOptions::Apply()
@@ -342,14 +377,20 @@ void FSaGraphicsOptions::ApplyValues()
     ApplyConsoleVariable(TEXT("r.DynamicRes.MinScreenPercentage"), bAutoScale, 50.f);
     ApplyConsoleVariable(TEXT("r.DynamicRes.MaxScreenPercentage"), bAutoScale, 100.f);
 
-    // r.AntiAliasingMethod: 3 is the project's MSAA (its count from the game menu's level,
-    // ASaBootstrapGameMode::ApplyAntialiasing); the others resolve without multisampling. The
-    // engine upscales temporally only after a temporal method (TAA 2, TSR 4) and spatially
+    // r.AntiAliasingMethod (docs/adr/0159-deferred-only.ru.md): always set, the renderer is
+    // deferred and has no MSAA, so no value means "the project's". The engine upscales temporally
+    // only after a temporal method (TAA 2 with r.TemporalAA.Upsampling, TSR 4) and spatially
     // otherwise (SceneRendering.cpp, "Automatic screen percentage fallback"); a vendor plugin's
-    // upscaler replaces the temporal pass, so it needs one too.
-    static constexpr float AntiAliasingMethods[] = {3.f, 1.f, 2.f, 4.f};
-    const int32 Aa = Options[AntiAliasing].Value;
-    float AaMethod = AntiAliasingMethods[Aa];
+    // upscaler (DLSS, FSR, XeSS, and DLAA, which is DLSS at the output resolution) replaces the
+    // temporal pass, so it needs one too.
+    int32 Aa = Options[AntiAliasing].Value;
+    if (!IsAvailable(AntiAliasing, Aa))
+    {
+        UE_LOG(LogSaGraphics, Warning, TEXT("Unreal graphics: anti-aliasing %s needs its vendor plugin (docs/notes/upscalers.ru.md); TSR instead."),
+            *Options[AntiAliasing].Values[Aa]);
+        Aa = sa::gfx::kAaTsr;
+    }
+    float AaMethod = Aa == sa::gfx::kAaGameMenu ? (bMenuAntialiasing ? AaSmaa : AaNone) : AntiAliasingMethods[Aa];
     int32 Upscale = Options[Upscaler].Value;
     if (!IsAvailable(Upscaler, Upscale))
     {
@@ -358,11 +399,29 @@ void FSaGraphicsOptions::ApplyValues()
         Upscale = UpscalerAuto;
     }
     const bool bScaled = Scale != 0;
-    if (Upscale == UpscalerTsr || Upscale >= UpscalerDlss || (Upscale == UpscalerAuto && bScaled && bAutoUpscalerIsTsr))
+    // The vendor plugin that draws this frame: the upscaler's own choice, else DLAA's DLSS.
+    int32 VendorUpscaler = Upscale >= UpscalerDlss ? Upscale - UpscalerDlss : -1;
+    bool bSpatial = false;
+    if (Upscale == UpscalerTsr || VendorUpscaler >= 0)
     {
-        AaMethod = 4.f;
+        AaMethod = AaTsr;
     }
-    ApplyConsoleVariable(TEXT("r.AntiAliasingMethod"), AaMethod != 3.f, AaMethod);
+    else if (Upscale == UpscalerSpatial)
+    {
+        // TSR (and DLAA's plugin) always upscale temporally; a spatial upscale keeps TAA under it.
+        bSpatial = bScaled;
+        AaMethod = AaMethod == AaTsr ? AaTaa : AaMethod;
+    }
+    else
+    {
+        VendorUpscaler = Aa == sa::gfx::kAaDlaa ? VendorDlss : -1;
+        if (bScaled && bAutoUpscalerIsTsr && !IsTemporalMethod(AaMethod))
+        {
+            AaMethod = AaTsr;
+        }
+    }
+    ApplyConsoleVariable(TEXT("r.AntiAliasingMethod"), true, AaMethod);
+    ApplyConsoleVariable(TEXT("r.TemporalAA.Upsampling"), bSpatial, 0.f);
     int32 Generation = Options[FrameGeneration].Value;
     if (!IsAvailable(FrameGeneration, Generation))
     {
@@ -378,7 +437,12 @@ void FSaGraphicsOptions::ApplyValues()
         const FVendorPlugin& Plugin = VendorPlugins[Vendor];
         if (HasConsoleVariable(Plugin.UpscalerVariable))
         {
-            ApplyConsoleVariable(Plugin.UpscalerVariable, true, Upscale == UpscalerDlss + Vendor ? 1.f : 0.f);
+            ApplyConsoleVariable(Plugin.UpscalerVariable, true, VendorUpscaler == Vendor ? 1.f : 0.f);
+        }
+        if (HasConsoleVariable(Plugin.NativeVariable))
+        {
+            // Its anti-aliasing mode at 100 % (DLAA), where the plugin keeps a switch for it.
+            ApplyConsoleVariable(Plugin.NativeVariable, true, VendorUpscaler == Vendor && !bScaled ? 1.f : 0.f);
         }
         const bool bGeneration = Generation == FrameGenerationDlss + Vendor;
         if (HasConsoleVariable(Plugin.FrameGenerationVariable))

@@ -75,10 +75,7 @@ $settings = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SA-Unreal U
 if ((Test-Path $settings) -and -not (Test-Path (Join-Path $userFiles 'sa_unreal.set'))) { Copy-Item $settings $userFiles }
 
 . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
-# A deferred package's inner game needs its renderer profile; its launcher carries it already
-# (tools\package.ps1 -Renderer, ADR 0156). Empty for forward packages.
-$rendererArgs = & (Join-Path $PSScriptRoot 'renderer_args.ps1') -Game $Game
-$common = "/Game/Maps/WorldStream $rendererArgs -d3d12 -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 " +
+$common = "/Game/Maps/WorldStream -d3d12 -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 " +
     "-nosound -unattended `"-SaContentRoot=$Content`" `"-SaUserFiles=$userFiles`" -SaLocalPlayer " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`""
 for ($i = 1; $i -le $Runs; $i++) {

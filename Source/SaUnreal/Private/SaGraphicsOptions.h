@@ -18,8 +18,10 @@ struct FSaGraphicsScreenView;
 // The live options are Unreal's: post effects the executable does not have, anti-aliasing,
 // render scale, upscalers, frame pacing. Each value 0 is the level's post process volume and the
 // project's console variables exactly as they were, so the executable's look stays the
-// reference; "Original" sets them all to it. The options read at start reach their systems as
-// switches (SaGraphicsSettings::RunSwitches).
+// reference; "Original" sets them all to it. The anti-aliasing is the exception: the renderer is
+// deferred only (docs/adr/0159-deferred-only.ru.md), so r.AntiAliasingMethod is always set, and
+// Original's "Game menu" follows the original Display menu's level (SetMenuAntialiasing). The
+// options read at start reach their systems as switches (SaGraphicsSettings::RunSwitches).
 //
 // F10 opens and closes the screen; the pause menu's "Graphics" entry opens it too. While it is
 // open the game is paused and the screen takes the keyboard and the pad. Unattended options:
@@ -44,6 +46,9 @@ public:
     bool IsModern() const;
     void SetMode(sa::gfx::Mode Mode, const TCHAR* Why);
     void OpenScreen(APlayerController* Player, const TCHAR* Why);
+    // The original Display menu's antialiasing level is on (more than one sample): "Game menu"
+    // draws SMAA, else no anti-aliasing (ASaBootstrapGameMode::ApplyAntialiasing).
+    void SetMenuAntialiasing(bool bOn);
 
 private:
     struct FOption
@@ -80,6 +85,8 @@ private:
     double WindowGpuMs = 0.0;
     FString LiveText;
     float LoggedAutoFraction = -1.f;
+    // SetMenuAntialiasing: the menu's level is above off.
+    bool bMenuAntialiasing = false;
     // The modern screen.
     TUniquePtr<sa::gfx::ScreenModel> Screen;
     TStrongObjectPtr<USaGraphicsScreenWidget> Widget;

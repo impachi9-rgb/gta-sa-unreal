@@ -1,6 +1,6 @@
 # Records the PSOs the packaged game binds on D3D12 and turns them into the bundled PSO cache
-# (bug 168, docs/notes/frame-hitches.ru.md). D3D11, the default RHI, has no PSO cache: this only
-# helps -d3d12 (Play-D3D12.cmd).
+# (bug 168, docs/notes/frame-hitches.ru.md). D3D12 is the default RHI (Play.cmd); D3D11 has no PSO
+# cache.
 #
 #   tools\record_pso.ps1                   the fly and play paths, then the expand into the cache
 #   tools\record_pso.ps1 -Paths fly -Seconds 400
@@ -11,50 +11,47 @@
 #   1. tools\package.ps1 -Full -CleanCook
 #                                  a cook with NeedsShaderStableKeys (Config/DefaultEngine.ini) writes
 #                                  Saved\Cooked\Windows\SaUnreal\Metadata\PipelineCaches\
-#                                  ShaderStableInfo-SaUnreal-PCD3D_SM5.shk (the materials' keys) beside
+#                                  ShaderStableInfo-SaUnreal-PCD3D_SM6.shk (the materials' keys) beside
 #                                  the -Global- one. -CleanCook once: a material writes its keys only
 #                                  when its package is cooked, -iterate skips unchanged ones; later
-#                                  -iterate cooks carry the keys over from Saved\Shaders\PCD3D_SM5.
+#                                  -iterate cooks carry the keys over from Saved\Shaders\PCD3D_SM6.
 #   2. tools\record_pso.ps1        runs the package off screen with -d3d12 -logPSO along the paths
 #                                  (SaShaderWarmup.cpp saves Saved\CollectedPSOs\*.rec.upipelinecache
 #                                  at the end of each run), keeps the recordings in build\pso\recordings
 #                                  and expands them with the stable keys into
-#                                  Build\Windows\PipelineCaches\PSO_SaUnreal_PCD3D_SM5.spc
+#                                  Build\Windows\PipelineCaches\PSO_SaUnreal_PCD3D_SM6.spc
 #                                  (derived from the user's content: ignored by Git)
 #   3. tools\package.ps1 -Full     the cook finds the .spc and writes
-#                                  Content\PipelineCaches\Windows\SaUnreal_PCD3D_SM5.stable.upipelinecache
+#                                  Content\PipelineCaches\Windows\SaUnreal_PCD3D_SM6.stable.upipelinecache
 #                                  into the pak; the game logs "Shaders: ... N PSOs to precompile".
-# Recordings add up across runs (more paths, other graphics settings); -Clean starts over.
+# Recordings add up across runs (more paths, other graphics settings); -Clean starts over (and
+# must, once, after the forward era: its SM5 recordings match no SM6 key).
 # Runs off screen at Normal priority, one game at a time (tools\gpu_lock.ps1).
 #
-# -Renderer Deferred: the same loop for the deferred package (tools\package.ps1 -Renderer Deferred,
-# docs/adr/0156-deferred-package.ru.md): build\package-deferred, the keys of its cook
-# (build\cook-deferred), recordings in build\pso\recordings-deferred and the cache
-# Build\Windows\PipelineCaches\Deferred\PSO_SaUnreal_PCD3D_SM6.spc. D3D12 runs that package at SM6;
-# the forward cook targets no SM6 format, so it never picks this file up, and the deferred cook finds
-# it by its *SaUnreal_PCD3D_SM6.spc name in the same tree (ShaderLibraryCooking.cpp searches
-# Build\Windows\PipelineCaches recursively). The forward file is matched by the deferred cook's SM5
-# format too and expanded against deferred keys: only the PSOs whose shaders both cooks share (global
-# and post-process ones) survive, which D3D11 ignores and D3D12 at SM5 can use.
+# SM6 only (ADR 0159): D3D12 runs the deferred renderer at SM6, the only format with a PSO cache;
+# D3D11 (SM5) has no PSOs. The cook finds the cache by its *SaUnreal_PCD3D_SM6.spc name
+# (ShaderLibraryCooking.cpp searches Build\Windows\PipelineCaches recursively). The forward era's
+# PSO_SaUnreal_PCD3D_SM5.spc and the ADR 0156 Deferred\ subfolder are deleted before the expand: an
+# SM5 file would be matched by the D3D11 format and expanded against keys it no longer has.
 param(
     [ValidateSet('fly', 'play')][string[]]$Paths = @('fly', 'play'),
     [int]$Seconds = 240,
     [string]$Game = '',
     [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT),
     [switch]$ExpandOnly,
-    [switch]$Clean,
-    [ValidateSet('Forward', 'Deferred')][string]$Renderer = 'Forward'
+    [switch]$Clean
 )
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 # The cook and the package live in the main checkout (a worktree has no Content/).
 $main = (& "$PSScriptRoot\sa_path.ps1" SA_MAIN_CHECKOUT)
-$deferred = $Renderer -eq 'Deferred'
-if (-not $Game) { $Game = Join-Path $main $(if ($deferred) { 'build\package-deferred\Windows\SaUnreal.exe' } else { 'build\package-play\Windows\SaUnreal.exe' }) }
-$keys = Join-Path $main $(if ($deferred) { 'build\cook-deferred\Windows\SaUnreal\Metadata\PipelineCaches' } else { 'Saved\Cooked\Windows\SaUnreal\Metadata\PipelineCaches' })
-$recordings = Join-Path $main $(if ($deferred) { 'build\pso\recordings-deferred' } else { 'build\pso\recordings' })
-$outDir = Join-Path $main $(if ($deferred) { 'Build\Windows\PipelineCaches\Deferred' } else { 'Build\Windows\PipelineCaches' })
-$out = Join-Path $outDir $(if ($deferred) { 'PSO_SaUnreal_PCD3D_SM6.spc' } else { 'PSO_SaUnreal_PCD3D_SM5.spc' })
+if (-not $Game) { $Game = Join-Path $main 'build\package-play\Windows\SaUnreal.exe' }
+$keys = Join-Path $main 'Saved\Cooked\Windows\SaUnreal\Metadata\PipelineCaches'
+$recordings = Join-Path $main 'build\pso\recordings'
+$outDir = Join-Path $main 'Build\Windows\PipelineCaches'
+$out = Join-Path $outDir 'PSO_SaUnreal_PCD3D_SM6.spc'
+# The forward era's SM5 cache and the second renderer's subfolder (ADR 0156) are stale.
+Remove-Item (Join-Path $outDir 'PSO_SaUnreal_PCD3D_SM5.spc'), (Join-Path $outDir 'Deferred') -Recurse -Force -ErrorAction SilentlyContinue
 $editor = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 
 $shk = @(Get-ChildItem $keys -Filter '*.shk' -Recurse -ErrorAction SilentlyContinue)
@@ -75,11 +72,9 @@ if (-not $ExpandOnly) {
     $saved = if ((Split-Path -Leaf $gameDir) -eq 'Win64') { Join-Path (Split-Path (Split-Path $gameDir)) 'Saved' } else { Join-Path $gameDir 'SaUnreal\Saved' }
     $collected = Join-Path $saved 'CollectedPSOs'
     . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
-    # The inner game of a deferred package needs its profile (the launcher carries it already).
-    $rendererArgs = & (Join-Path $PSScriptRoot 'renderer_args.ps1') -Game $Game
     foreach ($path in $Paths) {
         $log = Join-Path $recordings "$path.log"
-        $common = "/Game/Maps/WorldStream $rendererArgs -d3d12 -logPSO -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 " +
+        $common = "/Game/Maps/WorldStream -d3d12 -logPSO -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 " +
             "-nosound -unattended `"-SaContentRoot=$Content`" " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" `"-abslog=$log`""
         switch ($path) {

@@ -38,6 +38,17 @@ enum class Preset : std::uint8_t { Low, Medium, High, Ultra, Custom };
 inline constexpr std::int32_t kPresetCount = 4;
 SA_CORE_API const char* PresetName(Preset preset);
 
+// The values of the "aa" setting in the catalog's order (GraphicsSettingsCatalog.cpp; the host
+// maps them to r.AntiAliasingMethod, SaGraphicsOptions.cpp). The renderer is deferred only
+// (docs/adr/0159-deferred-only.ru.md): there is no MSAA. GameMenu follows the original Display
+// menu's antialiasing level: off draws none, any level SMAA.
+enum AntiAliasing : std::int32_t { kAaTsr, kAaTaa, kAaSmaa, kAaFxaa, kAaDlaa, kAaGameMenu };
+// The modern default and the Medium and High presets. One line to change: TSR at 100 % is the
+// sharpest of Unreal's temporal methods on thin alpha-tested detail (wires, fences, foliage) and
+// costs 0.3-0.4 ms of GPU more than TAA at 1440p (ADR 0156); the frames to settle it against
+// TAA + Sharpen are the coordinator's.
+inline constexpr std::int32_t kModernAa = kAaTsr;
+
 struct SA_CORE_API Value {
     std::string name;      // shown in the menus and written to the ini
     std::string note;      // a short cost or remark, may be empty

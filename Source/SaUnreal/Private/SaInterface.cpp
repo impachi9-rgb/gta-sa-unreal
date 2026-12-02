@@ -361,8 +361,8 @@ sa::ui::MenuWorld FSaInterface::WorldFor(const FPlayer& Player)
 {
     sa::ui::MenuWorld World;
     World.radar = RadarFor(Player);
-    // RwD3D9EngineGetMaxMultiSamplingLevels: the largest D3DMULTISAMPLE_TYPE, 8 for Unreal's
-    // forward renderer (r.MSAACount 2, 4 or 8).
+    // RwD3D9EngineGetMaxMultiSamplingLevels: the largest D3DMULTISAMPLE_TYPE, 8 on any current card.
+    // The renderer has no MSAA (ADR 0159): the level picks F10's "Game menu" anti-aliasing.
     World.maxMultiSamplingLevels = 8;
     // Deviation (bug 53): SilentPatch's levels, off, 2x, 4x and 8x, as the user plays the
     // original; with -SaExeAntialiasing the executable's off, 1, 2, 3 (3 being four samples).

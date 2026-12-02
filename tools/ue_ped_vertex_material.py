@@ -11,8 +11,9 @@ The same run builds the two variants for the alpha-textured parts of a held weap
 the brass knuckles): CVisibilityPlugins::RenderWeaponPedsForPC (0x732F30) draws the weapon clump
 lit like the ped, with z test and z writes on, fog on, SRCALPHA / INVSRCALPHA and alpha test
 reference 20. A translucent Unreal material writes no depth, so the default variant is masked at
-20/255 with alpha to coverage, as M_GtaWorld_AlphaTest (ADR 0032, ADR 0133):
-  M_GtaPedVertex_AlphaTest  masked, clip 20/255, alpha to coverage (the default)
+20/255, as M_GtaWorld_AlphaTest (ADR 0032, ADR 0133; deferred only since ADR 0159, so without the
+forward renderer's alpha to coverage):
+  M_GtaPedVertex_AlphaTest  masked, clip 20/255 (the default)
   M_GtaPedVertex_Alpha      translucent, blended by the texture alpha, no depth
                             (-SaWeaponAlphaBlend)
 """
@@ -56,7 +57,10 @@ def build(path, blend=None):
     if blend == "tested":
         material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         material.set_editor_property("opacity_mask_clip_value", WEAPON_ALPHA_REFERENCE)
-        material.set_editor_property("use_alpha_to_coverage", True)
+        # Deferred only (ADR 0159): alpha to coverage is a forward + MSAA feature (MaterialTemplate.ush,
+        # MATERIALBLENDING_MASKED_USING_COVERAGE needs FORWARD_SHADING), so the mask is a plain alpha
+        # test and the anti-aliasing smooths its edges. Off, so a re-run clears the old flag.
+        material.set_editor_property("use_alpha_to_coverage", False)
     elif blend == "translucent":
         material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     else:
@@ -93,7 +97,8 @@ def build(path, blend=None):
         # The texture alpha (the weapon's material colour is white and the lit vertex alpha 255).
         lib.connect_material_property(texture, "A", unreal.MaterialProperty.MP_OPACITY)
     elif blend == "tested":
-        # A passing pixel covers about its alpha of the MSAA samples; opaque without MSAA.
+        # Against the clip value this mask is the executable's test, alpha >= reference (the
+        # forward era's alpha to coverage read its excess as the share of MSAA samples).
         coverage = lib.create_material_expression(material, unreal.MaterialExpressionCustom, -400, 400)
         coverage.set_editor_property("code", COVERAGE_SHADER)
         coverage.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)

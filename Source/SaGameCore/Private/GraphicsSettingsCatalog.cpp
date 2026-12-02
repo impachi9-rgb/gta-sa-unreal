@@ -55,12 +55,19 @@ void AddBuiltinSettings(Registry& registry) {
 
     // Quality.
     {
+        // In the order of sa::gfx::AntiAliasing (GraphicsSettings.h). Original is Game menu: the
+        // executable draws each frame on its own, sharp, aliased with the menu's antialiasing off
+        // (its default) and multisampled with a level; deferred has no MSAA, and SMAA is the method
+        // that, like it, smooths edges within one frame without a history (no blur, no ghosting).
         Setting s = Make("aa", "Anti-aliasing", Category::Quality,
-                         {{"Game menu (MSAA)"}, {"FXAA", "~0 ms"}, {"TAA", "~0 ms"}, {"TSR", "+0.05 ms"}},
-                         "Game menu (MSAA) keeps the level chosen in the original Display menu. FXAA, TAA and TSR are "
-                         "Unreal's post-process methods; TSR is the sharpest in motion.");
-        s.presets = {0, 0, 0, 3};
-        s.reference = "docs/notes/ue-graphics.ru.md";
+                         {{"TSR", "+0.3 ms vs TAA"}, {"TAA"}, {"SMAA"}, {"FXAA"}, {"DLAA"}, {"Game menu"}},
+                         "TSR is the sharpest temporal method, TAA cheaper and softer. SMAA and FXAA smooth each frame "
+                         "on its own: no ghosting, more shimmer in motion. DLAA needs NVIDIA's plugin. Game menu follows "
+                         "the original Display menu: off draws none, any level SMAA.");
+        s.original = kAaGameMenu;
+        s.modern = kModernAa;
+        s.presets = {kAaTaa, kModernAa, kModernAa, kAaTsr};
+        s.reference = "docs/adr/0159-deferred-only.ru.md";
         Add(registry, std::move(s));
     }
     {
@@ -111,7 +118,8 @@ void AddBuiltinSettings(Registry& registry) {
     {
         Setting s = Make("weaponalpha", "Weapon edges", Category::Quality,
                          {{"Smooth", "", ""}, {"Original", "", "-SaWeaponAlphaBlend"}},
-                         "Draws the cut-out parts of a weapon in the hand with alpha to coverage and the ped's light.");
+                         "Draws the cut-out parts of a weapon in the hand as an alpha test with depth and the ped's "
+                         "light; the anti-aliasing smooths their edges. Original blends them without depth.");
         s.original = 1;
         s.applies = Applies::Restart;
         s.reference = "docs/adr/0133-weapon-alpha-coverage.ru.md";
@@ -140,8 +148,10 @@ void AddBuiltinSettings(Registry& registry) {
     {
         Setting s = Make("upscaler", "Upscaler", Category::Upscaling,
                          {{"Auto"}, {"Spatial"}, {"TSR"}, {"DLSS"}, {"FSR"}, {"XeSS"}},
-                         "How a reduced render scale reaches the screen. Auto uses TSR below 100 %. DLSS, FSR and XeSS "
-                         "need their vendor plugin installed.");
+                         "How a reduced render scale reaches the screen. Auto keeps the upscale of a temporal "
+                         "anti-aliasing (TSR, TAA, DLAA) and uses TSR for the others below 100 %. Spatial stretches "
+                         "the frame after TAA (TSR and DLAA become TAA). DLSS, FSR and XeSS need their vendor plugin "
+                         "installed.");
         s.reference = "docs/adr/0153-render-scale.ru.md";
         Add(registry, std::move(s));
     }

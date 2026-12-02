@@ -309,7 +309,8 @@ private:
     // The port's own user files (SaUserFiles.h): where sa_unreal.set and the saved games are read
     // and written.
     static FString UserFilesDirectory();
-    // RwD3D9ChangeMultiSamplingLevels: the applied menu level as r.MSAACount.
+    // RwD3D9ChangeMultiSamplingLevels: the applied menu level, for F10's "Game menu" anti-aliasing
+    // (deferred has no MSAA, ADR 0159).
     void ApplyAntialiasing();
     // RwTextureGtaStreamRead's anisotropy (0x730F79): the effects quality as r.MaxAnisotropy.
     void ApplyAnisotropy();
