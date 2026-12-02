@@ -695,6 +695,10 @@ UInstancedStaticMeshComponent* FSaWorldStreamer::ComponentFor(int32 Model, int32
         // the option is on; the fading set keeps its blended unlit ones.
         if (SetIndex != SetFading)
         {
+            if (bInteriorBlend)
+            {
+                ApplyInteriorBlend(*Component, true);
+            }
             SaSunLight::Track(*Component);
         }
         Component->SetupAttachment(Root->GetRootComponent());
@@ -864,6 +868,39 @@ UMaterialInterface* FSaWorldStreamer::FadeMaterial(UMaterialInterface* Source)
     }
     FadeMaterials.Add(Source, Result);
     return Result;
+}
+
+int32 FSaWorldStreamer::ApplyInteriorBlend(UInstancedStaticMeshComponent& Component, bool bInterior)
+{
+    const UStaticMesh* Mesh = Component.GetStaticMesh();
+    if (!Mesh)
+    {
+        return 0;
+    }
+    int32 Skipped = 0;
+    for (int32 Slot = 0; Slot < Mesh->GetStaticMaterials().Num(); ++Slot)
+    {
+        UMaterialInterface* Source = Mesh->GetMaterial(Slot);
+        const UMaterial* Base = Source ? Source->GetMaterial() : nullptr;
+        if (!Base || Base->GetName() != TEXT("M_GtaWorld_AlphaTest"))
+        {
+            continue;
+        }
+        UMaterialInterface* Blended = FadeMaterial(Source);
+        UMaterialInterface* Current = Component.GetMaterial(Slot);
+        UMaterialInterface* Wanted = bInterior ? Blended : Source;
+        if (Current == Wanted)
+        {
+            continue;
+        }
+        if (Current != Source && Current != Blended)
+        {
+            ++Skipped;
+            continue;
+        }
+        Component.SetMaterial(Slot, Wanted);
+    }
+    return Skipped;
 }
 
 void FSaWorldStreamer::AddInstance(int32 Entity, int32 ModelOrKey, int32 SetIndex, float Fade)
@@ -1459,6 +1496,27 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     LastCamera = RendererInputs.camera;
     bHasLastCamera = true;
     CSV_SCOPED_TIMING_STAT(SaUnreal, StreamerDraw);
+    // Bug 324: draw-last alpha blends without the alpha test in an interior (ApplyInteriorBlend);
+    // -SaInteriorAlphaTest keeps the test there too, as before (diagnostic).
+    const bool bInterior = RendererInputs.currArea != 0 && !SaRunParam(TEXT("SaInteriorAlphaTest"));
+    if (bInterior != bInteriorBlend)
+    {
+        bInteriorBlend = bInterior;
+        int32 Swapped = 0;
+        int32 Skipped = 0;
+        for (TPair<int32, FModelComponent>& Entry : Components)
+        {
+            if (UInstancedStaticMeshComponent* Component = Entry.Value.Sets[SetDrawn].Component)
+            {
+                Skipped += ApplyInteriorBlend(*Component, bInterior);
+                ++Swapped;
+            }
+        }
+        UE_LOG(LogSaStreaming, Log, TEXT("Draw-last alpha: %s (area %d; CVisibilityPlugins::RenderEntity, bug 324); "
+            "%d drawn components checked, %d slots kept by another system (Modern sun, layer alpha)."),
+            bInterior ? TEXT("blended without the alpha test in the interior") : TEXT("alpha test at 100/255 outside"),
+            static_cast<int32>(RendererInputs.currArea), Swapped, Skipped);
+    }
     // Instances that waited for the component budget, before this frame's fades (all of them in a
     // cutscene, bug 235).
     CreateDeferred(bInstantScene);

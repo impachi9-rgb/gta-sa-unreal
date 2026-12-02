@@ -973,6 +973,8 @@ components of the streamed world; an entity whose model has no component yet wai
 creates everything at once). `-SaHlodCreatesPerFrame=<n>` (2; 0 = no limit) far proxy components per frame. The
 smoke end logs `Component budget: … ms a frame; <n> instances waited, at most <k> at once`.
 
+`-SaInteriorAlphaTest` keeps the alpha test at 100/255 of draw-last world models in interiors too (bug 324, diagnostic): by default, as `CVisibilityPlugins::RenderEntity` (0x732B40) does while `CGame::currArea` is not 0, their alpha-tested materials blend there without the test (`docs/notes/world-render-bugs.ru.md`, "Баг 324").
+
 Render-state churn (bug 280, `docs/notes/frame-evenness.ru.md`; host only, the picture is the same):
 `-SaHideComponentDelay=<s>` (2; 0 = at once, the former way) hides a world component none of whose instances is
 drawn only after that many seconds without one (showing is immediate); `-SaHlodFadeRenderState` sends the far

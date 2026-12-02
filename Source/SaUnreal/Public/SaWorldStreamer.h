@@ -181,6 +181,12 @@ private:
     void CreateDeferred(bool bAll);
     // The alpha-blended material a fading instance draws a world material with.
     UMaterialInterface* FadeMaterial(UMaterialInterface* Source);
+    // Bug 324: CVisibilityPlugins::RenderEntity (0x732B40) tests a draw-last entity's alpha
+    // against 100 only while CGame::currArea is 0; in an interior the reference is 0 and the
+    // pixels blend. The drawn set's M_GtaWorld_AlphaTest slots take the blended material
+    // (FadeMaterial) while bInterior, their own outside. Slots another system replaced (the Modern
+    // sun's lit copies, a layer alpha) are left alone; returns how many were skipped so.
+    int32 ApplyInteriorBlend(UInstancedStaticMeshComponent& Component, bool bInterior);
     // This frame's fade (ADR 0162, sa::gfx::ChooseWorldFade): dithered under a temporal
     // anti-aliasing, blended otherwise or with -SaFadeAlpha; -SaFadeDither dithers with any. Read
     // from r.AntiAliasingMethod each frame, so it follows the "aa" option live; logs each change.
@@ -230,6 +236,7 @@ private:
     TMap<int32, bool> DitherModels;                     // model -> ModelDithersFade's answer
     TMap<FString, bool> DitherClipBases;                // alpha-tested parent -> BaseDithersClip's answer
     bool bFadeDither{};                                 // FadesDither, once per Draw
+    bool bInteriorBlend{};                              // ApplyInteriorBlend's state (currArea != 0)
     int32 LoggedFadeDither{-1};                         // the last fade FadesDither logged
     TMap<FString, int32> ColModelByName;                // upper-case model name -> collision model
     TMap<int32, int32> ColModelOfModel;                 // model -> ColModelByName's answer, -1 none (bug 280)
