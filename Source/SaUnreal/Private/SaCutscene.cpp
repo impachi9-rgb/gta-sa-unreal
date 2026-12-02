@@ -1,6 +1,7 @@
 #include "SaCutscene.h"
 
 #include "SaClothesContent.h"
+#include "SaProfile.h"
 #include "SaGltfAnimations.h"
 
 #include "ClothesBuilder.h"
@@ -832,6 +833,7 @@ void FSaCutscene::Skin(FInstance& Instance, float Alpha)
                     static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Lit.blue * 255.f), 0, 255)), 255));
             }
         }
+        CSV_CUSTOM_STAT(SaUnreal, ProcSectionsCutscene, 1, ECsvCustomStatOp::Accumulate);
         Instance.Mesh->UpdateMeshSection(S, Positions, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>());
     }
 }

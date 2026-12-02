@@ -1273,6 +1273,7 @@ void ASaBootstrapGameMode::SkinCjBody(const TArray<FTransform>& Skin, const FQua
             SectionNormals.Add(Normals[Vertex]);
             SectionColours.Add(Colours[Vertex]);
         }
+        CSV_CUSTOM_STAT(SaUnreal, ProcSectionsCj, 1, ECsvCustomStatOp::Accumulate);
         PedBody->UpdateMeshSection(Index, SectionPositions, SectionNormals, TArray<FVector2D>(),
             PedVertexLighting ? SectionColours : TArray<FColor>(), TArray<FProcMeshTangent>());
     }
