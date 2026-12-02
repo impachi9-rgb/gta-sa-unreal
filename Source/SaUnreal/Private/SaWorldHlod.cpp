@@ -57,13 +57,17 @@ bool FSaWorldHlod::Initialise(AActor* InRoot)
     Core.SetExtendReach(!FParse::Param(SaCommandLine(), TEXT("SaHlodNoReach")));
     Proxies.SetNum(static_cast<int32>(Core.Cells().size()));
     int32 Sections = 0;
+    int64 Triangles = 0;
     for (const sa::HlodCell& Cell : Core.Cells())
     {
         Sections += Cell.sections;
+        Triangles += Cell.triangles;
     }
-    UE_LOG(LogSaHlod, Display, TEXT("Far proxies (deviation, -SaNoHlod / -SaStreamExe for none): %d cells, %d sections; "
+    // The triangle total tells which LOD the proxies were merged from (bug 278): ~4.5 million from
+    // LOD0 (tools/ue_world_hlod.py default), ~2.5 million from the old LargeProp LOD3 merge.
+    UE_LOG(LogSaHlod, Display, TEXT("Far proxies (deviation, -SaNoHlod / -SaStreamExe for none): %d cells, %d sections, %lld triangles; "
         "fade in from %.0f m over %.0f m, loaded within %.0f m, %d new a frame; held entities drawn until their proxy is opaque %s."),
-        Proxies.Num(), Sections, Reach, Band, LoadRadius, CreatesPerFrame,
+        Proxies.Num(), Sections, Triangles, Reach, Band, LoadRadius, CreatesPerFrame,
         Core.ExtendReach() ? TEXT("on (bug 291, -SaHlodNoReach for off)") : TEXT("off"));
     bActive = true;
     return true;
