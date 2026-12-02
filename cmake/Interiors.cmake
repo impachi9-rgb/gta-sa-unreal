@@ -147,3 +147,18 @@ else()
     add_test(NAME model_indices_comparison COMMAND "${CMAKE_COMMAND}" -E echo "SKIP: SA_MODEL_INDICES_EXE is empty")
     set_tests_properties(model_indices_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
 endif()
+
+add_executable(entry_exit_gang_comparison tests/entry_exit_gang_comparison.cpp)
+target_link_libraries(entry_exit_gang_comparison PRIVATE SaGameCore)
+set(SA_ENTRY_EXIT_GANG_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for gang warp and empty curve hook")
+if(SA_ENTRY_EXIT_GANG_EXE)
+    set(gang_fixture "${CMAKE_CURRENT_BINARY_DIR}/entry_exit_gang.txt")
+    sa_add_oracle(entry_exit_gang SCRIPT tools/prepare_entry_exit_gang_oracle.py
+        OUTPUT "${gang_fixture}"
+        ARGS "${SA_ENTRY_EXIT_GANG_EXE}" "${gang_fixture}"
+        DEPENDS "${SA_ENTRY_EXIT_GANG_EXE}" FOR entry_exit_gang_comparison)
+    add_test(NAME entry_exit_gang_comparison COMMAND entry_exit_gang_comparison "${gang_fixture}")
+else()
+    add_test(NAME entry_exit_gang_comparison COMMAND "${CMAKE_COMMAND}" -E echo "SKIP: SA_ENTRY_EXIT_GANG_EXE is empty")
+    set_tests_properties(entry_exit_gang_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
+endif()

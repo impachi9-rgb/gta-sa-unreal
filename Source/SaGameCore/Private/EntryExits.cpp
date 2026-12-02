@@ -5,6 +5,7 @@
 // executable and follow gta-reversed.
 #include "EntryExits.h"
 #include "SaveBytes.h"
+#include "PlayerControl.h"
 
 #include <cctype>
 #include <bit>
@@ -36,6 +37,53 @@ bool TimeInRange(std::uint8_t hours, std::uint8_t on, std::uint8_t off) {
     return on > off ? hours >= on || hours < off : hours >= on && hours < off;
 }
 
+}
+
+void WarpGangWithPlayer(std::int32_t playerHandle, std::span<EntryExitGangPed> peds,
+    const std::array<std::int32_t, 7>& members, const std::array<EntryExitGangOffset, 8>& offsets,
+    bool groupActive, bool playerIsLeader,
+    const std::function<bool(const Vector3&, const Vector3&)>& placementClear,
+    const std::function<void(std::int32_t, const Vector3&, bool)>& teleport,
+    const std::function<void(std::int32_t, std::int32_t)>& restartAnimation) {
+    // 0x43F1F0: seven slots share eight offsets; failure of three attempts stops the whole warp.
+    if (!groupActive || !playerIsLeader) return;
+    auto& player = peds[static_cast<std::size_t>(playerHandle)];
+    std::uint32_t nextOffset = 0;
+    for (const auto handle : members) {
+        if (handle == -1 || handle == playerHandle || nextOffset == offsets.size()) continue;
+        Vector3 destination{};
+        bool found = false;
+        for (std::uint32_t attempt = 0; attempt < 3; ++attempt) {
+            if (nextOffset == offsets.size()) return;
+            const auto& offset = offsets[nextOffset++];
+            destination = {offset.x + player.position.x, offset.y + player.position.y, player.position.z};
+            // The third unrolled attempt calls vector addition with an explicit zero z.
+            if (attempt == 2) destination.z = 0.0f + player.position.z;
+            if (placementClear(player.position, destination)) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) return;
+        auto& ped = peds[static_cast<std::size_t>(handle)];
+        Vector3 direction{player.position.x - ped.position.x, player.position.y - ped.position.y, 0.0f};
+        const float squared = direction.x * direction.x + direction.y * direction.y + direction.z * direction.z;
+        if (squared > 0.0f) {
+            const float inverse = 1.0f / std::sqrt(squared);
+            direction = {inverse * direction.x, inverse * direction.y, inverse * direction.z};
+        } else {
+            direction.x = 1.0f;
+        }
+        const float heading = LimitRadianAngle(GetRadianAngleBetweenPoints(direction.x, direction.y, 0.0f, 0.0f));
+        teleport(handle, destination, false);
+        ped.position = destination;
+        restartAnimation(handle, 0);
+        ped.rotation = heading;
+        ped.targetRotation = heading;
+        ped.heading = heading;
+        ped.area = player.area;
+        ped.entryExitHandle = player.entryExitHandle;
+    }
 }
 
 EntryExitObjectRequest RequestObjectsInFrustum(const EntryExit& entry, const EntryExit& spawnPoint) {

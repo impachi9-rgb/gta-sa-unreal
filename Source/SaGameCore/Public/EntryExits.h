@@ -115,6 +115,25 @@ struct EntryExitPedModels {
     std::optional<std::array<std::int32_t, 8>> interiorModels;
 };
 
+struct EntryExitGangOffset {
+    float x{}, y{};
+};
+
+// Positions/headings are resolved by the host, independently of matrix/placement storage.
+struct EntryExitGangPed {
+    Vector3 position{};
+    float rotation{}, targetRotation{}, heading{};
+    std::uint8_t area{};
+    std::int32_t entryExitHandle{};
+};
+
+SA_CORE_API void WarpGangWithPlayer(std::int32_t playerHandle, std::span<EntryExitGangPed> peds,
+    const std::array<std::int32_t, 7>& members, const std::array<EntryExitGangOffset, 8>& offsets,
+    bool groupActive, bool playerIsLeader,
+    const std::function<bool(const Vector3&, const Vector3&)>& placementClear,
+    const std::function<void(std::int32_t, const Vector3&, bool)>& teleport,
+    const std::function<void(std::int32_t, std::int32_t)>& restartAnimation);
+
 SA_CORE_API EntryExitPedModels RequestAmbientPeds(const EntryExit& entry, std::int32_t currentArea);
 
 SA_CORE_API EntryExitObjectRequest RequestObjectsInFrustum(const EntryExit& entry,
