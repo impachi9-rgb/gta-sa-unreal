@@ -203,6 +203,12 @@ public:
     bool Confirming() const { return confirming_; }
     ConfirmChoice Confirm() const { return confirm_; }
     std::vector<ScreenRow> Rows() const;
+    // The mouse of the port's game menu: a row, a tab or a footer button chosen directly, a row
+    // stepped, and the confirm question's answer.
+    void SelectRow(std::int32_t row);
+    void SelectTab(std::int32_t tab);
+    void SelectFooter(FooterButton button) { footer_ = button; }
+    void SelectConfirm(ConfirmChoice choice) { confirm_ = choice; }
     const Profile& Edited() const { return edited_; }
     // A Look setting cannot be changed under the Original mode.
     bool Enabled(const ScreenRow& row) const;

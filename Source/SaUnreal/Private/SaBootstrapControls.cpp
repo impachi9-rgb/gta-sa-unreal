@@ -4,6 +4,7 @@
 #include "SaVehicle.h"
 
 #include "ControllerConfig.h"
+#include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -105,6 +106,24 @@ FString BindingName(int32 Code, bool bMouse)
                   : (Code == sa::rs_key::Null ? FString(TEXT("-")) : FString::Printf(TEXT("key %d"), Code));
 }
 
+}
+
+bool SaBoundKeyJustPressed(const APlayerController* Controller, int32& Code, bool& bMouse)
+{
+    if (!Controller)
+    {
+        return false;
+    }
+    for (const FSaBoundKey& Entry : BoundKeys())
+    {
+        if (Controller->WasInputKeyJustPressed(Entry.Key))
+        {
+            Code = Entry.Code;
+            bMouse = Entry.bMouse;
+            return true;
+        }
+    }
+    return false;
 }
 
 const TArray<FKey>& SaStepKeyList()

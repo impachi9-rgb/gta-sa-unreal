@@ -2,6 +2,8 @@
 #include "SaScenarioSequence.h"
 #include "SaUserFiles.h"
 #include "SaHdOverrides.h"
+#include "SaControls.h"
+#include "SaGraphicsSettings.h"
 #include "PauseMapZones.h"
 
 #include "AudioRadio.h"
@@ -10,6 +12,8 @@
 #include "CanvasTypes.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerInput.h"
 #include "HAL/FileManager.h"
@@ -149,12 +153,27 @@ bool FSaInterface::Load(const FString& ContentRoot, FString& Error)
         Error = UTF8_TO_TCHAR(FontError.c_str());
         return false;
     }
-    // CText::Load: the language's GXT. Only the American text is used (TheText for the US exe).
+    // CText::Load: the language's GXT by m_nPrefsLanguage (american, french, german, italian,
+    // spanish). Deviation: the language is read when the game starts; the executable reloads the
+    // text when the menu changes it (the game menu marks the option "restart").
+    static const TCHAR* const GxtNames[] = {TEXT("american"), TEXT("french"), TEXT("german"), TEXT("italian"), TEXT("spanish")};
     TArray<uint8> Gxt;
-    if (!FFileHelper::LoadFileToArray(Gxt, *FPaths::Combine(Root, TEXT("text/american.gxt"))))
+    int32 Language = Settings.language < UE_ARRAY_COUNT(GxtNames) ? Settings.language : 0;
+    const FString GxtPath = FPaths::Combine(Root, FString::Printf(TEXT("text/%s.gxt"), GxtNames[Language]));
+    if (Language != 0 && !FFileHelper::LoadFileToArray(Gxt, *GxtPath))
+    {
+        UE_LOG(LogSaInterface, Warning, TEXT("Interface: %s is missing; the American text is used."), *GxtPath);
+        Language = 0;
+    }
+    if (Gxt.IsEmpty() && !FFileHelper::LoadFileToArray(Gxt, *FPaths::Combine(Root, TEXT("text/american.gxt"))))
     {
         Error = TEXT("cannot read text/american.gxt");
         return false;
+    }
+    Font.SetLanguage(static_cast<std::uint8_t>(Language));
+    for (int32 Index = 0; Index < UE_ARRAY_COUNT(GxtNames); ++Index)
+    {
+        GameMenuLanguages[Index] = IFileManager::Get().FileExists(*FPaths::Combine(Root, FString::Printf(TEXT("text/%s.gxt"), GxtNames[Index])));
     }
     std::string TextError;
     if (!Text.Load(std::span<const std::uint8_t>(Gxt.GetData(), Gxt.Num()), &TextError))
@@ -489,7 +508,7 @@ void FSaInterface::ProcessMenu(APlayerController* Controller, const FPlayer& Pla
     // Until the mouse moves the menu sees (0, 0), which matches its cleared old position, so the
     // opening frame does not take the row under the pointer (the game's pointer is the OS
     // cursor, centred by CentreMousePointer and only reported once it moves).
-    if (!Menu.Active() || Cursor.X < 0.0)
+    if (!MenuActive() || Cursor.X < 0.0)
     {
         Cursor = FVector2D(SizeX / 2.0, SizeY / 2.0);
         CursorMoved = false;
@@ -529,6 +548,23 @@ void FSaInterface::ProcessMenu(APlayerController* Controller, const FPlayer& Pla
     }
     Inputs = In;
     const sa::ui::Screen Screen{FMath::Max(SizeX, 1), FMath::Max(SizeY, 1), SaHdOverrides::RoundHud()};
+    if (GameMenu)
+    {
+        In.mouseX = static_cast<int32>(Cursor.X);
+        In.mouseY = static_cast<int32>(Cursor.Y);
+        Inputs = In;
+        GameMenuFrame(Controller, Player, Screen, In);
+        if (OpenMenuAtStart >= 0 && Player.TimeInMilliseconds >= OpenMenuAtMs)
+        {
+            if (!OpenGameMenuAtScreen(OpenMenuAtStart, Player))
+            {
+                UE_LOG(LogSaInterface, Warning, TEXT("Menu: -SaMenu=%d has no page in the game menu; it opens on its first tab."),
+                    OpenMenuAtStart);
+            }
+            OpenMenuAtStart = -1;
+        }
+        return;
+    }
     Menu.Process(Screen, In, WorldFor(Player), Radar);
     if (OpenMenuAtStart >= 0 && Player.TimeInMilliseconds >= OpenMenuAtMs)
     {
@@ -590,6 +626,33 @@ void FSaInterface::SetSaveDirectory(const FString& Directory, TFunction<bool(con
 
 bool FSaInterface::ScriptMenu(const FString& Script)
 {
+    if (GameMenu)
+    {
+        // The game menu's rows by id (GameMenu.cpp), then the question's Yes (below No).
+        GameMenuScript.Reset();
+        if (Script.Equals(TEXT("menu"), ESearchCase::IgnoreCase)) return true;
+        if (Script.Equals(TEXT("newgame"), ESearchCase::IgnoreCase))
+        {
+            GameMenuScript = {TEXT("click:new-game")};
+            return true;
+        }
+        if (Script.Equals(TEXT("quit"), ESearchCase::IgnoreCase))
+        {
+            GameMenuScript = {TEXT("click:quit"), TEXT("down"), TEXT("enter")};
+            return true;
+        }
+        if (Script.StartsWith(TEXT("load:"), ESearchCase::IgnoreCase))
+        {
+            const int32 Slot = FCString::Atoi(*Script.Mid(5));
+            if (Slot < 1 || Slot > sa::ui::kSaveSlotCount)
+            {
+                return false;
+            }
+            GameMenuScript = {TEXT("click:load-game"), FString::Printf(TEXT("click:slot-%d"), Slot), TEXT("down"), TEXT("enter")};
+            return true;
+        }
+        return false;
+    }
     ScriptKeys.Reset();
     bScriptKeyGap = true;   // the first frame draws the main menu
     if (Script.Equals(TEXT("menu"), ESearchCase::IgnoreCase))
@@ -631,6 +694,24 @@ bool FSaInterface::ScriptMenuKeys(const FString& Keys)
 {
     TArray<FString> Parts;
     Keys.ParseIntoArray(Parts, TEXT(","));
+    if (GameMenu)
+    {
+        // The game menu takes keys (up, down, left, right, enter, back, next, prev, pageup,
+        // pagedown, apply, revert, clear) and click:<row id> / tab:<name>, one per menu frame.
+        static const TCHAR* const Known[] = {TEXT("up"), TEXT("down"), TEXT("left"), TEXT("right"), TEXT("enter"), TEXT("back"),
+            TEXT("next"), TEXT("prev"), TEXT("pageup"), TEXT("pagedown"), TEXT("apply"), TEXT("revert"), TEXT("clear")};
+        for (const FString& Part : Parts)
+        {
+            const bool bKnown = Part.StartsWith(TEXT("click:")) || Part.StartsWith(TEXT("tab:")) ||
+                Algo::FindByPredicate(Known, [&Part](const TCHAR* Name) { return Part.Equals(Name, ESearchCase::IgnoreCase); }) != nullptr;
+            if (!bKnown)
+            {
+                return false;
+            }
+        }
+        GameMenuScript.Append(Parts);
+        return true;
+    }
     ScriptKeys.Reset();
     bScriptKeyGap = true;
     for (const FString& Part : Parts)
@@ -676,7 +757,7 @@ void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
     List.Clear();
     // CFont::InitPerFrame, then CHud::Draw or CMenuManager::DrawFrontEnd.
     Font.InitPerFrame();
-    const int32 FrameKind = LoadingFrame ? 0 : Menu.Active() ? 1 : !GameRunning ? 2 : -1;
+    const int32 FrameKind = LoadingFrame ? 0 : MenuActive() ? 1 : !GameRunning ? 2 : -1;
     if (FrameKind >= 0 && !FirstGameFrameLogged)
     {
         if (FramesBeforeGame[0] + FramesBeforeGame[1] + FramesBeforeGame[2] == 0)
@@ -691,7 +772,20 @@ void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
         // The exe draws nothing else while it loads: the splash covers the screen.
         sa::DrawLoadingScreenFrame(*LoadingFrame, Screen, LoadingTextures, List);
     }
-    else if (!Menu.Active() && !GameRunning)
+    else if (GameMenu && GameMenu->Active())
+    {
+        // The game menu's background, the executable's page it shows (map, Brief, stats), then
+        // the menu's own frame over it.
+        GameMenu->DrawBackground(List, Screen);
+        if (Menu.Active())
+        {
+            sa::ui::MenuWorld World = WorldFor(Player);
+            Menu.Draw(List, Font, Text, Radar, Screen, Inputs, World);
+        }
+        Font.InitPerFrame();
+        GameMenu->Draw(List, Font, Text, Screen);
+    }
+    else if (!MenuActive() && !GameRunning)
     {
         // WinMain before state 9: no Game::Idle, so no world, HUD or radar; the window is black.
         sa::ui::DrawFade(List, Screen, 255);
@@ -1018,4 +1112,359 @@ void FSaInterface::ProcessPlaceName(const sa::Vector3& Position, int32 CurrArea)
 void FSaInterface::ResetZoneName()
 {
     sa::ui::SetZoneName(AreaName, nullptr, true, 0);
+}
+
+// ---- The game menu (GameMenu.h, docs/notes/game-menu.ru.md) ------------------------------------
+
+void FSaInterface::EnableGameMenu(sa::ControllerConfig& Controls)
+{
+    GameMenu = MakeUnique<sa::menu::GameMenu>(Menu, Settings, Controls);
+    UE_LOG(LogSaInterface, Display, TEXT("Menu: the game menu replaces the original front end (-SaClassicMenu keeps it)."));
+}
+
+void FSaInterface::OpenGameMenu(sa::menu::Tab Tab, const TCHAR* Why)
+{
+    if (!GameMenu)
+    {
+        return;
+    }
+    PendingGameMenuTab = Tab;
+    UE_LOG(LogSaInterface, Display, TEXT("Menu: the game menu opens at %hs (%s)."), sa::menu::GameMenu::TabName(Tab), Why);
+}
+
+sa::menu::Context FSaInterface::GameMenuContext(const FPlayer& Player)
+{
+    sa::menu::Context Context;
+    Context.gameRunning = GameRunning;
+    Context.hasStats = MenuStats != nullptr;
+    Context.silentPatchAntialiasing = SilentPatchAntialiasing();
+    Context.maxMultiSamplingLevels = 8;   // as WorldFor
+    Context.languages = GameMenuLanguages;
+    Context.graphics = &SaGraphicsSettings::Profile();
+    Context.graphicsRunning = &SaGraphicsSettings::RunningProfile();
+    Context.graphicsAvailable = GraphicsAvailable;
+    Context.frameTime = TCHAR_TO_UTF8(*GraphicsFrameTime);
+    if (Resolutions.IsEmpty())
+    {
+        UKismetSystemLibrary::GetSupportedFullscreenResolutions(Resolutions);
+        Resolutions.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.X != B.X ? A.X < B.X : A.Y < B.Y; });
+    }
+    if (UGameUserSettings* User = GEngine ? GEngine->GetGameUserSettings() : nullptr)
+    {
+        const FIntPoint Current = User->GetScreenResolution();
+        if (!Resolutions.Contains(Current) && Current.X > 0)
+        {
+            Resolutions.Add(Current);
+        }
+        Context.resolution = Resolutions.IndexOfByKey(Current);
+        switch (User->GetFullscreenMode())
+        {
+        case EWindowMode::Fullscreen: Context.windowMode = 0; break;
+        case EWindowMode::WindowedFullscreen: Context.windowMode = 1; break;
+        default: Context.windowMode = 2; break;
+        }
+    }
+    for (const FIntPoint& Mode : Resolutions)
+    {
+        Context.resolutions.push_back(TCHAR_TO_UTF8(*FString::Printf(TEXT("%d x %d"), Mode.X, Mode.Y)));
+    }
+    return Context;
+}
+
+void FSaInterface::ApplyDisplayMode(int32 Resolution, int32 WindowMode)
+{
+    UGameUserSettings* User = GEngine ? GEngine->GetGameUserSettings() : nullptr;
+    if (!User || !Resolutions.IsValidIndex(Resolution))
+    {
+        return;
+    }
+    const EWindowMode::Type Mode = WindowMode == 0 ? EWindowMode::Fullscreen
+        : WindowMode == 1 ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed;
+    if (FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen")))
+    {
+        UE_LOG(LogSaInterface, Display, TEXT("Menu: display mode %dx%d, window mode %d chosen; not applied off screen."),
+            Resolutions[Resolution].X, Resolutions[Resolution].Y, WindowMode);
+        return;
+    }
+    User->SetScreenResolution(Resolutions[Resolution]);
+    User->SetFullscreenMode(Mode);
+    User->ApplySettings(false);
+    UE_LOG(LogSaInterface, Display, TEXT("Menu: display mode %dx%d, window mode %d applied."), Resolutions[Resolution].X,
+        Resolutions[Resolution].Y, WindowMode);
+}
+
+bool FSaInterface::OpenGameMenuAtScreen(int32 Screen, const FPlayer& Player)
+{
+    // -SaMenu=<screen>: the executable's screen ids (aScreens) as the game menu's pages, so the
+    // scenarios written for the original menu open the same function.
+    using sa::menu::Tab;
+    const sa::menu::Context Context = GameMenuContext(Player);
+    TOptional<Tab> Target;
+    TArray<FString> Then;
+    switch (Screen)
+    {
+    case sa::ui::kScreenStats: Target = Tab::Stats; break;
+    case sa::ui::kScreenBrief: Target = Tab::Brief; break;
+    case sa::ui::kScreenMap: Target = Tab::Map; break;
+    case sa::ui::kScreenAudio: case 26: Target = Tab::Audio; break;
+    case sa::ui::kScreenDisplay: case sa::ui::kScreenDisplayAdvanced: Target = Tab::Display; break;
+    case sa::ui::kScreenOptions: case sa::ui::kScreenControllerSetup: case sa::ui::kScreenMouse: case sa::ui::kScreenJoypad:
+        Target = Tab::Controls;
+        break;
+    case 37: case sa::ui::kScreenControlsDefinition: Target = Tab::Controls; Then = {TEXT("click:bind-foot")}; break;
+    case 28: Target = Tab::Language; break;
+    case sa::ui::kScreenStartGame: case sa::ui::kScreenPause: case sa::ui::kScreenInitial: case sa::ui::kScreenMainMenu:
+        Target = Tab::Game;
+        break;
+    case sa::ui::kScreenNewGameAsk: Target = Tab::Game; Then = {TEXT("click:new-game")}; break;
+    case sa::ui::kScreenLoadGame: Target = Tab::Game; Then = {TEXT("click:load-game")}; break;
+    case sa::ui::kScreenDeleteGame: Target = Tab::Game; Then = {TEXT("click:delete-game")}; break;
+    case sa::ui::kScreenQuitAsk: Target = Tab::Game; Then = {TEXT("click:quit")}; break;
+    case sa::ui::kScreenGameSave:
+        GameMenu->OpenSaveMenu(Context);
+        return true;
+    default: break;
+    }
+    GameMenu->Open(Context, Target.IsSet() ? Target.GetValue() : Tab::Game);
+    // The clicks come first, at once: -SaMenuKeys= then answers the question they open.
+    for (const FString& Step : Then)
+    {
+        GameMenu->ClickRow(TCHAR_TO_UTF8(*Step.Mid(6)));
+    }
+    int32 BriefCount = 0;
+    for (const sa::ui::PreviousBrief& Brief : Briefs.Entries())
+    {
+        BriefCount += Brief.text ? 1 : 0;
+    }
+    UE_LOG(LogSaInterface, Display, TEXT("Menu: opened at screen %d as the game menu's %hs tab (stats %s, %d previous briefs, %d gang overlay zones)."),
+        Screen, sa::menu::GameMenu::TabName(GameMenu->CurrentTab()), MenuStats ? TEXT("present") : TEXT("missing"), BriefCount,
+        static_cast<int32>(GangZones.size()));
+    return Target.IsSet();
+}
+
+void FSaInterface::GameMenuFrame(APlayerController* Controller, const FPlayer& Player, const sa::ui::Screen& Screen,
+    const sa::ui::MenuInputs& In)
+{
+    using sa::menu::Key;
+    sa::menu::Context Context = GameMenuContext(Player);
+    // The front end before a game (WinMain's state 6), a save menu a script asked for, F10.
+    if (bOpenMainMenu)
+    {
+        bOpenMainMenu = false;
+        Context.gameRunning = false;
+        GameMenu->Open(Context);
+        UE_LOG(LogSaInterface, Display, TEXT("Menu: the game menu opens as the main menu."));
+    }
+    if (Menu.TakeSaveMenuRequest())
+    {
+        GameMenu->OpenSaveMenu(Context);
+        UE_LOG(LogSaInterface, Display, TEXT("Menu: the save menu opens (%s)."),
+            Menu.HasPlayerCheated() ? TEXT("after the cheat warning") : TEXT("no cheats"));
+    }
+    if (PendingGameMenuTab)
+    {
+        if (GameMenu->Active())
+        {
+            GameMenu->SelectTab(*PendingGameMenuTab);
+        }
+        else
+        {
+            GameMenu->Open(Context, *PendingGameMenuTab);
+        }
+        PendingGameMenuTab.Reset();
+    }
+
+    // Keys: the keyboard and the pad, held directions repeating after 0.45 s every 0.09 s of real
+    // time (the same at any frame rate).
+    sa::menu::Input Input;
+    const auto Just = [Controller](const FKey& K) { return Controller->WasInputKeyJustPressed(K); };
+    const auto Down = [Controller](const FKey& K) { return Controller->IsInputKeyDown(K); };
+    struct FBinding
+    {
+        FKey Key;
+        Key Action;
+    };
+    static const FBinding Bindings[] = {
+        {EKeys::Up, Key::Up}, {EKeys::Gamepad_DPad_Up, Key::Up}, {EKeys::Gamepad_LeftStick_Up, Key::Up},
+        {EKeys::Down, Key::Down}, {EKeys::Gamepad_DPad_Down, Key::Down}, {EKeys::Gamepad_LeftStick_Down, Key::Down},
+        {EKeys::Left, Key::Left}, {EKeys::Gamepad_DPad_Left, Key::Left}, {EKeys::Gamepad_LeftStick_Left, Key::Left},
+        {EKeys::Right, Key::Right}, {EKeys::Gamepad_DPad_Right, Key::Right}, {EKeys::Gamepad_LeftStick_Right, Key::Right},
+        {EKeys::Enter, Key::Accept}, {EKeys::Gamepad_FaceButton_Bottom, Key::Accept},
+        {EKeys::Escape, Key::Back}, {EKeys::Gamepad_FaceButton_Right, Key::Back},
+        {EKeys::E, Key::NextTab}, {EKeys::Gamepad_RightShoulder, Key::NextTab},
+        {EKeys::Q, Key::PrevTab}, {EKeys::Gamepad_LeftShoulder, Key::PrevTab},
+        {EKeys::PageUp, Key::PageUp}, {EKeys::Gamepad_LeftTrigger, Key::PageUp},
+        {EKeys::PageDown, Key::PageDown}, {EKeys::Gamepad_RightTrigger, Key::PageDown},
+        {EKeys::SpaceBar, Key::Apply}, {EKeys::Gamepad_FaceButton_Left, Key::Apply},
+        {EKeys::BackSpace, Key::Revert}, {EKeys::Gamepad_FaceButton_Top, Key::Revert},
+        {EKeys::BackSpace, Key::Clear}, {EKeys::Delete, Key::Clear},
+        {EKeys::Gamepad_Special_Right, Key::Pause},
+    };
+    if (!GameMenu->Listening())
+    {
+        for (const FBinding& Binding : Bindings)
+        {
+            if (Just(Binding.Key))
+            {
+                Input.keys.push_back(Binding.Action);
+            }
+        }
+        if (Just(EKeys::Tab))
+        {
+            const bool bShift = Down(EKeys::LeftShift) || Down(EKeys::RightShift);
+            Input.keys.push_back(bShift ? Key::PrevTab : Key::NextTab);
+        }
+        TOptional<Key> Held;
+        for (const FBinding& Binding : Bindings)
+        {
+            const bool bDirection = Binding.Action == Key::Up || Binding.Action == Key::Down || Binding.Action == Key::Left ||
+                Binding.Action == Key::Right;
+            if (bDirection && Down(Binding.Key))
+            {
+                Held = Binding.Action;
+                break;
+            }
+        }
+        const double Now = FPlatformTime::Seconds();
+        if (!Held)
+        {
+            HeldKeySince = -1.0;
+        }
+        else if (HeldKeySince < 0.0)
+        {
+            HeldKeySince = Now;
+            HeldKeyRepeat = Now + 0.45;
+        }
+        else if (Now >= HeldKeyRepeat)
+        {
+            Input.keys.push_back(*Held);
+            HeldKeyRepeat = FMath::Max(HeldKeyRepeat + 0.09, Now - 0.09);
+        }
+    }
+    else
+    {
+        // A redefine row waits: the first key or mouse button the executable has a code for.
+        if (Just(EKeys::Escape))
+        {
+            Input.keys.push_back(Key::Back);
+        }
+        int32 Code = -1;
+        bool bMouse = false;
+        if (SaBoundKeyJustPressed(Controller, Code, bMouse) && !(Code == sa::rs_key::Esc && !bMouse))
+        {
+            (bMouse ? Input.boundMouseButton : Input.boundKeyCode) = Code;
+        }
+    }
+    // The pointer (the same pointer as the original menu's: shown once the mouse moved).
+    Input.mouseMoved = CursorMoved && (In.mouseX != LastMenuMouse.X || In.mouseY != LastMenuMouse.Y);
+    LastMenuMouse = FIntPoint(In.mouseX, In.mouseY);
+    Input.mouseX = static_cast<float>(In.mouseX);
+    Input.mouseY = static_cast<float>(In.mouseY);
+    Input.leftPressed = Just(EKeys::LeftMouseButton);
+    Input.leftHeld = Down(EKeys::LeftMouseButton);
+    Input.leftReleased = Controller->WasInputKeyJustReleased(EKeys::LeftMouseButton);
+    Input.rightPressed = Just(EKeys::RightMouseButton);
+    Input.wheel = (Just(EKeys::MouseScrollUp) ? 1 : 0) - (Just(EKeys::MouseScrollDown) ? 1 : 0);
+    Input.raw = In;
+
+    // -SaFrontend= / -SaMenuKeys=: one scripted step per frame, a frame apart.
+    if (!GameMenuScript.IsEmpty() && GameMenu->Active())
+    {
+        if (bScriptKeyGap)
+        {
+            bScriptKeyGap = false;
+        }
+        else
+        {
+            const FString Step = GameMenuScript[0];
+            GameMenuScript.RemoveAt(0);
+            bScriptKeyGap = true;
+            static const TPair<const TCHAR*, Key> Names[] = {{TEXT("up"), Key::Up}, {TEXT("down"), Key::Down},
+                {TEXT("left"), Key::Left}, {TEXT("right"), Key::Right}, {TEXT("enter"), Key::Accept}, {TEXT("back"), Key::Back},
+                {TEXT("next"), Key::NextTab}, {TEXT("prev"), Key::PrevTab}, {TEXT("pageup"), Key::PageUp},
+                {TEXT("pagedown"), Key::PageDown}, {TEXT("apply"), Key::Apply}, {TEXT("revert"), Key::Revert},
+                {TEXT("clear"), Key::Clear}};
+            bool bDone = false;
+            if (Step.StartsWith(TEXT("click:")))
+            {
+                bDone = GameMenu->ClickRow(TCHAR_TO_UTF8(*Step.Mid(6)));
+            }
+            else if (Step.StartsWith(TEXT("tab:")))
+            {
+                for (int32 Index = 0; Index < sa::menu::kTabCount; ++Index)
+                {
+                    const sa::menu::Tab Tab = static_cast<sa::menu::Tab>(Index);
+                    if (Step.Mid(4).Equals(UTF8_TO_TCHAR(sa::menu::GameMenu::TabName(Tab)), ESearchCase::IgnoreCase))
+                    {
+                        GameMenu->SelectTab(Tab);
+                        bDone = true;
+                    }
+                }
+            }
+            else
+            {
+                for (const auto& Name : Names)
+                {
+                    if (Step.Equals(Name.Key, ESearchCase::IgnoreCase))
+                    {
+                        Input.keys.push_back(Name.Value);
+                        bDone = true;
+                    }
+                }
+            }
+            UE_LOG(LogSaInterface, Display, TEXT("Menu: scripted %s%s (game menu %hs, %hs)."), *Step,
+                bDone ? TEXT("") : TEXT(" not found"), sa::menu::GameMenu::TabName(GameMenu->CurrentTab()),
+                sa::menu::GameMenu::ViewName(GameMenu->CurrentView()));
+        }
+    }
+
+    const bool bWasActive = GameMenu->Active();
+    GameMenu->Frame(Screen, Input, Context);
+    if (!bWasActive && GameMenu->Active())
+    {
+        UE_LOG(LogSaInterface, Display, TEXT("Menu: the game menu opened (%s)."), GameMenu->MainMenu() ? TEXT("main menu") : TEXT("pause"));
+    }
+
+    // Its requests.
+    const sa::menu::Requests Requests = GameMenu->TakeRequests();
+    if (Requests.opened)
+    {
+        Menu.MenuOpened(WorldFor(Player), Radar);
+    }
+    bGameMenuSave |= Requests.saveSettings;
+    bGraphicsApplied |= Requests.graphicsApplied;
+    if (Requests.applyDisplayMode)
+    {
+        ApplyDisplayMode(Requests.resolution, Requests.windowMode);
+    }
+    for (const std::string& Note : GameMenu->TakeUnportedNotes())
+    {
+        UE_LOG(LogSaInterface, Display, TEXT("Menu: the option %hs is shown disabled: its back end is not ported."), Note.c_str());
+    }
+    // The executable's page inside the menu: the map, the Brief or the stats.
+    const std::int8_t Page = GameMenu->EmbeddedScreen();
+    if (Page >= 0)
+    {
+        Menu.EmbedPage(Page);
+        if (Page == sa::ui::kScreenStats)
+        {
+            Menu.SetStatsPage(GameMenu->StatsPage());
+        }
+        sa::ui::MenuInputs PageInput = GameMenu->EmbeddedInput();
+        PageInput.mouseX = In.mouseX;
+        PageInput.mouseY = In.mouseY;
+        PageInput.timeInMsPauseMode = In.timeInMsPauseMode;
+        PageInput.frameCounter = In.frameCounter;
+        Menu.Process(Screen, PageInput, WorldFor(Player), Radar);
+    }
+    else if (Menu.Embedded())
+    {
+        Menu.LeaveEmbeddedPage();
+    }
+    if (Requests.closed)
+    {
+        Menu.MenuClosed(Radar);
+        UE_LOG(LogSaInterface, Display, TEXT("Menu: the game menu closed%s."),
+            Menu.WantToLoad() ? TEXT(" (a load)") : Menu.WantToRestart() ? TEXT(" (a new game)") : TEXT(""));
+    }
 }

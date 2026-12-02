@@ -91,6 +91,9 @@ bool Parse(std::span<const std::uint8_t> file, MenuSettings& settings, Layout& l
     }
     layout.end = in.at_;
     // m_UserTrackIndex is a dword at the start of the tail (CMenuManager::LoadSettings reads 4 bytes).
+    for (std::size_t i = 0; i < s.padFlags.size(); ++i) {
+        s.padFlags[i] = pad[i] != 0;
+    }
     if (layout.tailStart + 4 < layout.end) {
         std::memcpy(&s.userTrackIndex, file.data() + layout.tailStart, 4);
     }

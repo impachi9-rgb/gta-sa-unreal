@@ -843,7 +843,14 @@ target_sources(SaGameCore PRIVATE
     Source/SaGameCore/Private/FrontendScreens.cpp
     Source/SaGameCore/Private/StatsDisplay.cpp
     Source/SaGameCore/Private/PreviousBriefs.cpp
-    Source/SaGameCore/Private/PauseMapZones.cpp)
+    Source/SaGameCore/Private/PauseMapZones.cpp
+    Source/SaGameCore/Private/GameMenu.cpp
+    Source/SaGameCore/Private/GameMenuDraw.cpp
+    Source/SaGameCore/Private/GameMenuSettings.cpp)
+# The port's game menu (GameMenu.h, docs/notes/game-menu.ru.md): pages, navigation, mouse, settings.
+add_executable(game_menu_behavior tests/game_menu_behavior.cpp)
+target_link_libraries(game_menu_behavior PRIVATE SaGameCore)
+add_test(NAME game_menu_behavior COMMAND game_menu_behavior)
 add_executable(interface_behavior tests/interface_behavior.cpp)
 target_link_libraries(interface_behavior PRIVATE SaGameCore)
 add_test(NAME interface_behavior COMMAND interface_behavior)

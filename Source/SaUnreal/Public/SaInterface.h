@@ -9,6 +9,7 @@
 #include "CutsceneUi.h"
 #include "Font.h"
 #include "FrontendMenu.h"
+#include "GameMenu.h"
 #include "GxtText.h"
 #include "Hud.h"
 #include "MissionText.h"
@@ -108,7 +109,18 @@ public:
     // CMenuManager::Process once per interface tick (SimHz in real time, as one frame at that
     // frame rate) with the input polled since the tick before; the game pauses while it is active.
     void ProcessMenu(APlayerController* Controller, const FPlayer& Player);
-    bool MenuActive() const { return Menu.Active(); }
+    bool MenuActive() const { return GameMenu ? GameMenu->Active() : Menu.Active(); }
+    // The port's game menu (GameMenu.h, docs/notes/game-menu.ru.md) in place of the original front
+    // end, with the player's key table; without it (-SaClassicMenu) the executable's menu runs.
+    void EnableGameMenu(sa::ControllerConfig& Controls);
+    bool UsesGameMenu() const { return GameMenu.IsValid(); }
+    // Opens the game menu at a tab (F10: Graphics).
+    void OpenGameMenu(sa::menu::Tab Tab, const TCHAR* Why);
+    // The game menu applied the graphics profile since the last call.
+    bool TakeGraphicsApplied() { return std::exchange(bGraphicsApplied, false); }
+    // The graphics tab's values a vendor plugin is missing for, and the frame time it shows.
+    sa::gfx::ScreenModel::Availability GraphicsAvailable;
+    FString GraphicsFrameTime;
     // The menu itself, for the port's graphics entry (FrontendMenu::EnableGraphicsEntry).
     sa::ui::FrontendMenu& FrontendMenuState() { return Menu; }
     // -SaMenu=<screen>: open the pause menu at a screen on the first frame (captures).
@@ -117,12 +129,21 @@ public:
     // instead of on the first frame (a pause-menu choice in the middle of a scenario).
     uint32 OpenMenuAtMs{0};
     bool QuitRequested() const { return Menu.QuitRequested(); }
-    std::vector<std::int32_t> TakeMenuAudioEvents() { return Menu.TakeAudioEvents(); }
+    std::vector<std::int32_t> TakeMenuAudioEvents()
+    {
+        std::vector<std::int32_t> Events = Menu.TakeAudioEvents();
+        if (GameMenu)
+        {
+            const std::vector<std::int32_t> More = GameMenu->TakeAudioEvents();
+            Events.insert(Events.end(), More.begin(), More.end());
+        }
+        return Events;
+    }
     // The front end before a game exists (SaBootstrapFrontend.cpp, docs/notes/frontend-menu.ru.md).
     // WinMain's state 6: the next ProcessMenu opens the main menu.
-    void StartFrontend() { Menu.FrontendLoaded(); }
+    void StartFrontend() { Menu.FrontendLoaded(); bOpenMainMenu = GameMenu.IsValid(); }
     // WinMain's state 7, after ProcessMenu: true once the game is to be started.
-    bool LeaveFrontend() { return Menu.LeaveFrontend(); }
+    bool LeaveFrontend() { return GameMenu ? !bOpenMainMenu && Menu.LeaveFrontendWith(GameMenu->Active()) : Menu.LeaveFrontend(); }
     // A new game or a load was chosen; the load is of SelectedSaveGame() (0..7).
     bool WantToRestart() const { return Menu.WantToRestart(); }
     bool WantToLoad() const { return Menu.WantToLoad(); }
@@ -146,7 +167,7 @@ public:
     // whichever menu is open. False when a key is not one of them.
     bool ScriptMenuKeys(const FString& Keys);
     // A CMenuManager::SaveSettings call since the last request.
-    bool TakeSaveRequest() { return Menu.TakeSaveRequest(); }
+    bool TakeSaveRequest() { return Menu.TakeSaveRequest() | std::exchange(bGameMenuSave, false); }
     // What a cutscene shows this frame (CCutsceneMgr, TheCamera, CMessages::BriefMessages[0]).
     struct FCutsceneOverlay
     {
@@ -240,6 +261,26 @@ private:
     void LogRadarBlips(size_t FirstPrimitive);
     void LogRadarFrame(size_t FirstPrimitive, const FPlayer& Player) const;
     sa::ui::MenuWorld WorldFor(const FPlayer& Player);
+    // The game menu's frame: its input from the controller, its requests, the embedded page.
+    sa::menu::Context GameMenuContext(const FPlayer& Player);
+    void GameMenuFrame(APlayerController* Controller, const FPlayer& Player, const sa::ui::Screen& Screen,
+        const sa::ui::MenuInputs& In);
+    void ApplyDisplayMode(int32 Resolution, int32 WindowMode);
+    bool OpenGameMenuAtScreen(int32 Screen, const FPlayer& Player);
+    TUniquePtr<sa::menu::GameMenu> GameMenu;
+    bool bOpenMainMenu{};
+    bool bGameMenuSave{};
+    bool bGraphicsApplied{};
+    TOptional<sa::menu::Tab> PendingGameMenuTab;
+    TArray<FString> GameMenuScript;        // -SaFrontend= / -SaMenuKeys= with the game menu
+    double HeldKeySince{-1.0};
+    FIntPoint LastMenuMouse{-1, -1};
+    double HeldKeyRepeat{};
+    TArray<FIntPoint> Resolutions;
+public:
+    // The languages whose GXT the content has (text/american.gxt .. spanish.gxt).
+    std::array<bool, 5> GameMenuLanguages{};
+private:
 
     sa::MenuSettings& Settings;
     FString Root;

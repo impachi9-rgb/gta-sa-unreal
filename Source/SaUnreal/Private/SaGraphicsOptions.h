@@ -8,12 +8,10 @@
 class APlayerController;
 class APostProcessVolume;
 class UWorld;
-class USaGraphicsScreenWidget;
-struct FSaGraphicsScreenView;
 
 // The port's graphics options in the game (docs/notes/graphics-settings.ru.md,
 // docs/notes/ue-graphics.ru.md): applies the live options of the graphics settings
-// (SaGraphicsSettings.h) and runs the modern graphics screen (SaGraphicsScreen.h).
+// (SaGraphicsSettings.h). Their screen is the game menu's Graphics tab (GameMenu.h, ADR 0164).
 //
 // The live options are Unreal's: post effects the executable does not have, anti-aliasing,
 // render scale, upscalers, frame pacing. Each value 0 is the level's post process volume and the
@@ -23,8 +21,7 @@ struct FSaGraphicsScreenView;
 // Original's "Game menu" follows the original Display menu's level (SetMenuAntialiasing). The
 // options read at start reach their systems as switches (SaGraphicsSettings::RunSwitches).
 //
-// F10 opens and closes the screen; the pause menu's "Graphics" entry opens it too. While it is
-// open the game is paused and the screen takes the keyboard and the pad. Unattended options:
+// F10 opens the game menu at its Graphics tab. Unattended options:
 // -SaGfx=<id>:<value>,... sets options for one run without saving them; -SaGfxMenu opens the
 // screen at start, -SaGfxMenuAt=<seconds> that much later (for a capture with -SaCaptureHud); -SaGfxKeys=<key>,... presses the screen's
 // keys one by one after it opens; -SaGfxBench[=<seconds per state>] steps through every effect's
@@ -36,16 +33,24 @@ public:
     ~FSaGraphicsOptions();
 
     void Start(UWorld* World, const FString& UserFilesDirectory);
-    // Every drawn frame, before the game reads its input: F10, the screen's keys, the bench.
+    // Every drawn frame, before the game reads its input: F10, -SaGfxMenu, the bench.
     void Frame(APlayerController* Player, float DeltaSeconds);
-    // The screen is open: the game is paused and its input goes to the screen.
-    bool IsOpen() const;
-    // The screen has the input this frame (open, or closed by this frame's key).
-    bool TakesInput() const { return IsOpen() || bClosedThisFrame; }
-    // The pause menu's entry: the mode, its switch and the screen.
+    // The screen of ADR 0154 is now the game menu's Graphics tab: nothing of its own is open.
+    bool IsOpen() const { return false; }
+    bool TakesInput() const { return false; }
+    // The classic menu's entry: the mode and its switch.
     bool IsModern() const;
     void SetMode(sa::gfx::Mode Mode, const TCHAR* Why);
+    // Opens the game menu's Graphics tab (OpenGameMenu); -SaGfxKeys= goes to GameMenuKeys.
     void OpenScreen(APlayerController* Player, const TCHAR* Why);
+    TFunction<void(const TCHAR*)> OpenGameMenu;
+    TFunction<void(const FString&)> GameMenuKeys;
+    // The player's profile changed (the game menu applied it): the live options, then the file.
+    void ProfileApplied(const TCHAR* Why);
+    // False for a vendor upscaler or frame generation whose plugin is not loaded.
+    bool IsValueAvailable(const sa::gfx::Setting& Setting, int32 Value) const;
+    // "frame 8.31 ms   GPU 5.20 ms", every half second.
+    const FString& LiveFrameText() const { return LiveText; }
     // The original Display menu's antialiasing level is on (more than one sample): "Game menu"
     // draws SMAA, else no anti-aliasing (ASaBootstrapGameMode::ApplyAntialiasing).
     void SetMenuAntialiasing(bool bOn);
@@ -70,12 +75,6 @@ private:
     // False for a vendor upscaler or frame generation whose plugin is not loaded.
     bool IsAvailable(int32 Option, int32 Value) const;
     void BenchFrame(float DeltaSeconds);
-    void ScreenFrame(APlayerController* Player, float DeltaSeconds);
-    void PressScreenKey(sa::gfx::ScreenKey Key, const TCHAR* Source);
-    void CloseScreen();
-    void ShowScreen();
-    void FillView(FSaGraphicsScreenView& View) const;
-
     TArray<FOption> Options;
     TArray<FVolume> Volumes;
     TMap<FString, float> Originals;
@@ -87,21 +86,11 @@ private:
     float LoggedAutoFraction = -1.f;
     // SetMenuAntialiasing: the menu's level is above off.
     bool bMenuAntialiasing = false;
-    // The modern screen.
-    TUniquePtr<sa::gfx::ScreenModel> Screen;
-    TStrongObjectPtr<USaGraphicsScreenWidget> Widget;
-    TWeakObjectPtr<APlayerController> ScreenPlayer;
-    bool bClosedThisFrame = false;
     bool bOpenAtStart = false;
     double OpenAtSeconds = 0.0;
     double RunSeconds = 0.0;
-    // Held arrows repeat (real time: the same at any frame rate).
-    sa::gfx::ScreenKey HeldKey = sa::gfx::ScreenKey::Up;
-    bool bHeld = false;
-    double HeldSeconds = 0.0;
     // -SaGfxKeys=.
     TArray<FString> ScriptKeys;
-    double ScriptClock = 0.0;
     // -SaGfxBench.
     struct FBenchState
     {

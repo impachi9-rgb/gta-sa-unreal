@@ -1,5 +1,4 @@
 #include "SaGraphicsOptions.h"
-#include "SaGraphicsScreen.h"
 #include "SaGraphicsSettings.h"
 #include "SaScenarioSequence.h"
 #include "SaUserFiles.h"
@@ -547,18 +546,7 @@ void FSaGraphicsOptions::ApplyValues()
 
 FSaGraphicsOptions::FSaGraphicsOptions() = default;
 
-FSaGraphicsOptions::~FSaGraphicsOptions()
-{
-    if (Widget.IsValid())
-    {
-        Widget->RemoveFromParent();
-    }
-}
-
-bool FSaGraphicsOptions::IsOpen() const
-{
-    return Screen && Screen->IsOpen();
-}
+FSaGraphicsOptions::~FSaGraphicsOptions() = default;
 
 bool FSaGraphicsOptions::IsModern() const
 {
@@ -570,359 +558,55 @@ void FSaGraphicsOptions::SetMode(sa::gfx::Mode Mode, const TCHAR* Why)
     sa::gfx::Profile& Profile = SaGraphicsSettings::Profile();
     Profile.SetMode(Mode);
     UE_LOG(LogSaGraphics, Display, TEXT("Graphics settings: mode %s (%s)."), Mode == sa::gfx::Mode::Original ? TEXT("original") : TEXT("modern"), Why);
+    ProfileApplied(Why);
+}
+
+void FSaGraphicsOptions::ProfileApplied(const TCHAR* Why)
+{
+    // The game menu's Graphics tab (or the classic menu's mode entry) changed the player's
+    // profile: apply the live options and save it.
+    sa::gfx::Profile& Live = SaGraphicsSettings::Profile();
     Apply();
     SaGraphicsSettings::Save();
-    const std::vector<std::string> Pending = Profile.PendingRestart(SaGraphicsSettings::RunningProfile());
-    if (!Pending.empty())
+    FString Pending;
+    for (const std::string& Id : Live.PendingRestart(SaGraphicsSettings::RunningProfile()))
     {
-        UE_LOG(LogSaGraphics, Display, TEXT("Graphics settings: %d options apply after a restart."), static_cast<int32>(Pending.size()));
+        Pending += FString(Pending.IsEmpty() ? TEXT(" ") : TEXT(", ")) + UTF8_TO_TCHAR(Id.c_str());
     }
+    UE_LOG(LogSaGraphics, Display, TEXT("Graphics settings: applied (%s), %s%s%s."), Why, *SaGraphicsSettings::Describe(Live),
+        Pending.IsEmpty() ? TEXT("") : TEXT("; after a restart:"), *Pending);
+}
+
+bool FSaGraphicsOptions::IsValueAvailable(const sa::gfx::Setting& Setting, int32 Value) const
+{
+    for (int32 Index = 0; Index < Options.Num(); ++Index)
+    {
+        if (Options[Index].Key.Equals(UTF8_TO_TCHAR(Setting.id.c_str())))
+        {
+            return IsAvailable(Index, Value);
+        }
+    }
+    return true;
 }
 
 void FSaGraphicsOptions::OpenScreen(APlayerController* Player, const TCHAR* Why)
 {
-    if (!Player || IsOpen())
+    // The modern graphics screen is the game menu's Graphics tab (ADR 0164).
+    if (OpenGameMenu)
     {
+        OpenGameMenu(Why);
         return;
     }
-    if (!Screen)
+    static bool bLogged = false;
+    if (!bLogged)
     {
-        Screen = MakeUnique<sa::gfx::ScreenModel>(SaGraphicsSettings::Registry());
-        Screen->SetAvailability([this](const sa::gfx::Setting& Setting, std::int32_t Value)
-        {
-            for (int32 Index = 0; Index < OptionCount; ++Index)
-            {
-                if (Options[Index].Key.Equals(UTF8_TO_TCHAR(Setting.id.c_str())))
-                {
-                    return IsAvailable(Index, Value);
-                }
-            }
-            return true;
-        });
-    }
-    Screen->Open(SaGraphicsSettings::Profile());
-    if (!Widget.IsValid() || Widget->GetOwningPlayer() != Player)
-    {
-        Widget.Reset(CreateWidget<USaGraphicsScreenWidget>(Player, USaGraphicsScreenWidget::StaticClass()));
-    }
-    if (Widget.IsValid())
-    {
-        Widget->SetVisibility(ESlateVisibility::HitTestInvisible);
-        Widget->AddToViewport(1000);
-    }
-    ScreenPlayer = Player;
-    ScriptClock = 0.0;
-    bHeld = false;
-    ShowScreen();
-    UE_LOG(LogSaGraphics, Display, TEXT("Graphics screen: opened (%s), %s."), Why, *SaGraphicsSettings::Describe(SaGraphicsSettings::Profile()));
-}
-
-void FSaGraphicsOptions::CloseScreen()
-{
-    if (Screen)
-    {
-        Screen->Close();
-    }
-    if (Widget.IsValid())
-    {
-        Widget->RemoveFromParent();
-    }
-    bClosedThisFrame = true;
-    UE_LOG(LogSaGraphics, Display, TEXT("Graphics screen: closed."));
-}
-
-void FSaGraphicsOptions::PressScreenKey(sa::gfx::ScreenKey Key, const TCHAR* Source)
-{
-    if (!IsOpen())
-    {
-        return;
-    }
-    sa::gfx::Profile& Live = SaGraphicsSettings::Profile();
-    const sa::gfx::ScreenResult Result = Screen->Press(Key, Live);
-    if (Result.applied)
-    {
-        Apply();
-        SaGraphicsSettings::Save();
-        FString Pending;
-        for (const std::string& Id : Live.PendingRestart(SaGraphicsSettings::RunningProfile()))
-        {
-            Pending += FString(Pending.IsEmpty() ? TEXT(" ") : TEXT(", ")) + UTF8_TO_TCHAR(Id.c_str());
-        }
-        UE_LOG(LogSaGraphics, Display, TEXT("Graphics screen: applied (%s), %s%s%s."), Source, *SaGraphicsSettings::Describe(Live),
-            Pending.IsEmpty() ? TEXT("") : TEXT("; after a restart:"), *Pending);
-    }
-    if (Result.closed)
-    {
-        CloseScreen();
-        return;
-    }
-    ShowScreen();
-}
-
-void FSaGraphicsOptions::ShowScreen()
-{
-    if (!Widget.IsValid() || !IsOpen())
-    {
-        return;
-    }
-    FSaGraphicsScreenView View;
-    FillView(View);
-    Widget->Show(View);
-}
-
-void FSaGraphicsOptions::FillView(FSaGraphicsScreenView& View) const
-{
-    using namespace sa::gfx;
-    const Profile& Live = SaGraphicsSettings::Profile();
-    const Profile& Edited = Screen->Edited();
-    const auto Name = [](const std::string& Text) { return FString(UTF8_TO_TCHAR(Text.c_str())); };
-    View.bModern = Edited.GetMode() == Mode::Modern;
-    View.Live = LiveText;
-    for (int32 Tab = 0; Tab < kCategoryCount; ++Tab)
-    {
-        View.Tabs.Add(UTF8_TO_TCHAR(CategoryName(static_cast<Category>(Tab))));
-    }
-    View.Tab = Screen->Tab();
-    const std::vector<ScreenRow> Rows = Screen->Rows();
-    for (int32 Index = 0; Index < static_cast<int32>(Rows.size()); ++Index)
-    {
-        const ScreenRow& Row = Rows[Index];
-        const bool bSelected = Index == Screen->Selected();
-        if (Row.kind == RowKind::Footer)
-        {
-            View.Button = bSelected ? static_cast<int32>(Screen->Footer()) : -1;
-            continue;
-        }
-        FSaGraphicsScreenView::FRow& Out = View.Rows.AddDefaulted_GetRef();
-        Out.bSelected = bSelected;
-        Out.bEnabled = Screen->Enabled(Row);
-        if (Row.kind == RowKind::Mode)
-        {
-            Out.Label = TEXT("Graphics");
-            Out.Value = View.bModern ? TEXT("Modern") : TEXT("Original");
-            Out.bChanged = Edited.GetMode() != Live.GetMode();
-        }
-        else if (Row.kind == RowKind::Preset)
-        {
-            Out.Label = TEXT("Preset");
-            Out.Value = UTF8_TO_TCHAR(PresetName(Edited.CurrentPreset()));
-            Out.Note = View.bModern ? TEXT("") : TEXT("modern");
-            Out.bChanged = Edited.CurrentPreset() != Live.CurrentPreset();
-            Out.bSeparatorAfter = true;
-        }
-        else
-        {
-            const Setting& S = *Row.setting;
-            const int32 Value = Edited.Value(S.id);
-            Out.Label = Name(S.label);
-            Out.Value = Name(S.values[Value].name);
-            Out.Note = S.applies == Applies::Restart ? FString(TEXT("restart")) : Name(S.values[Value].note);
-            Out.bChanged = Value != Live.Value(S.id);
-        }
-        if (!bSelected)
-        {
-            continue;
-        }
-        if (Row.kind == RowKind::Mode)
-        {
-            View.DetailTitle = TEXT("Original or Modern");
-            View.DetailBody = TEXT("Original shows the game as the original executable draws it: every visual change of the port "
-                "is off and there are no Unreal post effects. Bug fixes and widescreen stay as they are.\n\nModern uses your "
-                "modern settings below. Switching back and forth never loses them.");
-            View.DetailLines.Add(TEXT("Options read at start (marked \"restart\") change at the next start."));
-        }
-        else if (Row.kind == RowKind::Preset)
-        {
-            View.DetailTitle = TEXT("Preset");
-            View.DetailBody = TEXT("Low, Medium, High and Ultra set render scale, anti-aliasing, detail distance, grass, bloom and "
-                "lens flares together. Changing one of them makes it Custom. Choosing a preset switches to Modern.");
-            View.DetailLines.Add(TEXT("High is the port's default."));
-        }
-        else
-        {
-            const Setting& S = *Row.setting;
-            View.DetailTitle = Name(S.label);
-            View.DetailBody = Name(S.description);
-            View.DetailLines.Add(S.applies == Applies::Restart ? TEXT("Applies after a restart.") : TEXT("Applies at once."));
-            if (S.scope == Scope::Look)
-            {
-                View.DetailLines.Add(FString::Printf(TEXT("Original: %s.   Modern default: %s."), *Name(S.values[S.original].name),
-                    *Name(S.values[S.modern].name)));
-            }
-            else
-            {
-                View.DetailLines.Add(TEXT("Yours in both modes: not part of the look."));
-            }
-            const std::string& Cost = S.values[Edited.Value(S.id)].note;
-            if (!Cost.empty() && S.applies == Applies::Live)
-            {
-                View.DetailLines.Add(FString::Printf(TEXT("GPU cost: %s (measured at 1440p, docs/notes/ue-graphics.ru.md)."), *Name(Cost)));
-            }
-            if (!Out.bEnabled)
-            {
-                View.DetailLines.Add(TEXT("Switch Graphics to Modern to change this."));
-            }
-            int32 Unavailable = 0;
-            for (int32 Option = 0; Option < OptionCount; ++Option)
-            {
-                if (!Options[Option].Key.Equals(Name(S.id)))
-                {
-                    continue;
-                }
-                for (int32 Value = 0; Value < Options[Option].Values.Num(); ++Value)
-                {
-                    Unavailable += IsAvailable(Option, Value) ? 0 : 1;
-                }
-            }
-            if (Unavailable > 0)
-            {
-                View.DetailLines.Add(FString::Printf(TEXT("%d values need a vendor plugin that is not installed."), Unavailable));
-            }
-            if (!S.reference.empty())
-            {
-                View.DetailLines.Add(FString::Printf(TEXT("More: %s"), *Name(S.reference)));
-            }
-        }
-    }
-    if (View.Button >= 0)
-    {
-        const TCHAR* const Titles[] = {TEXT("Apply"), TEXT("Revert"), TEXT("Defaults"), TEXT("Close")};
-        const TCHAR* const Bodies[] = {TEXT("Use the changes made on this screen and save them."),
-            TEXT("Drop the changes not applied yet."),
-            TEXT("Set every modern option back to the port's defaults (the High preset). Apply to keep them."),
-            TEXT("Leave the screen. Changes not applied are asked about first.")};
-        View.DetailTitle = Titles[View.Button];
-        View.DetailBody = Bodies[View.Button];
-    }
-    // Status: what is not applied yet, and what waits for a restart.
-    int32 Changes = Edited.GetMode() != Live.GetMode() ? 1 : 0;
-    for (const Setting& S : Live.GetRegistry().Settings())
-    {
-        Changes += Edited.Value(S.id) != Live.Value(S.id) ? 1 : 0;
-    }
-    TArray<FString> Restart;
-    for (const std::string& Id : Edited.PendingRestart(SaGraphicsSettings::RunningProfile()))
-    {
-        Restart.Add(Name(Live.GetRegistry().Find(Id)->label));
-    }
-    if (Changes > 0)
-    {
-        View.Status = FString::Printf(TEXT("%d change%s not applied."), Changes, Changes == 1 ? TEXT("") : TEXT("s"));
-    }
-    if (!Restart.IsEmpty())
-    {
-        View.Status += FString::Printf(TEXT("%sAfter a restart: %s."), View.Status.IsEmpty() ? TEXT("") : TEXT("   "), *FString::Join(Restart, TEXT(", ")));
-        View.bStatusWarning = true;
-    }
-    if (View.Status.IsEmpty())
-    {
-        View.Status = TEXT("Everything is applied.");
-    }
-    View.Buttons = {TEXT("Apply"), TEXT("Revert"), TEXT("Defaults"), TEXT("Close")};
-    View.bConfirming = Screen->Confirming();
-    View.ConfirmChoice = static_cast<int32>(Screen->Confirm());
-    View.Hints = TEXT("Arrows / D-pad  move     Enter / A  choose     Space / X  apply     Backspace / Y  revert     Esc / B  back");
-}
-
-void FSaGraphicsOptions::ScreenFrame(APlayerController* Player, float DeltaSeconds)
-{
-    using sa::gfx::ScreenKey;
-    // The keyboard and the pad; held directions repeat after 0.45 s, every 0.09 s of real time.
-    struct FBinding
-    {
-        FKey Key;
-        ScreenKey Action;
-    };
-    const FBinding Bindings[] = {
-        {EKeys::Up, ScreenKey::Up}, {EKeys::Gamepad_DPad_Up, ScreenKey::Up}, {EKeys::Gamepad_LeftStick_Up, ScreenKey::Up},
-        {EKeys::Down, ScreenKey::Down}, {EKeys::Gamepad_DPad_Down, ScreenKey::Down}, {EKeys::Gamepad_LeftStick_Down, ScreenKey::Down},
-        {EKeys::Left, ScreenKey::Left}, {EKeys::Gamepad_DPad_Left, ScreenKey::Left}, {EKeys::Gamepad_LeftStick_Left, ScreenKey::Left},
-        {EKeys::Right, ScreenKey::Right}, {EKeys::Gamepad_DPad_Right, ScreenKey::Right}, {EKeys::Gamepad_LeftStick_Right, ScreenKey::Right},
-        {EKeys::Enter, ScreenKey::Accept}, {EKeys::Gamepad_FaceButton_Bottom, ScreenKey::Accept},
-        {EKeys::Escape, ScreenKey::Back}, {EKeys::F10, ScreenKey::Back}, {EKeys::Gamepad_FaceButton_Right, ScreenKey::Back},
-        {EKeys::E, ScreenKey::NextTab}, {EKeys::PageDown, ScreenKey::NextTab}, {EKeys::Gamepad_RightShoulder, ScreenKey::NextTab},
-        {EKeys::Q, ScreenKey::PrevTab}, {EKeys::PageUp, ScreenKey::PrevTab}, {EKeys::Gamepad_LeftShoulder, ScreenKey::PrevTab},
-        {EKeys::SpaceBar, ScreenKey::Apply}, {EKeys::Gamepad_FaceButton_Left, ScreenKey::Apply},
-        {EKeys::BackSpace, ScreenKey::Revert}, {EKeys::Gamepad_FaceButton_Top, ScreenKey::Revert},
-    };
-    const auto Repeats = [](ScreenKey Key)
-    {
-        return Key == ScreenKey::Up || Key == ScreenKey::Down || Key == ScreenKey::Left || Key == ScreenKey::Right;
-    };
-    if (Player->WasInputKeyJustPressed(EKeys::Tab))
-    {
-        const bool bShift = Player->IsInputKeyDown(EKeys::LeftShift) || Player->IsInputKeyDown(EKeys::RightShift);
-        PressScreenKey(bShift ? ScreenKey::PrevTab : ScreenKey::NextTab, TEXT("key"));
-    }
-    for (const FBinding& Binding : Bindings)
-    {
-        if (!IsOpen())
-        {
-            return;
-        }
-        if (Player->WasInputKeyJustPressed(Binding.Key))
-        {
-            PressScreenKey(Binding.Action, TEXT("key"));
-            if (Repeats(Binding.Action))
-            {
-                HeldKey = Binding.Action;
-                bHeld = true;
-                HeldSeconds = 0.0;
-            }
-        }
-    }
-    if (bHeld)
-    {
-        bool bDown = false;
-        for (const FBinding& Binding : Bindings)
-        {
-            bDown |= Binding.Action == HeldKey && Player->IsInputKeyDown(Binding.Key);
-        }
-        if (!bDown)
-        {
-            bHeld = false;
-        }
-        else
-        {
-            HeldSeconds += DeltaSeconds;
-            for (int32 Repeat = 0; HeldSeconds >= 0.45 && Repeat < 4 && IsOpen(); ++Repeat)
-            {
-                PressScreenKey(HeldKey, TEXT("repeat"));
-                HeldSeconds -= 0.09;
-            }
-        }
-    }
-    // -SaGfxKeys=: a key every half second of real time after the screen opened.
-    ScriptClock += DeltaSeconds;
-    if (!ScriptKeys.IsEmpty() && IsOpen() && ScriptClock >= 0.5)
-    {
-        ScriptClock = 0.0;
-        const FString Name = ScriptKeys[0].TrimStartAndEnd().ToLower();
-        ScriptKeys.RemoveAt(0);
-        const TPair<const TCHAR*, ScreenKey> Names[] = {{TEXT("up"), ScreenKey::Up}, {TEXT("down"), ScreenKey::Down},
-            {TEXT("left"), ScreenKey::Left}, {TEXT("right"), ScreenKey::Right}, {TEXT("enter"), ScreenKey::Accept},
-            {TEXT("back"), ScreenKey::Back}, {TEXT("next"), ScreenKey::NextTab}, {TEXT("prev"), ScreenKey::PrevTab},
-            {TEXT("apply"), ScreenKey::Apply}, {TEXT("revert"), ScreenKey::Revert}};
-        bool bKnown = false;
-        for (const auto& Each : Names)
-        {
-            if (Name == Each.Key)
-            {
-                UE_LOG(LogSaGraphics, Display, TEXT("Graphics screen: scripted %s."), *Name);
-                PressScreenKey(Each.Value, TEXT("-SaGfxKeys"));
-                bKnown = true;
-            }
-        }
-        if (!bKnown)
-        {
-            UE_LOG(LogSaGraphics, Warning, TEXT("Graphics screen: -SaGfxKeys item %s is not a key (up, down, left, right, enter, back, next, prev, apply, revert)."), *Name);
-        }
+        bLogged = true;
+        UE_LOG(LogSaGraphics, Display, TEXT("Graphics screen: it is the game menu's Graphics tab, which -SaClassicMenu turns off (%s)."), Why);
     }
 }
 
 void FSaGraphicsOptions::Frame(APlayerController* Player, float DeltaSeconds)
 {
-    bClosedThisFrame = false;
     WindowSeconds += DeltaSeconds;
     WindowGpuMs += GpuFrameMs();
     ++WindowFrames;
@@ -945,7 +629,6 @@ void FSaGraphicsOptions::Frame(APlayerController* Player, float DeltaSeconds)
         WindowSeconds = 0.0;
         WindowGpuMs = 0.0;
         WindowFrames = 0;
-        ShowScreen();
     }
     if (!BenchStates.IsEmpty())
     {
@@ -960,17 +643,24 @@ void FSaGraphicsOptions::Frame(APlayerController* Player, float DeltaSeconds)
     {
         bOpenAtStart = false;
         OpenScreen(Player, TEXT("-SaGfxMenu"));
-        return;
-    }
-    if (!IsOpen())
-    {
-        if (Player->WasInputKeyJustPressed(EKeys::F10))
+        // -SaGfxKeys=: the screen's keys, pressed in the game menu's Graphics tab.
+        if (!ScriptKeys.IsEmpty() && GameMenuKeys)
         {
-            OpenScreen(Player, TEXT("F10"));
+            TArray<FString> Keys;
+            for (const FString& Key : ScriptKeys)
+            {
+                Keys.Add(Key.Equals(TEXT("next"), ESearchCase::IgnoreCase) ? FString(TEXT("pagedown"))
+                    : Key.Equals(TEXT("prev"), ESearchCase::IgnoreCase) ? FString(TEXT("pageup")) : Key);
+            }
+            GameMenuKeys(FString::Join(Keys, TEXT(",")));
+            ScriptKeys.Reset();
         }
         return;
     }
-    ScreenFrame(Player, DeltaSeconds);
+    if (Player->WasInputKeyJustPressed(EKeys::F10))
+    {
+        OpenScreen(Player, TEXT("F10"));
+    }
 }
 void FSaGraphicsOptions::BenchFrame(float DeltaSeconds)
 {

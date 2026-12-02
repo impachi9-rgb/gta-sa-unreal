@@ -286,6 +286,107 @@ bool FrontendMenu::LeaveFrontend() {
     return true;
 }
 
+bool FrontendMenu::LeaveFrontendWith(bool menuOpen) {
+    if (!gameNotLoaded_ || (menuOpen && !wantToLoad_)) {
+        return false;
+    }
+    gameNotLoaded_ = false;
+    return true;
+}
+
+void FrontendMenu::MenuOpened(const MenuWorld& world, Radar& radar) {
+    // The game menu opens: Initialise as CheckForMenuClosing does, the menu itself not shown.
+    startUpRequested_ = false;
+    dontDrawFrontEnd_ = false;
+    onlySaveMenu_ = false;
+    Initialise(world, radar);
+    mapLegend_ = settings_.mapLegend;
+}
+
+void FrontendMenu::MenuClosed(Radar& radar) {
+    // CheckForMenuClosing's closing side (0x576C88..), without the sounds the game menu makes.
+    menuActive_ = false;
+    embedded_ = false;
+    hoverOption_ = 0;
+    statsScrollSpeed_ = 150.0f;   // 0x576CDF
+    SaveSettings();
+    dontDrawFrontEnd_ = false;
+    startUpRequested_ = false;
+    saveMenuActive_ = false;
+    onlySaveMenu_ = false;
+    radar.SetMapView(nullptr);
+}
+
+void FrontendMenu::EmbedPage(std::int8_t screen) {
+    if (embedded_ && menuActive_ && currentScreen_ == screen) {
+        return;
+    }
+    menuActive_ = true;
+    embedded_ = true;
+    dontDrawFrontEnd_ = false;
+    startUpRequested_ = false;
+    prevScreen_ = currentScreen_;
+    currentScreen_ = screen;
+    if (screen == kScreenStats) {
+        currentItem_ = std::clamp(currentItem_, 0, 7);
+        statsPreviousPage_ = 15;   // the list starts again at -120 (PrintStats' page change)
+    }
+}
+
+void FrontendMenu::LeaveEmbeddedPage() {
+    menuActive_ = false;
+    embedded_ = false;
+}
+
+void FrontendMenu::StartNewGame() {
+    // kActionStandardGame (screen 6's Yes) and, before a game, SwitchToNewScreen's own call.
+    selectedMissionPack_ = 0;
+    missionPackGame_ = 0;
+    const bool active = menuActive_;
+    menuActive_ = true;   // DoSettingsBeforeStartingAGame resets the audio of an open menu
+    DoSettingsBeforeStartingAGame();
+    menuActive_ = active;
+    dontDrawFrontEnd_ = false;
+}
+
+bool FrontendMenu::LoadGame(std::int32_t slot) {
+    // Screen 13 in ProcessFileActions: the slot is checked, then the game is loaded.
+    selectedSaveGame_ = static_cast<std::int8_t>(slot);
+    if (!(files_.checkSlotDataValid && files_.checkSlotDataValid(selectedSaveGame_))) {
+        return false;
+    }
+    if (!gameNotLoaded_) {
+        const bool active = menuActive_;
+        menuActive_ = true;
+        DoSettingsBeforeStartingAGame();
+        menuActive_ = active;
+    }
+    dontDrawFrontEnd_ = false;
+    missionPackGame_ = 0;
+    wantToLoad_ = true;
+    return true;
+}
+
+bool FrontendMenu::DeleteGame(std::int32_t slot) {
+    selectedSaveGame_ = static_cast<std::int8_t>(slot);
+    const bool deleted = files_.deleteSlot && files_.deleteSlot(selectedSaveGame_);
+    PopulateSlots();
+    return deleted;
+}
+
+bool FrontendMenu::SaveGame(std::int32_t slot) {
+    selectedSaveGame_ = static_cast<std::int8_t>(slot);
+    const bool written = files_.saveSlot && files_.saveSlot(selectedSaveGame_);
+    PopulateSlots();
+    return written;
+}
+
+void FrontendMenu::QuitGame() {
+    // DrawQuitGameScreen (screen 43).
+    quitRequested_ = true;
+    SaveSettings();
+}
+
 void FrontendMenu::Initialise(const MenuWorld& world, Radar& radar) {
     currentItem_ = 0;
     selectedSaveGame_ = 0;
@@ -1333,7 +1434,7 @@ void FrontendMenu::PrintMap(DrawList& list, Font& font, const GxtText& text, Rad
     map_.drawingMap = false;
     font.SetWrapx(screen.Width() - 10.0f);
     font.SetRightJustifyWrap(10.0f);
-    if (map_.mapLoaded) {
+    if (map_.mapLoaded && !embedded_) {
         DisplayHelperText(list, font, text, screen, "FEH_MPH");
     }
     map_.mapLoaded = true;
@@ -1519,6 +1620,9 @@ void FrontendMenu::DrawStandardMenus(DrawList& list, Font& font, const GxtText& 
         MenuInputs in;
         in.timeInMsPauseMode = timeInMsPauseMode_;
         PrintBriefs(list, font, screen, in, world_);
+    }
+    if (embedded_) {
+        return;   // the game menu draws its own frame around the page
     }
     // PrintRadioStationList (the audio page): not ported.
     auto& page = screens_[currentScreen_];
@@ -1799,8 +1903,11 @@ void FrontendMenu::DrawBackground(DrawList& list, Font& font, const GxtText& tex
     default:
         break;
     }
-    list.Rectangle({-5.0f, -5.0f, screen.Width() + 5.0f, screen.Height() + 5.0f}, kMenuBg);
-    if (sprite != kNoTexture) {
+    // Inside the port's game menu the page is drawn over the game menu's own background.
+    if (!embedded_) {
+        list.Rectangle({-5.0f, -5.0f, screen.Width() + 5.0f, screen.Height() + 5.0f}, kMenuBg);
+    }
+    if (sprite != kNoTexture && !embedded_) {
         list.Sprite(sprite, rect, {255, 255, 255, 255});
     }
     if (currentScreen_ == kScreenMap) {
@@ -1820,7 +1927,7 @@ void FrontendMenu::DrawBackground(DrawList& list, Font& font, const GxtText& tex
     } else if (currentScreen_ != kScreenControlsDefinition) {
         DrawStandardMenus(list, font, text, screen, true);
     }
-    if (displayMouse_) {
+    if (displayMouse_ && !embedded_) {
         font.RenderFontBuffer(list);
         const float mx = static_cast<float>(mouseX_), my = static_cast<float>(mouseY_);
         const bool cross = currentScreen_ == kScreenMap && in.mouseLeftHeld &&
