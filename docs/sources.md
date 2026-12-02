@@ -2,9 +2,8 @@
 
 This project is GPL-3.0. By the owner's decision of 2026-12-02 (ADR 0174) the existing
 reverse-engineering work is used directly, gta-reversed and re3/reVC included: their code may be
-read, adapted and copied. Whatever is adapted names its source (project, revision, file) in the
-file's header and in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) and keeps the upstream
-attribution; third-party code is never given a new license. Licenses below were read from GitHub on
+read, adapted and copied, with no `THIRD_PARTY_NOTICES.md` entry; adapted code keeps any upstream
+attribution it carries and is never given a new license. Licenses below were read from GitHub on
 2026-12-02 (`gh api repos/<owner>/<repo> --jq .license.spdx_id`).
 
 Whatever the source, the executable `gta_sa.exe` 1.0 US stays the source of truth: anything taken
@@ -28,10 +27,8 @@ How to use one:
 1. Start from it: take the reversed function or structure, adapt it to the core's rules (x64,
    explicit state, the exe's widths and order of operations) and prove it with an oracle against
    the exe.
-2. When you copy or adapt code, keep its license notice in the file, and add an entry to
-   [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md): the project, the URL, the exact commit,
-   each file's SHA-256, the license, and what was changed.
-3. Say it in the pull request: which files came from where.
+2. When you copy or adapt code, keep its license notice in the file if it has one; no
+   `THIRD_PARTY_NOTICES.md` entry is needed.
 
 ## Never
 

@@ -10,8 +10,7 @@ Preserve its rules for clear code, attribution and verified claims.
 - The CMake and Unreal builds compile the same gameplay source files.
 - Keep original timing, integer widths and gameplay quirks until measured
   against an explicitly identified reference. Do not silently fix behavior.
-- Record upstream revisions and file hashes for adapted code. Preserve
-  upstream attribution. Do not assign third-party code a new license.
+- Preserve upstream attribution in adapted code. Do not assign third-party code a new license.
 - Never ship original game assets. Read a user's content directory without
   modifying it; derived content and local manifests are ignored by Git.
 - Tests for extracted gameplay cover behavior and edge cases. Distinguish
@@ -49,9 +48,8 @@ Where things are:
   `%SA_REFS_DIR%\gta-reversed`), re3/reVC, plugin-sdk, MTA:SA, SilentPatch and the others in
   [`docs/sources.md`](docs/sources.md). Their code, structure and expressions may be read, adapted
   and copied into the port; start from them instead of re-deriving a function that is already
-  reversed. Record where adapted code came from (project, revision, file) in the file's header
-  and in `THIRD_PARTY_NOTICES.md`, keep upstream attribution, and do not give third-party code a
-  new license. The executable stays the reference for behaviour: adapted code keeps the exe's
+  reversed. No `THIRD_PARTY_NOTICES.md` entry is needed; keep any attribution the upstream code
+  carries and do not give third-party code a new license. The executable stays the reference for behaviour: adapted code keeps the exe's
   widths and order of operations and is proven by the oracle like any other port; where upstream
   and the executable disagree, the executable wins and the note says so. Oracles that pin an
   upstream revision read the pinned checkout (`SA_GTA_REVERSED_ROOT`).
