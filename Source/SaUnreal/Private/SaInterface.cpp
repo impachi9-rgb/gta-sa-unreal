@@ -729,14 +729,15 @@ bool FSaInterface::ScriptMenuKeys(const FString& Keys)
     {
         // The game menu takes keys (up, down, left, right, enter, back, next, prev, pageup,
         // pagedown, apply, revert, clear), click:<row id> and tab:<name> (direct), and
-        // mouse:<row id>, mousetab:<name> and rclick (through the pointer and hit testing), one
-        // per menu frame.
+        // mouse:<row id>, mousetab:<name> and rclick (through the pointer and hit testing),
+        // hovertab:<name> (the pointer only) and shot:<name> (a frame), one per menu frame.
         static const TCHAR* const Known[] = {TEXT("up"), TEXT("down"), TEXT("left"), TEXT("right"), TEXT("enter"), TEXT("back"),
             TEXT("next"), TEXT("prev"), TEXT("pageup"), TEXT("pagedown"), TEXT("apply"), TEXT("revert"), TEXT("clear")};
         for (const FString& Part : Parts)
         {
             const bool bKnown = Part.StartsWith(TEXT("click:")) || Part.StartsWith(TEXT("tab:")) || Part.StartsWith(TEXT("mouse:")) ||
-                Part.StartsWith(TEXT("mousetab:")) || Part.Equals(TEXT("rclick"), ESearchCase::IgnoreCase) ||
+                Part.StartsWith(TEXT("mousetab:")) || Part.StartsWith(TEXT("hovertab:")) || Part.StartsWith(TEXT("shot:")) ||
+                Part.Equals(TEXT("rclick"), ESearchCase::IgnoreCase) ||
                 Algo::FindByPredicate(Known, [&Part](const TCHAR* Name) { return Part.Equals(Name, ESearchCase::IgnoreCase); }) != nullptr;
             if (!bKnown)
             {
