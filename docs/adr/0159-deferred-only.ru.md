@@ -65,6 +65,21 @@ GPU у deferred + TAA тот же или чуть меньше (−3…−8 %), 
    (блок `rendering` отчёта: RHI, уровень, рендер, метод AA, масштаб). Первая ночь на deferred SM6
    становится новой базой, без ложных «регрессий» против forward. `FSaFrameRecorder` больше не
    пишет `msaa_count`.
+8. **`r.CreateShadersOnLoad=1` только в игре** (`Config/DefaultDeviceProfiles.ini`: профиль
+   `Windows` — 1, `WindowsEditor` — 0). Первый чистый кук после этого ADR падал через ~30 с на
+   «Compiling global changed shaders»: `FShaderMapResource_InlineCode::InitRHI is unable to create
+   a shader: frequency=11` (`ShaderResource.cpp:723`). Механизм: кук (и любой commandlet редактора)
+   работает на Null RHI, а платформа шейдеров процесса — первая из `D3D12TargetedShaderFormats`,
+   теперь `PCD3D_SM6`. Для SM6 `DataDrivenPlatformInfo.ini` задаёт `bSupportsWorkGraphs=true`, и в
+   глобальную карту попадает `FDispatchShaderBundleWorkGraph` (`SF_WorkGraphComputeNode`,
+   `ShaderBundles.cpp`). При `r.CreateShadersOnLoad=1` `CompileGlobalShaderMap` для платформы
+   процесса зовёт `BeginCreateAllShaders` с `bRequired`, а Null RHI на `RHICreateWorkGraphShader`
+   возвращает пустую ссылку (умолчание `FDynamicRHI`) — фатальная ошибка. Пакет ADR 0156 куковался,
+   потому что база тогда начиналась с SM5 (без work graphs), а SM6 добавлял оверлей; кэши (`Saved`,
+   DDC, `ShaderAutogen`) ни при чём. Игра читает профиль `Windows` до инициализации RHI, так что
+   прогрев шейдеров (баг 168) прежний; D3D12 создаёт work-graph шейдер без обращения к устройству
+   (`D3D12Shaders.cpp`), поэтому в игре ошибки нет. Редактору и commandlet'ам создание при загрузке
+   ничего не даёт: они создают шейдеры при первом использовании, как движок по умолчанию.
 
 ## Отвергнутые варианты
 
@@ -74,6 +89,10 @@ GPU у deferred + TAA тот же или чуть меньше (−3…−8 %), 
   сравнения с forward на том же уровне, а сравнения больше нет.
 - **Убрать D3D11 совсем** (кук только SM6, вдвое меньше шейдеров) — сценарии, `Play-D3D11.cmd` и
   скрипты кадров запускают `-d3d11`. Это отдельное решение, оно меняет все сценарии.
+- **Выключить work graphs** (переопределить `bSupportsWorkGraphs` для SM6) — в проекте нет
+  настройки, которой движок это разрешает, и падение вызывает не сам шейдер, а создание всех
+  шейдеров на Null RHI. Опция кука (`-dpcvars=r.CreateShadersOnLoad=0`) чинила бы только
+  `package.ps1`, а не скрипты `tools/ue_*.py` с `-nullrhi`; чистка кэшей не помогает (кэш тут ни при чём).
 - **«Game menu» = TAA или TSR** — у exe нет истории кадров, а временные методы дают размытие и
   шлейфы, которых в оригинале нет.
 - **Уровень меню → качество SMAA** (2x/4x/8x → `r.SMAA.Quality` 1/2/3) — придуманное соответствие
@@ -87,6 +106,12 @@ GPU у deferred + TAA тот же или чуть меньше (−3…−8 %), 
 `SaUnreal Win64 Development`. Кадры TSR против TAA + Sharpen и против SMAA, кук, кэш PSO SM6 и
 ночной замер — у координатора.
 
+Пункт 8 (2026-12-02): `tools\package.ps1 -Full -CleanCook` после переноса проходит (кук 442 с на
+`PCD3D_SM6`, профиль `WindowsEditor`, пакет 16,9 мин, кэш PSO ещё не записан). Сценарий
+`loading-screen` проходит (он запускает `-d3d11`, SM5). Отдельный запуск того же пакета без
+`-d3d11`, `-RenderOffscreen`: D3D12, `PCD3D_SM6`, профиль `Windows`, `r.CreateShadersOnLoad 1`
+(`LogSaShaderWarmup`), экран загрузки и первый игровой кадр.
+
 ## Как вернуть поведение exe / выключить
 
 Сглаживание как у exe — режим Original или `-SaGfx=aa:gamemenu` (уровень меню: выключен — нет,
@@ -95,7 +120,7 @@ GPU у deferred + TAA тот же или чуть меньше (−3…−8 %), 
 
 ## Где код
 
-- `Config/DefaultEngine.ini`, `.gitignore`
+- `Config/DefaultEngine.ini`, `Config/DefaultDeviceProfiles.ini`, `.gitignore`
 - Ядро: `Source/SaGameCore/Public/GraphicsSettings.h` (`AntiAliasing`, `kModernAa`),
   `Private/GraphicsSettingsCatalog.cpp`; тест `tests/graphics_settings_behavior.cpp`
 - Хост: `Source/SaUnreal/Private/SaGraphicsOptions.{h,cpp}`, `SaBootstrapGameMode.cpp`
