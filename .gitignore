@@ -15,7 +15,10 @@ references/
 __pycache__/
 *.log
 
-Config/Custom/
+# Region profiles are generated from the user's content (tools/region_manifest.py); the deferred
+# renderer profile is hand-written (tools\package.ps1 -Renderer Deferred, ADR 0156).
+Config/Custom/*
+!Config/Custom/Deferred/
 
 # PGO profiles where UnrealBuildTool reads them (tools/pgo.ps1 copies them from Build/Windows/PGO,
 # itself ignored with build/): derived from runs over the user's content.

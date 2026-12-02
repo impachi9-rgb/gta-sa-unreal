@@ -26,23 +26,35 @@
 #                                  into the pak; the game logs "Shaders: ... N PSOs to precompile".
 # Recordings add up across runs (more paths, other graphics settings); -Clean starts over.
 # Runs off screen at Normal priority, one game at a time (tools\gpu_lock.ps1).
+#
+# -Renderer Deferred: the same loop for the deferred package (tools\package.ps1 -Renderer Deferred,
+# docs/adr/0156-deferred-package.ru.md): build\package-deferred, the keys of its cook
+# (build\cook-deferred), recordings in build\pso\recordings-deferred and the cache
+# Build\Windows\PipelineCaches\Deferred\PSO_SaUnreal_PCD3D_SM6.spc. D3D12 runs that package at SM6;
+# the forward cook targets no SM6 format, so it never picks this file up, and the deferred cook finds
+# it by its *SaUnreal_PCD3D_SM6.spc name in the same tree (ShaderLibraryCooking.cpp searches
+# Build\Windows\PipelineCaches recursively). The forward file is matched by the deferred cook's SM5
+# format too and expanded against deferred keys: only the PSOs whose shaders both cooks share (global
+# and post-process ones) survive, which D3D11 ignores and D3D12 at SM5 can use.
 param(
     [ValidateSet('fly', 'play')][string[]]$Paths = @('fly', 'play'),
     [int]$Seconds = 240,
     [string]$Game = '',
     [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT),
     [switch]$ExpandOnly,
-    [switch]$Clean
+    [switch]$Clean,
+    [ValidateSet('Forward', 'Deferred')][string]$Renderer = 'Forward'
 )
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 # The cook and the package live in the main checkout (a worktree has no Content/).
 $main = (& "$PSScriptRoot\sa_path.ps1" SA_MAIN_CHECKOUT)
-if (-not $Game) { $Game = Join-Path $main 'build\package-play\Windows\SaUnreal.exe' }
-$keys = Join-Path $main 'Saved\Cooked\Windows\SaUnreal\Metadata\PipelineCaches'
-$recordings = Join-Path $main 'build\pso\recordings'
-$outDir = Join-Path $main 'Build\Windows\PipelineCaches'
-$out = Join-Path $outDir 'PSO_SaUnreal_PCD3D_SM5.spc'
+$deferred = $Renderer -eq 'Deferred'
+if (-not $Game) { $Game = Join-Path $main $(if ($deferred) { 'build\package-deferred\Windows\SaUnreal.exe' } else { 'build\package-play\Windows\SaUnreal.exe' }) }
+$keys = Join-Path $main $(if ($deferred) { 'build\cook-deferred\Windows\SaUnreal\Metadata\PipelineCaches' } else { 'Saved\Cooked\Windows\SaUnreal\Metadata\PipelineCaches' })
+$recordings = Join-Path $main $(if ($deferred) { 'build\pso\recordings-deferred' } else { 'build\pso\recordings' })
+$outDir = Join-Path $main $(if ($deferred) { 'Build\Windows\PipelineCaches\Deferred' } else { 'Build\Windows\PipelineCaches' })
+$out = Join-Path $outDir $(if ($deferred) { 'PSO_SaUnreal_PCD3D_SM6.spc' } else { 'PSO_SaUnreal_PCD3D_SM5.spc' })
 $editor = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
 
 $shk = @(Get-ChildItem $keys -Filter '*.shk' -Recurse -ErrorAction SilentlyContinue)
@@ -63,9 +75,11 @@ if (-not $ExpandOnly) {
     $saved = if ((Split-Path -Leaf $gameDir) -eq 'Win64') { Join-Path (Split-Path (Split-Path $gameDir)) 'Saved' } else { Join-Path $gameDir 'SaUnreal\Saved' }
     $collected = Join-Path $saved 'CollectedPSOs'
     . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
+    # The inner game of a deferred package needs its profile (the launcher carries it already).
+    $rendererArgs = & (Join-Path $PSScriptRoot 'renderer_args.ps1') -Game $Game
     foreach ($path in $Paths) {
         $log = Join-Path $recordings "$path.log"
-        $common = "/Game/Maps/WorldStream -d3d12 -logPSO -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 " +
+        $common = "/Game/Maps/WorldStream $rendererArgs -d3d12 -logPSO -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 " +
             "-nosound -unattended `"-SaContentRoot=$Content`" " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" `"-abslog=$log`""
         switch ($path) {

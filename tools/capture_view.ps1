@@ -21,7 +21,9 @@ param(
 $gameDirArg = if ($GameDir) { "`"-SaGameDir=$GameDir`"" } else { '' }
 $game = Join-Path $Package 'Windows\SaUnreal\Binaries\Win64\SaUnreal.exe'
 $log = Join-Path $Package "$Name.log"
-$arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=1920 -ResY=1080 " +
+# A deferred package's game needs its renderer profile (tools\package.ps1 -Renderer, ADR 0156).
+$rendererArgs = & (Join-Path $PSScriptRoot 'renderer_args.ps1') -Game $game
+$arguments = "/Game/Maps/WorldStream $rendererArgs -d3d11 -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=1920 -ResY=1080 " +
     "-nosound -unattended `"-SaContentRoot=$Content`" $gameDirArg " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
     "-SaBootstrapSmokeSeconds=25 -SaBootstrapCapture -SaCaptureName=$Name `"-SaCamera=$Camera`" `"-SaLookAt=$LookAt`" " +

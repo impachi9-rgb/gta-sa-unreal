@@ -35,7 +35,9 @@ $log = Join-Path $Package "$Name.log"
 $shots = Join-Path $Package 'Windows\SaUnreal\Saved\Screenshots'
 Get-ChildItem $shots -Filter "$($Name)_t*.png" -ErrorAction SilentlyContinue | Remove-Item -Force -Confirm:$false
 $every = [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0}', $Every)
-$arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=1280 -ResY=720 " +
+# A deferred package's game needs its renderer profile (tools\package.ps1 -Renderer, ADR 0156).
+$rendererArgs = & (Join-Path $PSScriptRoot 'renderer_args.ps1') -Game $game
+$arguments = "/Game/Maps/WorldStream $rendererArgs -d3d11 -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=1280 -ResY=720 " +
     "-nosound -unattended `"-SaContentRoot=$Content`" $gameDirArg " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
     "-SaBootstrapSmokeSeconds=$Seconds -SaBootstrapCapture -SaCaptureName=$Name -SaCaptureEvery=$every " +

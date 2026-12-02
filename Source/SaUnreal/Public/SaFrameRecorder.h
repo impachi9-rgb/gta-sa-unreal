@@ -8,7 +8,7 @@
 #include <atomic>
 
 // Per-frame timings of the packaged game for repeatable measurements: frame time,
-// game/render/RHI thread time and GPU time, plus process memory. Besides the game thread's frame
+// game/render/RHI thread time and GPU time, plus process memory and the adapter's local (video) memory. Besides the game thread's frame
 // interval it records the render thread's: the time between the ends of consecutive render-thread
 // frames (FCoreDelegates::OnEndFrameRT), the cadence at which frames reach the RHI. Off screen
 // (-RenderOffscreen) there is no swap chain and PresentMon sees no Present; this is the closest
@@ -34,6 +34,7 @@ private:
         float DrawCalls;
         float Primitives;
         float ElapsedSeconds;
+        float VideoMemoryMb;
     };
 
     struct FPresentSample
@@ -48,6 +49,7 @@ private:
     double Warmup{};
     TArray<FSample> Samples;
     uint64 PeakUsedPhysical{};
+    uint64 PeakVideoMemory{};
     // Written on the render thread, read on the game thread after the delegate is removed and the
     // render thread flushed.
     FDelegateHandle EndFrameHandle;
