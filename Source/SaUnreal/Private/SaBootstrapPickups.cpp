@@ -2,6 +2,7 @@
 // pickup commands, the drawn object of each pickup and what collecting one does to CJ.
 #include "SaBootstrapGameMode.h"
 #include "SaScenarioSequence.h"
+#include "SaProfile.h"
 
 #include "AudioEntities.h"
 #include "ColModel.h"
@@ -730,6 +731,7 @@ void ASaBootstrapGameMode::DrawPickups(float Alpha)
                     }
                     if (Mesh)
                     {
+                        CSV_CUSTOM_STAT(SaUnreal, ProcSectionsPickups, 1, ECsvCustomStatOp::Accumulate);
                         Mesh->UpdateMeshSection(Lit.Section, Lit.Positions, TArray<FVector>(), TArray<FVector2D>(), Colours,
                             TArray<FProcMeshTangent>());
                     }

@@ -7,6 +7,7 @@
 // docs/notes/weapons.ru.md.
 #include "SaBootstrapGameMode.h"
 #include "SaScenarioSequence.h"
+#include "SaProfile.h"
 
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -1613,6 +1614,7 @@ void ASaBootstrapGameMode::PlaceWeaponModel(const TArray<FTransform>& Global)
                     static_cast<uint8>(FMath::RoundToInt(Lit.green * 255.f)), static_cast<uint8>(FMath::RoundToInt(Lit.blue * 255.f)), 255));
             }
         }
+        CSV_CUSTOM_STAT(SaUnreal, ProcSectionsWeapons, 1, ECsvCustomStatOp::Accumulate);
         WeaponMesh->UpdateMeshSection(Index, Positions, Normals, TArray<FVector2D>(), PedVertexLighting ? Colours : TArray<FColor>(),
             TArray<FProcMeshTangent>());
         if (Part.GunFlash)

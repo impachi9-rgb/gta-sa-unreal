@@ -148,7 +148,7 @@ sa::CarDoorVehicle ASaBootstrapGameMode::CarDoorVehicleOf(const ASaVehicle& Car,
     V.matrix = State.matrix;
     V.modelIndex = State.modelId;
     V.vehicleType = Model.IsBike ? 9 : Model.Boat ? 5 : Model.Train ? 6 : 0;
-    V.vehicleSubType = Model.Heli ? 3 : Model.Plane ? 4 : Model.MonsterTruck ? 1
+    V.vehicleSubType = Model.Heli ? 3 : Model.Plane ? 4 : Model.MonsterTruck ? 1 : Model.Quad ? 2
         : State.kind == sa::VehicleKind::Bmx ? 10 : Model.IsBike ? 9 : 0;
     V.modelInfoType = V.vehicleType == 5 ? 5 : 0;
     V.frontSeat = Model.FrontSeat;

@@ -5,6 +5,7 @@
 #include "SaBootstrapGameMode.h"
 
 #include "SaAudio.h"
+#include "SaProfile.h"
 #include "SaBootstrapFx.h"
 #include "SaWeaponContent.h"
 
@@ -456,6 +457,7 @@ void ASaBootstrapGameMode::PlaceJetPackModel(const TArray<FTransform>& Global)
                     static_cast<uint8>(FMath::RoundToInt(Lit.green * 255.f)), static_cast<uint8>(FMath::RoundToInt(Lit.blue * 255.f)), 255));
             }
         }
+        CSV_CUSTOM_STAT(SaUnreal, ProcSectionsJetPack, 1, ECsvCustomStatOp::Accumulate);
         JetPackMesh->UpdateMeshSection(Index, Positions, Normals, TArray<FVector2D>(), PedVertexLighting ? Colours : TArray<FColor>(),
             TArray<FProcMeshTangent>());
     }

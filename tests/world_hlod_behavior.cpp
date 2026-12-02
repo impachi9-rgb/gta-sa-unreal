@@ -48,6 +48,7 @@ int main() {
     Check(hlod.Load(kRegistry, kLods, &error), "the registry loads");
     Check(hlod.Cells().size() == 2, "two cells");
     Check(hlod.Cells()[0].sections == 3 && hlod.Cells()[1].pivot.x == 375.f, "cell columns");
+    Check(hlod.Cells()[0].triangles == 100 && hlod.Cells()[1].triangles == 50, "cell triangles");
     hlod.SetReach(800.f, 50.f);
     const auto entities = Entities();
 

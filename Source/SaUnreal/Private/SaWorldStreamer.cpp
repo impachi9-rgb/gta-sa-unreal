@@ -387,6 +387,7 @@ bool FSaWorldStreamer::Initialise(UWorld* InWorld, const FString& ContentRoot, s
 // package that cooks one area never requests the packages it does not have. The other models
 // still stream, count their sizes and create their entities as before; they draw nothing, like
 // a model without an imported mesh.
+
 void FSaWorldStreamer::ApplyWorldRegion()
 {
     FString Region;
@@ -1488,6 +1489,8 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
         EntityFade.SetNumZeroed(static_cast<int32>(Entities.size()));
     }
     TArray<float>& Fade = DrawFade;
+    SA_CSV_PHASES(PhaseScope);
+    SA_CSV_PHASE(PhaseScope, "StreamerListFades");
     Fade.SetNumUninitialized(static_cast<int32>(Entities.size()), EAllowShrinking::No);
     FMemory::Memzero(Fade.GetData(), Fade.Num() * sizeof(float));
     for (const auto Index : Lists.visibleEntities)
@@ -1515,10 +1518,22 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
         }
     }
     // Bug 188 stage B: an opaque far proxy draws in place of its cell's HD instances and their LODs.
+    SA_CSV_PHASE_END(PhaseScope);
     Proxies.Draw(RendererInputs.camera.Position(), RendererInputs.farClipPlane, Entities, Fade);
+    SA_CSV_PHASE(PhaseScope, "StreamerLodOverlaps");
+    // ADR 0164: the measurements below that only the capture burst's log and the streaming
+    // routes read (every entity's LOD overlap with its sample text, the changed fades' sample
+    // text, sa::LodSwapMeter) run only when one of them asks: -SaCaptureBurst= or -SaLodSwapMeter
+    // (-SaSwapLog implies it). Each was a pass over all entities or string formatting per frame.
+    static TSaPerRunOnce<bool> ExamplesOnce;
+    const bool bExamples = ExamplesOnce.Get([]
+    {
+        int32 Burst = 0;
+        return FParse::Value(SaCommandLine(), TEXT("SaCaptureBurst="), Burst) && Burst > 0;
+    });
     LodOverlaps = 0;
     LodOverlapSample.Reset();
-    for (int32 Entity = 0; Entity < Fade.Num(); ++Entity)
+    for (int32 Entity = 0; bExamples && Entity < Fade.Num(); ++Entity)
     {
         const std::int32_t Lod = Entities[Entity].lod;
         if (Fade[Entity] > 0.f && Lod >= 0 && Fade[Lod] > 0.f)
@@ -1576,6 +1591,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
                 Entities[Entity].bigBuilding ? 1 : 0, Added[0], Added[1], Added[2], Added[3]);
         }
     }
+    SA_CSV_PHASE(PhaseScope, "StreamerInstances");
     Drawn = 0;
     DrawnLodCount = 0;
     ChangedFades = 0;
@@ -1637,7 +1653,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
         if (Value != EntityFade[Entity])
         {
             ++ChangedFades;
-            if (ChangedFadeSample.Len() < 600)
+            if (bExamples && ChangedFadeSample.Len() < 600)
             {
                 const sa::IdeModel* M = Core.Model(Entities[Entity].model);
                 ChangedFadeSample += FString::Printf(TEXT(" %hs%s:%.2f->%.2f"), M ? M->name.c_str() : "?",
@@ -1679,6 +1695,9 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
         }
     }
     ++PopInFrameCount;
+    SA_CSV_PHASE(PhaseScope, "StreamerSwapMeter");
+    const bool bSwapLog = SaRunParam(TEXT("SaSwapLog"));
+    if (bSwapLog || SaRunParam(TEXT("SaLodSwapMeter")))
     {
         // LOD <-> HD swaps (sa::LodSwapMeter): only instances draw, so an entity without one is 0.
         SwapFades.SetNumUninitialized(static_cast<int32>(Entities.size()));
@@ -1706,7 +1725,6 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
         CSV_CUSTOM_STAT(SaUnreal, LodSwapsInstant, InstantSwaps, ECsvCustomStatOp::Set);
         // -SaSwapLog (diagnostic): each instant LOD swap and pop of the frame, with the entity's
         // fade state in the renderer.
-        const bool bSwapLog = SaRunParam(TEXT("SaSwapLog"));
         if (bSwapLog)
         {
             const sa::WorldRenderer& Renderer = Core.Renderer();
@@ -1746,80 +1764,78 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     // With HD models drawn to 800 m (StreamingOptions::hdMaxDistance) the preload ring keeps
     // thousands of models loaded whose instances are hidden. -SaKeepHiddenComponents draws them
     // as before (diagnostic).
-    const bool bKeepHiddenComponents = SaRunParam(TEXT("SaKeepHiddenComponents"));
-    int32 ComponentToggles = 0;
-    HiddenComponents = 0;
-    if (!bKeepHiddenComponents)
-    {
-        for (auto& [Model, ModelSets] : Components)
-        {
-            for (FInstanceSet& Entry : ModelSets.Sets)
-            {
-                Entry.Shown = 0;
-            }
-        }
-        const double Now = FPlatformTime::Seconds();
-        for (const auto& [Entity, Instance] : Instances)
-        {
-            if (EntityFade[Entity] > 0.f)
-            {
-                ++Components[Instance.Model].Sets[Instance.Set].Shown;
-            }
-        }
-        for (auto& [Model, ModelSets] : Components)
-        {
-            for (FInstanceSet& Entry : ModelSets.Sets)
-            {
-                if (!Entry.Component)
-                {
-                    continue;
-                }
-                if (Entry.Shown > 0)
-                {
-                    Entry.LastShown = Now;
-                }
-                // Shown at once; hidden once nothing of it was drawn for HideComponentDelay.
-                const bool bShow = Entry.Shown > 0 || (HideComponentDelay > 0.0 && Entry.LastShown > 0.0 &&
-                    Now - Entry.LastShown < HideComponentDelay);
-                if (Entry.Component->GetVisibleFlag() != bShow)
-                {
-                    Entry.Component->SetVisibility(bShow);
-                    ++ComponentToggles;
-                }
-                HiddenComponents += bShow ? 0 : 1;
-            }
-        }
-    }
-    CSV_CUSTOM_STAT(SaUnreal, ComponentToggles, ComponentToggles, ECsvCustomStatOp::Set);
-    CSV_CUSTOM_STAT(SaUnreal, HiddenComponents, HiddenComponents, ECsvCustomStatOp::Set);
+    SA_CSV_PHASE_END(PhaseScope);
     CSV_CUSTOM_STAT(SaUnreal, FadeSetMoves, Moves.Num(), ECsvCustomStatOp::Set);
     CSV_CUSTOM_STAT(SaUnreal, FadesChanged, ChangedFades, ECsvCustomStatOp::Set);
+    // One pass over the instance sets (ADR 0164; it was four: two over the sets, one over all
+    // instances with a map lookup each, and the dirty pass):
+    // - A component none of whose instances is drawn this frame (all with a zero scale) still
+    //   cost a draw call in each pass whenever its bounds met the view: its proxy submits its mesh
+    //   sections whatever the instances. Such a component is hidden until an instance shows again.
+    //   With HD models drawn to 800 m (StreamingOptions::hdMaxDistance) the preload ring keeps
+    //   thousands of models loaded whose instances are hidden. -SaKeepHiddenComponents draws them
+    //   as before (diagnostic). A set's instances drawn this frame are counted from its own
+    //   entity list (instance index -> entity, the same entities as Instances holds for it).
+    // - A set whose instances changed sends only the changed instances' custom data to the scene
+    //   (the component's instance data manager tracks them); MarkRenderStateDirty rebuilt the
+    //   whole proxy and its cached draw commands, a render-thread spike when many fades changed
+    //   at once (docs/notes/frame-time.ru.md). -SaFadeRenderState keeps the old way (diagnostic).
     CSV_SCOPED_TIMING_STAT(SaUnreal, FadeRenderState);
+    const bool bKeepHiddenComponents = SaRunParam(TEXT("SaKeepHiddenComponents"));
+    const bool bRecreate = SaRunParam(TEXT("SaFadeRenderState"));
+    const double Now = FPlatformTime::Seconds();
+    const float* const FadeOf = EntityFade.GetData();
+    int32 ComponentToggles = 0;
+    HiddenComponents = 0;
     int32 DirtyComponents = 0, DirtyInstances = 0;
     for (auto& [Model, ModelSets] : Components)
     for (FInstanceSet& Entry : ModelSets.Sets)
     {
-        if (Entry.Dirty && Entry.Component)
+        UInstancedStaticMeshComponent* const Component = Entry.Component;
+        if (!Component)
         {
-            // Only the changed instances' custom data goes to the scene (the component's
-            // instance data manager tracks them); MarkRenderStateDirty rebuilt the whole proxy
-            // and its cached draw commands, a render-thread spike when many fades changed at once
-            // (docs/notes/frame-time.ru.md). -SaFadeRenderState keeps the old way (diagnostic).
-            const bool bRecreate = SaRunParam(TEXT("SaFadeRenderState"));
+            Entry.Dirty = false;
+            continue;
+        }
+        if (!bKeepHiddenComponents)
+        {
+            int32 Shown = 0;
+            for (const int32 Entity : Entry.Entities)
+            {
+                Shown += FadeOf[Entity] > 0.f ? 1 : 0;
+            }
+            Entry.Shown = Shown;
+            if (Shown > 0)
+            {
+                Entry.LastShown = Now;
+            }
+            // Shown at once; hidden once nothing of it was drawn for HideComponentDelay.
+            const bool bShow = Shown > 0 || (HideComponentDelay > 0.0 && Entry.LastShown > 0.0 &&
+                Now - Entry.LastShown < HideComponentDelay);
+            if (Component->GetVisibleFlag() != bShow)
+            {
+                Component->SetVisibility(bShow);
+                ++ComponentToggles;
+            }
+            HiddenComponents += bShow ? 0 : 1;
+        }
+        if (Entry.Dirty)
+        {
             if (bRecreate)
             {
-                Entry.Component->MarkRenderStateDirty();
+                Component->MarkRenderStateDirty();
             }
             else
             {
-                Entry.Component->MarkRenderInstancesDirty();
+                Component->MarkRenderInstancesDirty();
             }
             ++DirtyComponents;
-            DirtyInstances += Entry.Component->GetInstanceCount();
+            DirtyInstances += Component->GetInstanceCount();
+            Entry.Dirty = false;
         }
-        Entry.Dirty = false;
-
     }
+    CSV_CUSTOM_STAT(SaUnreal, ComponentToggles, ComponentToggles, ECsvCustomStatOp::Set);
+    CSV_CUSTOM_STAT(SaUnreal, HiddenComponents, HiddenComponents, ECsvCustomStatOp::Set);
     CSV_CUSTOM_STAT(SaUnreal, DirtyComponents, DirtyComponents, ECsvCustomStatOp::Set);
     CSV_CUSTOM_STAT(SaUnreal, DirtyInstances, DirtyInstances, ECsvCustomStatOp::Set);
     const bool bTrace = SaRunParam(TEXT("SaStreamTrace"));

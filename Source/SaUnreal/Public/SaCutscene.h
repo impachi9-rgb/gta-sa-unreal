@@ -118,6 +118,11 @@ private:
         TArray<FVector> PrevTranslation, Translation;
         FVector PrevPosition{}, Position{};
         bool Player{};
+        // Draw's skinning (ADR 0164): the skin matrix per frame, and per section the vertices it
+        // uploads, kept between frames (no allocation per drawn frame).
+        TArray<FTransform> SkinMatrix;
+        TArray<TArray<FVector>> SkinPositions, SkinNormals;
+        TArray<TArray<FColor>> SkinColours;
     };
     struct FCameraPose
     {
@@ -128,7 +133,11 @@ private:
     bool LoadModel(const std::string& Name, FModel& Out, FString& Error);
     bool LoadPlayerModel(FModel& Out, FString& Error);
     void CreateInstances();
-    void Skin(FInstance& Instance, float Alpha);
+    // The drawn pose of an instance: its skin matrices and its actor's location (game thread).
+    void Pose(FInstance& Instance, float Alpha);
+    // One section's skinned and lit vertices into the instance's buffers; touches nothing else,
+    // so the sections of all instances are skinned in parallel. Returns their bounds.
+    FBox SkinSection(FInstance& Instance, int32 Section) const;
     FVector ToUnreal(const sa::Vector3& P) const;
 
     UWorld* World{};

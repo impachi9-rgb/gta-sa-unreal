@@ -1430,7 +1430,8 @@ public:
         Car.Name = Info ? Info->Key : FString();
         Car.Type = Info ? Info->Value : FString();
         const std::int32_t Handle = (Entities.NextCar++ << 8) | 2;
-        if (!Info || (Info->Value != TEXT("car") && Info->Value != TEXT("bike") && Info->Value != TEXT("bmx")))
+        if (!Info || (Info->Value != TEXT("car") && Info->Value != TEXT("bike") && Info->Value != TEXT("bmx") &&
+            Info->Value != TEXT("quad")))
         {
             NotPorted(*FString::Printf(TEXT("CREATE_CAR of model %d (%s, %s)"), Model, Info ? *Info->Key : TEXT("unknown"),
                 Info ? *Info->Value : TEXT("?")));

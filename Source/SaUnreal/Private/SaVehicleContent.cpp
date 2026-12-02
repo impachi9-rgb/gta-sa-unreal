@@ -155,9 +155,10 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
     Out.Boat = VehicleType == TEXT("boat");
     Out.Train = VehicleType == TEXT("train");
     Out.MonsterTruck = VehicleType == TEXT("monsterTruck") && !FParse::Param(SaCommandLine(), TEXT("SaNoMonsterTruckAsCar"));
-    if (VehicleType != TEXT("automobile") && !Out.MonsterTruck && !Out.IsBike && !Out.Boat && !Out.Train && !Out.Heli && !Out.Plane)
+    Out.Quad = VehicleType == TEXT("quad");
+    if (VehicleType != TEXT("automobile") && !Out.MonsterTruck && !Out.Quad && !Out.IsBike && !Out.Boat && !Out.Train && !Out.Heli && !Out.Plane)
     {
-        Error = Path + TEXT(": only automobiles, bikes, helicopters, planes and boats are driven (") + VehicleType + TEXT(")");
+        Error = Path + TEXT(": only automobiles, quads, bikes, helicopters, planes and boats are driven (") + VehicleType + TEXT(")");
         return false;
     }
     Out.Bike.bmx = VehicleType == TEXT("bmx");

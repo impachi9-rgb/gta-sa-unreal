@@ -63,6 +63,10 @@
 `VehiclePhysicsWorld` (глобалы и статики exe: флаги проходов `CWorld`, массивы `CColPoint`
 0xB73710 и 0xC1BFF8, статик `ProcessWheel` 0xC1CDAC, scan code зданий).
 
+Квадроцикл (`CQuadBike`: `ProcessControl` 0x6CDCC0, `ProcessControlInputs` 0x6CE020, `ProcessAI`
+0x6CE460) — автомобиль с подтипом 2 и строкой байка, `quad-bike.ru.md`; оракул этой заметки
+сверяет его сценами `--quad-scenes`.
+
 ## Расхождения gta-reversed с exe (по адресам)
 
 - `CVehicle::ProcessWheel` (0x6D6C00): «already skidding» — статик 0xC1CDAC, изначально 0,

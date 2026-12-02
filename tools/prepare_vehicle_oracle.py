@@ -37,6 +37,12 @@ import vehicle_glb
 
 AUTOMOBILE_VTABLE = 0x871120
 AUTOMOBILE_SIZE = 0x988
+# CQuadBike (--quad-scenes): its vtable, size, ProcessControl and cHandlingDataMgr's bike rows
+# as the constructor (0x6CE370) indexes them by the model's handling id.
+QUAD_VTABLE = 0x871AE8
+QUAD_SIZE = 0x9BC
+QUAD_PROCESS_CONTROL = 0x6CDCC0
+BIKE_HANDLING = 0xC3491C
 PROCESS_CONTROL = 0x6B1880
 PROCESS_COLLISION = 0x54DFB0
 PROCESS_SHIFT = 0x54DB10
@@ -321,10 +327,11 @@ class VehicleOracle(PedOracle):
 
     # --- the car ---
 
-    def create_car(self, vehicle, handling_index, position, heading):
+    def create_car(self, vehicle, handling_index, position, heading, quad=False):
         """CAutomobile as its constructor (0x6B0A90) and the CVehicle and CPhysical
         constructors leave the fields the physics reads, with the driver in (STATUS_PLAYER),
-        then the original CAutomobile::SetupSuspensionLines."""
+        then the original CAutomobile::SetupSuspensionLines. A quad then takes what
+        CQuadBike::CQuadBike (0x6CE370) writes."""
         colmodel = collision_models_oracle.build(self, vehicle['model'], [])
         info = self.alloc(bytes(0x400))
         self.write(info, '<I', MODEL_VTABLE)
@@ -335,11 +342,11 @@ class VehicleOracle(PedOracle):
         self.write(base.MODEL_INFO_PTRS + 4 * model_id, '<I', info)
         self.wheels = vehicle['wheels']
         handling = HANDLING + 20 + 224 * handling_index
-        car = self.alloc(bytes(AUTOMOBILE_SIZE))
+        car = self.alloc(bytes(QUAD_SIZE if quad else AUTOMOBILE_SIZE))
         mat = self.alloc(bytes(0x48))
         c, s = f32(math.cos(heading)), f32(math.sin(heading))
         self.uc.mem_write(mat, struct.pack('<16f', c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, *position, 0))
-        self.write(car, '<I', AUTOMOBILE_VTABLE)
+        self.write(car, '<I', QUAD_VTABLE if quad else AUTOMOBILE_VTABLE)
         self.write(car + 0x14, '<I', mat)
         self.write(car + 0x1C, '<I', 1)                 # bUsesCollision
         self.write(car + 0x22, '<h', model_id)
@@ -384,8 +391,17 @@ class VehicleOracle(PedOracle):
         self.write(self.driver + 0x47C, '<I', self.alloc(bytes(0x400)))
         self.write(car + 0x460, '<I', self.driver)
         self.car = car
+        self.quad = quad
         self.call(SETUP_SUSPENSION_LINES, ecx=car)
+        if quad:
+            self.write(car + 0x988, '<I', self.bike_pointer(handling_index))  # m_pHandling
+            self.write(car + 0x594, '<I', 2)                                   # VEHICLE_QUAD
+            self.write(car + 0x98C, '<I', 10)                                  # m_rideAnimData.m_nAnimGroup
+            self.write(car + 0x9A8, '<f', 1.0)
         return car
+
+    def bike_pointer(self, handling_index):
+        return BIKE_HANDLING + 0x40 * (handling_index & 0xFF)
 
     def state(self, car):
         index = lambda p: self.buildings.index(p) if p in self.buildings else (-1 if p == 0 else -9)
@@ -416,6 +432,9 @@ class VehicleOracle(PedOracle):
         values.append(hexes(self.read(car + 0xA0, '<f') + self.read(car + 0x898, '<2f') + self.read(car + 0x58C, '<f')))
         values.append(' '.join(map(str, self.read(car + 0x574, '<4B') + self.read(car + 0x810, '<4I') +
                                    self.read(car + 0x868, '<B'))))
+        if self.quad:
+            # CQuadBike: m_rideAnimData.m_fAnimLean (+0x994) and the lean input (+0x99C).
+            values.append('q ' + hexes(self.read(car + 0x994, '<f') + self.read(car + 0x99C, '<f')))
         return ' '.join(values)
 
     def model_line(self, car):
@@ -463,7 +482,7 @@ class VehicleOracle(PedOracle):
         self.write(base.FRAME_COUNTER, '<I', frame_number)
         self.uc.mem_write(base.SLOW_MOTION, b'\0')
         self.pad = pad
-        self.call(PROCESS_CONTROL, ecx=car)
+        self.call(QUAD_PROCESS_CONTROL if self.quad else PROCESS_CONTROL, ecx=car)
         self.trace(car, 'control')
         self.uc.mem_write(base.NO_MORE_TORQUE, b'\0')
         if not self.safe(car):
@@ -534,6 +553,15 @@ def scene_inputs(rng, mode, frames):
             accelerate, brake = (0, 255) if frame < 100 else (255, 0)
             if frame % 40 == 0:
                 lr = rng.choice([-128, 0, 128])
+        elif mode == 'lean':
+            # The quad's rider leaning back and forward at speed, with the brake now and then
+            # (CQuadBike::ProcessAI's wheelie and stoppie pushes).
+            accelerate = 255 if frame % 80 < 60 else 0
+            brake = 255 if frame % 80 >= 65 else 0
+            if frame % 25 == 0:
+                ud = rng.choice([-128, -128, 0, 128, 128])
+            if frame % 50 == 0:
+                lr = rng.choice([-128, 0, 0, 128])
         else:  # random
             if frame % rng.choice([10, 20, 35]) == 0:
                 lr = rng.choice([-128, -64, 0, 0, 64, 128])
@@ -560,10 +588,11 @@ def prepare(args):
     oracle.install_hooks()
     rng = random.Random(0x56454849)
     mark = oracle.top
-    frames = touching = walls = cheat_scenes = fly_scenes = 0
+    frames = touching = walls = cheat_scenes = fly_scenes = quad_scenes = 0
+    quad_vehicle = vehicle_glb.load_vehicle(args.content / 'vehicles' / 'quad.glb')
     modes = {}
     with args.output.open('w', encoding='ascii', newline='\n') as out:
-        for scene in range(args.scenes + args.cheat_scenes + args.fly_scenes):
+        for scene in range(args.scenes + args.cheat_scenes + args.fly_scenes + args.quad_scenes):
             oracle.top = mark
             oracle.clear_scene()
             x, y, z, heading = rng.choice(points)
@@ -578,8 +607,15 @@ def prepare(args):
                             chosen.append(e)
             name = VEHICLES[scene % len(VEHICLES)] if scene % 3 else rng.choice(VEHICLES[:2])
             vehicle = vehicles[name]
+            # The --quad-scenes after the flying ones drive CQuadBike (QUAD, 471) without cheats.
+            quad = scene >= args.scenes + args.cheat_scenes + args.fly_scenes
+            if quad:
+                name, vehicle = 'quad', quad_vehicle
+                quad_scenes += 1
             index = oracle.handling_index(vehicle['handling'])
             mode = ['straight', 'turns', 'handbrake', 'reverse', 'random', 'random'][scene % 6]
+            if scene >= args.scenes + args.cheat_scenes + args.fly_scenes and scene % 2 == 0:
+                mode = 'lean'
             modes[mode] = modes.get(mode, 0) + 1
             fat = f32(rng.choice([1.0, 1.0, 0.75, 1.25]))
             oracle.write(FLOAT_STUB + 0x10, '<f', fat)
@@ -589,7 +625,7 @@ def prepare(args):
             # (NitrousControl) go down every `period` frames.
             # The --fly-scenes after them run with CarsFly (0x969160) alone: CAutomobile::
             # ProcessFlyingCarStuff (0x6A8500) flies the car with FlyingControl(FLIGHTMODEL_PLANE).
-            extra = scene - args.scenes
+            extra = -1 if quad else scene - args.scenes
             fly = int(extra >= args.cheat_scenes)
             perfect = int(extra >= 0 and not fly and extra % 3 != 1)
             nitro = int(extra >= 0 and not fly and extra % 3 != 0)
@@ -610,6 +646,8 @@ def prepare(args):
                       f" {len(m['vertices'])} " + ' '.join(' '.join(map(str, v)) for v in m['vertices']) +
                       f" {len(m['triangles'])} " + ' '.join(' '.join(map(str, f)) for f in m['triangles']) + '\n')
             out.write('handling ' + ' '.join(f'{w:08x}' for w in oracle.read(HANDLING + 20 + 224 * index, '<56I')) + '\n')
+            if quad:
+                out.write('quad ' + ' '.join(f'{w:08x}' for w in oracle.read(oracle.bike_pointer(index), '<16I')) + '\n')
             if fly:
                 out.write('flying ' + ' '.join(f'{w:08x}' for w in oracle.read(oracle.flying_pointer(index), '<22I')) +
                           '\n')
@@ -625,7 +663,7 @@ def prepare(args):
                           ' '.join(f'{bits(v):08x}' for row in e['matrix'] for v in row) + '\n')
             drop = rng.uniform(0.6, 1.2) if scene % 5 else rng.uniform(1.5, 3.0)
             position = (f32(x), f32(y), f32(z + drop))
-            car = oracle.create_car(vehicle, index, position, heading)
+            car = oracle.create_car(vehicle, index, position, heading, quad)
             if scene % 4 == 1 or fly:
                 speed = rng.uniform(0.2, 0.7)
                 oracle.write(car + 0x44, '<3f', f32(-math.sin(heading) * speed), f32(math.cos(heading) * speed), 0.0)
@@ -657,14 +695,14 @@ def prepare(args):
                 out.write(f'step {bits(time_step):08x} {time_ms} {lr} {ud} {accelerate} {brake} {handbrake} '
                           + (f'g {gunud} ' if fly else '') + f'= {state}\n')
     identity = {'executable_sha256': base.EXE_HASH, 'unicorn_version': UNICORN_VERSION, 'scenes': args.scenes,
-                'cheat_scenes': cheat_scenes, 'fly_scenes': fly_scenes,
+                'cheat_scenes': cheat_scenes, 'fly_scenes': fly_scenes, 'quad_scenes': quad_scenes,
                 'frames': frames, 'frames_with_wheels_on_ground': touching, 'frames_hitting_walls': walls,
                 'modes': modes, 'rand_calls': oracle.rand_calls, 'vehicles': VEHICLES,
                 'inputs_sha256': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in inputs[:4]},
                 'fixture_sha256': hashlib.sha256(args.output.read_bytes()).hexdigest(),
                 'state_fields': STATE_FIELDS,
                 'method': 'Unicorn x86, x87 PC=24; original CAutomobile::ProcessControl, ProcessCollision, '
-                          'ProcessShift, SetupSuspensionLines, DoBurstAndSoftGroundRatios and the wheel parts of '
+                          'ProcessShift, SetupSuspensionLines, DoBurstAndSoftGroundRatios, CQuadBike::ProcessControl and the wheel parts of '
                           'PreRender with every routine they reach, services in SKIPS replaced'}
     args.output.with_suffix('.identity.json').write_text(json.dumps(identity, indent=2) + '\n', encoding='utf-8')
     print(f'{args.scenes} scenes, {frames} frames, {touching} with wheels on the ground, {walls} hitting walls, '
@@ -679,6 +717,7 @@ if __name__ == '__main__':
     parser.add_argument('--scenes', type=int, default=60)
     parser.add_argument('--cheat-scenes', type=int, default=12)
     parser.add_argument('--fly-scenes', type=int, default=8)
+    parser.add_argument('--quad-scenes', type=int, default=12)
     parser.add_argument('--frames', type=int, default=200)
     parser.add_argument('--radius', type=float, default=110.0)
     parser.add_argument('--trace', default='', help='scene:frame whose stages are printed')

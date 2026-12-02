@@ -683,7 +683,8 @@ bool ASaVehicle::InflictDamage(const sa::VehicleDamager& Damager, int32 Culprit,
     // CVehicle::CVehicle sets bPetrolTankIsWeakPoint (+0x42E bit 6).
     Target.petrolTankIsWeakPoint = true;
     Target.vehicleType = Bike ? 9 : State.kind == sa::VehicleKind::Boat ? 5 : 0;
-    Target.subType = State.kind == sa::VehicleKind::Bmx ? 10 : Bike ? 9 : State.kind == sa::VehicleKind::Boat ? 5 : 0;
+    Target.subType = State.kind == sa::VehicleKind::Bmx ? 10 : Bike ? 9 : State.kind == sa::VehicleKind::Boat ? 5
+        : State.IsQuad() ? 2 : 0;
     Target.modelId = static_cast<std::int16_t>(State.modelId);
     Target.appearance = Bike ? 2 : 1;
     Target.hasDriver = bHasDriver;
