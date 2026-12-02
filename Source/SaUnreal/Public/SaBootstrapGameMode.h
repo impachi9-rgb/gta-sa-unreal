@@ -256,6 +256,9 @@ public:
     void InitPlayerStats();
     void SyncPlayerStatsInputs();
     void ApplyPlayerStats(bool HealthChanged=false);
+    float HelpBoxStatValue(std::uint16_t Id);
+    void TickStatMessageOption();
+    bool StatMessageOptionDone = false;
     void StepPlayerStats();
     void IncrementPlayerStat(std::int32_t Stat,float Amount);
     void SetPlayerStat(std::int32_t Stat,float Value);

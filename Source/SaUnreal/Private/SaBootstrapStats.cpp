@@ -11,6 +11,7 @@
 #include "SaInterface.h"
 #include "SaScriptWorld.h"
 #include "SaVehicle.h"
+#include "ScriptWorldMission.h"
 #include "ScriptWorldShops.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSaStats, Log, All);
@@ -98,9 +99,48 @@ void ASaBootstrapGameMode::ApplyPlayerStats(bool HealthChanged) {
         if (HealthChanged)
             PedPhysics.health = PlayerStats.player.health;
     }
-    if (Interface && Interface->Help.data.statId) {
-        Interface->HelpStatValue = PlayerStats.GetStatValue(Interface->Help.data.statId);
+}
+
+float ASaBootstrapGameMode::HelpBoxStatValue(std::uint16_t Id) {
+    // CHud::DrawHelpText (0x58BD86): stat 0x150 is the player group's member count without its
+    // leader (CPedGroupMembership::CountMembersExcludingLeader, 0x5F6AA0), any other stat its value.
+    if (Id == 0x150) {
+        sa::scm::ScriptMissionSystems *Missions = ScriptWorld ? ScriptWorld->MissionSystems() : nullptr;
+        return Missions && Missions->playerGroup >= 0
+                   ? static_cast<float>(Missions->groups.CountMembersExcludingLeader(Missions->playerGroup))
+                   : 0.f;
     }
+    return PlayerStats.GetStatValue(Id);
+}
+
+void ASaBootstrapGameMode::TickStatMessageOption() {
+    // -SaStatMessage=<id>:<+|->:<amount>[:<seconds>] (checks only): one
+    // CStats::DisplayScriptStatUpdateMessage that many seconds into the run, for a frame of the
+    // stat update box (bug 327).
+    static TSaPerRunOnce<FString> OptionOnce;
+    const FString Option = OptionOnce.Get([] {
+        FString Value;
+        FParse::Value(SaCommandLine(), TEXT("SaStatMessage="), Value);
+        return Value;
+    });
+    if (Option.IsEmpty() || StatMessageOptionDone)
+        return;
+    TArray<FString> Parts;
+    Option.ParseIntoArray(Parts, TEXT(":"));
+    if (Parts.Num() < 3) {
+        UE_LOG(LogSaStats, Error, TEXT("Stats: -SaStatMessage='%s' is not <id>:<+|->:<amount>[:<seconds>]."), *Option);
+        StatMessageOptionDone = true;
+        return;
+    }
+    const double Seconds = Parts.Num() > 3 ? FCString::Atod(*Parts[3]) : 0.0;
+    if (ElapsedMilliseconds < Seconds * 1000.0)
+        return;
+    StatMessageOptionDone = true;
+    SyncPlayerStatsInputs();
+    const auto Id = static_cast<std::uint16_t>(FCString::Atoi(*Parts[0]));
+    PlayerStats.DisplayScriptStatUpdateMessage(Parts[1] != TEXT("-"), Id, FCString::Atof(*Parts[2]));
+    UE_LOG(LogSaStats, Display, TEXT("Stats: -SaStatMessage stat %u %s%s, value %.3f."), Id, *Parts[1], *Parts[2],
+           HelpBoxStatValue(Id));
 }
 
 void ASaBootstrapGameMode::IncrementPlayerStat(std::int32_t Stat, float Amount) {

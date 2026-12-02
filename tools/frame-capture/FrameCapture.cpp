@@ -21,6 +21,8 @@
 //   burst=N        N consecutive frames name_00 .. name_NN instead of one (the time of each in the log);
 //   ped=x,y,z,h    a civilian at x,y,z with health h is the player's mouse target (the triangle);
 //   help           CHud::SetHelpMessage("Cheat activated", quick) 90 frames before the capture;
+//   stat=id,inc,d  CHud::SetHelpMessageStatUpdate(inc, id, d, 1000) 90 frames before the capture: the
+//                  stat update box of the save's own stat value (bug 327);
 //   speedfx        CPostEffects::m_bSpeedFXTestMode: SpeedFX at full speed;
 //   car=m,x,y,z,h[,c1,c2]  a mission car of model m at x,y,z (z below -100: on the ground) with heading h
 //                  (and carcols.dat colours c1, c2 written every frame)
@@ -152,6 +154,9 @@ constexpr uintptr_t kRequestModel = 0x4087E0;
 constexpr uintptr_t kLoadAllRequestedModels = 0x40EA10;
 constexpr uintptr_t kAddPed = 0x612710;
 constexpr uintptr_t kSetHelpMessage = 0x588BE0;
+// CHud::SetHelpMessageStatUpdate (0x588D40, cdecl: bool increase, uint16 stat, float difference,
+// float maximum), read from its stack arguments at 0x588DBF..0x588E00.
+constexpr uintptr_t kSetHelpMessageStatUpdate = 0x588D40;
 constexpr uintptr_t kSpeedFxTestMode = 0xC402C7;
 constexpr uintptr_t kTimeInMs = 0xB7CB84;
 // CCarCtrl::CreateCarForScript (0x431F80, cdecl: model, CVector by value, bool mission) clears
@@ -209,6 +214,8 @@ struct Shot {
     Vec3 pedAt{};
     float pedHealth = 100.f;
     bool help = false;
+    int statId = 0, statIncrease = 0;
+    float statDifference = 0.f;
     bool speedFx = false;
     bool free = false; // a scene's player and camera are only placed once, then left to the game
     bool noFilter = false;
@@ -440,6 +447,7 @@ bool LoadShots() {
             s.sniper = s.sniper || std::strcmp(flag, "sniper") == 0;
             s.aim = s.aim || std::strcmp(flag, "aim") == 0;
             s.help = s.help || std::strcmp(flag, "help") == 0;
+            std::sscanf(flag, "stat=%d,%d,%f", &s.statId, &s.statIncrease, &s.statDifference);
             s.speedFx = s.speedFx || std::strcmp(flag, "speedfx") == 0;
             s.free = s.free || std::strcmp(flag, "free") == 0;
             s.ground = s.ground || std::strcmp(flag, "ground") == 0;
@@ -815,6 +823,10 @@ void ApplyShot(const Shot& s, bool load) {
     if (s.help && g_frames == g_waitFrames - 90) {
         static const char kText[] = "Cheat activated";
         reinterpret_cast<void(__cdecl*)(const char*, bool, bool, bool)>(kSetHelpMessage)(kText, true, false, false);
+    }
+    if (s.statId != 0 && g_frames == g_waitFrames - 90) {
+        reinterpret_cast<void(__cdecl*)(bool, uint16_t, float, float)>(kSetHelpMessageStatUpdate)(
+            s.statIncrease != 0, static_cast<uint16_t>(s.statId), s.statDifference, 1000.f);
     }
 }
 

@@ -151,6 +151,13 @@ public:
     std::int32_t GetIntStat(int Stat) override { return static_cast<std::int32_t>(Mode.PlayerStats.GetStatValue(static_cast<std::uint16_t>(Stat))); }
     float GetProgressPercentage() override { return Mode.PlayerStats.GetPercentageProgress(); }
     void ShowUpdateStats(bool On) override { Mode.PlayerStats.showUpdates=On; }
+    // 0x0623/0x0624/0x0625/0x0626 and the stat commands of the shops: CStats::
+    // DisplayScriptStatUpdateMessage (0x55B980), the stat update box.
+    void DisplayScriptStatUpdateMessage(bool Increased,int Stat,float Value) override
+    {
+        Mode.SyncPlayerStatsInputs();
+        Mode.PlayerStats.DisplayScriptStatUpdateMessage(Increased,static_cast<std::uint16_t>(Stat),Value);
+    }
     void SetProgressTotal(int Total) override { Mode.SetPlayerStat(1,static_cast<float>(Total)); }
     void SetTotalNumberOfMissions(int Count) override { Mode.SetPlayerStat(148,static_cast<float>(Count)); }
     void SetMissionRespectTotal(int Total) override { Mode.SetPlayerStat(228,static_cast<float>(Total)); }

@@ -976,7 +976,7 @@ void FSaInterface::Draw(UCanvas* Canvas, const FPlayer& Player)
         HelpIn.bigMessage=HelpBlockers.bigMessage;
         HelpIn.garageMessage=HelpBlockers.garageMessage;
         HelpIn.boxWidth=HelpBoxWidth;
-        HelpIn.statValue=HelpStatValue;
+        HelpIn.statValue=Help.data.statId && HelpStatValueOf ? HelpStatValueOf(Help.data.statId) : 0.f;
         char StatKey[16];std::snprintf(StatKey,sizeof(StatKey),"STAT%03u",unsigned(Help.data.statId));
         HelpIn.statName=Text.Get(StatKey);
         Help.DrawHelpText(List,Font,Screen,HelpIn);
