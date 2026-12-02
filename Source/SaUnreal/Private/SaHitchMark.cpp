@@ -238,10 +238,18 @@ void Start(const TCHAR* CommandLine)
         GLogRing = new FLogRing();
         GLog->AddOutputDevice(GLogRing);
     }
-    SaHitchStacks::StartMark(CommandLine, FromMs);
+    // The stack sampler only with -SaHitchMarkStacks: always on, it suspended four threads every
+    // millisecond of each frame past FromMs, which made the frame longer still and held the game
+    // at ~24 FPS once one frame was slow (2026-12-03, the owner's 50 % render scale run).
+    const bool bStacks = FParse::Param(CommandLine, TEXT("SaHitchMarkStacks"));
+    if (bStacks)
+    {
+        SaHitchStacks::StartMark(CommandLine, FromMs);
+    }
     UE_LOG(LogSaHitchMark, Display,
-        TEXT("Hitch mark: F9 (or sa.HitchMark) writes the last %.0f s to Saved/Hitches; frames over %.1f ms keep their stacks (sampled from %.1f ms)."),
-        kReportSeconds, GMark.ThresholdMs, FromMs);
+        TEXT("Hitch mark: F9 (or sa.HitchMark) writes the last %.0f s of frame times to Saved/Hitches%s."),
+        kReportSeconds, bStacks ? *FString::Printf(TEXT("; frames over %.1f ms keep their stacks (sampled from %.1f ms)"), GMark.ThresholdMs, FromMs)
+                                : TEXT(" (stacks: -SaHitchMarkStacks)"));
 }
 
 bool Enabled()

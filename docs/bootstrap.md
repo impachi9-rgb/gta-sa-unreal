@@ -983,8 +983,10 @@ The console command `sa.HitchMark` does the same, `-SaHitchMarkAt=<s>[,<s>…]` 
 frames (unattended checks). F9 is free in the game's controls (the defaults bind only F5 among the function keys;
 F10 opens the graphics options); a player who binds F9 to an action gets both. `-SaHitchMarkMs=<ms>` (33) is the
 long frame, `-SaHitchMarkFrom=<ms>` (25, at most 3/4 of the threshold) when the sampler starts capturing in a
-frame. Cost while not pressed: one row of figures per drawn frame, the `SA_SYSTEM_SCOPE` timers, one copy per game
-log line, and the sampler thread waking every millisecond (it suspends threads only in frames past 25 ms).
+frame. The call stacks need `-SaHitchMarkStacks`: by default the sampler does not run, because suspending
+the game's threads every millisecond of a slow frame made that frame slower still and could hold a
+slow run at ~24 FPS. Cost while not pressed: one row of figures per drawn frame, the `SA_SYSTEM_SCOPE`
+timers and one copy per game log line.
 `-SaNoHitchMark` turns all of it off; in Shipping it is off unless `-SaHitchMark`. With `-SaHitchLog` the mark gets
 the stacks of the frames the hitch log keeps (its threshold and sampling start).
 
