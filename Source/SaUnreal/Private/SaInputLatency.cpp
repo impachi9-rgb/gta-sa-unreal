@@ -3,7 +3,9 @@
 //
 // Options:
 //   -SaInputLatencyLog                the measurement; a summary every -SaInputLatencyEvery= frames
-//                                     (2000) and at the end of play
+//                                     (2000) and at the end of play; the first
+//                                     -SaInputLatencySkip= seconds (20: loading, shader warm-up) are
+//                                     left out
 //   -SaInputLatencyInject=<frames>    a one-count mouse move every that many frames, given to the
 //                                     player controller right after the message pump (default 11
 //                                     off screen, where there is no mouse; 0 with a window)
@@ -85,6 +87,9 @@ public:
         FParse::Value(SaCommandLine(), TEXT("SaInputLatencyInject="), InjectEvery);
         FParse::Value(SaCommandLine(), TEXT("SaInputLatencyEvery="), ReportEvery);
         FParse::Value(SaCommandLine(), TEXT("SaRawMouseLoad="), LoadHz);
+        double SkipSeconds = 20.0;
+        FParse::Value(SaCommandLine(), TEXT("SaInputLatencySkip="), SkipSeconds);
+        RecordFrom = FPlatformTime::Cycles64() + static_cast<uint64>(SkipSeconds / FPlatformTime::GetSecondsPerCycle64());
         UE_LOG(LogSaInputLatency, Display,
             TEXT("Input latency: measuring (%s; injected move every %d frames; raw mouse load %.0f Hz; summary every %d frames)."),
             bOffScreen ? TEXT("off screen") : TEXT("window"), InjectEvery, LoadHz, ReportEvery);
@@ -166,7 +171,7 @@ public:
         {
             FScopeLock Lock(&Mutex);
             FFrameRecord& Record = Slot(CurrentFrame);
-            if (Record.Frame == CurrentFrame && Record.Sample != 0)
+            if (Record.Frame == CurrentFrame && Record.Sample != 0 && Now >= RecordFrom)
             {
                 Record.PumpEnd = Now;
                 PumpMs.Add(CyclesToMs(Now - Record.Sample));
@@ -186,7 +191,14 @@ public:
             }
             bInLoad = false;
             const double Ms = CyclesToMs(FPlatformTime::Cycles64() - Start);
-            LoadMs.Add(Ms);
+            if (Now < RecordFrom)
+            {
+                Count = 0;
+            }
+            else
+            {
+                LoadMs.Add(Ms);
+            }
             if (Count > 0)
             {
                 LoadUsPerMove.Add(Ms * 1000.0 / Count);
@@ -300,6 +312,11 @@ private:
                 return;
             }
             Record.bDone = true;
+            if (Now < RecordFrom)
+            {
+                LastDone = 0;
+                return;
+            }
             if (LastDone != 0)
             {
                 FramesMs.Add(CyclesToMs(Now - LastDone));
@@ -328,6 +345,7 @@ private:
     uint64 PendingArrival = 0;
     uint64 PendingFrame = 0;
     uint64 LastDone = 0;
+    uint64 RecordFrom = 0;
     std::atomic<bool> bSeenPresent{false};
     bool bInLoad = false;
     float LastLatencyMs = 0.f;
