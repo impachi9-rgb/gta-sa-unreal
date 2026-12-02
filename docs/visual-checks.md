@@ -318,7 +318,8 @@ For each line the plugin moves the hidden player to the camera, loads the scene 
 camera, holds the clock and the weather, switches off peds, traffic and the HUD, waits, and writes
 `frame-capture\<name>.bmp`. `wait N` is the number of game frames to wait per shot: use `wait 6000`
 or more. With the frame limiter off the game runs hundreds of frames a second, and a short wait
-captures a black screen. Flags after the weather (all in the comment at the top of
+captures a black screen (the plugin's own default is 150 frames; `capture_original.ps1` adds
+`wait 6000` to a shot list that has no `wait` line). Flags after the weather (all in the comment at the top of
 `tools/frame-capture/FrameCapture.cpp` and in `docs/notes/frame-capture.ru.md`):
 
 - `hud` keeps the HUD; `noload` lets the world stream in as after a teleport, instead of loading

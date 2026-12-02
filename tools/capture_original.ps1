@@ -68,6 +68,13 @@ if (-not $running -and (Test-Path $cheatMenu)) { Rename-Item $cheatMenu 'CheatMe
 $lines = @()
 if ($ShotFile) { $lines += Get-Content $ShotFile }
 $lines += $Shots
+# FrameCapture.asi waits 150 game frames per shot unless told otherwise; with the frame limiter
+# off the original runs hundreds of frames a second, and 150 frames end while the screen is still
+# black after the load (2026-12-02: five black frames). Without a "wait" line, wait 6000.
+if (-not ($lines | Where-Object { $_ -match '^\s*wait\s+\d+' })) {
+    Write-Output "no 'wait' line: adding 'wait 6000' (docs/notes/frame-capture.ru.md)"
+    $lines = @('wait 6000') + $lines
+}
 $names = @($lines | Where-Object { $_ -and -not $_.StartsWith('#') -and -not $_.StartsWith('wait') -and -not $_.StartsWith('slot') } |
     ForEach-Object { ($_ -split '\s+')[0] })
 $log = Join-Path $Game 'FrameCapture.log'
