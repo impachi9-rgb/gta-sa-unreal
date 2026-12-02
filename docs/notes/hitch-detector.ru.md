@@ -80,11 +80,42 @@ memory, GPU resource creation, иначе port code / engine) и подпись:
 - Без PDB (Shipping без отладочной информации) в JSON остаются модуль и смещение; отчёт об этом
   предупреждает.
 
+## Первый прогон (2026-12-02) и что исправлено после него
+
+Пакет main `f6991369`, `flight` и `fastdrive` по умолчанию и `fastdrive -Extra -SaSunLight`
+(`build\perf-routes\hitch-before`, `hitch-sun-before`). Детектор работает: 0 неудачных снятий,
+36–46 мкс на снятие в среднем, максимум 0,2–3 мс (одно снятие с солнцем — 2,96 мс); имена функций
+движка и порта из PDB есть. Фактический шаг образцов — около 2 мс, а не 1 (сон Windows), см. `at_ms`.
+Найденная причина пиков и её исправление — ADR 0167 (`D3D12.ResourcesStartResident=1`).
+
+Чего не хватало и что поправлено в этой ветке:
+
+- Кадры ОС (`ntdll`, `KERNELBASE`, `win32u`) приходили без имени и со смещением 0: dbghelp в
+  настройке движка не грузит символы ОС. Поток в ожидании считался занятым («[rhisubmit] engine:
+  FD3D12Thread::Run»). `SaHitchStacks.cpp` теперь берёт модуль и смещение через
+  `GetModuleHandleExW` и имя — по ближайшему экспорту модуля не выше адреса (заглушки `Nt*`,
+  ожидания `KERNELBASE` экспортируются). **Не проверено**: код написан без сборки, проверит
+  следующая сборка координатора. Для старых JSON `hitch_report.py` считает лист в `ntdll`,
+  вызванный из `KERNELBASE`, ожиданием.
+- Когда ждут все потоки, отчёт писал «[game] waiting: FEngineLoop::Tick». Теперь он идёт по цепочке
+  (игра ждёт забор рендера → рендер ждёт RHI) и называет, чего ждёт последний: «[render] waiting on
+  tasks: FVisibilityTaskData::ProcessRenderThreadTasks», «… FRDGBuilder::WaitForParallelSetupTasks».
+- Ожидания UE 5.8 `FMicrosoftManualResetEvent::WaitForSlow`, `FTaskBase::Wait`, `ParkingLot`
+  распознаются как ожидания.
+
+Осталось как ограничение:
+
+- Рабочие потоки (task graph) не снимаются: «ждёт задачи видимости» — это всё, что видно; что
+  делают сами задачи, нужно смотреть Unreal Insights.
+- Имена в части стеков рендер-потока ложные (`FInputAxisKeyMapping::operator<`,
+  `ExcludeNonPipelinedShaderTypes` между `FRDGBuilder::Execute` и задачей): компоновщик сливает
+  одинаковые функции (/OPT:ICF), и PDB даёт одно имя на всех. Читать по соседним кадрам.
+
 ## Что проверено и что нет
 
 - Проверено: `hitch_report.py` на синтетическом JSON (цепочка ожиданий игра → рендер → RHI → GPU,
   категории PSO/порт, строка `not sampled`, вывод стеков); синтаксис `hitch_route.ps1`; компиляция
   цели `SaUnreal Win64 Development` (`tools\build_branch.ps1`).
-- Не проверено: запуск игры и пакета, реальные стеки, цена снятия, полнота имён из PDB, работа
-  `hitch_route.ps1` целиком. Первый прогон и первое чтение отчёта — за координатором:
-  `tools\hitch_route.ps1 -Game build\package-play\Windows\SaUnreal\Binaries\Win64\SaUnreal.exe -Route flight`.
+- Проверено первым прогоном (раздел выше): запуск пакета, реальные стеки, цена снятия, имена из
+  PDB, `hitch_route.ps1` целиком; новые правила отчёта — на JSON этих прогонов.
+- Не проверено: имена экспортов ОС из `SaHitchStacks.cpp` (не собиралось).
