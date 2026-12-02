@@ -22,6 +22,8 @@
 #include "CarEnterExit.h"
 #include "CarLineUp.h"
 #include "LeaveCar.h"
+#include "PathFind.h"
+#include "PedOutOfCollision.h"
 #include "PedPhysics.h"
 #include "PedVehicles.h"
 #include "VehicleModel.h"
@@ -667,6 +669,15 @@ void ASaBootstrapGameMode::FinishVehicleStep()
                 ElapsedMilliseconds / 1000.0 - Session.BikeLeftSeconds, Bike.matrix.up.z);
         }
     }
+    if (Session.BikeExitCheckSeconds >= 0.0 && ElapsedMilliseconds / 1000.0 >= Session.BikeExitCheckSeconds)
+    {
+        // Bug 317: CJ was pushed onto the roof of the wall the bike leaned on.
+        Session.BikeExitCheckSeconds = -1.0;
+        const sa::Vector3& P = PedPhysics.matrix.position;
+        UE_LOG(LogSaVehicleGame, Display,
+            TEXT("Bike exit check: 1 s after getting off CJ is at %.2f %.2f %.2f, %.2f m above the bike's centre at the exit."),
+            P.x, P.y, P.z, P.z - Session.BikeExitBikeZ);
+    }
     if (PedPhysicsWorld && PedPhysicsWorld->PedRemoved())
     {
         // CWorld::Process for the objects while the player drives: the ped is in no list.
@@ -1092,10 +1103,145 @@ void ASaBootstrapGameMode::SetPlayerKnockedOffBike()
     }
 }
 
+namespace {
+
+// The world tests of CPed::PositionPedOutOfCollision for the player by the player's vehicle; the
+// caller sets CWorld::pIgnoreEntity (CollisionWorld::ignoreEntity) to the vehicle.
+struct FOutOfCollisionWorld final : sa::OutOfCollisionWorld
+{
+    FOutOfCollisionWorld(sa::PedPhysicsWorld& InPeds, sa::CollisionWorld& InCollision, const sa::CarDoorVehicle& InDoors,
+        const sa::PathFind* InPaths, int32 InVehicle)
+        : Peds(InPeds), Collision(InCollision), Doors(InDoors), Paths(InPaths), VehicleEntity(InVehicle) {}
+    sa::PedPhysicsWorld& Peds;
+    sa::CollisionWorld& Collision;
+    const sa::CarDoorVehicle& Doors;
+    const sa::PathFind* Paths;
+    int32 VehicleEntity;
+    int32 Tests{};
+    bool bNoPaths{};
+
+    bool CheckCollision(sa::PedPhysicsState& Ped) override
+    {
+        ++Tests;
+        return sa::CheckPedCollision(Peds, Ped);
+    }
+    bool LineOfSightClear(const sa::Vector3& From, const sa::Vector3& To) override
+    {
+        sa::CollisionWorld::Query Query;
+        Query.buildings = true;
+        Query.objects = true;
+        return Collision.GetIsLineOfSightClear(From, To, Query);
+    }
+    sa::Vector3 PositionToOpenCarDoor(std::int32_t Door) override { return sa::GetPositionToOpenCarDoor(Doors, Door); }
+    std::int32_t TestSphereAgainstWorld(const sa::Vector3& Centre, float Radius) override
+    {
+        sa::CollisionWorld::Query Query;
+        Query.buildings = true;
+        Query.vehicles = true;
+        return Collision.TestSphereAgainstWorld(Centre, Radius, VehicleEntity, Query);
+    }
+    bool ClosestPathNode(const sa::Vector3& Point, bool bPedNodes, sa::Vector3& Node) override
+    {
+        if (!Paths)
+        {
+            bNoPaths = true;
+            return false;
+        }
+        sa::PathClosestOptions Options;
+        Options.type = bPedNodes ? sa::PathType::Pedestrian : sa::PathType::Vehicle;
+        Options.maxDistance = 999999.875f; // 0x497423FE
+        Options.avoidSwitchedOff = false;
+        const sa::PathNodeAddress Address = Paths->FindNodeClosestToCoors(Point, Options);
+        const sa::PathNode* Found = Address.IsValid() ? Paths->GetPathNode(Address) : nullptr;
+        if (!Found)
+        {
+            return false;
+        }
+        Node = Found->Position();
+        return true;
+    }
+    void FindZCoorForPed(sa::Vector3& Point) override
+    {
+        // 0x5E10DC: CWorld::pIgnoreEntity is cleared before the path node fallback.
+        const std::int32_t Ignored = Collision.ignoreEntity;
+        Collision.ignoreEntity = -1;
+        sa::FindZCoorForPed(Collision, Point);
+        Collision.ignoreEntity = Ignored;
+    }
+};
+
+}
+
+bool ASaBootstrapGameMode::PositionPlayerOutOfVehicleCollision(int32 Door, const TCHAR* Source,
+    sa::PedPhysicsState* KnockedOff, bool bFindClosestNode)
+{
+    if (!Vehicle || !VehicleSession || !PedPhysicsWorld)
+    {
+        return false;
+    }
+    SyncPedVehicles();
+    sa::VehiclePhysicsState& Car = Vehicle->Physics();
+    const sa::CarDoorVehicle Doors = CarDoorVehicleOf(*Vehicle, *VehicleSession);
+    sa::OutOfCollisionVehicle V;
+    V.matrix = Car.matrix;
+    V.boxMin = Car.collision.boxMin; // CEntity::GetColModel: the vehicle model's collision
+    V.boxMax = Car.collision.boxMax;
+    V.vehicleType = Doors.vehicleType;
+    V.onItsSide = sa::VehicleIsOnItsSide(Car.matrix);
+    V.moveSpeed = Car.moveSpeed;
+    V.turnSpeed = Car.turnSpeed;
+    if (V.vehicleType == 5)
+    {
+        if (!bOutOfCollisionBoatWarned)
+        {
+            bOutOfCollisionBoatWarned = true;
+            UE_LOG(LogSaVehicleGame, Display,
+                TEXT("Car exit: CTaskSimpleCarSetPedOut::PositionPedOutOfCollision's boat branch (0x647A25, the ped stands on the boat) is not ported."));
+        }
+        if (!KnockedOff)
+        {
+            return false;
+        }
+    }
+    const int32 CarId = Vehicle->PedWorldEntity;
+    FOutOfCollisionWorld World(*PedPhysicsWorld, Collision, Doors, Streamed ? &Streamed->Paths : nullptr, CarId);
+    sa::PedPhysicsState& Ped = KnockedOff ? *KnockedOff : PedPhysics;
+    const sa::Vector3 Before = Ped.matrix.position;
+    const std::int32_t Ignored = Collision.ignoreEntity;
+    Collision.ignoreEntity = CarId; // CWorld::pIgnoreEntity (0x647BD2, 0x4B4C50)
+    // CPed::ProcessControl clears bDonePositionOutOfCollision every step (0x5E8FDF); the port's
+    // ped has no such pass, so it is cleared here, before the step's only call.
+    Ped.pedFlags[2] &= ~sa::kPedDonePositionOutOfCollision;
+    bool bPlaced = true;
+    if (KnockedOff)
+    {
+        bPlaced = sa::PositionPedOutOfCollision(Ped, V, Door, bFindClosestNode, World);
+    }
+    else
+    {
+        // CTaskSimpleCarSetPedOut::ProcessPed (0x647D10): bInVehicle is already false.
+        Ped.pedFlags[0] &= ~sa::PedFlag::kInVehicle;
+        sa::CarSetPedOutPositionPedOutOfCollision(Ped, V, Door, World);
+        PedHeading = Ped.currentRotation;
+        PedPlayer.State().currentRotation = Ped.currentRotation;
+        PedPlayer.State().aimingRotation = Ped.aimingRotation;
+    }
+    Collision.ignoreEntity = Ignored;
+    Car.moveSpeed = V.moveSpeed;
+    Car.turnSpeed = V.turnSpeed;
+    const sa::Vector3& After = Ped.matrix.position;
+    UE_LOG(LogSaVehicleGame, Display,
+        TEXT("Car exit (%s): out of collision by door %d, %.2f %.2f %.2f -> %.2f %.2f %.2f (%d tests%s), vehicle at %.2f %.2f %.2f."),
+        Source, Door, Before.x, Before.y, Before.z, After.x, After.y, After.z, World.Tests,
+        World.bNoPaths ? TEXT(", no streamed paths for the node fallback") : TEXT(""),
+        Car.matrix.position.x, Car.matrix.position.y, Car.matrix.position.z);
+    return bPlaced;
+}
+
 // 0x63C670 with priority 2 (ABORT_PRIORITY_IMMEDIATE): when bInVehicle (+0x46C bit 0x100) and
 // m_pVehicle, CCarEnterExit::ComputeTargetDoorToExit picks the door, a CTaskSimpleCarSetPedOut of
 // that door (0x6478B0) runs its ProcessPed (0x647D10) at once. The ped stands at the door's
-// CCarEnterExit::GetPositionToOpenCarDoor on the ground; PositionPedOutOfCollision is not ported.
+// CCarEnterExit::GetPositionToOpenCarDoor on the ground, then PositionPedOutOfCollision (bug 317).
 bool ASaBootstrapGameMode::ScriptSetPlayerOutOfVehicle()
 {
     if (!PlayerInVehicle || !Vehicle || !VehicleSession)
@@ -1125,6 +1271,8 @@ bool ASaBootstrapGameMode::ScriptSetPlayerOutOfVehicle()
     }
     Session.CarTask = ESaCarTask::None;
     PedPhysics.matrix.position = At;
+    PositionPlayerOutOfVehicleCollision(Door, TEXT("script")); // 0x647D65
+    At = PedPhysics.matrix.position;
     PedPhysics.entityFlags |= sa::PedEntityFlag::kUsesCollision;
     PedPhysics.pedState = 1;
     PedPhysics.moveSpeed = {};
@@ -1593,10 +1741,12 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
         }
         return Session.bDoorRoute;
     };
-    // CTaskSimpleCarSetPedOut: back in the world where the line-up left the ped, standing.
+    // CTaskSimpleCarSetPedOut: back in the world where the line-up left the ped, standing, out of
+    // the walls (PositionPedOutOfCollision, 0x647D65; bug 317).
     const auto SetPedOut = [&]()
     {
         PlayerInVehicle = false;
+        PositionPlayerOutOfVehicleCollision(Session.Door, TEXT("get out"));
         PedWeaponsLeaveVehicle(TEXT("CTaskSimpleCarSetPedOut")); // 0x647FA2
         Session.CarTask = ESaCarTask::None;
         PedPhysics.entityFlags |= sa::PedEntityFlag::kUsesCollision;
@@ -1616,7 +1766,8 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
     // The occupants of a car taken from the traffic and the peds coming out of it.
     StepCarJack(StepSecondsGame);
     // CTaskComplexEnterCar ends: CJ is back on foot where he stands (TASK_FINISHED, 0x63E674);
-    // CTaskSimpleCarSetPedOut::PositionPedOutOfCollision is not ported.
+    // CTaskComplexEnterCar::CreateSubTask's CTaskSimpleCarSetPedOut::PositionPedOutOfCollision
+    // (0x63E6A0) is not called here.
     const auto QuitEnterCar = [&](const TCHAR* Why)
     {
         Session.CarTask = ESaCarTask::None;
@@ -2170,6 +2321,7 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
         }
         // 0x64DE6E: the ped leaves the car: CTaskSimpleCarSetPedOut's part, RemoveCarSitAnim, the
         // heading, the car's speed, m_pEntityIgnoredCollision = the car, bKnockedOffBike.
+        PositionPlayerOutOfVehicleCollision(Session.Door, TEXT("jump out")); // 0x64DEE0 -> 0x647D65
         RemoveCarSitAnim(PedAnims, PedClump, PedAnimGroup);
         PlacePed(PedPhysics.matrix.position, sa::JumpOutHeading(CarHeading, Car.matrix.up.z));
         PlayerInVehicle = false;
@@ -2245,6 +2397,9 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
             else
             {
                 PlayerInVehicle = false;
+                // CTaskSimpleCarSetPedOut::ProcessPed (0x647D65): out of the wall the bike leans
+                // on (bug 317: the door's place inside a building pushed CJ onto its roof).
+                PositionPlayerOutOfVehicleCollision(Session.Door, TEXT("bike"));
                 PedWeaponsLeaveVehicle(TEXT("CTaskSimpleCarSetPedOut")); // 0x647FA2
                 LeaveBike(Car);
                 LogLeftBike(Session, Car);
@@ -2256,7 +2411,11 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
                 PedPhysics.turnSpeed = {};
                 if (PedPhysicsWorld) PedPhysicsWorld->ReturnPed(PedPhysics);
                 PedAnims.BlendAnimation(PedClump, PedAnimGroup, sa::move_anim::Idle, 4.f);
-                UE_LOG(LogSaVehicleGame, Display, TEXT("Bike rider out: %.3f %.3f %.3f."), Door.x, Door.y, Door.z);
+                Session.BikeExitCheckSeconds = Session.BikeLeftSeconds + 1.0;
+                Session.BikeExitBikeZ = Car.matrix.position.z;
+                UE_LOG(LogSaVehicleGame, Display, TEXT("Bike rider out: %.3f %.3f %.3f (door %.3f %.3f %.3f), bike at %.3f %.3f %.3f."),
+                    PedPhysics.matrix.position.x, PedPhysics.matrix.position.y, PedPhysics.matrix.position.z,
+                    Door.x, Door.y, Door.z, Car.matrix.position.x, Car.matrix.position.y, Car.matrix.position.z);
             }
         }
         break;
