@@ -198,3 +198,38 @@ auto-remove и `blendDelta = -1000`, затем `BlendAnimation(группа п�
     убран, пед у двери. Промежуточной сидячей позы у двери больше нет.
 - Не проверено: сравнение с кадрами оригинала (дальность кувырка, вид вставания), байки и
   прочие машины, выход через пассажирскую дверь, машина на боку после удара, полный `ctest`.
+
+## Баг 332: с движущегося байка CJ спрыгивал стоя, без кувырка
+
+Причина: для байков порт пропускал `CPlayerInfo::Process` / `CTaskComplexLeaveCar` и на любой
+скорости запускал `CAR_getout_LHS`. Кроме того, `JumpOutVehicleOf` давал BMX тип 10, а у exe
+`m_nVehicleType` BMX — 9 (`CBike`), 10 — это `m_nVehicleSubType`.
+
+Что делает exe:
+
+- `CVehicle::CanPedJumpOutCar` (0x6D2039): у байка прыжок, если квадрат скорости по земле не
+  меньше 0.07 (≈13 м/с), иначе `CTaskSimpleCarWaitToSlowDown` ждёт и ездок сходит.
+- `CTaskSimpleCarJumpOut::StartAnim` (0x64BF00): `CAR_rollout_LHS/RHS` (0x180/0x181) в группе
+  `CVehicleAnimGroup::GetGroup`, blend 8, как у машины.
+- `ProcessPed` (0x64DD60): скорость затухает до времени анимации 0.7333 у байка и квадроцикла
+  (0.45 у автомобиля), ездок покидает байк после 0.35 (у машины 0.07, у самолёта 0.15);
+  `ProcessOpenDoor` только для типа 0. Педу передаётся скорость байка, ставится `bKnockedOffBike`.
+- `CTaskSimpleCarJumpOut::SetPedPosition` (0x647590): z тянется к земле за первые 0.27 с у байка.
+- `CTaskComplexLeaveCar::CreateNextSubTask` (0x641DB0): после прыжка с байка или квадроцикла
+  задача кончается, `CTaskComplexGetUpAndStandStill` не создаётся (у автомобиля — вставание).
+- Урона в этом пути exe не считает.
+- Пока ездок ждёт и прыгает, `CBike::ProcessRiderAnims` (его вызывает задача езды) не работает:
+  байк едет без анимаций ездока.
+
+Что в порте (`SaBootstrapVehicle.cpp`): байки идут через `DecidePlayerExit` и
+`WaitToSlowDown`; медленный байк — прежний `CAR_getout_LHS` из группы байка; быстрый — `JumpOut`
+с типами байка в `JumpOutSpeedDecays` / `JumpOutLeaveTime` / `JumpOutPulledZ` (арифметика уже
+сверена оракулом `leave_car`); после кувырка — пешком без вставания. Ездок ставится на байк после
+шага байка в `SetPedPositionInCarAfterStep` (`PlaceBikeRider`).
+
+Не перенесено и не проверено:
+
+- автоматический тормоз байка, пока ездок ждёт (`LeaveCarAutomaticHandbrake` подключён только
+  к автомобилям; путь `CBike::ProcessControlInputs` не сверялся);
+- проверка места у двери (`IsRoomForPedToLeaveCar`), как и у машины;
+- сценарий `bike-jump-off` и сборка Unreal на момент коммита не запускались.

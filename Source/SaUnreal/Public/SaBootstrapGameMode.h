@@ -1998,7 +1998,7 @@ private:
     // player's own stick and buttons.
     sa::PadInput CarEnterPad;
     bool bCarQuitFireWarned{};             // CVehicle::m_pFire is not read by the quit check
-    bool bLeaveBySpeedWarned{};            // the exit by speed is ported for automobiles only
+    bool bLeaveBySpeedWarned{};            // the exit by speed is ported for automobiles and bikes only
     bool bLineUpAnimWarned{};              // a car anim the line-up is not ported for (logged once)
     bool bDoorRouteWarned{};               // CTaskComplexFollowPointRoute's own go-to tasks (logged once)
     bool bCrawlAnimWarned{};               // the crawl anim id differs from the exe's

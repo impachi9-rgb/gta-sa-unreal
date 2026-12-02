@@ -351,6 +351,26 @@
       ]
     },
     {
+      "name": "bike-jump-off",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaVehicle=pcj600 -SaDrive -SaVehicleAt=1450,-2493,270,14 -SaVehiclePushAt=10,0.5 -SaKeyPress=10.3:F:8000",
+      "expect": [
+        "Car exit: jump out at [1-9][0-9][.][0-9]+ m/s",
+        "Car exit: out of the car at",
+        "Car exit: rolled off the bike to"
+      ],
+      "forbid": [
+        "getting up [(]GETUP"
+      ],
+      "covers": [
+        "Source/*LeaveCar*",
+        "Source/*CarEnterExit*",
+        "Source/*Bike*"
+      ]
+    },
+    {
       "name": "traffic",
       "kind": "logic",
       "nogpu": true,
