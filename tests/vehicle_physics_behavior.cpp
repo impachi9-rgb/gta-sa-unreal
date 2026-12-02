@@ -1,6 +1,8 @@
 #include "VehiclePhysics.h"
 #include "WaterLevel.h"
 
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdio>
@@ -110,6 +112,10 @@ std::string Serialise(const sa::VehiclePhysicsState& c) {
     for (const auto l : c.collisionLighting) out << int{l} << ' ';
     for (const auto s : c.wheelSkidmarkType) out << s << ' ';
     out << int{c.autoFlags};
+    if (c.IsQuad()) {
+        // CQuadBike's m_rideAnimData.m_fAnimLean and lean input (the oracle's quad scenes).
+        out << " q " << Hex(c.quad.animLean) << ' ' << Hex(c.quad.leanInput);
+    }
     return out.str();
 }
 
@@ -171,6 +177,90 @@ sa::VehicleModelSetup TestModel() {
     return model;
 }
 
+// CQuadBike (VehiclePhysicsControl.cpp): the rider's lean input, its push on the nose at speed,
+// the driver leaving and a car without the quad's control left alone.
+void QuadBehaviour(const sa::VehicleHandling& h) {
+    Scene scene;
+    scene.Box({-400.0f, -400.0f, -2.0f}, {400.0f, 400.0f, 0.0f});
+    sa::VehiclePhysicsWorld physics(scene.world, scene.surfaces);
+    sa::BikeHandling bike;
+    bike.vehicleId = 170;
+    bike.leanForwardCOM = 0.14f;
+    bike.leanForwardForce = 0.04f;
+    bike.leanBackCOM = 0.14f;
+    bike.leanBackForce = 0.08f;
+    bike.fullAnimationLean = 0.74f;
+    bike.desiredLean = 0.88f;
+    bike.wheelieAngle = 0.7f;
+    bike.stoppieAngle = -0.57f;
+    const auto make = [&](bool quad) {
+        auto car = sa::MakeAutomobile(TestModel(), h, {0.0f, 0.0f, 1.2f}, 0.0f);
+        if (quad) {
+            sa::MakeQuadBike(car, bike);
+        }
+        return car;
+    };
+    auto quad = make(true);
+    Check(quad.IsQuad() && quad.subTypeOverride == 2, "MakeQuadBike sets VEHICLE_QUAD");
+    sa::VehicleFrameInput input;
+    for (int i = 0; i < 100; ++i) {
+        input.timeInMilliseconds += 20;
+        physics.ProcessFrame(quad, input);
+    }
+    Check(quad.numContactWheels == 4 && quad.quad.leanInput == 0.0f, "the quad rests without a lean");
+    // 0x6CE1CE: one step of 1 closes 0.2 of the gap to -ud/128.
+    input.pad.steerUpDown = 128;
+    input.timeInMilliseconds += 20;
+    physics.ProcessFrame(quad, input);
+    Check(quad.quad.leanInput == -0.2f, "the lean moves by 0.2 of the gap per step");
+    for (int i = 0; i < 60; ++i) {
+        input.timeInMilliseconds += 20;
+        physics.ProcessFrame(quad, input);
+    }
+    Check(quad.quad.leanInput >= -1.0f && quad.quad.leanInput < -0.99f, "the lean settles at -1");
+    input.pad.disablePlayerControls = true;
+    input.timeInMilliseconds += 20;
+    physics.ProcessFrame(quad, input);
+    Check(quad.quad.leanInput == 0.0f, "disabled controls clear the lean");
+    // Leaning back at speed with the gas on lifts the nose more than sitting upright.
+    const auto pitchAfter = [&](std::int16_t upDown) {
+        auto q = make(true);
+        sa::VehicleFrameInput in;
+        for (int i = 0; i < 100; ++i) {
+            in.timeInMilliseconds += 20;
+            physics.ProcessFrame(q, in);
+        }
+        in.pad.accelerate = 255;
+        float highest = -1.0f;
+        for (int i = 0; i < 120; ++i) {
+            in.pad.steerUpDown = i >= 60 ? upDown : 0;
+            in.timeInMilliseconds += 20;
+            physics.ProcessFrame(q, in);
+            if (i >= 60) {
+                highest = std::max(highest, q.matrix.forward.z);
+            }
+        }
+        return highest;
+    };
+    Check(pitchAfter(128) > pitchAfter(0), "leaning back lifts the nose");
+    // The driver getting out: the handbrake, full brake, no gas, and the lean stays.
+    input.pad = {};
+    input.pad.accelerate = 255;
+    input.driverLeaving = true;
+    input.timeInMilliseconds += 20;
+    physics.ProcessFrame(quad, input);
+    Check(quad.IsHandbrakeOn() && quad.brakePedal == 1.0f && quad.gasPedal == 0.0f, "a leaving driver brakes the quad");
+    // A car keeps CAutomobile's control: the quad's fields stay untouched.
+    auto car = make(false);
+    sa::VehicleFrameInput carInput;
+    carInput.pad.steerUpDown = 128;
+    for (int i = 0; i < 20; ++i) {
+        carInput.timeInMilliseconds += 20;
+        physics.ProcessFrame(car, carInput);
+    }
+    Check(!car.IsQuad() && car.quad.leanInput == 0.0f && car.quad.animLean == 0.0f, "a car has no quad lean");
+}
+
 void Behaviour() {
     sa::HandlingDataMgr handling;
     Check(handling.LoadHandlingData(HandlingLine('R') + "\n"), "test handling loads");
@@ -230,6 +320,7 @@ void Behaviour() {
     Check(hit, "the car hits the wall");
     Check(wall.matrix.position.y < 121.0f, "the wall stops the car");
     Check(wall.damageIntensity > 0.0f || wall.lastCollisionTime != 0, "the impact is recorded");
+    QuadBehaviour(h);
 }
 
 // ProcessFrame stage by stage, printing the state after each (SA_VEHICLE_TRACE=scene:frame, the
@@ -317,6 +408,10 @@ int Compare(const char* fixturePath, const std::filesystem::path& content) {
     float drivingSkill = 1.0f;
     bool perfectHandling = false, allCarsHaveNitro = false, carsFly = false;
     sa::FlyingHandling flying{};
+    // The quad scenes: the bike row CQuadBike's constructor takes (a "quad" line).
+    bool quad = false;
+    sa::BikeHandling bike{};
+    int quadScenes = 0;
     int cheatPeriod = 0;
     bool sceneFailed = false;
     int scenes = 0, frames = 0, failedScenes = 0, sceneFrame = 0, touching = 0, walls = 0, airborne = 0;
@@ -341,6 +436,7 @@ int Compare(const char* fixturePath, const std::filesystem::path& content) {
             sceneFrame = 0;
             perfectHandling = allCarsHaveNitro = carsFly = false;
             flying = {};
+            quad = false;
             cheatPeriod = 0;
             waves = {};
             ++scenes;
@@ -361,6 +457,22 @@ int Compare(const char* fixturePath, const std::filesystem::path& content) {
             perfectHandling = perfect != 0;
             allCarsHaveNitro = nitro != 0;
             carsFly = fly != 0;
+        } else if (kind == "quad") {
+            static_assert(sizeof(sa::BikeHandling) == 0x40 && std::is_trivially_copyable_v<sa::BikeHandling>);
+            std::array<std::uint32_t, 16> words{};
+            for (auto& w : words) {
+                std::string token;
+                in >> token;
+                w = static_cast<std::uint32_t>(std::stoul(token, nullptr, 16));
+            }
+            std::memcpy(&bike, words.data(), sizeof bike);
+            const auto* loaded = handlingData.GetBikeHandlingPointer(static_cast<unsigned>(handling.vehicleId));
+            if (!loaded || std::memcmp(loaded, &bike, sizeof bike) != 0) {
+                std::cerr << "scene " << scenes - 1 << ": HandlingDataMgr's bike line differs from the exe's\n";
+                return 1;
+            }
+            quad = true;
+            ++quadScenes;
         } else if (kind == "flying") {
             // m_pFlyingHandlingData of CAutomobile's constructor (CarsFly scenes).
             static_assert(sizeof(sa::FlyingHandling) == 0x58 && std::is_trivially_copyable_v<sa::FlyingHandling>);
@@ -461,6 +573,9 @@ int Compare(const char* fixturePath, const std::filesystem::path& content) {
             const float heading = F(in);
             car = sa::MakeAutomobile(model, handling, position, heading);
             car.plane.handling = flying;
+            if (quad) {
+                sa::MakeQuadBike(car, bike);
+            }
             car.moveSpeed = V(in);
         } else if (kind == "setup") {
             // The oracle's matrix comes from Python's cos and sin: take its rotation as given.
@@ -590,7 +705,7 @@ int Compare(const char* fixturePath, const std::filesystem::path& content) {
         }
     }
     std::cout << scenes << " scenes, " << frames << " frames compared (" << touching << " on wheels, " << airborne
-              << " in the air, " << walls << " against walls, " << submerged << " submerged, " << splashes << " splash particles), " << failedScenes << " scenes differ\n";
+              << " in the air, " << walls << " against walls, " << submerged << " submerged, " << splashes << " splash particles, " << quadScenes << " quad scenes), " << failedScenes << " scenes differ\n";
     return failedScenes == 0 && scenes > 0 ? 0 : 1;
 }
 

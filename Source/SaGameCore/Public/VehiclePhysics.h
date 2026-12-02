@@ -241,13 +241,23 @@ struct PlanePhysicsState {
     std::uint16_t stallWarningTime{};            // audio +1B4, copied before resetting the counter
 };
 
+// What CQuadBike (0x6CE370) adds to CAutomobile for its control: the bike handling row of the
+// model's handling id (m_pHandling, +0x988) and the two CRideAnimData fields (+0x98C) its
+// ProcessControlInputs and ProcessAI keep. docs/notes/quad-bike.ru.md.
+struct QuadBikeFields {
+    BikeHandling handling{};                   // *m_pHandling (+0x988)
+    float animLean{};                          // m_rideAnimData.m_fAnimLean (+0x994)
+    float leanInput{};                         // m_rideAnimData +0x10 (+0x99C): the rider leans forward (> 0) or back, -1..1
+};
+
 // CAutomobile / CVehicle / CPhysical fields at the executable's widths.
 // Wheel order: front left, rear left, front right, rear right (CAR_WHEEL_*).
 struct VehiclePhysicsState {
     // Model.
     VehicleKind kind{VehicleKind::Automobile};
     // CVehicle::m_nVehicleSubType (+0x594) where the kind alone does not tell it: 1 for a monster
-    // truck (VEHICLE_MTRUCK) driven as an automobile (CMonsterTruck is not ported, cheats.ru.md).
+    // truck (VEHICLE_MTRUCK) driven as an automobile (CMonsterTruck is not ported, cheats.ru.md),
+    // 2 for a quad (VEHICLE_QUAD, MakeQuadBike).
     std::int32_t subTypeOverride{};
     std::int32_t modelId{-1};
     VehicleHandling handling{};                // *m_pHandlingData
@@ -325,9 +335,11 @@ struct VehiclePhysicsState {
     HeliPhysicsState heli;
     PlanePhysicsState plane;
     BoatPhysicsState boat;                     // VehicleKind::Boat
+    QuadBikeFields quad;                       // subTypeOverride 2
     VehicleWaterOccupants water;               // CAutomobile::ProcessBuoyancy's requests (VehicleBuoyancy.cpp)
 
     bool IsHandbrakeOn() const { return (vehicleFlags & VehicleFlag::kIsHandbrakeOn) != 0; }
+    bool IsQuad() const { return subTypeOverride == 2; }
     bool HasHitWall() const { return (entityFlags & VehicleEntityFlag::kHasHitWall) != 0; }
 };
 
@@ -359,6 +371,12 @@ SA_CORE_API VehiclePhysicsState MakeBike(const BikeModelSetup& model, const Vehi
 // CAutomobile::SetupSuspensionLines (0x6A65D0). heading turns the model about z.
 SA_CORE_API VehiclePhysicsState MakeAutomobile(const VehicleModelSetup& model, const VehicleHandling& handling,
                                                const Vector3& position, float heading);
+
+// What CQuadBike::CQuadBike (0x6CE370) does after the CAutomobile constructor (MakeAutomobile):
+// m_nVehicleSubType 2, m_pHandling the bike row of the model's handling id, a cleared
+// CRideAnimData (animation group 10), m_fSteerAngle 0. Its second SetupSuspensionLines gives
+// MakeAutomobile's lines again and is not repeated.
+SA_CORE_API void MakeQuadBike(VehiclePhysicsState& car, const BikeHandling& bikeHandling);
 
 // CBoat::CBoat (0x6F2940) with the CVehicle and CPhysical constructors for the fields the
 // physics reads, the driver in (STATUS_PLAYER). A boat's collision has no suspension lines.
@@ -415,6 +433,11 @@ struct VehicleFrameInput {
     bool boatsFly{};                           // CCheat BOATS_FLY (0x969153): CBoat::ProcessControl
     bool carsFly{};                            // CCheat CARS_FLY (0x969160): CAutomobile::ProcessFlyingCarStuff
     bool carsOnWater{};                        // CCheat CARS_ON_WATER (0x969152): CAutomobile::ProcessBuoyancy
+    // CQuadBike::ProcessAI's steering in the air (0x6CE826): with the mouse camera
+    // (CCamera::m_bUseMouse3rdPerson, 0xB6EC2E) and no steering key the mouse's horizontal
+    // movement (0xB73424) steers instead. The host gives no mouse movement to vehicles yet.
+    bool useMouse3rdPerson{true};
+    float mouseX{};
     // CWorld::FindPlayerVehicle() != this (0x6B2878): the traction and drive boosts of
     // PerfectHandling for the other cars. False is the player's vehicle.
     bool notPlayerVehicle{};

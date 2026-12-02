@@ -69,8 +69,8 @@ EverybodyAttacksPlayer (0x439C70) и BlowUpCars (0x439D80), создание п�
 
 ## Таблица «чит — состояние»
 
-Итог (2026-11-24, сессия авиации и читов): из 92 строк таблицы exe **перенесено 70**, **частично 15**,
-**заблокировано 3** (нет системы), **4** с клавиатуры недостижимы (34, 59 — ключ 0; 90, 91 — только
+Итог (2026-12-02, баг 218, квадроцикл): из 92 строк таблицы exe **перенесено 71**, **частично 15**,
+**заблокировано 2** (нет системы: EveryoneArmed, AggressiveDrivers), **4** с клавиатуры недостижимы (34, 59 — ключ 0; 90, 91 — только
 скрипты). Первая волна (2026-11-23) дала 57 / 15 / 16, до бага 218 было 50 / 14 / 24. Вторая волна:
 CarsFly, BoatsFly, EverybodyAttacksPlayer — перенесены; Mayhem, Riot — частично.
 Распознавание (строка, CRC, первая строка с ключом, сообщение `CHEAT1`/`CHEAT8`, стат 137,
@@ -150,7 +150,7 @@ CarsFly, BoatsFly, EverybodyAttacksPlayer — перенесены; Mayhem, Riot
 | 79 / 80 | OGXSDAG / EHIBXQS | MaxRespect / MaxSexAppeal | флаги CStats | перенесены (2): `UpdateRespectStat`, `UpdateSexAppealStat` | О |
 | 81–83 | VKYPQCF, NCSGDAG, VQIMAHA | Stamina, WeaponSkills, VehicleSkills | `SetStatValue(...) = 1000` | перенесены (3) | О, Т |
 | 84 | OHDUDE | Apache | `VehicleCheat(425)` | перенесён: Hunter создаётся (класс heli) | О, Т, С `cheat-vehicle-heli` |
-| 85 | AKJJYGLC, FOURWHEELFUN | Quad | `VehicleCheat(471)` | заблокирован: `CQuadBike` (0x6CE370) | О, Т |
+| 85 | AKJJYGLC, FOURWHEELFUN | Quad | `VehicleCheat(471)` | перенесён (2026-12-02): `CQuadBike` — автомобиль со строкой байка, его `ProcessControl`, `ProcessControlInputs`, `ProcessAI` сверены оракулом (`quad-bike.ru.md`); анимации седока и руль не перенесены | О, Т, О `--quad-scenes`, С `cheat-quad-weapons-weather`, `quad-drive` (не запускались) |
 | 86 | AMOMHRER, HITTHEROADJACK | Tanker | `VehicleCheat(514)` + 0x43A570 | частично: тягач; прицеп `CTrailer` (584) не перенесён | О, Т |
 | 87 | EEGCYXT, ITSALLBULL | Dozer | `VehicleCheat(486)` | перенесён | О, Т |
 | 88 | URKQSRK, FLYINGTOSTUNT | StuntPlane | `VehicleCheat(513)` | перенесён (класс plane) | О, Т |
@@ -168,10 +168,10 @@ CarsFly, BoatsFly, EverybodyAttacksPlayer — перенесены; Mayhem, Riot
 - Сообщение «Cheat activated» / «Cheat deactivated» (GXT `CHEAT1` / `CHEAT8`) — окно подсказки
   `CHud::SetHelpMessage(text, true, false, false)` порта (`Interface->Help`); стат 137
   (`STAT_TIMES_CHEATED`) — `IncrementPlayerStat` (CStats порта).
-- `VehicleCheat` создаёт классы `car`, `heli`, `plane` (и `mtruck` как автомобиль): в exe
-  (0x43A162) вертолёт и самолёт создаются своими конструкторами и ставятся на дорогу как
-  автомобиль (`PlaceOnRoadProperly` 0x6AF420, тип 0); `quad` (`CQuadBike`) и `trailer` отказываются
-  с предупреждением.
+- `VehicleCheat` создаёт классы `car`, `heli`, `plane`, `quad` (и `mtruck` как автомобиль): в exe
+  (0x43A162) вертолёт, самолёт и квадроцикл создаются своими конструкторами и ставятся на дорогу
+  как автомобиль (`PlaceOnRoadProperly` 0x6AF420, тип 0); `trailer` (`CTrailer`) отказывается с
+  предупреждением.
 - Флаги, которые хост подаёт в перенесённый код других систем: `WantedWorld::doAsIPleaseCheat`
   (65), `CarDamageWorld::smashNBoom` (52; машина спрашивает `SaCheatActive`), цвета PinkCars и
   BlackCars в `ASaVehicle` (`sa::CheatVehicleColour`), `HeatHazeRenderInputs::scriptHeatHaze`
@@ -340,8 +340,24 @@ Hunter/Hydra/Vortex/Stunt после создания; ввод с клавиа�
   только тест `cheat_behavior` (`FlagReaders`).
 - **InvisibleCars** (`Cheat.h`): `sa::InvisibleCarsRender`; хост — `SetHiddenInGame` вместе с
   альфой затухания. «Только первый атомик» колеса не различается (у колёс хоста один меш).
-- Осталось заблокированным (3): EveryoneArmed, AggressiveDrivers, Quad (`CQuadBike`)
-  — см. таблицу.
+- Осталось заблокированным (2): EveryoneArmed, AggressiveDrivers — см. таблицу и раздел ниже.
+  Quad перенесён 2026-12-02 (`quad-bike.ru.md`).
+
+### EveryoneArmed (16): что нужно (передача, 2026-12-02)
+
+Выбор оружия есть (`sa::CheatCivilianWeapon`), не хватает стрельбы педов. Ветка 1002
+`CTaskComplexKillPedOnFoot::CreateSubTask` (0x625E70) ведёт в `CTaskComplexKillPedOnFootArmed`:
+`CreateFirstSubTask` 0x62BF00 (укрытие `CCover::FindAndReserveCoverPoint`, утка
+`SetTaskDuckSecondary(6000)`, выбор между 0x3FC — `CTaskSimpleGunControl` или
+`CTaskSimpleThrowControl` для метательного, 0x38B — сближение `CTaskComplexSeekEntity`, 0xCA/0xCB —
+стоять), `CreateSubTask` 0x626FC0 (обход цели по `GetIsLineOfSightClear` слева/справа на 0x858CE8),
+`ControlSubTask` 0x62CCE0 (утка по шансу, стрейф `ControlGunMove` 0/1/2/3 раз в 2.5 с, дистанция
+`CWeaponInfo` +4 ×0x858B8C, повтор через 4..8 с), `LineOfSightClearForAttack` 0x621500,
+`IsPedInLeaderFiringLine` 0x621300. Плюс стрельба ИИ: `CTaskSimpleGunControl` (0x61F3A0…) и
+`CTaskSimpleUseGun` для чужого педа, выстрел `CWeapon::Fire` от педа по игроку с уроном игроку —
+сейчас хост стреляет только за игрока, пули педов не доставляются (`ped-combat.ru.md`). Пока этого
+нет, выдача оружия случайным педам ухудшила бы бой: `weaponMelee` стал бы ложным, и задача 1002
+кончалась бы `NotPorted` вместо драки. Поэтому чит по-прежнему пишет одно предупреждение.
 
 ### AggressiveDrivers (31): что нужно (передача)
 

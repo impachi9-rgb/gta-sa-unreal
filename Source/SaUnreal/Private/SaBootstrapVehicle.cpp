@@ -741,9 +741,8 @@ bool ASaBootstrapGameMode::StepVehicleCamera(const FCameraTick& Tick, const sa::
     // read both (every subtype but 0 sizes the collision sphere by the model's box).
     Target.vehicleType = Model.IsBike ? 9 : Model.Boat ? 5 : Model.Train ? 6 : 0;
     Target.vehicleSubType = Model.Heli ? 3 : Model.Plane ? 4 : Model.Boat ? 5 : Model.Train ? 6
-        : Car.kind == sa::VehicleKind::Bmx ? 10 : Model.IsBike ? 9 : Model.MonsterTruck ? 1 : 0;
-    // Quads (subtype 2) and the Hydra's nozzle (+0x86C) are not ported; the Hydra keeps the plane
-    // camera.
+        : Car.kind == sa::VehicleKind::Bmx ? 10 : Model.IsBike ? 9 : Model.MonsterTruck ? 1 : Model.Quad ? 2 : 0;
+    // The Hydra's nozzle (+0x86C) is not ported; the Hydra keeps the plane camera.
     Target.towedEntity = -1; // trailers are not in the camera's collision world
     Target.firstPersonDummy = Model.FrontSeat;
     Target.hasDriver = true; // the player drives
@@ -1513,7 +1512,7 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
         sa::LineUpVehicle V;
         V.matrix = D.matrix;
         V.vehicleType = D.vehicleType;
-        V.vehicleSubType = D.vehicleSubType; // the quad (2) is not told apart by the host
+        V.vehicleSubType = D.vehicleSubType;
         V.modelIndex = D.modelIndex;
         V.isVan = (D.modelFlags & 1) != 0;   // CVehicle::bIsVan from the handling's IS_VAN
         V.submergedInWater = (Car.physicalFlags & sa::VehiclePhysicalFlag::kSubmergedInWater) != 0;
