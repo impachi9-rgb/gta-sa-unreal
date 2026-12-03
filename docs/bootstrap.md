@@ -1439,6 +1439,20 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   materials.` A check: `-SaGfx=light:sun,reflections:rt -SaWeather=8 -SaClock=23:00` (rain at night)
   (rain in San Fierro weather; CWeather::WetRoads grows over minutes of rain, so `-SaReflectionsWet=1`
   is the quick check, also at noon). Car glass and the water are not ported (one line).
+- `-SaGlobalIllumination` (or `-SaGfx=gi:rt`, the "RT" value of the graphics option "Global
+  illumination") turns on Lumen's hardware ray-traced GI and `-SaAmbientOcclusion` (`-SaGfx=ao:rt`,
+  "Ambient occlusion") ray-traced AO (ADR 0196, docs/notes/ray-tracing.ru.md stage 3a): RTAO on the whole
+  colour without GI, Lumen's short-range AO on the bounced light with it. Both fall on the sun's lit
+  materials only, so they need `-SaSunLight` (or `light:sun` / `light:sunrt`) and a run that can trace
+  rays; otherwise one line `Global illumination: GI is off: <why>` (or `ambient occlusion is off`).
+  Under GI the sun's share of the colour is 0.42 and its direct light x 0.97 (the balance against the
+  prelight); `-SaGiShare=<0..1>` and `-SaGiSunScale=<0..1>` override them for a calibration with
+  `tools/gi_balance.py`. `LogSaGlobalIllumination` logs the choice and every variable it sets
+  (`r.DynamicGlobalIlluminationMethod`, `r.Lumen.HardwareRayTracing.LightingMode` 2 with the
+  reflections, the short-range AO, `r.RayTracing.AmbientOcclusion`, `r.AmbientOcclusionStaticFraction`);
+  `LogSaRayTracing`: `Ray tracing: asked for GI and AO`. Frames of an option off and on:
+  `tools\port_ab_frames.ps1 -Rhi d3d12 -On '-SaGfx=light:sun,gi:rt' -Off '-SaGfx=light:sun' ...` (`-On`
+  adds a switch to the "on" runs only), then `python tools/gi_balance.py exe.png sun.png gi.png`.
 
 Details and what is not ported: `docs/notes/ped-avoidance.ru.md`.
 
