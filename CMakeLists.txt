@@ -2079,6 +2079,11 @@ if(SA_EXPLOSION_EXE)
         ARGS "${SA_EXPLOSION_EXE}" "${explosion_fixture}"
         DEPENDS "${SA_EXPLOSION_EXE}" FOR explosion_behavior)
     add_test(NAME explosion_executable_comparison COMMAND explosion_behavior "${explosion_fixture}")
+    set(explosion_queries_fixture "${CMAKE_CURRENT_BINARY_DIR}/explosion_queries.txt")
+    sa_add_oracle(explosion_queries SCRIPT tools/prepare_explosion_queries_oracle.py
+        OUTPUT "${explosion_queries_fixture}" ARGS "${SA_EXPLOSION_EXE}" "${explosion_queries_fixture}"
+        DEPENDS "${SA_EXPLOSION_EXE}" tools/prepare_explosion_oracle.py FOR explosion_behavior)
+    add_test(NAME explosion_queries_executable_comparison COMMAND explosion_behavior --queries "${explosion_queries_fixture}")
 endif()
 
 # Projectiles (Projectile): the thrown launch of CProjectileInfo::AddProjectile, with the

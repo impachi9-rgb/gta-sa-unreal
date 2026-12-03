@@ -39,7 +39,7 @@ struct Explosion {
     float expireTime{};                      // +0x20: milliseconds as a float
     float damagePercentage{};                // +0x24
     std::uint8_t activeCounter{};            // +0x28: 0 free, else frames alive (wraps at 256)
-    std::uint8_t triggered{};                // +0x29: set to 1 by AddExplosion, never read
+    std::uint8_t triggered{};                // +0x29: sound-trigger counter, set to 1 by AddExplosion
     bool makeSound{true};                    // +0x2A
     float createdTime{};                     // +0x2C
     std::uint32_t particlesExpireTime{};     // +0x30: the delayed blast's time, 0 for none
@@ -126,6 +126,16 @@ public:
 
     Explosions() { Clear(); }
     void Clear();                                                               // 0x736840
+    void Initialise(); // 0x736A40
+    static void Shutdown(); // 0x7368F0, PC no-op
+    // Query indices are native uint8 values in the supported range 0..15.
+    std::uint8_t GetExplosionActiveCounter(std::uint8_t index) const; // sound trigger byte, not lifetime
+    void ResetExplosionActiveCounter(std::uint8_t index);
+    bool DoesExplosionMakeSound(std::uint8_t index) const;
+    std::int32_t GetExplosionType(std::uint8_t index) const;
+    Vector3& GetExplosionPosition(std::uint8_t index);
+    bool TestForExplosionInArea(std::int32_t type, const Vector3& minimum, const Vector3& maximum) const;
+    void RemoveAllExplosionsInArea(const Vector3& centre, float radius);
     // AddExplosion(victim, creator, type, position, lifetime, sound, shake, invisible): false
     // without a free slot, and for a molotov that lands under water.
     bool Add(std::int32_t victim, std::int32_t creator, std::int32_t type, Vector3 position, std::uint32_t lifetime,

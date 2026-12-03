@@ -1,4 +1,5 @@
 #include "Explosion.h"
+#include "PedPhysicsInternal.h"
 
 #include <bit>
 #include <cmath>
@@ -178,7 +179,7 @@ void ExplosionWorld::SetPedsOnFire(const Vector3&, float, std::int32_t) {}
 void ExplosionWorld::SetCarsOnFire(const Vector3&, float, std::int32_t) {}
 void ExplosionWorld::SetWorldOnFire(const Vector3&, float, std::int32_t) {}
 
-void Explosions::Clear() {
+void Explosions::Clear() { // 0x736840
     for (Explosion& e : slots) {
         e.position = {};
         e.type = explosion_type::Grenade;
@@ -193,9 +194,45 @@ void Explosions::Clear() {
         e.createdTime = 0.0f;
         e.makeSound = true;
         e.fuelTimer = 0;
-        e.fuelDirection = {};
-        e.fuelOffsetDistance = {};
-        e.fuelSpeed = {};
+        // Native inner-loop index shadows the outer one: only jets [i] of slots [i].
+        for (std::size_t jet = 0; jet < 3; ++jet) {
+            slots[jet].fuelDirection[jet] = {};
+            slots[jet].fuelOffsetDistance[jet] = 0.f;
+            slots[jet].fuelSpeed[jet] = 0.f;
+        }
+    }
+}
+
+// Adapted from Almamu/gtasa-pc-matching@56dc8a66628fdc55817d1a0b57ecf75c76db7af8,
+// src/Game/Weapons/Explosion.cpp (GPL-3.0); verified against 1.0 US instructions.
+void Explosions::Initialise() { Clear(); } // 0x736A40
+void Explosions::Shutdown() {} // 0x7368F0
+std::uint8_t Explosions::GetExplosionActiveCounter(std::uint8_t index) const { return slots[index].triggered; } // 0x736900
+void Explosions::ResetExplosionActiveCounter(std::uint8_t index) { slots[index].triggered = 0; } // 0x736910
+bool Explosions::DoesExplosionMakeSound(std::uint8_t index) const { return slots[index].makeSound; } // 0x736920
+std::int32_t Explosions::GetExplosionType(std::uint8_t index) const { return slots[index].type; } // 0x736930
+Vector3& Explosions::GetExplosionPosition(std::uint8_t index) { return slots[index].position; } // 0x736940
+bool Explosions::TestForExplosionInArea(std::int32_t type, const Vector3& minimum, const Vector3& maximum) const {
+    // 0x736950: closed box; wildcard -1; only nonzero lifetime counters participate.
+    for (const auto& e : slots) {
+        if (e.activeCounter && (type == -1 || e.type == type) &&
+            e.position.x >= minimum.x && e.position.x <= maximum.x &&
+            e.position.y >= minimum.y && e.position.y <= maximum.y &&
+            e.position.z >= minimum.z && e.position.z <= maximum.z) { return true; }
+    }
+    return false;
+}
+void Explosions::RemoveAllExplosionsInArea(const Vector3& centre, float radius) {
+    // 0x7369E0: open sphere; x87 PC24 sums (dx*dx + dz*dz) + dy*dy.
+    using pedphys::Round24;
+    const auto squaredRadius = Round24(static_cast<double>(radius) * radius);
+    for (auto& e : slots) {
+        if (!e.activeCounter) { continue; }
+        const auto dx = Round24(static_cast<double>(centre.x) - e.position.x);
+        const auto dy = Round24(static_cast<double>(centre.y) - e.position.y);
+        const auto dz = Round24(static_cast<double>(centre.z) - e.position.z);
+        const auto squaredDistance = Round24(Round24(Round24(dx * dx) + Round24(dz * dz)) + Round24(dy * dy));
+        if (squaredDistance < squaredRadius) { e.activeCounter = 0; }
     }
 }
 
