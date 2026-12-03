@@ -94,16 +94,22 @@ SA_CORE_API Surface WetRoadSurface(float wetRoads);
 // Stage 3b (ADR 0197): the blended surfaces, drawn with Lumen's front-layer translucency
 // reflections on a lit translucent copy of their material (the host's choice; nothing changes
 // with the option off).
-//   * Car glass and the other blended car materials (M_GtaCarVertex_Alpha) take CarSurface like
-//     the opaque ones: the same env map flags in the executable. The translucent blend weights the
-//     reflection by the material's opacity, as it weighted the executable's env map, which the
-//     pixel stage adds before the blend.
+//   * Car glass and the other blended car materials (M_GtaCarVertex_Alpha) take GlassSurface: the
+//     F0 of CarSurface (the same env map flags and strength in the executable) on a smooth surface.
+//     The highlight's power is not the glass's roughness: a windscreen's specularity 0.25 maps to
+//     0.52, clamped to 0.38, where Lumen's reflection is a dim blur (EnvBRDF's grazing weight at
+//     most 0.29 there, against 0.74 for a mirror); the frames of the windscreen showed no sky even
+//     at a grazing angle (ADR 0197). The lit copy reweights the blend by the reflection's share
+//     (tools/ue_rt_translucent_materials.py), so the opacity does not hide it.
 //   * The water (CWaterLevel::RenderWater, water.ru.md): the executable on PC reflects nothing
 //     there (waterclear256 times the vertex colour, blended). A water surface, F0 0.02 (Specular
 //     kWaterSpecular) and nearly a mirror: the mesh's normals are flat (the waves move the
 //     vertices only), so the roughness stands for the ripples the texture draws.
 constexpr float kWaterRoughness = 0.08f;
 SA_CORE_API Surface WaterSurface();
+// Glass is a polished sheet: a mirror within Lumen's traced range (kMinRoughness).
+constexpr float kGlassRoughness = kMinRoughness;
+SA_CORE_API Surface GlassSurface(std::uint32_t materialFlags, std::uint8_t shininess);
 
 // Whether a world texture is a road surface (asphalt, crossings, junctions, freeways), by its name
 // in the game's TXDs, case-insensitive. SA has no road flag on a material and its names do not say

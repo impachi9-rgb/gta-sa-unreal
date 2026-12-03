@@ -353,7 +353,11 @@ void SetCarMaterial(UMaterialInstanceDynamic& Material, uint32 EnvFlags, std::ui
     {
         return;
     }
-    const sa::reflections::Surface Surface = sa::reflections::CarSurface(EnvFlags, Shininess, Specularity);
+    // The blended copy (car glass, stage 3b) is a mirror with the env map's F0; the opaque copies
+    // take the highlight's roughness (sa::reflections::GlassSurface, ADR 0197).
+    const bool bGlass = IsLitBase(Material.GetMaterial(), TEXT("M_GtaCarVertex_Alpha"));
+    const sa::reflections::Surface Surface = bGlass ? sa::reflections::GlassSurface(EnvFlags, Shininess)
+                                                    : sa::reflections::CarSurface(EnvFlags, Shininess, Specularity);
     if (Surface.specular <= 0.f)
     {
         return; // the parameter's default: no reflection, the env map kept
