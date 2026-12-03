@@ -93,6 +93,9 @@ struct ASaBootstrapGameMode::FPedShadowHost
     bool bTried{};
     bool bReady{};
     bool bSeparateCaptures{};                              // -SaShadowCaptureSeparate
+    // Diagnostics for the frame cost (bug 254): -SaPedShadowDiag=noblur,nocapture,nomark leave out
+    // the blur, the capture or the cars' stencil mark (the picture is wrong; measurement only).
+    bool bDiagNoBlur{}, bDiagNoCapture{}, bDiagNoMark{};
     TStrongObjectPtr<UTexture2D> PedTexture;               // particle.txd's shad_ped
     TStrongObjectPtr<UMaterialInterface> BlobParent, RealTimeParent, BlurParent;
     TStrongObjectPtr<UStaticMesh> Box;
@@ -148,6 +151,14 @@ struct ASaBootstrapGameMode::FPedShadowHost
         bTried = true;
         bSeparateCaptures = FParse::Param(SaCommandLine(), TEXT("SaShadowCaptureSeparate"));
         bEvenDarkness = !FParse::Param(SaCommandLine(), TEXT("SaPedShadowExeDarkness"));
+        FString Diag;
+        if (FParse::Value(SaCommandLine(), TEXT("SaPedShadowDiag="), Diag))
+        {
+            bDiagNoBlur = Diag.Contains(TEXT("noblur"));
+            bDiagNoCapture = Diag.Contains(TEXT("nocapture"));
+            bDiagNoMark = Diag.Contains(TEXT("nomark"));
+            UE_LOG(LogSaPedShadows, Warning, TEXT("Ped shadows: diagnostic -SaPedShadowDiag=%s (the picture is wrong)."), *Diag);
+        }
         FString ContentRoot;
         if (!FParse::Value(SaCommandLine(), TEXT("SaContentRoot="), ContentRoot))
         {
@@ -625,10 +636,13 @@ void ASaBootstrapGameMode::DrawPedShadows()
         Component->SetWorldLocationAndRotation(Bounds.Origin - At * Radius, FRotationMatrix::MakeFromXZ(At, Up).ToQuat());
         Component->ClearShowOnlyComponents();
         Component->ShowOnlyComponent(Mesh);
-        Component->CaptureScene();
+        if (!Host.bDiagNoCapture)
+        {
+            Component->CaptureScene();
+        }
         ++Captures;
         UTexture* Picture = Capture.Target.Get();
-        if (Capture.Blurred.IsValid())
+        if (Capture.Blurred.IsValid() && !Host.bDiagNoBlur)
         {
             // CShadowCamera::RasterResample (0x706070) and four RasterBlur passes (0x706170).
             UKismetRenderingLibrary::DrawMaterialToRenderTarget(GetWorld(), Capture.Blurred.Get(), Capture.Blur.Get());
@@ -674,7 +688,10 @@ void ASaBootstrapGameMode::DrawPedShadows()
         }
         TArray<FBoxSphereBounds> Boxes;
         VisibleBoxes(Meshes, Boxes);
-        MarkCarsUnderPedShadows(GetWorld(), Host.MarkedCars, Boxes, kNoPedShadowStencil);
+        if (!Host.bDiagNoMark)
+        {
+            MarkCarsUnderPedShadows(GetWorld(), Host.MarkedCars, Boxes, kNoPedShadowStencil);
+        }
     }
     CSV_CUSTOM_STAT(SaUnreal, PedShadowCaptures, Captures, ECsvCustomStatOp::Set);
     CSV_CUSTOM_STAT(SaUnreal, PedShadowBlobs, Blobs.Num(), ECsvCustomStatOp::Set);
