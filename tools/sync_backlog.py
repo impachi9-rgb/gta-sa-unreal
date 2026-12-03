@@ -771,6 +771,14 @@ class GitHub:
                 print(f"rate limited ({method} {path}); waiting {RATE_LIMIT_WAIT} s", flush=True)
                 time.sleep(RATE_LIMIT_WAIT)
                 continue
+            # A dropped connection may have been applied or not; GET and PATCH (the same title,
+            # body and labels) give the same result when sent again, POST would create twice.
+            dropped = ("forcibly closed" in out.stderr or "connection reset" in out.stderr.lower()
+                       or "timeout" in out.stderr.lower())
+            if out.returncode and dropped and method in ("GET", "PATCH") and attempt < 9:
+                print(f"connection dropped ({method} {path}); retrying in 10 s", flush=True)
+                time.sleep(10)
+                continue
             break
         if out.returncode:
             raise RuntimeError(f"gh api {method} {path}: {out.stderr.strip()}")
