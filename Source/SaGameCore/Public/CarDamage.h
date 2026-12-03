@@ -103,6 +103,9 @@ struct CarBouncingPanel {
     Vector3 position{};                        // +0x14: m_vecPos, the rotation's rate
 };
 
+// CBouncingPanel::ResetPanel (0x6F4910): only frameId becomes -1; other fields survive.
+SA_CORE_API void ResetBouncingPanel(CarBouncingPanel& panel);
+
 // One frame of m_aCarNodes: whether the model has it, whether it has a damaged atomic
 // (CVehicleStructure::IsComponentDamageable, the mask at +0x310) and the frame's own matrix
 // (RwFrame modelling matrix as CMatrix: right, up -> forward, at -> up, pos).
