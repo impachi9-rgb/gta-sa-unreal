@@ -141,6 +141,7 @@ if(Python3_FOUND)
 endif()
 
 include(cmake/Oracles.cmake)
+include(cmake/IkLookAt.cmake)
 include(cmake/TimerControl.cmake)
 
 # The CClock comparison's fixture (clock_exe_comparison is declared with clock_behavior).
@@ -2291,6 +2292,10 @@ add_executable(mission_systems_behavior tests/mission_systems_behavior.cpp)
 target_link_libraries(mission_systems_behavior PRIVATE SaGameCore)
 add_test(NAME mission_systems_behavior COMMAND mission_systems_behavior)
 include(cmake/PlayerGroup.cmake)
+include(cmake/ProjectileRegistry.cmake)
+include(cmake/ColourOctree.cmake)
+include(cmake/ScriptedTaskRecords.cmake)
+include(cmake/IkBoneLifecycle.cmake)
 include(cmake/PedGroupMembership.cmake)
 include(cmake/PedList.cmake)
 include(cmake/Accidents.cmake)
@@ -2329,8 +2334,10 @@ if(SA_JETPACK_EXE)
     add_test(NAME jetpack_executable_comparison COMMAND jetpack_comparison "${jetpack_fixture}")
 endif()
 
+include(cmake/PedSitDown.cmake)
 include(cmake/OddJobs.cmake)
 include(cmake/TextureMips.cmake)
+include(cmake/PedStandUp.cmake)
 
 # The data tables the core reads from the player's gta_sa.exe when the game starts (ExeTables.h,
 # docs/adr/0134-exe-tables-at-runtime.ru.md). The tests that need them list themselves there;

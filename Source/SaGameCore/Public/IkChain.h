@@ -12,8 +12,9 @@
 // The arm's inverse kinematics of gta_sa.exe 1.0 US: BoneNode_c, IKChain_c and the task that
 // owns a chain, CTaskSimpleIKChain as CTaskSimpleIKPointArm sets it up (IKChainManager_c::PointArm).
 // Ported from the disassembly; gta-reversed is the map of names (its EulerToQuat, IsFacingTarget,
-// the task's effector offset and end-time test differ from the exe). The look-at chain
-// (CTaskSimpleIKLookAt) is not ported. Addresses are in docs/notes/weapons.ru.md.
+// the task's effector offset and end-time test differ from the exe). The look-at task's
+// request and lifetime logic is in IkLookAt.h; its skeletal host is separate.
+// Addresses are in docs/notes/weapons.ru.md and docs/notes/ik-look-at.ru.md.
 namespace sa {
 
 // BoneInfo_t (0x28 bytes) of BoneNodeManager_c::ms_boneInfos (0x8D26D0, 32 rows): the bone, its
@@ -47,7 +48,7 @@ SA_CORE_API Quaternion RtQuatSlerp(const RtQuatSlerpCache& cache, float t);
 // RtQuatSetupSlerpCache (0x7EC220) + RtQuatSlerp as BoneNode_c::BlendKeyframe (0x616E30) inlines it.
 SA_CORE_API Quaternion IkBlendKeyframe(const Quaternion& key, const Quaternion& orientation, float blend);
 
-// BoneNode_c (0x98 bytes).
+// Portable BoneNode_c state (the native object is 0x98 bytes; this is not its layout).
 struct IkBoneNode {
     std::int32_t tag{-1};        // +0x08
     std::int32_t frame{-1};      // the clump frame whose key frame is m_InterpFrame (+0x0C)
@@ -58,9 +59,28 @@ struct IkBoneNode {
     Vector3 limitMin, limitMax;  // +0x7C, +0x88
     float speed{1.0f};           // +0x94
 
+    // Intrusive child-list identities within a caller-owned node span; -1 is null.
+    std::int32_t previous{-1}, next{-1};
+    std::int32_t childHead{-1}, childTail{-1}, childCount{};
+
+    SA_CORE_API void Construct(); // 0x616B30; only initializes list links, leaves payload intact
+    SA_CORE_API void Destroy(); // 0x616B80; original list destructors are no-ops
+    SA_CORE_API void GetLimits(std::int32_t axis, float& minimum, float& maximum) const; // 0x616BF0
+    SA_CORE_API void SetLimits(std::int32_t axis, float minimum, float maximum); // 0x616C50
+    SA_CORE_API float GetSpeed() const; // 0x616CB0
+    SA_CORE_API void SetSpeed(float value); // 0x616CC0
+    SA_CORE_API void ClampLimitsDefault(std::span<const IkBoneInfo> infos, bool x, bool y, bool z,
+                                       bool skip = true); // 0x617530; native debug switch defaults true
+    SA_CORE_API void ClampLimitsCurrent(bool x, bool y, bool z, bool skip = true); // 0x6175D0
+    SA_CORE_API bool Init(std::int32_t boneTag, std::int32_t frameIdentity, const Quaternion& rotation,
+                          const Vector3& translation, std::span<const IkBoneInfo> infos); // 0x6177B0
+
     void Limit();                                     // 0x617650
     void CalcWorldMatrix(const AnimRwMatrix& parent); // 0x616CD0, without the children
 };
+
+SA_CORE_API std::int32_t IkBoneIdFromTag(std::span<const IkBoneInfo> infos, std::int32_t tag); // 0x617050
+SA_CORE_API void IkBoneAddChild(std::span<IkBoneNode> nodes, std::int32_t parent, std::int32_t child); // 0x616BD0
 
 // What the chain reads from the entity it points at (m_TargetEntity, +0x30).
 struct IkChainTarget {
