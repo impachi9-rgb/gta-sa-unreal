@@ -110,11 +110,14 @@ A function issue is done when:
    computes, keep float widths, rounding and the order of operations);
 2. an oracle runs the executable's own functions on generated cases and the port matches it bit for
    bit (`tools/prepare_<feature>_oracle.py` + `tests/<feature>_comparison.cpp`, registered with
-   `sa_add_oracle`), and you broke the port on purpose in a few places and the oracle caught it —
-   say how many in the PR;
+   `sa_add_oracle`), and you broke the port on purpose in 3–5 places, each a different real risk,
+   and the oracle caught them — name each in one line in the PR;
 3. a note `docs/notes/<system>.ru.md` (English is fine) lists the addresses, what is ported, what
-   is not and any deviation, and a deviation has an ADR (`docs/adr/`) and a switch back;
-4. for `full` issues, the host (`Source/SaUnreal`) feeds the core and draws the result, and the PR
+   is not and any deviation, and a deviation has an ADR (`docs/adr/new-<slug>.ru.md`, numbered at
+   merge) and a switch back;
+4. the PR names the consumer: the host code that calls the system, or none and which host code
+   should call it (ONBOARDING.md, section 3);
+5. for `full` issues, the host (`Source/SaUnreal`) feeds the core and draws the result, and the PR
    says what was checked in the engine and what was not.
 
 The boxes are ticked by the next sync after the merge, from the addresses your code cites. An issue
