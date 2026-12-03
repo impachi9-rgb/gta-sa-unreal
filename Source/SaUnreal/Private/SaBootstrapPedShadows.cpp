@@ -101,6 +101,7 @@ struct ASaBootstrapGameMode::FPedShadowHost
     // M_GtaPedShadow_Blur through DrawMaterialToRenderTarget; -SaPedShadowMaterialBlur keeps the
     // material (A/B runs). Either needs the materials that have M_GtaPedShadow_Blur.
     bool bMaterialBlur{};
+    double NextBlurDump{};
     TStrongObjectPtr<UTexture2D> PedTexture;               // particle.txd's shad_ped
     TStrongObjectPtr<UMaterialInterface> BlobParent, RealTimeParent, BlurParent;
     TStrongObjectPtr<UStaticMesh> Box;
@@ -692,6 +693,11 @@ void ASaBootstrapGameMode::DrawPedShadows()
                 Blur.PingA = Capture.PingA->GameThread_GetRenderTargetResource();
                 Blur.PingB = Capture.PingB->GameThread_GetRenderTargetResource();
                 Blur.Out = Capture.Blurred->GameThread_GetRenderTargetResource();
+                if (FParse::Param(SaCommandLine(), TEXT("SaPedShadowBlurDump")) && FPlatformTime::Seconds() >= Host.NextBlurDump)
+                {
+                    Host.NextBlurDump = FPlatformTime::Seconds() + 2.0;
+                    Blur.bDump = true;
+                }
             }
             Picture = Capture.Blurred.Get();
         }

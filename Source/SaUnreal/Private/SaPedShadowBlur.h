@@ -18,6 +18,7 @@ struct FTargets
     FTextureRenderTargetResource* PingA = nullptr;    // 64 px float
     FTextureRenderTargetResource* PingB = nullptr;    // 64 px float
     FTextureRenderTargetResource* Out = nullptr;      // 64 px, what the projector samples
+    bool bDump = false;  // -SaPedShadowBlurDump: the rasters' ranges and sums in the log (diagnostic)
 };
 
 // Game thread: enqueues the draws of each capture of this frame, in one render command.

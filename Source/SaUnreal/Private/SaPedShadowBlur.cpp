@@ -12,6 +12,8 @@
 #include "SimpleElementShaders.h"
 #include "TextureResource.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogSaPedShadowBlur, Log, All);
+
 namespace
 {
 // A render target's RHI texture with the sampler a pass reads it with (FSimpleElementPS takes an
@@ -156,6 +158,28 @@ void SaPedShadowBlur::Enqueue(TArray<FTargets>&& Captures)
                 if (Capture && Binary && A && B && Out)
                 {
                     Blur(RHICmdList, Capture, Binary, A, B, Out);
+                    if (T.bDump)
+                    {
+                        FString Line;
+                        for (FRHITexture* Texture : {Capture, Binary, A, Out})
+                        {
+                            const FIntPoint Size = Texture->GetSizeXY();
+                            TArray<FLinearColor> Data;
+                            RHICmdList.ReadSurfaceData(Texture, FIntRect(0, 0, Size.X, Size.Y), Data, FReadSurfaceDataFlags(RCM_MinMax));
+                            float Min = TNumericLimits<float>::Max(), Max = -Min;
+                            double Sum = 0.0;
+                            int32 NonZero = 0;
+                            for (const FLinearColor& C : Data)
+                            {
+                                Min = FMath::Min(Min, C.R);
+                                Max = FMath::Max(Max, C.R);
+                                Sum += C.R;
+                                NonZero += C.R != 0.0f ? 1 : 0;
+                            }
+                            Line += FString::Printf(TEXT(" [%dx%d min %g max %g sum %g nonzero %d]"), Size.X, Size.Y, Min, Max, Sum, NonZero);
+                        }
+                        UE_LOG(LogSaPedShadowBlur, Display, TEXT("Ped shadow blur: capture, coverage, resample, out:%s"), *Line);
+                    }
                 }
             }
         });
