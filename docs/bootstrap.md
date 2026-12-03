@@ -473,7 +473,7 @@ RHI, feature level, AA method, screen percentage) and the video memory.
 
 `tools\perf_aa.ps1` runs the package through `perf_routes.ps1` (routes lscentre, fastdrive,
 flight, turn, crowd; one run each, ~12 min per configuration) for each anti-aliasing (TSR, TAA,
-SMAA, FXAA, none, DLAA with its plugin) and render scale (`-Scales`, TSR and TAA's own upscale, or
+SMAA, none, DLAA with its plugin; `tsr200` is TSR with the engine's 200 % history) and render scale (`-Scales`, TSR and TAA's own upscale, or
 `<s>spatial`), and writes `build\perf-routes\aa-report.md` (frame mean and p99, GPU and
 render-thread p50/p99, draw calls, peak video memory, against TSR, and a check that every run
 rendered with its configuration).
@@ -574,9 +574,13 @@ same streamer and renderer over a turning camera, a drive through Los Santos or 
 budget, `PROBE_POP_LOG=<m>` names the pop-ins nearer than that).
 
 Antialiasing: the renderer is deferred only (ADR 0159), which has no MSAA. The method is the
-graphics settings' **Anti-aliasing** (`aa`): TSR (the modern default, `kModernAa` in
-`GraphicsSettings.h`), TAA, SMAA, FXAA, DLAA (NVIDIA's plugin) or **Game menu**, the Original
-mode's: the original Display menu's level, off for none and any level for SMAA, the method that
+graphics settings' **Anti-aliasing** (`aa`, ADR 0207). The modern menu offers DLAA (NVIDIA's
+plugin and an RTX card; the default where both are there), TSR (the default elsewhere,
+`kModernAa` in `GraphicsSettings.h`; its history at the output resolution,
+`r.TSR.History.ScreenPercentage 100`, `-SaTsrHistory200` keeps the engine's 200 %), TAA, SMAA and
+Off; `-SaGfx=aa:dlaa|tsr|taa|smaa|off`. The log says `the modern anti-aliasing default is ...` once.
+A saved `aa=FXAA` loads as SMAA and a saved modern `aa=Game menu` as the default, each with a
+warning. **Game menu** (`-SaGfx=aa:gamemenu`) is the Original mode's alone: the original Display menu's level, off for none and any level for SMAA, the method that
 like RenderWare's multisampling smooths edges within one frame. The menu itself is the
 executable's: by default SilentPatch's levels, `OFF, 2x, 4x, 8x` (a deviation, as the user plays the
 original: docs/notes/seams-aa.ru.md), level n meaning `1 << (n - 1)` samples; `-SaExeAntialiasing`
@@ -1334,7 +1338,7 @@ rate).
 For weaker GPUs the graphics screen's Upscaling & frame generation tab has **Render scale** (`scale`: 100, 85, 77, 67, 58, 50 % via
 `r.ScreenPercentage`, or Auto 60/120 FPS via dynamic resolution between 50 and 100 %),
 **Upscaler** (`upscaler`: Auto = the anti-aliasing's own upscale for TSR, TAA and DLAA, TSR for
-SMAA, FXAA and the game menu's; Spatial = TAA and a spatial upscale after it, `r.TemporalAA.Upsampling 0`;
+SMAA, Off and the game menu's; Spatial = TAA and a spatial upscale after it, `r.TemporalAA.Upsampling 0`;
 TSR; and DLSS, FSR or XeSS when their plugin is installed) and **Frame generation** (`framegen`: vendor plugins
 only, Direct3D 12). `-SaGfx=scale:67,upscaler:tsr` runs one test. The HUD and menus stay at the output
 resolution. Vendor plugins are never in the repository: a developer puts one under the

@@ -59,6 +59,11 @@ bool ValidIndex(const Setting& setting, std::int32_t value) {
     return value >= 0 && value < static_cast<std::int32_t>(setting.values.size());
 }
 
+// A value the modern profile may hold: in range and not Original's alone.
+bool ValidModern(const Setting& setting, std::int32_t value) {
+    return ValidIndex(setting, value) && !setting.values[static_cast<std::size_t>(value)].originalOnly;
+}
+
 }
 
 const char* CategoryName(Category category) {
@@ -71,6 +76,10 @@ const char* CategoryName(Category category) {
     case Category::Performance: return "Performance";
     }
     return "";
+}
+
+std::int32_t ChooseModernAa(bool dlaaAvailable) {
+    return dlaaAvailable ? kAaDlaa : kModernAa;
 }
 
 bool IsTemporalAntiAliasing(std::int32_t engineMethod) {
@@ -126,12 +135,20 @@ bool Registry::Add(Setting setting, std::string* error) {
             return fail("a value name is empty or has a line break or a comma");
         }
     }
-    if (!ValidIndex(setting, setting.original) || !ValidIndex(setting, setting.modern)) {
-        return fail("the original or modern value is out of range");
+    if (!ValidIndex(setting, setting.original) || !ValidModern(setting, setting.modern)) {
+        return fail("the original value is out of range, or the modern one is out of range or original-only");
     }
     for (const std::int32_t preset : setting.presets) {
-        if (preset != -1 && !ValidIndex(setting, preset)) {
-            return fail("a preset value is out of range");
+        if (preset != -1 && !ValidModern(setting, preset)) {
+            return fail("a preset value is out of range or original-only");
+        }
+    }
+    for (const RetiredValue& retired : setting.retired) {
+        if (retired.name.empty() || FindValue(setting, retired.name) >= 0) {
+            return fail("a retired value's name is empty or still a value: " + retired.name);
+        }
+        if (retired.replacement != -1 && !ValidModern(setting, retired.replacement)) {
+            return fail("a retired value's replacement is out of range or original-only: " + retired.name);
         }
     }
     settings_.push_back(std::move(setting));
@@ -145,6 +162,24 @@ const Setting* Registry::Find(std::string_view id) const {
         }
     }
     return nullptr;
+}
+
+bool Registry::SetModernDefault(std::string_view id, std::int32_t value) {
+    for (Setting& setting : settings_) {
+        if (EqualNoCase(setting.id, id)) {
+            if (!ValidModern(setting, value)) {
+                return false;
+            }
+            for (std::int32_t& preset : setting.presets) {
+                if (preset == setting.modern) {
+                    preset = value;
+                }
+            }
+            setting.modern = value;
+            return true;
+        }
+    }
+    return false;
 }
 
 std::int32_t Registry::FindValue(const Setting& setting, std::string_view name) {
@@ -193,7 +228,7 @@ std::int32_t Profile::ModernValue(std::string_view id) const {
         return -1;
     }
     const std::int32_t value = Resolve(*setting, modern_);
-    return value >= 0 ? value : setting->modern;
+    return ValidModern(*setting, value) ? value : setting->modern;
 }
 
 std::int32_t Profile::Value(std::string_view id) const {
@@ -230,7 +265,7 @@ bool ValueNeedsMet(const Profile& profile, const Setting& setting, std::int32_t 
 
 bool Profile::SetModernValue(std::string_view id, std::int32_t value) {
     const Setting* setting = registry_->Find(id);
-    if (!setting || !ValidIndex(*setting, value)) {
+    if (!setting || !ValidModern(*setting, value)) {
         return false;
     }
     modern_[setting->id] = setting->values[value].name;
@@ -338,9 +373,26 @@ std::vector<std::string> Profile::Read(std::string_view text) {
             continue;
         }
         if (const Setting* setting = registry_->Find(key)) {
-            const std::int32_t index = Registry::FindValue(*setting, value);
+            std::int32_t index = Registry::FindValue(*setting, value);
             if (index < 0) {
-                warnings.push_back(key + " has no value " + std::string(value));
+                const auto retired = std::find_if(setting->retired.begin(), setting->retired.end(),
+                                                  [&](const RetiredValue& r) { return EqualNoCase(r.name, value); });
+                if (retired == setting->retired.end()) {
+                    warnings.push_back(key + " has no value " + std::string(value));
+                    continue;
+                }
+                index = retired->replacement >= 0 ? retired->replacement : setting->modern;
+                warnings.push_back(key + "=" + std::string(value) + " is no longer offered; " +
+                                   (retired->replacement >= 0 ? setting->values[index].name : std::string("the default")) +
+                                   " instead");
+                if (retired->replacement < 0) {
+                    // The default follows the machine (SetModernDefault): left unset, not written down.
+                    modern_.erase(setting->id);
+                    continue;
+                }
+            } else if (setting->values[static_cast<std::size_t>(index)].originalOnly) {
+                warnings.push_back(key + "=" + std::string(value) + " is the Original mode's alone; the default instead");
+                modern_.erase(setting->id);
                 continue;
             }
             modern_[setting->id] = setting->values[index].name;

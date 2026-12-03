@@ -12,12 +12,12 @@
 #   tools\perf_aa.ps1 -ReportOnly                    the report again from the runs already there
 #
 # Configurations (F10's values through -SaGfx, GraphicsSettingsCatalog.cpp):
-#   tsr      TSR at 100 %, the modern default (the reference of the report)
+#   tsr      TSR at 100 %, the modern default without DLAA (the reference of the report); its
+#            history at 100 % (ADR 0207); tsr200 the engine's 200 % (-SaTsrHistory200)
 #   taa      TAA
 #   smaa     SMAA: no history, no ghosting
-#   fxaa     FXAA
-#   noaa     no anti-aliasing (F10 "Game menu" with the menu's level off): the floor of the frame
-#   dlaa     DLAA (NVIDIA's plugin, docs/notes/upscalers.ru.md; skipped by the game without it)
+#   noaa     no anti-aliasing (F10 "Off"): the floor of the frame
+#   dlaa     DLAA (NVIDIA's plugin, docs/notes/upscalers.ru.md; the default where it runs)
 #   <s>tsr / <s>taa / <s>spatial   render scale <s> % (ADR 0153): TSR, TAA's own upscale (TAAU), and
 #            a spatial upscale after TAA (r.TemporalAA.Upsampling 0)
 # Each run's JSON says what it actually rendered with ("rendering": RHI, feature level, AA method,
@@ -31,7 +31,7 @@ param(
     # Streaming routes and scenes of the bench set, plus crowd: 24 peds whose shadows are scene captures
     # (SaBootstrapPedShadows.cpp), each a whole render of the scene.
     [string[]]$Routes = @('lscentre', 'fastdrive', 'flight', 'turn', 'crowd'),
-    [string[]]$Configs = @('tsr', 'taa', 'smaa', 'fxaa', 'noaa'),
+    [string[]]$Configs = @('tsr', 'taa', 'smaa', 'noaa'),
     [int[]]$Scales = @(67, 50),
     [int]$Runs = 1,
     [string]$Prefix = 'aa',
@@ -46,10 +46,8 @@ $known = [ordered]@{
     'tsr'  = '-SaGfx=aa:tsr'
     'taa'  = '-SaGfx=aa:taa'
     'smaa' = '-SaGfx=aa:smaa'
-    'fxaa' = '-SaGfx=aa:fxaa'
-    # F10's "Game menu" would follow the menu level of the user's sa_unreal.set; the -ini: console
-    # variable outranks the graphics settings' game override and pins the method to none.
-    'noaa'= '-ini:Engine:[ConsoleVariables]:r.AntiAliasingMethod=0'
+    'tsr200' = '-SaGfx=aa:tsr -SaTsrHistory200'
+    'noaa'= '-SaGfx=aa:off'
     'dlaa' = '-SaGfx=aa:dlaa'
 }
 foreach ($s in $Scales) {

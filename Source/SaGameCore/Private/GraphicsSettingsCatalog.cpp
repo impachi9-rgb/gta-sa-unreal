@@ -70,14 +70,19 @@ void AddBuiltinSettings(Registry& registry) {
         // executable draws each frame on its own, sharp, aliased with the menu's antialiasing off
         // (its default) and multisampled with a level; deferred has no MSAA, and SMAA is the method
         // that, like it, smooths edges within one frame without a history (no blur, no ghosting).
+        // The modern menu offers DLAA, TSR, TAA, SMAA and Off (ADR 0207): FXAA and Game menu left
+        // it; an older ini's FXAA loads as SMAA (the other method without a history), its Game
+        // menu as the default. No costs on the values: the owner wants none shown next to them.
+        // The default is TSR here; the host makes it DLAA where the plugin and the card run it.
         Setting s = Make("aa", "Anti-aliasing", Category::Quality,
-                         {{"TSR", "+0.3 ms vs TAA"}, {"TAA"}, {"SMAA"}, {"FXAA"}, {"DLAA"}, {"Game menu"}},
-                         "TSR is the sharpest temporal method, TAA cheaper and softer. SMAA and FXAA smooth each frame "
-                         "on its own: no ghosting, more shimmer in motion. DLAA needs NVIDIA's plugin. Game menu follows "
-                         "the original Display menu: off draws none, any level SMAA.");
+                         {{"DLAA"}, {"TSR"}, {"TAA"}, {"SMAA"}, {"Off"}, {"Game menu"}},
+                         "DLAA is NVIDIA's (needs its plugin and an RTX card), TSR the sharpest of Unreal's own, "
+                         "TAA softer. SMAA smooths each frame on its own: no ghosting, more shimmer in motion.");
+        s.values[kAaGameMenu].originalOnly = true;
+        s.retired = {{"FXAA", kAaSmaa}};
         s.original = kAaGameMenu;
         s.modern = kModernAa;
-        s.presets = {kAaTaa, kModernAa, kModernAa, kAaTsr};
+        s.presets = {kAaTaa, kModernAa, kModernAa, kModernAa};
         s.reference = "docs/adr/0159-deferred-only.ru.md";
         Add(registry, std::move(s));
     }

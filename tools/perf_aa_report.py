@@ -32,7 +32,7 @@ METRICS = [
     ("prims p50 (k)", ("primitives", "p50"), 0),
 ]
 # r.AntiAliasingMethod (Engine/Classes/Engine/EngineBaseTypes.h); DLAA is TSR's slot with the plugin.
-METHODS = {"noaa": 0, "fxaa": 1, "taa": 2, "spatial": 2, "tsr": 4, "dlaa": 4, "smaa": 5}
+METHODS = {"noaa": 0, "taa": 2, "spatial": 2, "tsr": 4, "tsr200": 4, "dlaa": 4, "smaa": 5}
 
 
 def expected(config):
