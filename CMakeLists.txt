@@ -2277,6 +2277,7 @@ target_link_libraries(mission_systems_behavior PRIVATE SaGameCore)
 add_test(NAME mission_systems_behavior COMMAND mission_systems_behavior)
 include(cmake/PlayerGroup.cmake)
 include(cmake/PedGroupMembership.cmake)
+include(cmake/PedList.cmake)
 
 include(cmake/Interiors.cmake)
 include(cmake/CoreGeometry.cmake)
