@@ -177,8 +177,8 @@ PS2/мобильными отражениями или по фото); (б) ос
    В копии Emissive — цвет exe как был, BaseColor 0, Specular/Roughness из `ReflectionSurface` ×
    `MPC_GtaSun.Reflections`; у стекла env-map гасится там, где есть отражение (как у кузова).
    Хост берёт копию только пока отражения идут (`SaReflections::GlassParent`, `WaterSurfaceParent`)
-   и ставит `r.Lumen.TranslucencyReflections.FrontLayer.Enable=1`. Стекло — `CarSurface` (те же флаги
-   env-map exe), вода — `WaterSurface` (F0 0,02, roughness 0,08). Отражение заменяет свою долю F
+   и ставит `r.Lumen.TranslucencyReflections.FrontLayer.Enable=1`. Стекло — `GlassSurface` (F0 env-map exe,
+   зеркало 0,05: шероховатость от блика, 0,38, гасила отражение до размытого пятна — ADR 0197), вода — `WaterSurface` (F0 0,02, roughness 0,08). Отражение заменяет свою долю F
    (`EnvBRDFApprox` движка) смешивания exe, а не складывается с ним: `Opacity = A + (1 − A) F`,
    `Emissive = C (1 − F) A / Opacity` (первый кук: море к горизонту светилось голубым ярче неба —
    ADR 0197, «Сохранение энергии»). Без копий в Content — строка в логе, вид exe.

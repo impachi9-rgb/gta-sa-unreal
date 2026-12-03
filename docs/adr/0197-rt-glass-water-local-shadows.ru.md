@@ -43,8 +43,9 @@ unlit, со своим env-map exe) и вода остались без отра
    * Хост: `SaReflections::GlassParent` отдаёт копию вместо `M_GtaCarVertex_Alpha` при создании
      машины (`SaVehicle.cpp`), `WaterSurfaceParent` — вместо `M_GtaWater` для поверхности
      (туман воды и дно — свои материалы, `SaBootstrapWater.cpp`). `ReflectionSurface` стекла ставит
-     `SetCarMaterial` (имя копии кончается на `_Lit`) по `sa::reflections::CarSurface` — те же флаги
-     env-map exe; воды — `SetWaterMaterial` по `sa::reflections::WaterSurface`: F0 0,02 (Specular
+     `SetCarMaterial` (имя копии кончается на `_Lit`) по `sa::reflections::GlassSurface` — F0 как у
+     `CarSurface` (флаги и сила env-map exe), шероховатость 0,05 (стекло — зеркало; см. «Стекло» ниже);
+     воды — `SetWaterMaterial` по `sa::reflections::WaterSurface`: F0 0,02 (Specular
      0,25), roughness 0,08 (как мокрая дорога «в лужах»; нормали сетки плоские — волны двигают только
      вершины, шероховатость заменяет рябь текстуры). Пока отражения идут —
      `r.Lumen.TranslucencyReflections.FrontLayer.Enable=1`.
@@ -59,6 +60,13 @@ unlit, со своим env-map exe) и вода остались без отра
      Opacity при отражении, равным 1 там, где F велико) — отражение заменяет свою долю смешивания exe, а
      не добавляется к ней. У стекла так же: прозрачность больше не гасит отражение под косым углом.
      При `Reflections` 0 F = 0 — C и A родителя.
+   * **Стекло (после второго кука, кадры `glass-glancing`).** Сначала стекло брало `CarSurface`, где
+     шероховатость — от степени блика exe: у лобового Infernus (`vehiclegeneric256`, wave, specularity
+     0,25) это 0,52 → упор 0,38, край трассировки Lumen: отражение размыто, а его вес EnvBRDF даже под
+     скользящим углом не больше 0,29 (у зеркала 0,74). Кадры спереди и под скользящим углом — неба на
+     стекле нет, копия при этом работает (env-map погашен, стекло чуть синее). Степень блика — форма
+     блика солнца, а не гладкость стекла; `GlassSurface` берёт F0 env-map и шероховатость
+     `kGlassRoughness` 0,05. Материалы не меняются.
    * Нет копии в Content или она не пишет передний слой — строка
      `Reflections: ... is not cooked ...` / `... does not write the front translucent layer ...`,
      стекло и вода как в exe. `-SaReflectionsNoGlass`, `-SaReflectionsNoWater` выключают по одному.
@@ -150,6 +158,16 @@ unlit, со своим env-map exe) и вода остались без отра
   Новый скрипт прогнан во временном проекте (`build\rt-translucent\project`): «2 copies saved»,
   `material_compile_check.ps1 -Content <копия>` — 333 пакета, 0 без карты шейдеров, 0 ошибок.
   Кук своей копии Content для кадров не делался: на D 13,8 ГБ свободно.
+* **Стекло, кадры `build\original-frames\rt-local\glass-*` (Infernus, 12:00, камера спереди
+  низко `ws-low` и сбоку-спереди под скользящим углом `ws-diag`).** Копия стекла в кадре работает:
+  при `-ExecCmds="r.Lumen.TranslucencyReflections.FrontLayer.Enable 0"` (`glass-frontlayer-test`)
+  лобовое тёмное (среднее 9/9/8), со слоем — 16/19/22 и видны отражённые провода: front-layer
+  отражение доходит до стекла. Сила мала по делу: F0 лобового — сила env-map exe (wave 24/255 →
+  F0 0,08, упор), а смешивание exe тоже умножало env-map на альфу стекла 0,5; в байтовом
+  пространстве дисплея небо не ярче 1, и 8 % неба — это 10–20/255 синевы. Шероховатость 0,05
+  (`GlassSurface`) против 0,38 (`CarSurface`) прибавила +1,5…+5/255 и чёткость (`glass-glancing`
+  против `glass-mirror`, оба «вкл»). Стекло ярче exe — отдельное решение владельца (F0 выше
+  силы env-map — отклонение от exe), не сделано.
 * Ensure `StaticMesh ... missing RayTracingProxy` (`StaticMeshSceneProxy.cpp:385`) — во всех шести
   прогонах, и без опций этой ветки: не отсюда.
 
