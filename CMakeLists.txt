@@ -2329,6 +2329,7 @@ if(SA_JETPACK_EXE)
     add_test(NAME jetpack_executable_comparison COMMAND jetpack_comparison "${jetpack_fixture}")
 endif()
 
+include(cmake/PedSitDown.cmake)
 include(cmake/OddJobs.cmake)
 include(cmake/TextureMips.cmake)
 include(cmake/PedStandUp.cmake)
