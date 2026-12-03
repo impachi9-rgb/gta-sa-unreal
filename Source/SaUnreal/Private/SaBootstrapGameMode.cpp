@@ -5010,6 +5010,7 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
                 static_cast<int32>(Streamed->PedPopulation.TotalPeds()), Streamed->PopulationSpawned, Streamed->PopulationRemoved,
                 Streamed->PedMeshes.Num(), static_cast<int32>(CurrArea));
             LogPedAttractorStats();
+            LogAccidentStats();
             UE_LOG(LogSaBootstrap, Display, TEXT("Traffic: %d cars now, %d created, %d removed, %d car models loaded, longest car spawn %.1f ms, %.0f m driven, %.0f m walked by peds."),
                 Streamed->TrafficCars.Num(), Streamed->CarsCreated, Streamed->CarsRemoved,
                 static_cast<int32>(Streamed->LoadedCars.size()), Streamed->LongestCarSpawnMs, Streamed->CarDistance,

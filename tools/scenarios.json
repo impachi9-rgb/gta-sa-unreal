@@ -1279,6 +1279,66 @@
       ]
     },
     {
+      "name": "simple-car-gear",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 90,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaSimpleCarGearLog",
+      "expect": [
+        "Simple car gear: car \\d+ \\(model \\d+\\) gear 1 -> 2 at actual speed"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*SimpleCarGear*",
+        "Source/*VehicleCheckTransmission*",
+        "Source/*Traffic.cpp"
+      ]
+    },
+    {
+      "name": "accident-report",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 90,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1662,90 -SaWeapons=24:200 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtDriver -SaPedFire -SaPedStopAtDeadDriver -SaBodyLog -SaKeyPress=50:F -SaAccidentLog",
+      "expect": [
+        "Car jack: population ped -\\d+ was killed in the seat",
+        "Accidents: not ported: CCarCtrl::GenerateEmergencyServicesCar",
+        "Accidents: ambient ped -\\d+ reported; 1 free accidents, the nearest to the player is ped -\\d+\\.",
+        "Accidents: 1 reported"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*Accident*",
+        "Source/*CarJack*",
+        "Source/*AmbientPeds*"
+      ]
+    },
+    {
+      "name": "ped-group-separation",
+      "kind": "logic",
+      "seconds": 90,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaCheat=SJMAHPE -SaCheatAt=20 -SaPlayerGroupRecruit -SaTestPedAt=2241.4,-1262.0,270 -SaTestPedAfter=20000 -SaPlayerGroupKey=forward@40 -SaPedWarpAt=55,2432.2,-1676.4,13.0,112",
+      "expect": [
+        "Player group: ambient ped -?[0-9]+ joins in slot [0-6]",
+        "Ped groups: group \\d+ slot [0-6]: ped -\\d+ leaves \\(too far, \\d+\\.\\d m from the leader\\)",
+        "Player group: ambient ped -?[0-9]+ leaves the group"
+      ],
+      "forbid": [
+        "memory fault",
+        "the player's group \\d+ emptied"
+      ],
+      "covers": [
+        "Source/*PedGroupMembership*",
+        "Source/*PlayerGroup*",
+        "Source/*PedGroups*",
+        "Source/*ScriptCommandsMissionSystems*"
+      ]
+    },
+    {
       "name": "headshot-ped",
       "kind": "logic",
       "nogpu": true,
