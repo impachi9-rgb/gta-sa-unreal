@@ -160,3 +160,8 @@ IsPlaybackGoingOn/SetPlaybackSpeed` и `ScriptGame::Request/HasBeenLoaded/Remove
 `SaScriptWorld.cpp`. Новые методы этого дополнения пока не вызываются скриптовыми
 обработчиками или Unreal-хостом: это завершение portable core, не новая видимая возможность
 игры. Unreal, игровые сценарии и полный content-dependent oracle записей не запускались.
+
+Финальный прогон 2026-12-04: Release headless и проверка DLL-интерфейса собраны;
+общий CTest — 343 passed, 0 failed, 8 skipped из 351 (25,50 с). Пропущены сравнения
+без данных: timecycle, plane, stencil_shadows, stats, fx, occlusion, vehicle_fx, weapon_fx.
+`public_audit.py --tree`: 0 находок.
