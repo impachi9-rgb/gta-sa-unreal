@@ -114,6 +114,25 @@ void Water() {
     Check(!water.replacesEnvMap, "the water has no env map to replace");
 }
 
+void Glass() {
+    // Stage 3b (ADR 0197): the Infernus windscreen (vehiclegeneric256, wave env map, shininess
+    // 0.09, specularity 0.25) reflects as strongly as its env map at normal incidence, as a mirror.
+    const std::uint32_t windscreen = kCarMaterialShineWave | kCarMaterialSpecularity;
+    const Surface glass = GlassSurface(windscreen, 23);
+    const Surface paint = CarSurface(windscreen, 23, 0.25f);
+    Check(Near(glass.specular, paint.specular) && glass.specular > 0.0f, "glass keeps the env map's F0");
+    Check(Near(glass.roughness, kGlassRoughness), "glass is a mirror");
+    Check(paint.roughness > 0.3f, "the highlight's power would make the windscreen a blur");
+    Check(glass.replacesEnvMap, "the reflection replaces the glass's env map");
+    Check(GlassSurface(0, 200).specular == 0.0f && GlassSurface(0, 200).roughness == 1.0f,
+          "glass without an env map or a highlight reflects nothing, as in the executable");
+    const Surface shine = GlassSurface(kCarMaterialSpecularity, 0);
+    Check(Near(shine.specular * kMaxF0, 0.04f) && Near(shine.roughness, kGlassRoughness) && !shine.replacesEnvMap,
+          "a highlight alone: plain glass, F0 0.04");
+    Check(Near(GlassSurface(kCarMaterialShineCam, 10).specular, CarSurface(kCarMaterialShineCam, 10, 0.0f).specular),
+          "a camera env map: its shininess");
+}
+
 void RoadNames() {
     // tools/road_textures.py's table (bug 341, ADR 0189): measured from where the cars drive.
     const auto names = RoadTextureNames();
@@ -147,6 +166,7 @@ int main() {
     Cars();
     Roads();
     Water();
+    Glass();
     RoadNames();
     if (failures) {
         std::cerr << failures << " failures\n";

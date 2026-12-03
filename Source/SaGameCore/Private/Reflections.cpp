@@ -71,6 +71,18 @@ Surface CarSurface(std::uint32_t materialFlags, std::uint8_t shininess, float sp
     return surface;
 }
 
+Surface GlassSurface(std::uint32_t materialFlags, std::uint8_t shininess) {
+    // The env map's strength of CarSurface; the highlight's power is left out (see the header).
+    Surface surface = CarSurface(materialFlags & (kCarMaterialShineCam | kCarMaterialShineWave), shininess, 0.0f);
+    if (surface.specular <= 0.0f && (materialFlags & kCarMaterialSpecularity) != 0) {
+        surface = CarSurface(kCarMaterialSpecularity, shininess, 0.0f);  // a highlight alone: F0 0.04
+    }
+    if (surface.specular > 0.0f) {
+        surface.roughness = kGlassRoughness;
+    }
+    return surface;
+}
+
 Surface WetRoadSurface(float wetRoads) {
     Surface surface;
     const float wet = std::clamp(wetRoads, 0.0f, 1.0f);
