@@ -15,7 +15,8 @@ and without touching it, one copy that the host takes while the reflections run:
 
 In a copy:
 
-    Emissive  = C (unchanged: the executable's colour, fog, the car's env map gated as below)
+    Emissive  = C (1 - F) A / A'   (C: the executable's colour, fog, the car's env map gated as below)
+    Opacity   = A' = A + (1 - A) F (A: the parent's opacity)
     BaseColor = 0, Metallic 0   (nothing of the sun's diffuse: the glass and the water keep their
                                  colour whatever the sun does)
     Specular  = ReflectionSurface.r x Reflections
@@ -23,12 +24,20 @@ In a copy:
     shading DefaultLit, translucency lighting Surface ForwardShading (TLM_SurfacePerPixelLighting),
     Allow Front Layer Translucency; blend mode, opacity, sidedness and fogging as the parent.
 
+F is the share of the reflection the engine adds at this angle (UE's EnvBRDFApprox for the copy's
+Specular and Roughness, against the vertex normal) times Reflections. Unreal draws a translucent
+surface as lerp(behind, Emissive + F x reflection, Opacity); the executable's lerp(behind, C, A)
+with the reflection simply added saturated the sea toward the horizon (F near 1 at grazing angles:
+the sky on top of the sea's own colour). With A' and the colour above the result is
+F x reflection + (1 - F) x lerp(behind, C, A) up to the opacity's factor A' on the reflection
+(which is 1 where F is large): the reflection replaces its share of the executable's blend.
+
 ReflectionSurface is a vector parameter (default (0, 1, 0, 0): no reflection), the host's
 sa::reflections::CarSurface for car materials, sa::reflections::WaterSurface for the water;
 Reflections is MPC_GtaSun's scalar (tools/ue_lit_materials.py makes it), 1 while the reflections
 run. The car copy also gates its own env map as the opaque car copies do: the env strengths
 (EnvParams.xy into the pixel stage) times (1 - ReflectionSurface.b x Reflections), so a reflecting
-pane never shows both. With Reflections 0 a copy draws C alone, as its parent.
+pane never shows both. With Reflections 0, F is 0 and a copy draws C with opacity A, as its parent.
 
 Plain nodes plus one Custom node with scalar arithmetic (HLSL 2021-safe, bug 338).
 
@@ -58,7 +67,21 @@ COPIES = [
     (f"{PEDS}/M_GtaCarVertex_Alpha", f"{PEDS}/M_GtaCarVertex_Alpha_Lit", True),
     (f"{WATER}/M_GtaWater", f"{WATER}/M_GtaWater_Lit", False),
 ]
-ENV_GATE_SHADER = ("return float4(Params.x * (1.0 - Replace * On), Params.y * (1.0 - Replace * On), "
+# The engine's weight of the reflection it adds (ForwardLightingCommon.ush,
+# GetImageBasedReflectionLighting: EnvBRDFApprox of BRDF.ush with F0 = 0.08 x Specular for a
+# non-metal and F90 = saturate(50 F0)), times Reflections. Scalars only (bug 338).
+FRESNEL_SHADER = ("float n = saturate(abs(NoV)); float f0 = 0.08 * Spec; float f90 = saturate(50.0 * f0); "
+                  "float r0 = Rough * -1.0 + 1.0; float r1 = Rough * -0.0275 + 0.0425; "
+                  "float r2 = Rough * -0.572 + 1.04; float r3 = Rough * 0.022 - 0.04; "
+                  "float a004 = min(r0 * r0, exp2(-9.28 * n)) * r0 + r1; "
+                  "return saturate(f0 * (-1.04 * a004 + r2) + f90 * (1.04 * a004 + r3)) * On;")
+# A translucent surface ends as lerp(behind, Emissive + reflection, Opacity) (BasePassPixelShader.usf,
+# MATERIALBLENDING_TRANSLUCENT): the reflection is added to the colour and both are scaled by the
+# opacity. What is wanted is F x reflection + (1 - F) x (the executable's blend of C over what is
+# behind): opacity A' = A + (1 - A) F, colour C (1 - F) A / A'.
+OPACITY_SHADER = "return A + (1.0 - A) * F;"
+COLOUR_SHADER = "return C * ((1.0 - F) * A / max(A + (1.0 - A) * F, 0.0001));"
+ENV_GATE_SHADER =("return float4(Params.x * (1.0 - Replace * On), Params.y * (1.0 - Replace * On), "
                    "Params.z, Params.w);")
 MP = unreal.MaterialProperty
 
@@ -132,6 +155,56 @@ def gate_env_map(material, surface, on):
     connect(gate, "", pixel, "Params")
 
 
+def custom(material, code, output_type, names, x, y):
+    node = lib().create_material_expression(material, unreal.MaterialExpressionCustom, x, y)
+    node.set_editor_property("code", code)
+    node.set_editor_property("output_type", output_type)
+    inputs = []
+    for input_name in names:
+        item = unreal.CustomInput()
+        item.set_editor_property("input_name", input_name)
+        inputs.append(item)
+    node.set_editor_property("inputs", inputs)
+    return node
+
+
+def property_source(material, prop):
+    """The node and output name wired into a material property (None when the default is used)."""
+    node = lib().get_material_property_input_node(material, prop)
+    if node is None:
+        return None, ""
+    return node, str(lib().get_material_property_input_node_output_name(material, prop))
+
+
+def conserve(material, surface, on, x, y):
+    """The colour and opacity reweighted by the reflection's share F (FRESNEL_SHADER, COLOUR_SHADER)."""
+    emissive, emissive_output = property_source(material, MP.MP_EMISSIVE_COLOR)
+    opacity, opacity_output = property_source(material, MP.MP_OPACITY)
+    if opacity is None:
+        opacity = lib().create_material_expression(material, unreal.MaterialExpressionConstant, x, y + 700)
+        opacity.set_editor_property("r", 1.0)
+    camera = lib().create_material_expression(material, unreal.MaterialExpressionCameraVectorWS, x, y + 400)
+    normal = lib().create_material_expression(material, unreal.MaterialExpressionVertexNormalWS, x, y + 500)
+    nov = lib().create_material_expression(material, unreal.MaterialExpressionDotProduct, x + 200, y + 450)
+    connect(camera, "", nov, "A")
+    connect(normal, "", nov, "B")
+    fresnel = custom(material, FRESNEL_SHADER, unreal.CustomMaterialOutputType.CMOT_FLOAT1,
+                     ("NoV", "Spec", "Rough", "On"), x + 400, y + 450)
+    connect(nov, "", fresnel, "NoV")
+    connect(mask(material, surface, "RGBA", "r", x + 200, y + 550), "", fresnel, "Spec")
+    connect(mask(material, surface, "RGBA", "g", x + 200, y + 650), "", fresnel, "Rough")
+    connect(on, "", fresnel, "On")
+    colour = custom(material, COLOUR_SHADER, unreal.CustomMaterialOutputType.CMOT_FLOAT3, ("C", "A", "F"), x + 650, y + 400)
+    connect(emissive, emissive_output, colour, "C")
+    connect(opacity, opacity_output, colour, "A")
+    connect(fresnel, "", colour, "F")
+    blended = custom(material, OPACITY_SHADER, unreal.CustomMaterialOutputType.CMOT_FLOAT1, ("A", "F"), x + 650, y + 550)
+    connect(opacity, opacity_output, blended, "A")
+    connect(fresnel, "", blended, "F")
+    lib().connect_material_property(colour, "", MP.MP_EMISSIVE_COLOR)
+    lib().connect_material_property(blended, "", MP.MP_OPACITY)
+
+
 def light(material, car):
     emissive = lib().get_material_property_input_node(material, MP.MP_EMISSIVE_COLOR)
     if emissive is None:
@@ -155,6 +228,7 @@ def light(material, car):
     zero.set_editor_property("r", 0.0)
     if car:
         gate_env_map(material, surface, on)
+    conserve(material, surface, on, x, y)
     lib().connect_material_property(zero, "", MP.MP_BASE_COLOR)
     lib().connect_material_property(zero, "", MP.MP_METALLIC)
     lib().connect_material_property(specular, "", MP.MP_SPECULAR)

@@ -48,8 +48,17 @@ unlit, со своим env-map exe) и вода остались без отра
      0,25), roughness 0,08 (как мокрая дорога «в лужах»; нормали сетки плоские — волны двигают только
      вершины, шероховатость заменяет рябь текстуры). Пока отражения идут —
      `r.Lumen.TranslucencyReflections.FrontLayer.Enable=1`.
-   * Смешивание взвешивает отражение прозрачностью — как exe взвешивал env-map стекла. У воды два
-     соосных слоя: вес отражения — их общее покрытие.
+   * **Сохранение энергии (после кука, кадр `beach-12`).** Unreal рисует прозрачное как
+     `lerp(за ним, Emissive + R × F, Opacity)` (`BasePassPixelShader.usf`, `MATERIALBLENDING_TRANSLUCENT`;
+     F — `EnvBRDFApprox` в `GetImageBasedReflectionLighting`). Если оставить цвет exe C и прозрачность
+     A как есть, отражение неба ложится **поверх** цвета моря: к горизонту F → 1 и море светилось
+     насыщенным голубым ярче неба (дальнее море exe 58/159/206, с отражением 109/255/255 — упор).
+     Копия теперь берёт долю отражения F (та же `EnvBRDFApprox` по Specular/Roughness копии и
+     вершинной нормали, × `Reflections`) и пишет `Opacity = A + (1 − A) F`,
+     `Emissive = C (1 − F) A / Opacity`: итог `F × R + (1 − F) × lerp(за ним, C, A)` (с множителем
+     Opacity при отражении, равным 1 там, где F велико) — отражение заменяет свою долю смешивания exe, а
+     не добавляется к ней. У стекла так же: прозрачность больше не гасит отражение под косым углом.
+     При `Reflections` 0 F = 0 — C и A родителя.
    * Нет копии в Content или она не пишет передний слой — строка
      `Reflections: ... is not cooked ...` / `... does not write the front translucent layer ...`,
      стекло и вода как в exe. `-SaReflectionsNoGlass`, `-SaReflectionsNoWater` выключают по одному.
@@ -118,8 +127,7 @@ unlit, со своим env-map exe) и вода остались без отра
 Игровой таргет `SaUnreal Win64 Development` собран `tools\build_branch.ps1` (a46f7c5c, 493 действия,
 3,5 мин, новых предупреждений нет); пакет ветки — `tools\branch_package.ps1` (`build\package-branch3`,
 контент main). Кадры (D3D12, 2560×1440, `port_ab_frames -Spectator -Rhi d3d12`) — в главном checkout
-`build\original-frames
-t-local\`; там `-on` — **без** опции, `-off` — с ней (ключ идёт в «off»):
+`build\original-frames\rt-local\`; там `-on` — **без** опции, `-off` — с ней (ключ идёт в «off»):
 
 * `street-23` (Грув 23:00, Admiral с фарами `-SaVehicleLightsOn`, `localshadows`): в логе
   `1 point and 1 spot lights drawn of 2 candidates`, прожектор фары на 2483,0 (машина 2480, сдвиг
@@ -132,6 +140,16 @@ t-local\`; там `-on` — **без** опции, `-off` — с ней (клю�
   `... M_GtaCarVertex_Alpha_Lit ... is not cooked`, `water as the executable`, стекло и вода «вкл»
   равны «выкл»; видно только отражение кузова (этап 2). Камера `windscreen-12` смотрит на заднее
   стекло. Кадры стекла и моря с копиями — шаг координатора 3 после кука.
+* **После кука (main 0045e707, `build\original-frames\rt-local\after-cook\`):** вода отражает
+  (`water reflects`), но к горизонту море — насыщенный голубой ярче неба: в пикселе 1700×650
+  `beach-12` exe 58/159/206, с отражениями 109/255/255 (небо над горизонтом 70/206/255). Причина —
+  отражение складывалось с цветом exe (см. «Сохранение энергии» выше), исправлено в скрипте
+  материалов; новые кадры — после повторного прогона скрипта и кука (шаги координатора). Камера
+  `windscreen-12` смотрела на заднее стекло: новая — спереди машины на лобовое
+  (`2487.8,-1665,15.6` → `2493,-1668,14.4`; heading 60°, вперёд `(−sin h, cos h)`).
+  Новый скрипт прогнан во временном проекте (`build\rt-translucent\project`): «2 copies saved»,
+  `material_compile_check.ps1 -Content <копия>` — 333 пакета, 0 без карты шейдеров, 0 ошибок.
+  Кук своей копии Content для кадров не делался: на D 13,8 ГБ свободно.
 * Ensure `StaticMesh ... missing RayTracingProxy` (`StaticMeshSceneProxy.cpp:385`) — во всех шести
   прогонах, и без опций этой ветки: не отсюда.
 
@@ -151,12 +169,16 @@ t-local\`; там `-on` — **без** опции, `-off` — с ней (клю�
    `tools\material_compile_check.ps1` (0 без карты шейдеров). Ошибка «MPC_GtaSun has no
    Reflections» — сначала `ue_lit_materials.py` (ADR 0184).
 2. `tools\package.ps1 -Full` (кук двух копий).
-3. Кадры стекла и моря днём, вкл/выкл (`-off` — с опцией, ключи добавляются к «off»):
+3. Кадры стекла и моря днём, выкл/вкл (`-on` — с отражениями):
    ```
-   tools\port_ab_frames.ps1 -Package build\package-play -Rhi d3d12 -Res 2560x1440 -Out build\original-frames\rt-local\after-cook -Spectator -Extra "-SaNoScripts -SaNoPopulation -SaGfx=light:sun -SaVehicle=infernus -SaVehicleAt=2493,-1668,60,13.9" -Off "-SaReflections" -Shots 'windscreen-12|12:00|2497.5,-1672,15.2|2493,-1668,13.6','beach-12|12:00|330,-1830,12|330,-1990,0'
+   tools\port_ab_frames.ps1 -Package build\package-play -Rhi d3d12 -Res 2560x1440 -Out build\original-frames\rt-local\after-cook2 -Spectator -Extra "-SaNoScripts -SaNoPopulation -SaGfx=light:sun -SaVehicle=infernus -SaVehicleAt=2493,-1668,60,13.9" -On "-SaReflections" -Shots 'windscreen-12|12:00|2487.8,-1665,15.6|2493,-1668,14.4','beach-12|12:00|330,-1830,12|330,-1990,0'
    ```
-   В логе «-off»: `Reflections: ... water reflects`, `(N of them glass)` с N > 0. Смотреть: на
-   лобовом стекле отражение вместо env-map, на море — небо и пирс.
+   В логе «-on»: `Reflections: ... water reflects`, `(N of them glass)` с N > 0. Смотреть: на
+   лобовом стекле отражение неба и окружения вместо env-map; море к горизонту не ярче неба над ним
+   (пиксель 1700×650 был 109/255/255), у берега — пирс.
+   После изменения скрипта (энергия, повторный прогон): `tools\run_content_scripts.ps1
+   "ue_rt_translucent_materials.py --dry-run"` — «would replace» обе копии; затем без `--dry-run` —
+   «2 copies saved» (копии пересоздаются из родителей), `tools\package.ps1 -Full`, кадры командой выше.
 4. Решение владельца по виду: сила света `localshadows` (`-SaLocalShadowsIntensity`), бюджет 8/60 м.
 
 ## Как вернуть поведение exe / выключить
