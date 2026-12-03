@@ -15,6 +15,10 @@
 namespace SaGraphicsSettings
 {
 const sa::gfx::Registry& Registry();
+// A setting's modern default once the host knows the machine (the "aa" option's DLAA, ADR 0209);
+// presets that took the old default follow. False (and a warning) for an unknown id or a value
+// the modern profile cannot hold.
+bool SetModernDefault(const TCHAR* Id, int32 Value);
 
 // The player's profile for the current run, loaded at its first use in the run. The menus change
 // it; Save() writes it.

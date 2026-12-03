@@ -40,14 +40,18 @@ SA_CORE_API const char* PresetName(Preset preset);
 
 // The values of the "aa" setting in the catalog's order (GraphicsSettingsCatalog.cpp; the host
 // maps them to r.AntiAliasingMethod, SaGraphicsOptions.cpp). The renderer is deferred only
-// (docs/adr/0159-deferred-only.ru.md): there is no MSAA. GameMenu follows the original Display
-// menu's antialiasing level: off draws none, any level SMAA.
-enum AntiAliasing : std::int32_t { kAaTsr, kAaTaa, kAaSmaa, kAaFxaa, kAaDlaa, kAaGameMenu };
-// The modern default and the Medium and High presets. One line to change: TSR at 100 % is the
-// sharpest of Unreal's temporal methods on thin alpha-tested detail (wires, fences, foliage) and
-// costs 0.3-0.4 ms of GPU more than TAA at 1440p (ADR 0156); the frames to settle it against
-// TAA + Sharpen are the coordinator's.
+// (docs/adr/0159-deferred-only.ru.md): there is no MSAA. The modern menu offers DLAA, TSR, TAA,
+// SMAA and Off (docs/adr/0209-aa-menu-tsr-history.ru.md); GameMenu is Original's value only: it
+// follows the original Display menu's antialiasing level, off draws none, any level SMAA.
+// Indices are never saved (the ini keeps value names), so the order may change.
+enum AntiAliasing : std::int32_t { kAaDlaa, kAaTsr, kAaTaa, kAaSmaa, kAaOff, kAaGameMenu };
+// The modern default where DLAA cannot run, and the catalog's registered default: TSR at 100 %
+// is the sharpest of Unreal's own temporal methods on thin alpha-tested detail (wires, fences,
+// foliage). The host makes DLAA the default where NVIDIA's plugin is installed and the card runs
+// it (ChooseModernAa, SetModernDefault; ADR 0209).
 inline constexpr std::int32_t kModernAa = kAaTsr;
+// The modern anti-aliasing for this machine: DLAA where it is available, else kModernAa.
+SA_CORE_API std::int32_t ChooseModernAa(bool dlaaAvailable);
 
 // How a fading world model is drawn (docs/adr/0162-lod-fade-dither-temporal.ru.md). The executable
 // alpha-blends it (CVisibilityPlugins::RenderEntity 0x732B40, CalculateFadingAtomicAlpha 0x732500):
@@ -76,6 +80,17 @@ struct SA_CORE_API Value {
     // which falls back and says so.
     std::string needsSetting;
     std::vector<std::int32_t> needsValues;
+    // Only the Original mode has this value (the "aa" option's Game menu): the modern menus skip
+    // it, SetModernValue refuses it, and an ini's modern value naming it loads as the default with
+    // a warning. A run's -SaGfx= override may still choose it (a diagnostic).
+    bool originalOnly = false;
+};
+
+// A value a setting no longer has, which an older ini may still name: it loads as 'replacement'
+// (an index into the values; -1: the setting's modern default), with a warning.
+struct SA_CORE_API RetiredValue {
+    std::string name;
+    std::int32_t replacement = -1;
 };
 
 struct SA_CORE_API Setting {
@@ -92,6 +107,8 @@ struct SA_CORE_API Setting {
     Applies applies = Applies::Live;
     // An ADR or a note that describes the deviation, shown in the description's tail.
     std::string reference;
+    // Values removed from the setting that older files may still name (Profile::Read).
+    std::vector<RetiredValue> retired;
 };
 
 class SA_CORE_API Registry {
@@ -100,6 +117,11 @@ public:
     // no values, or a default or preset value is out of range.
     bool Add(Setting setting, std::string* error = nullptr);
     const Setting* Find(std::string_view id) const;
+    // Changes a setting's modern default once the host knows the machine (the "aa" option's DLAA,
+    // ChooseModernAa). Presets that took the old default take the new one, so a fresh profile
+    // stays on its preset. False when the id is not registered or the value is out of range or
+    // original-only.
+    bool SetModernDefault(std::string_view id, std::int32_t value);
     const std::vector<Setting>& Settings() const { return settings_; }
     // A value by its name, case-insensitive; then without spaces; then without spaces and '%'
     // ("67" is "67 %"); then a number as the value's index. -1 when none matches.

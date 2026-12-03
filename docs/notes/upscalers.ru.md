@@ -24,20 +24,24 @@ HUD, радар, меню игры и панель F10 рисуются Canvas'�
 
 Движок (UE 5.8, `Renderer/Private/SceneRendering.cpp`, «Automatic screen percentage fallback»)
 апскейлит временно́ только после временно́го сглаживания (TAA 2 при `r.TemporalAA.Upsampling 1`,
-TSR 4); при SMAA (5), FXAA (1) и без сглаживания — пространственно (`r.Upscale.Quality`, по
+TSR 4); при SMAA (5) и без сглаживания — пространственно (`r.Upscale.Quality`, по
 умолчанию 3: Catmull-Rom). Сторонний апскейлер (`ITemporalUpscaler` плагина) заменяет временной
 проход (`GetMainTAAPassConfig`), поэтому под ним ставится TSR.
 
 * **Auto** — апскейл самого сглаживания: TSR и TAA (TAAU) временно́й, DLAA — плагин DLSS;
-  у SMAA, FXAA и «Game menu» ниже 100 % — TSR вместо них (`bAutoUpscalerIsTsr`).
+  у SMAA, Off и «Game menu» ниже 100 % — TSR вместо них (`bAutoUpscalerIsTsr`).
 * **Spatial** — TAA и пространственное растяжение после него (`r.TemporalAA.Upsampling 0`); TSR и
-  DLAA пространственного режима не имеют, на их месте TAA. SMAA и FXAA остаются как есть.
+  DLAA пространственного режима не имеют, на их месте TAA. SMAA и Off остаются как есть.
 * **TSR** — `r.AntiAliasingMethod=4` на любом масштабе (на 100 % это то же, что `aa:tsr`).
 * **DLSS / FSR / XeSS** — `r.AntiAliasingMethod=4` и переменная плагина. Значения пропускаются в
   меню, пока плагина нет; сохранённый выбор без плагина — Auto с предупреждением в логе.
 * **DLAA** (опция `aa`, ADR 0159) — DLSS на 100 %: `r.NGX.DLSS.Enable 1` и, если плагин её
   объявляет, `r.NGX.DLAA.Enable 1` (имя с форума NVIDIA, первичным документом не подтверждено).
   Без плагина значение пропускается в меню, сохранённый выбор — TSR с предупреждением.
+  ADR 0209: DLAA доступен, только если плагин сам говорит, что карта его тянет
+  (`UDLSSLibrary::IsDLSSSupported`, вызов через рефлексию — плагин не компилируется вместе с
+  портом; без этого класса — NVIDIA и «RTX» в имени адаптера), и тогда он же — умолчание
+  modern; иначе умолчание TSR. Лог один раз: `the modern anti-aliasing default is DLAA (...)`.
 
 ## Плагины производителей: только локально
 
