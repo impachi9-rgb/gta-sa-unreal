@@ -249,6 +249,17 @@ void AddBuiltinSettings(Registry& registry) {
         Add(registry, std::move(s));
     }
     {
+        Setting s = Make("wireaa", "Thin wires", Category::Quality,
+                         {{"Smooth", "", ""}, {"Original", "", "-SaWireAAExe"}},
+                         "Keeps power and phone wires one pixel wide and unbroken at any distance and with any "
+                         "anti-aliasing, at an opacity of their true width. Original draws the wire texel at each "
+                         "pixel's centre, which breaks a distant wire into dashes.");
+        s.original = 1;
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0203-wire-aa.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
         Setting s = Make("hdtextures", "HD interface textures", Category::Quality,
                          {{"From mods", "", ""}, {"Off", "", "-SaNoHd"}},
                          "Uses the HD interface textures of the mods installed in your game folder, when there are any.");

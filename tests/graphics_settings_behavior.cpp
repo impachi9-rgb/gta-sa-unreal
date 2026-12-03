@@ -76,7 +76,7 @@ void CatalogIsComplete() {
     // Every option the F10 menu and the render-scale work had, and the visual deviations.
     for (const char* id : {"aa", "bloom", "lensflares", "motionblur", "sharpen", "tonecurve", "vivid", "vignette",
                            "filmgrain", "fringe", "scale", "upscaler", "framegen", "framelimit", "vsync", "lowlatency", "viewdist",
-                           "lodfade", "carfade", "grass", "skysmooth", "deband", "lightsmooth", "weaponalpha",
+                           "lodfade", "carfade", "grass", "skysmooth", "deband", "lightsmooth", "weaponalpha", "wireaa",
                            "hdtextures", "hlod", "farpose", "light", "shadowstack", "reflections", "softshadows",
                            "shadowtone", "gi", "ao"}) {
         Check(registry.Find(id) != nullptr, std::string("the catalog registers ") + id);
@@ -326,7 +326,7 @@ void OriginalIsTheExecutablesLook() {
     const std::string switches = profile.Switches();
     for (const char* key : {"-SaStreamExe", "-SaLodFadeExe", "-SaCarFadeExe", "-SaPlantsExe", "-SaNoOutputDither",
                             "-SaSkyLinear", "-SaExeTextureSteps", "-SaNeonExe", "-SaLightsStepped", "-SaWeaponAlphaBlend",
-                            "-SaNoHd", "-SaNoHlod"}) {
+                            "-SaWireAAExe", "-SaNoHd", "-SaNoHlod"}) {
         Check(Contains(switches, key), std::string("Original's switches have ") + key + ": " + switches);
     }
     // Not graphics: SilentPatch fixes and widescreen keep their own switches.

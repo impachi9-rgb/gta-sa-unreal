@@ -8,6 +8,7 @@
 #       [-Camera 'x,y,z'] [-LookAt 'x,y,z'] [-Clock 'hh:mm'] [-Weather 16] [-Extra '-SaHdDistance=300 ...']
 #       -Weather: the weather type of -SaWeather (0 clear by default; 16 rain in Los Santos)
 #       [-Rhi d3d12]   the RHI (d3d11 by default; -d3d11 and -d3d12 in -Extra together stop the game)
+#       [-ResX 2560 -ResY 1440]   the frame size (1920x1080 by default)
 param(
     [Parameter(Mandatory)] [string]$Package,
     [Parameter(Mandatory)] [string]$Name,
@@ -17,6 +18,8 @@ param(
     [int]$Weather = 0,
     [string]$Extra = '',
     [ValidateSet('d3d11', 'd3d12')][string]$Rhi = 'd3d11',
+    [int]$ResX = 1920,
+    [int]$ResY = 1080,
     [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT),
     [string]$GameDir = (& "$PSScriptRoot\sa_path.ps1" SA_GAME_DIR -Optional)
 )
@@ -25,7 +28,7 @@ param(
 $gameDirArg = if ($GameDir) { "`"-SaGameDir=$GameDir`"" } else { '' }
 $game = Join-Path $Package 'Windows\SaUnreal\Binaries\Win64\SaUnreal.exe'
 $log = Join-Path $Package "$Name.log"
-$arguments = "/Game/Maps/WorldStream -$Rhi -SaClock=$Clock -SaWeather=$Weather -RenderOffscreen -windowed -ResX=1920 -ResY=1080 " +
+$arguments = "/Game/Maps/WorldStream -$Rhi -SaClock=$Clock -SaWeather=$Weather -RenderOffscreen -windowed -ResX=$ResX -ResY=$ResY -ForceRes " +
     "-nosound -unattended `"-SaContentRoot=$Content`" $gameDirArg " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
     "-SaBootstrapSmokeSeconds=25 -SaBootstrapCapture -SaCaptureName=$Name `"-SaCamera=$Camera`" `"-SaLookAt=$LookAt`" " +
