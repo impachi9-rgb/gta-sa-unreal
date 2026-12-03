@@ -2268,6 +2268,7 @@ add_executable(mission_systems_behavior tests/mission_systems_behavior.cpp)
 target_link_libraries(mission_systems_behavior PRIVATE SaGameCore)
 add_test(NAME mission_systems_behavior COMMAND mission_systems_behavior)
 include(cmake/PlayerGroup.cmake)
+include(cmake/TagOperations.cmake)
 
 include(cmake/Interiors.cmake)
 include(cmake/CoreGeometry.cmake)
