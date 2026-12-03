@@ -45,9 +45,20 @@ public static class SaVendorPlugins
         }
         foreach (string Descriptor in Directory.GetFiles(Folder, "*.uplugin", SearchOption.AllDirectories))
         {
+            // A plugin in the project's Plugins folder without "EnabledByDefault": false is enabled
+            // by the engine already. EnablePlugins is refused for a target on the installed
+            // engine's shared build environment ("Explicitly enabling and disabling plugins for a
+            // target is only supported when using a unique build environment"), so only those that
+            // opt out are added, and only where the environment allows it.
             string Name = Path.GetFileNameWithoutExtension(Descriptor);
-            Rules.EnablePlugins.Add(Name);
-            System.Console.WriteLine("SaUnreal: vendor plugin " + Name + " enabled (" + Descriptor + "); do not publish this build.");
+            bool OptsOut = File.ReadAllText(Descriptor).Replace(" ", "").Contains("\"EnabledByDefault\":false");
+            if (OptsOut && Rules.BuildEnvironment == TargetBuildEnvironment.Unique)
+            {
+                Rules.EnablePlugins.Add(Name);
+            }
+            System.Console.WriteLine("SaUnreal: vendor plugin " + Name + (OptsOut && Rules.BuildEnvironment != TargetBuildEnvironment.Unique
+                ? " found but disabled by its descriptor (shared build environment)" : " enabled")
+                + " (" + Descriptor + "); do not publish this build.");
         }
     }
 }
