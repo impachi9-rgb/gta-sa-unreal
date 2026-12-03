@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SaCoreExport.h"
+#include "Collision.h"
 
 #include <array>
 #include <cstdint>
@@ -24,12 +25,28 @@ public:
         bool membersEnterLeadersVehicle{true}; // CPedGroup +0x04 (SET_GROUP_FOLLOW_STATUS)
         std::int32_t defaultTaskAllocatorType{-1}; // SetDefaultTaskAllocatorType's argument
         std::array<std::int32_t, kSlots> members{-1, -1, -1, -1, -1, -1, -1, -1};
+        std::int32_t membershipOwner{-1}; // Explicit group handle, not a native CPedGroup pointer.
+        float maxSeparation{60.0f};
     };
 
     // What the membership asks about a ped.
     struct World {
         std::function<bool(std::int32_t ped)> isPlayer;         // CPed::IsPlayer
         std::function<bool(std::int32_t ped)> createdByMission; // m_nCreatedBy == PED_MISSION (2)
+    };
+
+    // Required services for the membership operations below. Removal performs the ped-side
+    // cleanup of 0x5F80D0 (references, radar, decision maker, drowning); the core clears the slot
+    // afterwards. Callbacks must not mutate membership. No missing-service fallback is used.
+    struct MembershipServices {
+        std::function<bool(std::int32_t)> isPlayer;
+        std::function<bool(std::int32_t)> isAlive;
+        std::function<bool(std::int32_t)> neverLeavesGroup;
+        std::function<Vector3(std::int32_t)> position;
+        std::function<std::uint8_t(std::int32_t)> area;
+        std::function<void(int group, int slot, std::int32_t ped)> registerReference;
+        std::function<void(std::int32_t ped, std::int32_t type)> setDecisionMaker;
+        std::function<void(int group, int slot, std::int32_t ped)> removeMember;
     };
 
     std::array<Group, kGroups> groups{};
@@ -55,7 +72,21 @@ public:
     void RemoveMember(int group, std::int32_t ped);                  // 0x5FB210
     void RemoveNFollowers(int group, int count, const World& world); // 0x5FB1D0
     int CountMembersExcludingLeader(int group) const;                // 0x5F6AA0
-    std::int32_t Leader(int group) const { return groups[group].members[kLeader]; }
+    std::int32_t Leader(int group) const { return groups[group].members[kLeader]; } // 0x5F69A0
+    std::int32_t Member(int group, int slot) const;                  // 0x5F69B0
+    bool IsFollower(int group, std::int32_t ped) const;              // 0x5F69E0
+    int CountMembers(int group) const;                             // 0x5F6A50
+    // One CRT rand result, masked to 16 bits, and the runtime model indices (0x5F6950).
+    static std::int32_t ObjectForPedToHold(std::uint32_t random,
+                                         std::uint16_t smokeModel, std::uint16_t drinkModel);
+    // Valid group/slot and nonempty ped handles are preconditions, as in the EXE.
+    void AddMember(int group, std::int32_t ped, int slot, const MembershipServices& services); // 0x5F6AE0
+    // From calls AddMember even for empty slots in the EXE; only fully populated sources are
+    // defined there. It does not flush old members. Source == destination is supported.
+    void CopyMembership(int group, int source, const MembershipServices& services); // 0x5F7FE0
+    void FlushMembership(int group, const MembershipServices& services);           // 0x5FB160
+    void AppointNewLeader(int group, const MembershipServices& services);          // 0x5FB240
+    void ProcessMembership(int group, const MembershipServices& services);         // 0x5FBA60
     bool IsMember(int group, std::int32_t ped) const;                // 0x5F6A10
     bool IsLeader(int group, std::int32_t ped) const;                // 0x5F69C0
     // CPedGroups::GetPedsGroup (0x5F7E80): the first active group the ped is in, -1 for none.
