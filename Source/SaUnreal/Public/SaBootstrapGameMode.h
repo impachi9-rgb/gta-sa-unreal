@@ -2185,6 +2185,8 @@ private:
     void DrawSunLight();                   // the Modern sun's light and lit materials (SaBootstrapSunLight.cpp)
     void DrawReflections();                // ray-traced reflections, ADR 0184 (SaBootstrapReflections.cpp)
     void StepLocalLights();                // ray-traced local light shadows, ADR 0197: the step's lights
+                                           // (before RelightWithPointLights: ADR 0199 takes them out of
+                                           // the entities' per-vertex list, EntityPointLights)
     void DrawLocalLights(float Alpha);     // ... drawn between the steps (SaBootstrapLocalShadows.cpp)
     void DrawGlobalIllumination();         // ray-traced GI and AO, ADR 0196 (SaBootstrapGlobalIllumination.cpp)
     // Coronas (SaBootstrapCoronas.cpp, docs/notes/lights.ru.md): the sun, the 2dfx lights of
@@ -2210,6 +2212,14 @@ private:
     sa::pointlights::D3dLightIndices PointLightD3dIndices; // RenderWare's Direct3D light indices
     TArray<TWeakObjectPtr<ASaVehicle>> PointLitVehicles;     // the vehicles LightVehicle lit this step
     bool bPointLightsConsumed{};                             // the step's list is complete (after StepCoronas)
+    // ADR 0199: the step's list without the lights drawn as Unreal lights (localshadows), which
+    // the per-vertex lighting reads while bEntityPointLightsFiltered (set by StepLocalLights).
+    sa::pointlights::PointLights EntityPointLightList;
+    bool bEntityPointLightsFiltered{};
+    const sa::pointlights::PointLights& EntityPointLights() const
+    {
+        return bEntityPointLightsFiltered ? EntityPointLightList : PointLightList;
+    }
     void BeginPointLights();                                 // Game::Idle: NumLights = 0
     void AddPointLight(std::uint8_t Type, const sa::Vector3& Position, const sa::Vector3& Direction, float Range,
         float Red, float Green, float Blue, std::uint8_t FogType, bool bGenerateExtraShadows, std::int32_t Affected);

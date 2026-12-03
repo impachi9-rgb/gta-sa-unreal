@@ -92,6 +92,7 @@ void EngineVariables() {
           "off: the engine's short-range AO defaults");
     Check(defaults.at("r.RayTracing.AmbientOcclusion") == -1.0f && defaults.at("r.AmbientOcclusionStaticFraction") == -1.0f,
           "off: RTAO and the static fraction follow the post process (none)");
+    Check(defaults.at("r.RayTracing.AmbientOcclusion.SamplesPerPixel") == -1.0f, "off: RTAO's rays follow the post process");
     Check(AsMap(off, true) == defaults, "the reflections alone change nothing here (their host sets r.ReflectionMethod)");
 
     auto v = AsMap(gi, false);
@@ -113,6 +114,10 @@ void EngineVariables() {
     Check(v["r.DynamicGlobalIlluminationMethod"] == 0.0f, "ao alone: no GI");
     Check(v["r.RayTracing.AmbientOcclusion"] == 1.0f && v["r.AmbientOcclusionStaticFraction"] == 1.0f,
           "ao alone: RTAO on the whole scene colour");
+    Check(v["r.RayTracing.AmbientOcclusion.SamplesPerPixel"] == static_cast<float>(kRtaoSamplesPerPixel) &&
+              kRtaoSamplesPerPixel == 4,
+          "ao alone: four rays per pixel (ADR 0199)");
+    Check(AsMap(giAo, false)["r.RayTracing.AmbientOcclusion.SamplesPerPixel"] == -1.0f, "gi and ao: RTAO's rays untouched");
     Check(v["r.Lumen.ScreenProbeGather.ShortRangeAO.HardwareRayTracing"] == 0.0f, "ao alone: no Lumen AO");
 }
 
