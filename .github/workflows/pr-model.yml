@@ -6,7 +6,7 @@ name: PR model line
 
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize]
+    types: [opened, edited, reopened, synchronize, ready_for_review, converted_to_draft, closed]
 
 permissions: {}
 
