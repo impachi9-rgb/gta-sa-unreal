@@ -1846,9 +1846,12 @@ void FixCar(VehiclePhysicsState& car, CarDamageState& d, CarDamageEvents& events
     // CBouncingPanel::ResetPanel on four entries of the three at +0x6AC; the fourth's frame id is
     // the low half of m_swingingChassis.m_fOpenAngle, which is not ported.
     for (auto& panel : d.panels) {
-        panel.frameId = -1;
+        ResetBouncingPanel(panel);
     }
 }
+
+// CBouncingPanel::ResetPanel, 0x6F4910. Keep axis, limit, rotation and rate unchanged.
+void ResetBouncingPanel(CarBouncingPanel& panel) { panel.frameId = -1; }
 
 // 0x6B7050.
 void FixBike(VehiclePhysicsState& bike) {
