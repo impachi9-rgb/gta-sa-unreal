@@ -1,4 +1,4 @@
-# ADR 0209: MemoryMgr — метаданные и backing allocation отдельно от native prefix
+# ADR 0210: MemoryMgr — метаданные и backing allocation отдельно от native prefix
 
 - **Статус:** предложено
 - **Дата:** 2026-12-03

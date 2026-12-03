@@ -109,4 +109,4 @@ backend allocation; при failure core возвращает пустую пар
 InitMemoryTracking требует ids>=0 с ids*4 в поддерживаемом int32 диапазоне,
 stack top 0..14 и успешные ненулевые allocations при ids>0. Нарушения защищены
 исключениями вместо native недопустимых обращений. Решение —
-[ADR 0209](../adr/0209-memory-manager-explicit-metadata.ru.md).
+[ADR 0210](../adr/0210-memory-manager-explicit-metadata.ru.md).
