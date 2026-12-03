@@ -41,6 +41,10 @@ class UMaterialInterface;
 //   -SaReflectionsGlassExe          car glass reflects at the executable's env map strength on the
 //                                   straight copy (ADR 0197) instead of glass's Fresnel on the
 //                                   premultiplied one (ADR 0198)
+//   -SaReflectionsGlassDisplay      glass's Fresnel weighs the reflection in the scene's display
+//                                   values (M_GtaCarVertex_Alpha_Fresnel_Lit, ADR 0198) instead of
+//                                   in linear light (M_GtaCarVertex_Alpha_Linear_Lit, ADR 0200, the
+//                                   default)
 //   -SaReflectionsNoWater           the water as the executable draws it
 namespace SaReflections
 {

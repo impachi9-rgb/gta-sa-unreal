@@ -141,6 +141,29 @@ struct BlendShares {
 };
 SA_CORE_API BlendShares GlassBlend(float alpha, float fresnel, GlassStrength strength);
 
+// The glass pixel composed in linear light (ADR 0200, the default of the reflections). The port's
+// scene colour holds display-encoded values (tools/ue_display_space.py: sRGB, decoded only by
+// M_GtaDisplayDecode before the tonemapper), and so does the reflection Lumen traces (the hit
+// materials' emissive is encoded the same way). Weighting the reflection by F in those values
+// (GlassBlend) adds a sky of 190/255 at F 0.07 as 13/255; the same light added in linear light
+// adds several times that, as on real glass. The copy M_GtaCarVertex_Alpha_Linear_Lit samples the
+// front-layer reflection itself and writes
+//     T = encode(F decode(R) + (1 - F) decode(lerp(B, C, A)))
+// where lerp(B, C, A) is the executable's blend of the glass's colour over what is behind it, kept
+// in display values as the executable does (the tint stays the executable's; only the reflection's
+// share is light). It keeps the premultiplied opacity A' = A + (1 - A) F, so it writes
+// T - B (1 - A') and the engine's blend adds the B (1 - A') back. Per channel, values 0..1 and over.
+// encode/decode are sRGB (IEC 61966-2-1), the scene's encoding; the menu brightness
+// (M_GtaDisplayDecode's exponent) is a display ramp applied after, as CGamma's in the executable.
+SA_CORE_API float DisplayToLinear(float encoded);
+SA_CORE_API float LinearToDisplay(float linear);
+struct LinearGlassPixel {
+    float target{};    // T, the pixel the glass leaves over B
+    float emissive{};  // what the copy writes: T - B (1 - A')
+    float opacity{};   // A'
+};
+SA_CORE_API LinearGlassPixel GlassLinear(float behind, float colour, float alpha, float fresnel, float reflection);
+
 // Whether a world texture is a road surface (asphalt, crossings, junctions, freeways), by its name
 // in the game's TXDs, case-insensitive. SA has no road flag on a material and its names do not say
 // it (the asphalt of most of Los Santos is "snpedtest1"; bug 341: the name rule of ADR 0184 missed

@@ -110,6 +110,28 @@ BlendShares GlassBlend(float alpha, float fresnel, GlassStrength strength) {
     return shares;
 }
 
+float DisplayToLinear(float encoded) {
+    const float x = std::max(encoded, 0.0f);
+    return x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
+}
+
+float LinearToDisplay(float linear) {
+    const float x = std::max(linear, 0.0f);
+    return x <= 0.0031308f ? x * 12.92f : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f;
+}
+
+// The same arithmetic as LINEAR_GLASS_SHADER in tools/ue_rt_translucent_materials.py.
+LinearGlassPixel GlassLinear(float behind, float colour, float alpha, float fresnel, float reflection) {
+    const float a = std::clamp(alpha, 0.0f, 1.0f);
+    const float f = std::clamp(fresnel, 0.0f, 1.0f);
+    const float exe = behind + (colour - behind) * a;
+    LinearGlassPixel pixel;
+    pixel.opacity = a + (1.0f - a) * f;
+    pixel.target = LinearToDisplay(f * DisplayToLinear(reflection) + (1.0f - f) * DisplayToLinear(exe));
+    pixel.emissive = pixel.target - behind * (1.0f - pixel.opacity);
+    return pixel;
+}
+
 Surface WetRoadSurface(float wetRoads) {
     Surface surface;
     const float wet = std::clamp(wetRoads, 0.0f, 1.0f);
