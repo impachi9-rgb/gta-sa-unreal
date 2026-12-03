@@ -83,6 +83,17 @@
 всё перенесено. Капель на экране в SA PC нет (`CPostEffects::RainDropFilter` в gtasa-pc-matching
 объявлен из DWARF libGTASA, но в PC-версии тела не имеет).
 
+Проверка (ADR 0185, кадры `build\original-frames\bug340\` основной копии): данные ядра в порядке
+(альфа до 59, 32 штриха в 3,6–8,4 м от камеры); при 1280×720 и ширине 1,5 px штрихи едва видны,
+при `-SaRainStreakPixels=6` видны. Открыто: TSR, вероятно, гасит тонкие полупрозрачные линии — нужен
+кадр без TSR и при 1125 строках. Замечено: функции отрисовки погоды идут раз в шаг симуляции, а шаг
+теперь 60 Гц (лог: 60 шагов в секунду), а не 30, как написано выше: штрихи падают и гаснут вдвое
+быстрее, чем в exe при 30 FPS (как в exe при 60 FPS).
+
+Опции: `-SaRainStreaksExeWidth` (1 px, как exe), `-SaRainStreakPixels=<n>` (диагностика: ширина в
+пикселях); `-SaWeatherFxLog` раз в 60 шагов пишет `Weather FX: rain …, streak strength …, fog
+reduction …, … lines, max alpha …, … m from the camera`.
+
 ## Цена марева (баг 157)
 
 В exe `HeatHazeFX` (0x701780) копирует растр камеры целиком в `pRasterFrontBuffer`
