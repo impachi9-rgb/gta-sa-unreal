@@ -39,6 +39,9 @@ maintainer's own list (`docs/bugs.ru.md`) is not copied into the backlog.
 | `size:M` | 1.5 to 6 KB. |
 | `size:L` | Over 6 KB: big functions, usually worth splitting into several PRs. |
 | `area:<name>` | The part of the game: `ped-ai` (tasks, events), `peds`, `vehicles`, `camera`, `audio`, `physics`, `world-physics`, `weapons`, `scripts`, `game`, `animation`, `input`, `core`, `ui`, `rendering`, `fx`, `models`, `streaming-io`, `platform`. |
+| `priority:gameplay` | Something the player does or meets: ped behaviour, vehicles, weapons, missions and scripts, the world's physics. The most wanted work. |
+| `priority:visual` | What the game draws or shows: rendering effects, FX, HUD and menus. Wanted after the gameplay that uses it. |
+| `priority:engine` | Machinery Unreal already provides in the port: the platform layer, RenderWare and its pipelines, memory and pools, the CD/IMG streaming and file layer. Port it only when a gameplay system or a save needs it, and say which in the pull request. |
 | `bug` | A difference from the original that a player saw. |
 | `backlog` | Written and kept current by `tools/sync_backlog.py`. |
 
@@ -55,12 +58,16 @@ the top of `tools/sync_backlog.py` (`CONTENT_SYSTEMS`, `AREAS`).
 
 ## Picking an issue
 
-1. Filter by `free` and, for a first contribution, `quick`:
-   [free quick issues](https://github.com/sonochiwa/gta-sa-unreal/issues?q=is%3Aissue+is%3Aopen+label%3Afree+label%3Aquick).
-2. Prefer a system the port has already started (some boxes ticked, "the port already cites this
+1. Filter by `free` and `priority:gameplay` and, for a first contribution, `quick`:
+   [free quick gameplay issues](https://github.com/sonochiwa/gta-sa-unreal/issues?q=is%3Aissue+is%3Aopen+label%3Afree+label%3Aquick+label%3Apriority%3Agameplay).
+   The tier comes from `TIERS` at the top of `tools/sync_backlog.py`.
+2. A port the player cannot reach yet is only half done. Where the Unreal host already runs the
+   system, call your functions from it; on the quick path, say in the pull request which host code
+   would call them, so the maintainer can wire it.
+3. Prefer a system the port has already started (some boxes ticked, "the port already cites this
    system in ..."): the state, the oracle and the host wiring exist, and your functions plug into
    them.
-3. Read the functions in your own `gta_sa.exe` before you claim, to see whether the size fits your
+4. Read the functions in your own `gta_sa.exe` before you claim, to see whether the size fits your
    time.
 
 ## Claiming
@@ -103,11 +110,14 @@ A function issue is done when:
    computes, keep float widths, rounding and the order of operations);
 2. an oracle runs the executable's own functions on generated cases and the port matches it bit for
    bit (`tools/prepare_<feature>_oracle.py` + `tests/<feature>_comparison.cpp`, registered with
-   `sa_add_oracle`), and you broke the port on purpose in a few places and the oracle caught it —
-   say how many in the PR;
+   `sa_add_oracle`), and you broke the port on purpose in 3–5 places, each a different real risk,
+   and the oracle caught them — name each in one line in the PR;
 3. a note `docs/notes/<system>.ru.md` (English is fine) lists the addresses, what is ported, what
-   is not and any deviation, and a deviation has an ADR (`docs/adr/`) and a switch back;
-4. for `full` issues, the host (`Source/SaUnreal`) feeds the core and draws the result, and the PR
+   is not and any deviation, and a deviation has an ADR (`docs/adr/new-<slug>.ru.md`, numbered at
+   merge) and a switch back;
+4. the PR names the consumer: the host code that calls the system, or none and which host code
+   should call it (ONBOARDING.md, section 3);
+5. for `full` issues, the host (`Source/SaUnreal`) feeds the core and draws the result, and the PR
    says what was checked in the engine and what was not.
 
 The boxes are ticked by the next sync after the merge, from the addresses your code cites. An issue
@@ -137,7 +147,7 @@ How it stays safe to rerun:
   the account running it. Issues people write are never edited;
 - the functions of an existing issue are read back from its checklist, so an issue keeps its
   functions when gta-reversed names new ones; new functions go into new parts;
-- on an existing issue it rewrites the body, the title and the `size:`/`area:`/`quick`/`full`
+- on an existing issue it rewrites the body, the title and the `size:`/`area:`/`priority:`/`quick`/`full`
   labels; `free`, `claimed` and `in review` belong to the claim workflows and are left alone;
 - it closes an issue once every function in it is cited, and never reopens a closed one (it lists
   closed issues with uncited functions instead);

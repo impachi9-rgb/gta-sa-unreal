@@ -11,10 +11,11 @@ DEFINE_LOG_CATEGORY_STATIC(LogSaGraphicsSettings, Log, All);
 
 namespace
 {
-// per-process: the registry is the same for every run.
-const sa::gfx::Registry& BuiltRegistry()
+// per-process: the registry is the same for every run, but for the defaults the host sets once
+// it knows the machine (SetModernDefault).
+sa::gfx::Registry& BuiltRegistry()
 {
-    static const sa::gfx::Registry Registry = []
+    static sa::gfx::Registry Registry = []
     {
         sa::gfx::Registry Built;
         sa::gfx::AddBuiltinSettings(Built);
@@ -99,6 +100,16 @@ namespace SaGraphicsSettings
 const sa::gfx::Registry& Registry()
 {
     return BuiltRegistry();
+}
+
+bool SetModernDefault(const TCHAR* Id, int32 Value)
+{
+    const bool bSet = BuiltRegistry().SetModernDefault(TCHAR_TO_UTF8(Id), Value);
+    if (!bSet)
+    {
+        UE_LOG(LogSaGraphicsSettings, Warning, TEXT("Graphics settings: %s cannot default to value %d."), Id, Value);
+    }
+    return bSet;
 }
 
 sa::gfx::Profile& Profile()

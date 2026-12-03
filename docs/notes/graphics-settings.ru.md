@@ -17,7 +17,7 @@
 | Категория | id | Original | Modern по умолчанию | Применяется |
 |---|---|---|---|---|
 | Display | `framelimit`, `vsync` | — (Shared) | Off | сразу |
-| Quality | `aa` (ADR 0159) | Game menu (уровень меню игры: выключен — нет, иначе SMAA) | TSR (`kModernAa`) | сразу |
+| Quality | `aa` (ADR 0159, 0209) | Game menu (уровень меню игры: выключен — нет, иначе SMAA; только Original) | DLAA, где есть плагин и RTX, иначе TSR (`ChooseModernAa`) | сразу |
 | Quality | `sharpen` | Off | Off | сразу |
 | Quality | `skysmooth` (ADR 0015) | `-SaNoOutputDither -SaSkyLinear` | On | после перезапуска |
 | Quality | `deband` (ADR 0016) | `-SaExeTextureSteps` | On | после перезапуска |

@@ -643,6 +643,7 @@ void ASaBootstrapGameMode::UpdatePopulation(const sa::RendererInputs& Inputs)
     for (const int32 Removed : Streamed->PedPopulation.TakeRemoved())
     {
         RemoveAmbientPedPhysics(Removed); // CWorld::Remove
+        ForgetAccidentPed(Removed);       // ~CPed clears the accident's reference to it
         if (Audio)
         {
             Audio->RemovePedSpeech(Removed); // CAEPedSpeechAudioEntity::Terminate in ~CPed

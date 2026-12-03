@@ -403,6 +403,7 @@ bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float S
         Physics.bDead = true;
         ++Streamed->AmbientPedsKilled;
         StartDeadPedBlood(Ped.id); // CTaskSimpleDead: the pool two seconds later
+        ReportAmbientAccident(Ped.id); // CTaskSimpleDead's first step: CAccidentManager::ReportAccident
         UE_LOG(LogSaAmbientPeds, Display, TEXT("Ambient ped %d (model %d): dead at %.2f, %.2f, %.2f."), Ped.id, Ped.model,
             State.matrix.position.x, State.matrix.position.y, State.matrix.position.z);
     }

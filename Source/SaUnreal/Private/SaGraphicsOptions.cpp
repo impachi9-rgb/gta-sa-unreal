@@ -20,6 +20,8 @@
 #include "Performance/LatencyMarkerModule.h"
 #include "Performance/MaxTickRateHandlerModule.h"
 #include "RHI.h"
+#include "UObject/Class.h"
+#include "UObject/UnrealType.h"
 #if PLATFORM_WINDOWS
 #include "Windows/AllowWindowsPlatformTypes.h"
 #include <windows.h>
@@ -81,14 +83,14 @@ enum : int32
     FrameGenerationOff,
     FrameGenerationDlss,
 };
-// "Auto" below 100 % with an anti-aliasing that has no upscale of its own (SMAA, FXAA, the game
+// "Auto" below 100 % with an anti-aliasing that has no upscale of its own (SMAA, Off, the game
 // menu's): TSR instead of the spatial upscale (docs/adr/0153-render-scale.ru.md).
 constexpr bool bAutoUpscalerIsTsr = true;
 
 // r.AntiAliasingMethod (EAntiAliasingMethod) of each "aa" value, sa::gfx::AntiAliasing's order.
 // DLAA is the DLSS plugin replacing the temporal pass, so it needs a temporal method (TSR) under it.
 // The game menu's is chosen by MenuAntialiasing: SMAA with a level, none without.
-constexpr float AntiAliasingMethods[] = {4.f, 2.f, 5.f, 1.f, 4.f, 0.f};
+constexpr float AntiAliasingMethods[] = {4.f, 4.f, 2.f, 5.f, 0.f, 0.f};
 static_assert(UE_ARRAY_COUNT(AntiAliasingMethods) == sa::gfx::kAaGameMenu + 1, "one method per aa value");
 constexpr float AaNone = 0.f;
 constexpr float AaTaa = 2.f;
@@ -123,6 +125,53 @@ constexpr int32 VendorDlss = 0;
 bool HasConsoleVariable(const TCHAR* Name)
 {
     return Name && IConsoleManager::Get().FindConsoleVariable(Name) != nullptr;
+}
+
+// DLAA runs here: NVIDIA's DLSS plugin is installed (its console variable exists) and says the
+// card runs it. The plugin is never compiled against (its licence, docs/notes/upscalers.ru.md), so
+// its UDLSSLibrary::IsDLSSSupported is called through reflection; a plugin without that class is
+// asked nothing and the card decides: NVIDIA and "RTX" in the adapter's name. Asked once per
+// process, after the RHI and the plugin's modules are up (FSaGraphicsOptions::Start).
+bool DlssSupported(FString* How = nullptr)
+{
+    static TOptional<bool> Cached;
+    static FString Reason;
+    if (!Cached.IsSet())
+    {
+        bool bSupported = false;
+        if (!HasConsoleVariable(VendorPlugins[VendorDlss].UpscalerVariable))
+        {
+            Reason = TEXT("the DLSS plugin is not installed");
+        }
+        else if (UClass* Library = FindObject<UClass>(nullptr, TEXT("/Script/DLSSBlueprint.DLSSLibrary")))
+        {
+            UFunction* Function = Library->FindFunctionByName(TEXT("IsDLSSSupported"));
+            const FBoolProperty* Result = Function ? CastField<FBoolProperty>(Function->GetReturnProperty()) : nullptr;
+            if (Result)
+            {
+                uint8* Parameters = static_cast<uint8*>(FMemory_Alloca(FMath::Max<int32>(Function->ParmsSize, 1)));
+                FMemory::Memzero(Parameters, Function->ParmsSize);
+                Library->GetDefaultObject()->ProcessEvent(Function, Parameters);
+                bSupported = Result->GetPropertyValue_InContainer(Parameters);
+                Reason = bSupported ? TEXT("the DLSS plugin says the card runs it") : TEXT("the DLSS plugin says this card or driver cannot run it");
+            }
+            else
+            {
+                Reason = TEXT("the DLSS plugin has no IsDLSSSupported");
+            }
+        }
+        else
+        {
+            bSupported = GRHIVendorId == 0x10DE && GRHIAdapterName.Contains(TEXT("RTX"));
+            Reason = FString::Printf(TEXT("the DLSS plugin has no blueprint library; adapter %s"), *GRHIAdapterName);
+        }
+        Cached = bSupported;
+    }
+    if (How)
+    {
+        *How = Reason;
+    }
+    return Cached.GetValue();
 }
 
 double GpuFrameMs()
@@ -283,6 +332,20 @@ void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
     }
     UE_LOG(LogSaGraphics, Display, TEXT("Unreal graphics: vendor plugin variables:%s."), Vendors.IsEmpty() ? TEXT(" none") : *Vendors);
 
+    // ADR 0209: the modern anti-aliasing is DLAA where it runs, else TSR; a profile that names
+    // its own keeps it. Decided once per process: the plugin and the card do not change.
+    static bool bDefaultChosen = false;
+    if (!bDefaultChosen)
+    {
+        bDefaultChosen = true;
+        FString How;
+        const bool bDlaa = DlssSupported(&How);
+        const int32 Default = sa::gfx::ChooseModernAa(bDlaa);
+        SaGraphicsSettings::SetModernDefault(TEXT("aa"), Default);
+        UE_LOG(LogSaGraphics, Display, TEXT("Unreal graphics: the modern anti-aliasing default is %s (%s)."),
+            *Options[AntiAliasing].Values[Default], *How);
+    }
+
     Volumes.Reset();
     if (World)
     {
@@ -376,7 +439,7 @@ bool FSaGraphicsOptions::IsAvailable(int32 Option, int32 Value) const
 {
     if (Option == AntiAliasing && Value == sa::gfx::kAaDlaa)
     {
-        return HasConsoleVariable(VendorPlugins[VendorDlss].UpscalerVariable);
+        return DlssSupported();
     }
     if (Option == Upscaler && Value >= UpscalerDlss)
     {
@@ -441,7 +504,7 @@ void FSaGraphicsOptions::ApplyValues()
     int32 Aa = Options[AntiAliasing].Value;
     if (!IsAvailable(AntiAliasing, Aa))
     {
-        UE_LOG(LogSaGraphics, Warning, TEXT("Unreal graphics: anti-aliasing %s needs its vendor plugin (docs/notes/upscalers.ru.md); TSR instead."),
+        UE_LOG(LogSaGraphics, Warning, TEXT("Unreal graphics: anti-aliasing %s needs NVIDIA's plugin and an RTX card (docs/notes/upscalers.ru.md); TSR instead."),
             *Options[AntiAliasing].Values[Aa]);
         Aa = sa::gfx::kAaTsr;
     }
@@ -476,6 +539,10 @@ void FSaGraphicsOptions::ApplyValues()
         }
     }
     ApplyConsoleVariable(TEXT("r.AntiAliasingMethod"), true, AaMethod);
+    // ADR 0209: TSR keeps its history at the output resolution instead of the engine's 200 %
+    // (2.5 ms of TSR at 2560x1440 on an RTX 5070); the wires keep their pixel through wire AA
+    // (ADR 0203). -SaTsrHistory200 keeps the engine's history.
+    ApplyConsoleVariable(TEXT("r.TSR.History.ScreenPercentage"), !SaRunParam(TEXT("SaTsrHistory200")), 100.f);
     ApplyConsoleVariable(TEXT("r.TemporalAA.Upsampling"), bSpatial, 0.f);
     int32 Generation = Options[FrameGeneration].Value;
     if (!IsAvailable(FrameGeneration, Generation))

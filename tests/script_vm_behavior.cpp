@@ -770,6 +770,17 @@ void StoryLsCommands() {
     Check(!groups.groups[index].membersEnterLeadersVehicle, "SET_GROUP_FOLLOW_STATUS clears the follow flag");
     Check(w.groupSequenceGroup == index && w.groupSequence == -1, "SET_GROUP_SEQUENCE: the group index, -1 stays -1");
     Check(sa::scm::ScriptStory{}.displayHud, "the HUD is shown until a script hides it");
+
+    scmtest::Code e{{}, kCode + 0x300};
+    e.Op(0x087F).I32(42).I8(1);                                         // SET_CHAR_NEVER_LEAVES_GROUP
+    e.Op(0x087F).I32(43).I8(1);
+    e.Op(0x087F).I32(42).I8(1);                                         // set twice: still one flag
+    e.Op(0x087F).I32(43).I8(0);                                         // cleared
+    e.Op(0x0001).I8(0);
+    f.Run(e);
+    const sa::scm::ScriptMissionSystems& m = *f.vm.world.missions;
+    Check(m.NeverLeavesGroup(42) && !m.NeverLeavesGroup(43) && m.neverLeavesGroup.size() == 1,
+        "SET_CHAR_NEVER_LEAVES_GROUP sets and clears the ped's flag");
 }
 
 int main() {

@@ -89,6 +89,9 @@ public:
     // clip) until the next task or a release without it, as it gets up.
     void ReleaseFromCarJack(std::int32_t Handle, bool bHoldPose = false);
     bool IsScriptPed(std::int32_t Handle) const;
+    // What CPedGroupMembership::Process reads of a script ped: its position and whether it is
+    // alive; false when the handle names no script ped (SaBootstrapPedGroupMembership.cpp).
+    bool ScriptPedGroupView(std::int32_t Handle, sa::Vector3& Position, bool& bAlive) const;
     // The car is gone (CCarCtrl removed it): its script handle no longer names a vehicle.
     void ForgetCarActor(const ASaVehicle* Car);
     // CVehicleRecording plays the car back without CarAI (bUseCarAI false): its ProcessControl

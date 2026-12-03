@@ -26,7 +26,7 @@
 `MatrixPayload` использует существующий `sa::Matrix`, а не layout x86.
 Четыре metadata-слова представлены отдельно; attachment — optional фиксированной ширины.
 Destroy RenderWare заменён обязательным сервисом освобождения ресурса; core не зависит от RW.
-Решение: [ADR 0208](../adr/0208-matrix-primitives-state.ru.md).
+Решение: [ADR без номера](../adr/new-matrix-primitives-state.ru.md); номер назначается при merge.
 
 ## Проверки и границы
 

@@ -210,7 +210,14 @@ void ASaBootstrapGameMode::RecruitAmbientPed(int32 WorldId)
 void ASaBootstrapGameMode::StepPlayerGroup()
 {
     sa::scm::ScriptMissionSystems* Missions = ScriptWorld ? ScriptWorld->MissionSystems() : nullptr;
-    if (!Missions || Missions->playerGroup < 0 || !Streamed)
+    if (!Missions || !Streamed)
+    {
+        return;
+    }
+    // CPedGroups::Process's membership (CWorld::Process 0x568AA1): dead members and followers
+    // beyond the separation leave every group (SaBootstrapPedGroupMembership.cpp).
+    ProcessPedGroupMembership();
+    if (Missions->playerGroup < 0)
     {
         return;
     }

@@ -59,6 +59,7 @@
 #include "BulletInfo.h"
 #include "MouseTarget.h"
 #include "BulletTraces.h"
+#include "AccidentManager.h"
 #include "PlayerGroup.h"
 #include "SpeedFx.h"
 #include "CameraZoom.h"
@@ -601,6 +602,9 @@ private:
     // CAutomobile::ProcessControl's audio and horn for a traffic car (docs/notes/traffic-audio.ru.md):
     // the start of the step serves its audio entity; after the AI, PlayHornIfNecessary.
     void ServeTrafficAudio(FTrafficCar& Entry, ASaVehicle& Car);
+    // cTransmission::CalculateGearForSimpleCar for a traffic car on rails (SaBootstrapSimpleCarGear.cpp,
+    // docs/notes/core-host-usage.ru.md): its gear follows CAutoPilot::m_fActualSpeed / 50.
+    void StepSimpleCarGear(FTrafficCar& Entry, ASaVehicle& Car);
     void TrafficHorn(FTrafficCar& Entry, std::uint8_t Status);
     void StepTrafficCrew(FTrafficCar& Entry, float StepSeconds);
     void StepInCarDeath(FTrafficCar& Entry, int32 Seat); // SaBootstrapBodies.cpp: CTaskComplexDieInCar
@@ -1624,6 +1628,18 @@ private:
     static int32 PopulationOfGroupHandle(std::int32_t Handle) { return -2 - Handle - kAmbientGroupHandleBias; }
     void RecruitAmbientPed(int32 WorldId);  // CPlayerPed::MakeThisPedJoinOurGroup
     void ForgetPlayerGroupFollower(int32 PopulationId);
+    // CPedGroups::Process's membership half (0x5FC800, CPedGroupMembership::Process 0x5FBA60) for
+    // every active group: dead members and followers beyond the group's separation leave, a new
+    // leader is appointed, an empty group is removed (SaBootstrapPedGroupMembership.cpp).
+    void ProcessPedGroupMembership();
+    // CAccidentManager (SaBootstrapAccidents.cpp): CTaskSimpleDead::ProcessPed reports a dead
+    // ambient ped; the population's removal clears its slot (CEntity::CleanUpOldReference).
+    void ReportAmbientAccident(int32 PopulationId);
+    void ForgetAccidentPed(int32 PopulationId);
+    void LogAccidentStats();
+    sa::AccidentManager AccidentStorage;           // the instance GetAccidentManager allocates
+    sa::AccidentManager* AccidentInstance{};       // CAccidentManager's lazily made instance
+    int32 AccidentsReported{}, AccidentsForgotten{};
     TWeakObjectPtr<AActor> MouseTargetActor;
     TWeakObjectPtr<UProceduralMeshComponent> MouseTargetMesh;
     TStrongObjectPtr<UTexture2D> MouseTargetWhite;

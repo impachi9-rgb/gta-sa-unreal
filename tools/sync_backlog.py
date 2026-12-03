@@ -58,7 +58,7 @@ CHUNK = 15          # unported functions per issue at most
 BUNDLE_BELOW = 8    # files with fewer unported functions are bundled per directory and area
 SIZE_BYTES = ((1500, "S"), (6000, "M"))   # bytes of unported x86 code; above is L
 BACKLOG_LABEL = "backlog"
-MANAGED_PREFIXES = ("size:", "area:")
+MANAGED_PREFIXES = ("size:", "area:", "priority:")
 MANAGED_NAMES = {"quick", "full"}
 CREATE_PAUSE = 7.5  # seconds between content-creating requests: GitHub allows about 500 an hour
 RATE_LIMIT_WAIT = 120  # seconds to wait when GitHub still answers with its secondary rate limit
@@ -156,6 +156,42 @@ def classify(file: str) -> tuple[str, str]:
     raise AssertionError("the last rule matches everything")
 
 
+# What a part gives the game, for the `priority:` label and the order of work (docs/backlog.md).
+# `engine`: machinery the port gets from Unreal instead (platform layer, RenderWare and its
+# pipelines and plugins, memory and pools, the CD/IMG streaming and file layer, intrusive lists):
+# worth porting only when a gameplay system or a save needs it. `visual`: what the game draws and
+# shows (rendering effects, FX, HUD and menus). `gameplay`: everything the player does and meets.
+# Matched against the gta-reversed path without "source/"; first match wins.
+GAMEPLAY, VISUAL, ENGINE = "gameplay", "visual", "engine"
+TIERS: list[tuple[str, str]] = [
+    # Plugins that carry game logic, not RenderWare plumbing: animation blending, 2D effects
+    # (lights, ped attractors, escalators) and breakable objects.
+    (r"^game_sa/Plugins/(RpAnimBlendPlugin|TwoDEffectPlugin|BreakablePlugin)/", GAMEPLAY),
+    (r"^app/", ENGINE),
+    (r"^game_sa/(Pipelines|Plugins|RenderWare|Memory|Pools)/", ENGINE),
+    (r"^game_sa/(MemoryMgr|Pools|RwHelper|TxdStore\w*|CdStreamInfo|Directory|FileMgr|Streaming"
+     r"|StreamingInfo|ModelInfoAccelerator|LoadMonitor|IniFile|Debug|Remote)\.cpp$", ENGINE),
+    (r"^game_sa/Core/(QuadTreeNode|MatrixLink\w*|KeyGen|Link\w*|List_c|PtrList\w*|PtrNode\w*"
+     r"|EntryInfo\w*|Pool)\b", ENGINE),
+]
+TIER_RULES = [(re.compile(p), t) for p, t in TIERS]
+TIER_ORDER = (GAMEPLAY, VISUAL, ENGINE)
+TIER_LINES = {
+    GAMEPLAY: "something the player does or meets in the game: the most wanted work",
+    VISUAL: "what the game draws or shows; wanted after the gameplay that uses it",
+    ENGINE: "machinery Unreal provides in the port; port it only when a gameplay system or a save "
+            "needs it, and say which in the pull request",
+}
+
+
+def tier_of(file: str) -> str:
+    short = file.removeprefix("source/")
+    found = next((t for pattern, t in TIER_RULES if pattern.search(short)), None)
+    if found:
+        return found
+    return VISUAL if classify(file)[0] in ("rendering", "fx", "ui") else GAMEPLAY
+
+
 def content_reason(file: str) -> str | None:
     short = file.removeprefix("source/")
     return next((why for pattern, why in CONTENT_RULES if pattern.search(short)), None)
@@ -196,8 +232,14 @@ class Part:
                 return label
         return "L"
 
+    @property
+    def tier(self) -> str:
+        """The most wanted tier among its files (a bundle with one gameplay file is gameplay)."""
+        return min((tier_of(f) for f in self.files), key=TIER_ORDER.index)
+
     def labels(self) -> list[str]:
-        return [BACKLOG_LABEL, f"size:{self.size_label}", f"area:{self.area}", self.path]
+        return [BACKLOG_LABEL, f"size:{self.size_label}", f"area:{self.area}", f"priority:{self.tier}",
+                self.path]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -503,9 +545,9 @@ def plan_parts(funcs: list[Func], existing: dict[str, list[int]]) -> list[Part]:
 
 
 def priority(p: Part, file_ratio: dict[str, float]) -> tuple:
-    """Creation order under --limit: core-only work first, then systems the port has started."""
+    """Creation order under --limit: gameplay first, then core-only work, then started systems."""
     started = max(file_ratio.get(f, 0.0) for f in p.files)
-    return (p.path != QUICK, -round(started, 2), "SML".index(p.size_label), p.key)
+    return (TIER_ORDER.index(p.tier), p.path != QUICK, -round(started, 2), "SML".index(p.size_label), p.key)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -547,6 +589,7 @@ def body_for(p: Part, repo: str, oracles: dict[str, Counter], places: dict[str, 
              f"- **System:** {', '.join(f'`{f}`' for f in p.files)} (gta-reversed "
              + ("files)" if len(p.files) > 1 else "file)"),
              f"- **Area:** `area:{p.area}` · **Path:** `{p.path}`: {path_line(p)}",
+             f"- **Priority:** `priority:{p.tier}`: {TIER_LINES[p.tier]}",
              f"- **Size:** `size:{p.size_label}` ({unported_bytes} bytes of x86 code unported"
              + (f"; {len(protected)} of the functions are in the copy-protected section and are "
                 "sized by the body their `jmp` leads to" if protected else "") + ")",
@@ -728,6 +771,14 @@ class GitHub:
                 print(f"rate limited ({method} {path}); waiting {RATE_LIMIT_WAIT} s", flush=True)
                 time.sleep(RATE_LIMIT_WAIT)
                 continue
+            # A dropped connection may have been applied or not; GET and PATCH (the same title,
+            # body and labels) give the same result when sent again, POST would create twice.
+            dropped = ("forcibly closed" in out.stderr or "connection reset" in out.stderr.lower()
+                       or "timeout" in out.stderr.lower())
+            if out.returncode and dropped and method in ("GET", "PATCH") and attempt < 9:
+                print(f"connection dropped ({method} {path}); retrying in 10 s", flush=True)
+                time.sleep(10)
+                continue
             break
         if out.returncode:
             raise RuntimeError(f"gh api {method} {path}: {out.stderr.strip()}")
@@ -779,6 +830,9 @@ LABELS = {  # name -> (colour, description); the claim workflow uses the same na
     "size:S": ("ededed", "Under 1.5 KB of x86 code to port"),
     "size:M": ("bfdadc", "1.5 to 6 KB of x86 code to port"),
     "size:L": ("7f8c8d", "Over 6 KB of x86 code to port"),
+    f"priority:{GAMEPLAY}": ("b60205", "Gameplay the player meets: the most wanted work"),
+    f"priority:{VISUAL}": ("d4c5f9", "What the game draws or shows: after the gameplay that uses it"),
+    f"priority:{ENGINE}": ("cfd3d7", "Machinery Unreal provides: port only when gameplay or a save needs it"),
 }
 
 
@@ -903,6 +957,8 @@ def report(actions: list[Action], limit: int | None) -> None:
               + " (needs: " + ", ".join(f"{k} {v}" for k, v in sorted(Counter(p.needs for p in parts).items())) + ")")
         protected = [f for p in parts for f in p.unported if f.protected is not None]
         print(f"  protected-section functions: {len(protected)}, {sum(f.size for f in protected)} bytes")
+        tiers = Counter(p.tier for p in parts)
+        print("  priority: " + ", ".join(f"{t} {tiers[t]}" for t in TIER_ORDER))
         areas = Counter(p.area for p in parts)
         print("  area: " + ", ".join(f"{k} {v}" for k, v in areas.most_common()))
         kinds_of = Counter(p.key.split(":")[0] for p in parts)
