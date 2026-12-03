@@ -50,6 +50,7 @@ void ASaBootstrapGameMode::BeginPointLights()
 {
     // Game::Idle: CPointLights::NumLights = 0.
     PointLightList.count = 0;
+    bEntityPointLightsFiltered = false;
     PointLitVehicles.Reset();
     bPointLightsConsumed = false;
 }
@@ -90,7 +91,8 @@ float ASaBootstrapGameMode::PointLightsAffecting(const sa::Vector3& Position, st
     // and g_GameLight at Direct3D index 8, so no extra light is lost on vehicles.
     const bool bSilentPatch = !FParse::Param(SaCommandLine(), TEXT("SaExeDirectionalLight"));
     constexpr std::int32_t kFxQuality = 2; // as CarEnvMap's host assumes (docs/notes/car-envmap.ru.md)
-    const float Multiplier = sa::pointlights::GenerateLightsAffectingObject(PointLightList, Position, DynamicLighting, Entity,
+    // With -SaLocalShadows the lights drawn as Unreal lights are left out (ADR 0199, EntityPointLights).
+    const float Multiplier = sa::pointlights::GenerateLightsAffectingObject(EntityPointLights(), Position, DynamicLighting, Entity,
         Out.extra, sa::pointlights::ExtraDirectionalSlots(CurrArea != 0, bSilentPatch, kFxQuality));
     // The D3D9 lighting callback's global-lights pass when the entity is drawn: the indices
     // RenderWare keeps for good, in the order the port lights its entities.

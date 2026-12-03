@@ -36,6 +36,10 @@
 #   flight    a fast flight 250 m up: LS airport, San Fierro, the desert, Las Venturas, back (120 s)
 #   teleport  CJ warped Grove Street -> Doherty -> the Strip -> Grove Street every 20 s (85 s)
 #   turn      a 360-degree camera turn every 3 s at Grove Street (60 s)
+# Night routes (the last -SaClock= of the command line wins over the common 12:00): the street lamps
+# and headlights of CPointLights, for the cost of the "localshadows" option (ADR 0199):
+#   nightgrove Grove Street at 23:00, CJ standing among traffic and peds (60 s)
+#   nightstrip the Las Venturas Strip at 23:00, CJ standing among traffic and peds (60 s)
 param(
     [Parameter(Mandatory)][string]$Game,
     [Parameter(Mandatory)][string]$Label,
@@ -72,6 +76,8 @@ $table = @{
     sfdrive  = @{ Seconds = 150; Warmup = 10; Args = '-SaNoScripts -SaPreload -SaPed -SaVehicle=premier -SaVehicleAt=-2006.5,158.1,0 -SaPedAt=-2006.5,158.1,0 -SaDrive -SaDriveSpeed=20 "-SaDriveRoute=-2006.5,158.1,28.5;-2006.4,198.2,28.5;-2006.5,238.2,29.8;-2004.0,278.2,34.2;-2003.6,320.2,36.0;-2003.6,363.6,36.0;-2003.6,418.4,36.0;-2003.6,458.4,36.0;-2003.8,504.0,35.8;-2003.1,551.8,36.0;-2003.2,592.8,36.0;-1947.1,605.8,36.0;-1899.1,605.9,36.0;-1899.1,655.8,39.2;-1899.1,695.8,46.2;-1899.1,758.4,46.2;-1899.1,815.4,36.2;-1899.1,873.2,36.0;-1899.1,924.8,36.0;-1892.4,985.9,36.0;-1884.1,1039.4,46.0;-1884.0,1089.5,46.2;-1884.0,1143.2,46.2;-1857.6,1177.6,43.2;-1811.5,1186.2,27.0;-1761.6,1186.6,25.9;-1714.1,1186.6,25.9;-1668.6,1186.6,14.8;-1625.2,1187.0,8.1;-1603.9,1134.4,8.0;-1603.8,1074.5,8.0;-1603.6,1034.2,8.0;-1581.4,981.2,8.0;-1559.9,936.2,8.0;-1558.9,886.9,8.0;-1529.2,854.2,8.0;-1534.5,799.9,8.0;-1538.6,755.5,8.0"' }
     sfdrivecold = @{ Seconds = 150; Warmup = 10; Args = '-SaNoScripts -SaPed -SaVehicle=premier -SaVehicleAt=-2006.5,158.1,0 -SaPedAt=-2006.5,158.1,0 -SaDrive -SaDriveSpeed=20 "-SaDriveRoute=-2006.5,158.1,28.5;-2006.4,198.2,28.5;-2006.5,238.2,29.8;-2004.0,278.2,34.2;-2003.6,320.2,36.0;-2003.6,363.6,36.0;-2003.6,418.4,36.0;-2003.6,458.4,36.0;-2003.8,504.0,35.8;-2003.1,551.8,36.0;-2003.2,592.8,36.0;-1947.1,605.8,36.0;-1899.1,605.9,36.0;-1899.1,655.8,39.2;-1899.1,695.8,46.2;-1899.1,758.4,46.2;-1899.1,815.4,36.2;-1899.1,873.2,36.0;-1899.1,924.8,36.0;-1892.4,985.9,36.0;-1884.1,1039.4,46.0;-1884.0,1089.5,46.2;-1884.0,1143.2,46.2;-1857.6,1177.6,43.2;-1811.5,1186.2,27.0;-1761.6,1186.6,25.9;-1714.1,1186.6,25.9;-1668.6,1186.6,14.8;-1625.2,1187.0,8.1;-1603.9,1134.4,8.0;-1603.8,1074.5,8.0;-1603.6,1034.2,8.0;-1581.4,981.2,8.0;-1559.9,936.2,8.0;-1558.9,886.9,8.0;-1529.2,854.2,8.0;-1534.5,799.9,8.0;-1538.6,755.5,8.0"' }
     teleport = @{ Seconds = 85; Warmup = 10; Args = '-SaNoScripts -SaPreload -SaPed -SaPedAt=2488,-1659,0 "-SaPedWarpAt=20,-2006.5,158.1,31.0,0;40,2048.6,1013.6,11.1,0;60,2488.5,-1658.6,13.7,90"' }
+    nightgrove = @{ Seconds = 60; Warmup = 15; Args = '-SaNoScripts -SaPreload -SaPed -SaPedAt=2488,-1666,0 -SaClock=23:00' }
+    nightstrip = @{ Seconds = 60; Warmup = 15; Args = '-SaNoScripts -SaPreload -SaPed -SaPedAt=2048.6,1013.6,0 -SaClock=23:00' }
     turn     = @{ Seconds = 60; Warmup = 5; Args = '-SaNoScripts -SaPreload -SaFlythrough=60 "-SaFlyRoute=2495,-1680,16;2495.5,-1680,16" -SaFlySpin=120' }
 }
 foreach ($r in $Routes) { if (-not $table.ContainsKey($r)) { throw "unknown route $r (known: $($table.Keys -join ', '))" } }

@@ -85,6 +85,31 @@ struct Budget {
 SA_CORE_API Budget ClampBudget(std::int32_t maxLights, float radiusMetres);
 
 constexpr float kIntensity = 1.0f;          // x pi in the host: BaseColor x colour at full strength
+
+// The strength that gives a ped or a vehicle the light the executable gives it (ADR 0199). The
+// executable lights an entity with the extra directional light per vertex, unscaled by anything:
+// the vertex colour gains colour x falloff x facing on top of the ambient, so the texel gains
+// albedo x colour x falloff x facing. The lit copies draw BaseColor = C x share, where C is the
+// executable's colour of the entity: albedo x its RenderWare lighting, at night mostly the ambient
+// A of SetLightColoursForPedsCarsAndObjects. An Unreal light of strength pi x s adds
+// BaseColor x colour x falloff x facing x s = albedo x A x share x s x colour x ...; s = 1 /
+// (share x A) would give back the executable's term if C were albedo x A alone. It is not: the
+// drawn C of a ped carries more than the ambient (measured, below), so s = kEntityMatch /
+// (share x A), kEntityMatch measured. A is the mean of the ambient's channels (the light has one
+// strength); it is floored at kMinimumAmbientLevel so a black ambient does not make the light
+// unbounded. share 0 (the sun off) gives 0: no lit copy takes the light.
+//
+// Measured with tools/local_light_calibration.ps1 -Headlight (CJ 5, 8 and 11 m in front of an
+// Admiral's headlights, Grove Street 23:00, the light the executable's per-vertex lighting adds
+// against the Unreal light's, display bytes; ADR 0199): with s = 1 the Unreal light was 0.179,
+// 0.185 and 0.182 of the executable's (the same at every distance: the falloff fits), at ambient
+// 0.162/0.154/0.113 (A 0.143) and share 0.40: s = 5.5 would match, kEntityMatch = 5.5 x 0.40 x
+// 0.143 = 0.315. With that (x5.51) the Unreal light was 0.73, 0.85 and 0.88 of the executable's
+// (the frame's bytes respond a little less than linearly): its own match, x1.22 on average, gives
+// kEntityMatch = 0.385 (x6.7 in that scene).
+constexpr float kEntityMatch = 0.385f;
+constexpr float kMinimumAmbientLevel = 0.05f;
+SA_CORE_API float EntityMatchScale(float ambientRed, float ambientGreen, float ambientBlue, float share);
 constexpr float kFalloffExponent = 0.74f;   // least squares of min(1, 2 (1 - x)) by (1 - x^2)^e, x in (0, 1)
 constexpr float kSpotOuterDegrees = 60.0f;  // GenerateLightsAffectingObject's facing reaches 0 at cos 0.5
 constexpr float kSpotInnerDegrees = 0.0f;
@@ -120,5 +145,12 @@ SA_CORE_API Selection Select(const pointlights::PointLights& list, const Vector3
 // when none (the light then appears where it is).
 constexpr float kMatchMetres = 5.0f;
 SA_CORE_API std::int32_t Match(const Selection& previous, const LocalLight& light);
+
+// No double light (ADR 0199): the list the executable's per-vertex lighting of peds, vehicles and
+// objects (GenerateLightsAffectingObject) reads while the option draws: the step's list without
+// the lights of the selection, the others (lights beyond the budget, anti-lights, fog-only
+// entries) in their order. A drawn light then lights an entity once, as the Unreal light with its
+// shadow, instead of twice. An empty selection gives the list unchanged.
+SA_CORE_API pointlights::PointLights WithoutDrawn(const pointlights::PointLights& list, const Selection& selection);
 
 }  // namespace sa::localshadows
