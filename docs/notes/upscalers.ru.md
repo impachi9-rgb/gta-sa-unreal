@@ -94,3 +94,15 @@ TSR 4); при SMAA (5), FXAA (1) и без сглаживания — прос�
   Возможны артефакты на HUD — не проверено.
 * Генерация кадров не меняет шаг симуляции (30 Гц, интерполяция): сгенерированные кадры
   вставляет плагин между выведенными, игра их не видит.
+
+## Проверка с плагином DLSS 8.9.0 (2026-12-03)
+
+Плагин NVIDIA DLSS 4.5 для UE 5.8 (8.9.0, `DLSS` и семейство `Streamline*`) положен локально в
+`Plugins/Vendor/`. `SaVendorPlugins` больше не вызывает `EnablePlugins`: на общей среде сборки
+установленного движка UBT это запрещает («only supported when using a unique build environment»),
+а плагин проекта без `"EnabledByDefault": false` движок включает сам. Пакет без окна
+(`-SaGfx=aa:DLAA`, D3D12, 2560×1440, RTX 5070): в логе `vendor plugin variables: r.NGX.DLSS.Enable
+r.Streamline.DLSSG.Enable t.Streamline.Reflex.Enable`, `Creating NGX DLSS Feature ...
+NGXPerfQuality=DLAA(5)`. Отдельной переменной `r.NGX.DLAA.Enable` в плагине нет: DLAA — это
+`r.NGX.DLSS.Enable 1` при 100 % (вход равен выходу), строка в `VendorPlugins` просто пропускается.
+Не проверено: картинка и цена DLAA, DLSS-апскейл, генерация кадров (DLSS-G), Reflex в игре.
