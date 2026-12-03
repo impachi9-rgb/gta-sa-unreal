@@ -97,9 +97,10 @@ struct SunBalance {
     float sunScale{1.0f};
     float sunIndirect{};  // the sun light's IndirectLightingIntensity: its bounce feeds Lumen GI
 };
-// Measured at Grove Street, 12:00, clear (ADR 0196, tools/gi_balance.py).
+// Measured at Grove Street, 12:00 and 23:00, clear (ADR 0196, tools/gi_balance.py): the sun scale
+// splits the difference between noon (0.9 keeps the lit surfaces) and night (1.0: GI adds little).
 constexpr float kGiShare = 0.42f;
-constexpr float kGiSunScale = 0.9f;
+constexpr float kGiSunScale = 0.97f;
 SA_CORE_API SunBalance Balance(Gi gi, float sunShare);
 
 }  // namespace sa::gi
