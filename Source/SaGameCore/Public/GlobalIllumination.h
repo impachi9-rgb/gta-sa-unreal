@@ -98,8 +98,8 @@ struct SunBalance {
     float sunIndirect{};  // the sun light's IndirectLightingIntensity: its bounce feeds Lumen GI
 };
 // Measured at Grove Street, 12:00, clear (ADR 0196, tools/gi_balance.py).
-constexpr float kGiShare = 0.6f;
-constexpr float kGiSunScale = 0.85f;
+constexpr float kGiShare = 0.42f;
+constexpr float kGiSunScale = 0.9f;
 SA_CORE_API SunBalance Balance(Gi gi, float sunShare);
 
 }  // namespace sa::gi
