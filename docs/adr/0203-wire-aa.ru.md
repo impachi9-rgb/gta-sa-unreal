@@ -69,8 +69,16 @@
 ## Измеренный результат
 
 Скрипт отработал на `Content/` основного checkout: 335 инстансов,
-`tools/material_compile_check.ps1` (r.RayTracing=True) — 0 ошибок, 337 пакетов. Кадры и
-`tools/wire_continuity.py` — в заметке `docs/notes/wire-aa.ru.md`.
+`tools/material_compile_check.ps1` (r.RayTracing=True) — 0 ошибок, 337 пакетов.
+
+Кадры у Маркета, 2560×1440, D3D12, `tools/wire_continuity.py`: доля пикселей дальнего провода
+в непрерывных кусках ≥ 50 px, было → стало:
+
+- TAA: 0,575 → 0,977;
+- TSR: 1,000 → 0,996;
+- SMAA: 0,000 (26 кусков) → 1,000.
+
+Таблица и что не проверено — в `docs/notes/wire-aa.ru.md`. Цена в GPU не измерена.
 
 ## Как вернуть поведение exe / выключить
 
