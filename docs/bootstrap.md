@@ -1461,6 +1461,13 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   reflection down; `-SaReflectionsGlassExe` gives the executable's env map strength on
   `M_GtaCarVertex_Alpha_Lit` (ADR 0197's faint look). The "asked for" line says which (`car glass
   on, glass's Fresnel`); without the Fresnel copy it falls back to the other and says so once.
+  The pane is composed in linear light by default (ADR 0200): `M_GtaCarVertex_Alpha_Linear_Lit`
+  samples the front-layer reflection itself and writes `encode(F decode(R) + (1 - F)
+  decode(lerp(B, C, A)))`, so a bright sky reads on dark glass as on real glass (`car glass on,
+  glass's Fresnel composed in linear light`). `-SaReflectionsGlassDisplay` keeps ADR 0198's
+  composition in display values; without the linear copy the host falls back to it and says so
+  once. `tools\glass_reflection.ps1` takes the frames and `tools/glass_reflection.py` measures the
+  reflection's contribution over the glass pixels.
 - `-SaLocalShadows` (or `-SaGfx=localshadows:rt`, the "RT" value of the graphics option "Street lamp
   and headlight shadows") turns the step's CPointLights list (lamps, headlights, brake lights,
   fires, explosions) into Unreal point and spot lights with hardware ray-traced shadows (ADR 0197,

@@ -188,6 +188,65 @@ void GlassFresnel() {
     Check(newShare > 1.5f * oldShare, "physical glass reflects visibly more than the executable's strength");
 }
 
+void GlassLinearLight() {
+    // sRGB: the pair is inverse, 0 and 1 are fixed, the encoding is above the code value in the darks.
+    bool inverse = true;
+    for (int i = 0; i <= 255; ++i) {
+        const float x = static_cast<float>(i) / 255.0f;
+        inverse = inverse && Near(LinearToDisplay(DisplayToLinear(x)), x, 2e-6f);
+    }
+    Check(inverse, "decode then encode returns every byte");
+    Check(DisplayToLinear(0.0f) == 0.0f && Near(DisplayToLinear(1.0f), 1.0f, 1e-6f), "0 and 1 are fixed");
+    Check(Near(DisplayToLinear(190.0f / 255.0f), 0.5149f, 1e-3f), "a sky of 190/255 is about half the light of white");
+    Check(DisplayToLinear(-0.5f) == 0.0f && LinearToDisplay(-0.5f) == 0.0f, "negative values are black");
+
+    // F 0: the executable's blend, exactly what the copy without reflections draws.
+    for (const float behind : {0.0f, 0.1f, 0.7f, 1.0f}) {
+        for (const float alpha : {0.0f, 0.3f, 0.5f, 1.0f}) {
+            const LinearGlassPixel p = GlassLinear(behind, 0.25f, alpha, 0.0f, 0.9f);
+            Check(Near(p.target, behind + (0.25f - behind) * alpha, 2e-6f), "F 0: the executable's lerp(B, C, A)");
+            Check(Near(p.opacity, alpha), "F 0: the opacity is A");
+            Check(Near(p.emissive + behind * (1.0f - p.opacity), p.target, 2e-6f), "the engine's blend gives T back");
+        }
+    }
+    // F 1: a mirror, whatever is behind and whatever the tint.
+    Check(Near(GlassLinear(0.3f, 0.1f, 0.5f, 1.0f, 0.745f).target, 0.745f, 2e-6f), "F 1: the reflection alone");
+    // Everything one value: the glass disappears (no energy is made or lost in linear light).
+    Check(Near(GlassLinear(0.4f, 0.4f, 0.5f, 0.3f, 0.4f).target, 0.4f, 2e-6f), "a uniform scene stays uniform");
+    // The emissive the copy writes is never negative (the encoding is concave): no clamping needed.
+    bool positive = true;
+    for (int b = 0; b <= 10; ++b) {
+        for (int c = 0; c <= 10; ++c) {
+            for (const float alpha : {0.0f, 0.3f, 0.5f, 1.0f}) {
+                for (const float f : {0.0f, 0.04f, 0.1f, 0.5f, 0.9f}) {
+                    positive = positive && GlassLinear(b / 10.0f, c / 10.0f, alpha, f, 0.0f).emissive >= -1e-6f;
+                }
+            }
+        }
+    }
+    Check(positive, "the emissive is not negative");
+    // Monotone in the reflection and in F (for a reflection brighter than the glass).
+    Check(GlassLinear(0.1f, 0.1f, 0.5f, 0.1f, 0.8f).target > GlassLinear(0.1f, 0.1f, 0.5f, 0.1f, 0.5f).target,
+          "a brighter reflection, a brighter pixel");
+    Check(GlassLinear(0.1f, 0.1f, 0.5f, 0.2f, 0.8f).target > GlassLinear(0.1f, 0.1f, 0.5f, 0.1f, 0.8f).target,
+          "a larger F, a brighter pixel");
+
+    // ADR 0198's glancing windscreen: a sky of 190/255 over glass of 26/255 at F 0.07-0.1 added
+    // about 13/255 in display values. In linear light it adds several times that.
+    const float dark = 26.0f / 255.0f;
+    const float sky = 190.0f / 255.0f;
+    for (const float f : {0.07f, 0.1f}) {
+        const float display = (f * sky + (1.0f - f) * dark - dark) * 255.0f;
+        const float light = (GlassLinear(dark, dark, 1.0f, f, sky).target - dark) * 255.0f;
+        Check(display > 10.0f && display < 18.0f, "the display blend adds 13/255 or so");
+        Check(light > 2.0f * display, "the linear blend adds more than twice that");
+    }
+    // Head on (glass's F 0.044) the sky stays a faint sheen against a bright mirror at grazing.
+    const float head = (GlassLinear(dark, dark, 1.0f, 0.044f, sky).target - dark) * 255.0f;
+    const float graze = (GlassLinear(dark, dark, 1.0f, 0.9f, sky).target - dark) * 255.0f;
+    Check(head < 0.25f * graze, "head on is weak against grazing");
+}
+
 void RoadNames() {
     // tools/road_textures.py's table (bug 341, ADR 0189): measured from where the cars drive.
     const auto names = RoadTextureNames();
@@ -223,6 +282,7 @@ int main() {
     Water();
     Glass();
     GlassFresnel();
+    GlassLinearLight();
     RoadNames();
     if (failures) {
         std::cerr << failures << " failures\n";

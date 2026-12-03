@@ -46,6 +46,11 @@ const TCHAR* const kGlassPath = TEXT("/Game/SaMaterials/Peds/M_GtaCarVertex_Alph
 const TCHAR* const kGlassFresnelPath =
     TEXT("/Game/SaMaterials/Peds/M_GtaCarVertex_Alpha_Fresnel_Lit.M_GtaCarVertex_Alpha_Fresnel_Lit");
 const TCHAR* const kGlassFresnelName = TEXT("M_GtaCarVertex_Alpha_Fresnel_Lit");
+// ADR 0200: the premultiplied copy that composes its front-layer reflection in linear light (the
+// default); -SaReflectionsGlassDisplay takes kGlassFresnelPath (ADR 0198).
+const TCHAR* const kGlassLinearPath =
+    TEXT("/Game/SaMaterials/Peds/M_GtaCarVertex_Alpha_Linear_Lit.M_GtaCarVertex_Alpha_Linear_Lit");
+const TCHAR* const kGlassLinearName = TEXT("M_GtaCarVertex_Alpha_Linear_Lit");
 const TCHAR* const kWaterPath = TEXT("/Game/SaMaterials/Water/M_GtaWater_Lit.M_GtaWater_Lit");
 // Lumen traces dedicated reflection rays only below this roughness (the post process default; the
 // console variable's -1 means "use it"). Set while the reflections run, so the core's clamp
@@ -69,6 +74,9 @@ struct FReflectionState
     bool bGlass = true;
     bool bWater = true;
     sa::reflections::GlassStrength GlassStrength = sa::reflections::GlassStrength::Physical;
+    // With GlassStrength Physical: the linear copy (ADR 0200), or the display one by
+    // -SaReflectionsGlassDisplay (ADR 0198).
+    bool bGlassLinear = true;
     float WetOverride = -1.f;
     bool bChosen = false;
     sa::reflections::Setup Setup;
@@ -134,6 +142,7 @@ void ReadOptions()
     S.bWater = !SaRunParam(TEXT("SaReflectionsNoWater"));
     S.GlassStrength = SaRunParam(TEXT("SaReflectionsGlassExe")) ? sa::reflections::GlassStrength::Executable
                                                                   : sa::reflections::GlassStrength::Physical;
+    S.bGlassLinear = !SaRunParam(TEXT("SaReflectionsGlassDisplay"));
     if (FParse::Value(SaCommandLine(), TEXT("SaReflectionsWet="), S.WetOverride))
     {
         S.WetOverride = FMath::Clamp(S.WetOverride, 0.f, 1.f);
@@ -143,9 +152,10 @@ void ReadOptions()
         UE_LOG(LogSaReflections, Display, TEXT("Reflections: ray-traced reflections asked for (roads %s, cars %s, car glass %s, "
             "water %s%s)."), S.bRoads ? TEXT("on") : TEXT("off"), S.bCars ? TEXT("on") : TEXT("off"),
             !S.bGlass ? TEXT("off")
-                      : S.GlassStrength == sa::reflections::GlassStrength::Physical
-                            ? TEXT("on, glass's Fresnel")
-                            : TEXT("on, the executable's env map strength by -SaReflectionsGlassExe"),
+                      : S.GlassStrength != sa::reflections::GlassStrength::Physical
+                            ? TEXT("on, the executable's env map strength by -SaReflectionsGlassExe")
+                            : S.bGlassLinear ? TEXT("on, glass's Fresnel composed in linear light")
+                                             : TEXT("on, glass's Fresnel in display values by -SaReflectionsGlassDisplay"),
             S.bWater ? TEXT("on") : TEXT("off"),
             S.WetOverride >= 0.f ? *FString::Printf(TEXT(", roads wet %.2f by -SaReflectionsWet"), S.WetOverride) : TEXT(""));
     }
@@ -325,7 +335,19 @@ UMaterialInterface* GlassParent(UMaterialInterface* Blended)
         return Blended;
     }
     UMaterialInterface* Lit = nullptr;
-    if (S.GlassStrength == sa::reflections::GlassStrength::Physical)
+    if (S.GlassStrength == sa::reflections::GlassStrength::Physical && S.bGlassLinear)
+    {
+        // The linear copy; without it the display one (ADR 0198), then the straight one.
+        Lit = TranslucentParent(S.GlassParent, S.bGlassLooked, kGlassLinearPath,
+            TEXT("car glass falls back to the display-value composition (-SaReflectionsGlassDisplay) or"),
+            BLEND_AlphaComposite);
+        if (!Lit)
+        {
+            S.bGlassLooked = false;
+            S.bGlassLinear = false;
+        }
+    }
+    if (!Lit && S.GlassStrength == sa::reflections::GlassStrength::Physical)
     {
         // The premultiplied copy; without it the straight one, at the executable's strength (the
         // strength follows the copy taken: SetCarMaterial reads it from the parent's name).
@@ -382,12 +404,13 @@ void SetCarMaterial(UMaterialInstanceDynamic& Material, uint32 EnvFlags, std::ui
     {
         return;
     }
-    // The blended copies (car glass, stage 3b) are mirrors: glass's F0 on the premultiplied copy
-    // (ADR 0198), the env map's on the straight one (ADR 0197); the opaque copies take the
+    // The blended copies (car glass, stage 3b) are mirrors: glass's F0 on the premultiplied copies
+    // (ADR 0198, 0200), the env map's on the straight one (ADR 0197); the opaque copies take the
     // highlight's roughness (sa::reflections::GlassSurface).
     const UMaterial* Base = Material.GetMaterial();
     const bool bGlass = IsLitBase(Base, TEXT("M_GtaCarVertex_Alpha"));
-    const sa::reflections::GlassStrength Strength = Base->GetName() == kGlassFresnelName
+    const sa::reflections::GlassStrength Strength =
+        Base->GetName() == kGlassFresnelName || Base->GetName() == kGlassLinearName
         ? sa::reflections::GlassStrength::Physical : sa::reflections::GlassStrength::Executable;
     const sa::reflections::Surface Surface = bGlass ? sa::reflections::GlassSurface(EnvFlags, Shininess, Strength)
                                                     : sa::reflections::CarSurface(EnvFlags, Shininess, Specularity);
