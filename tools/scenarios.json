@@ -4301,6 +4301,26 @@
         "Source/*VehicleFade*",
         "Source/*SaBootstrapTraffic*"
       ]
+    },
+    {
+      "name": "police-roadblocks",
+      "kind": "logic",
+      "seconds": 110,
+      "args": "-SaNoScripts -SaPed -SaVehicle=greenwoo -SaVehicleAt=2495.9,-1659.5,90,13.5 -SaDrive \"-SaDriveRoute=2495.9,-1659.5,13.5;2460.5,-1658.8,13.2;2432.0,-1658.8,13.4;2390.2,-1658.9,13.4;2353.6,-1658.8,13.4;2323.2,-1658.9,13.8;2286.0,-1658.9,14.8;2257.2,-1658.9,15.2;2230.0,-1651.6,15.2;2219.6,-1691.6,13.6;2216.5,-1719.6,13.4;2185.0,-1732.4,13.2;2162.6,-1752.1,13.4;2125.8,-1752.2,13.4;2092.4,-1752.2,13.4;2051.5,-1752.2,13.4;2001.6,-1752.2,13.4;1961.6,-1752.2,13.4;1926.1,-1752.2,13.4;1875.4,-1752.1,13.4;1831.6,-1752.2,13.4;1821.5,-1782.2,13.4;1821.5,-1832.4,13.4\" -SaDriveSpeed=15 -SaCheat=OSRBLHHOSRBLHH -SaCheatAt=3 -SaRoadBlockChance=127",
+      "expect": [
+        "Wanted: cheat, level 4[.]",
+        "Road blocks: ROADBLOX.DAT read, 325 nodes",
+        "Road blocks: block 1 from .*: model \\d+, [1-5] of [1-5] cars, [0-8] barriers",
+        "Road blocks: car model \\d+ at",
+        "Road blocks: cop -300000 \\(model \\d+"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*RoadBlock*",
+        "Source/*Wanted*"
+      ]
     }
   ]
 }
