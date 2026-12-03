@@ -437,6 +437,7 @@ struct FWeatherFxState
     // D3D9 line list draws them. By default they are height / 480 pixels wide (bug 340, ADR 0185).
     bool bRainStreaksExeWidth{};
     int32 StreakLogSteps{};
+    float StreakPixelsOverride{}; // -SaRainStreakPixels=<n>: a fixed width in pixels (diagnostic)
     // Evidence for the plants' pop-in (-SaPlantsPopLog): the triangles drawn in the last step and
     // what appeared since the start (docs/notes/plants.ru.md).
     bool bPopLog{};
@@ -593,6 +594,7 @@ void Init(FWeatherFxState& S, const sa::SurfaceInfos& Surfaces, sa::CollisionWor
     S.bLog = FParse::Param(SaCommandLine(), TEXT("SaWeatherFxLog"));
     S.bHazeInMaterial = FParse::Param(SaCommandLine(), TEXT("SaHeatHazeInMaterial"));
     S.bRainStreaksExeWidth = FParse::Param(SaCommandLine(), TEXT("SaRainStreaksExeWidth"));
+    FParse::Value(SaCommandLine(), TEXT("SaRainStreakPixels="), S.StreakPixelsOverride);
     UE_LOG(LogSaWeatherFx, Log, TEXT("Weather FX: rain streaks %s"),
         S.bRainStreaksExeWidth
             ? TEXT("one pixel wide, as the executable's lines (-SaRainStreaksExeWidth)")
@@ -1215,7 +1217,8 @@ void ASaBootstrapGameMode::DrawWeatherFx(float Alpha)
         // which at 640x480 is 1/480 of the screen height. At 1125 lines and more a pixel line of
         // alpha 66 or less nearly vanishes, more so under TSR (bug 340): the quads keep the
         // executable's share of the screen, height / 480 pixels, unless -SaRainStreaksExeWidth.
-        const float StreakPixels = S.bRainStreaksExeWidth ? 1.0f : FMath::Max(1.0f, Cam.rasterHeight / 480.0f);
+        const float StreakPixels = S.StreakPixelsOverride > 0.0f ? S.StreakPixelsOverride
+            : S.bRainStreaksExeWidth ? 1.0f : FMath::Max(1.0f, Cam.rasterHeight / 480.0f);
         if (S.White.IsValid() && S.Lines.size() >= 2)
         {
             FSection& Section = Sections.FindOrAdd(TPair<UTexture2D*, bool>(S.White.Get(), false));
