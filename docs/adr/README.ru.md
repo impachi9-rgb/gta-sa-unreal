@@ -302,3 +302,4 @@ flowchart LR
 | [0205](0205-colour-octree-context.ru.md) | COctTree: отдельный контекст, индексы и PoolSlots; сбой вставки и разрушающий FillPalette по EXE, PC24 | предложено | `SA_COLOUR_OCTREE_EXE` |
 | [0206](0206-scripted-task-record-services.ru.md) | ScriptedTaskRecord: явные reference/task services, 128 записей, native callback order и primary-slot priority | предложено | `SA_SCRIPTED_TASK_RECORDS_EXE` |
 | [0207](0207-bone-node-indexed-links.ru.md) | BoneNode: существующий IK node с индексами intrusive-списков, частичный Construct, no-op Destroy, явные native skip-флаги clamps | предложено | `SA_IK_BONE_LIFECYCLE_EXE` |
+| [0208](0208-smooth-fade-host-services.ru.md) | SmoothFadeThread: 64 запроса, native logarithmic curve, unsigned retarget и reference/counter order; обязательные COM/kernel/clock services | предложено | `SA_AUDIO_SMOOTH_FADES_EXE` |

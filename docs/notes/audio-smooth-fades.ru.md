@@ -122,9 +122,10 @@ counter-before-Release, progress/plus-one/log scale кривой, Sleep(1), NULL
 и сброс disabled при Initialise. После восстановления исправная версия снова
 совпала со всеми 1600 случаями.
 
-Полная headless Release сборка прошла за 26,86 с на прогретом build, включая
-DLL-interface check. Весь CTest после 16 upstream-коммитов: 343 теста, 335 passed,
-0 failed, 8 skipped, 26,24 с. Пропущены content-зависимые timecycle, plane,
+Первичная полная headless Release сборка прошла за 26,86 с на прогретом build,
+включая DLL-interface check. Затем подтянут ещё 21 upstream-коммит, пересозданы
+oracle options, выполнена повторная полная сборка. Итоговый CTest: 350 тестов,
+342 passed, 0 failed, 8 skipped, 25,14 с. Пропущены content-зависимые timecycle, plane,
 stencil_shadows, stats, fx, occlusion, vehicle_fx и weapon_fx: для них в этом
 quick-path окружении нет подготовленного контента.
 
