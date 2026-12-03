@@ -8,7 +8,8 @@
 #   <Out>\d<d>-exe.png   the executable's per-vertex point lighting, no Unreal light
 #   <Out>\d<d>-none.png  -SaNoPointLights: no point light at all
 #   <Out>\d<d>-rt.png    -SaLocalShadows -SaNoPointLights: the Unreal light only
-# The camera looks at the car from -CameraOffset (metres from the car, GTA axes). The lamp's
+# The capture camera (-SaCaptureEye/-SaCaptureLookAt, which win over CJ's follow camera) looks at
+# the car from -CameraOffset (metres from the car, GTA axes). The lamp's
 # position, range and height come from a -SaLocalShadowsLog line ("point at x y z, range r"); the
 # default is the Grove Street lamp of ADR 0197's street-23 shot. -RtSwitch adds switches to the
 # "rt" run (for example -SaLocalShadowsIntensity=1 to measure the unscaled light).
@@ -78,15 +79,16 @@ foreach ($d in $Distances) {
         $capture = "llc-$name-$mode"
         $log = Join-Path $outDir "$name-$mode.log"
         $arguments = "/Game/Maps/WorldStream -$Rhi -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$resX -ResY=$resY -ForceRes " +
-            "-nosound -unattended `"-SaUserFiles=$userFiles`" $Extra $car -SaCamera=$eye -SaLookAt=$look -SaBootstrapCapture -SaCaptureName=$capture " +
+            "-nosound -unattended `"-SaUserFiles=$userFiles`" $Extra $car -SaCaptureEye=$eye -SaCaptureLookAt=$look -SaCaptureBurst=1 -SaBootstrapCapture -SaCaptureName=$capture " +
             "$($modes[$mode]) `"-SaContentRoot=$Content`" $gameDirArg " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
             "-SaBootstrapSmokeSeconds=$Seconds `"-abslog=$log`""
+        if (Test-Path $shotsDir) { Get-ChildItem $shotsDir -Filter "${capture}_burst_*.png" | Remove-Item -Force -Confirm:$false }
         Wait-SaUserGame
         $process = Start-Process -FilePath $game -ArgumentList $arguments -WindowStyle Hidden -PassThru
         try { $process.PriorityClass = 'Normal' } catch {}
         if (-not $process.WaitForExit(($Seconds + 240) * 1000)) { Stop-Process -Id $process.Id -Force -Confirm:$false }
-        $png = Join-Path $shotsDir "$capture.png"
+        $png = Join-Path $shotsDir "${capture}_burst_00.png"
         if (Test-Path $png) {
             Copy-Item $png (Join-Path $outDir "$name-$mode.png") -Force
             Write-Output "frame $name-$mode"

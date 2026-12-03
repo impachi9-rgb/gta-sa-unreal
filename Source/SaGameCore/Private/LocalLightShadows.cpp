@@ -147,7 +147,7 @@ float EntityMatchScale(float ambientRed, float ambientGreen, float ambientBlue, 
         return 0.0f;
     }
     const float level = (ambientRed + ambientGreen + ambientBlue) / 3.0f;
-    return 1.0f / (share * std::max(kMinimumAmbientLevel, level));  // the floor also for a NaN level
+    return kEntityMatch / (share * std::max(kMinimumAmbientLevel, level));  // the floor also for a NaN level
 }
 
 pointlights::PointLights WithoutDrawn(const pointlights::PointLights& list, const Selection& selection) {

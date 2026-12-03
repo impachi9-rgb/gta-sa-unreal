@@ -212,12 +212,13 @@ void VertexLightsOfDrawn() {
 }
 
 void MatchScale() {
-    // share x A x s = 1: the Unreal light adds back what the executable's vertex light adds.
-    Check(Near(EntityMatchScale(0.2f, 0.2f, 0.2f, 0.4f), 12.5f, 1e-4f), "ambient 0.2, share 0.4: x12.5");
-    Check(Near(EntityMatchScale(0.1f, 0.2f, 0.3f, 0.4f), 12.5f, 1e-4f), "the channels' mean");
-    Check(Near(EntityMatchScale(0.0f, 0.0f, 0.0f, 0.4f), 1.0f / (0.4f * kMinimumAmbientLevel), 1e-3f), "a black ambient: the floor");
+    // share x A x s = kEntityMatch: the Unreal light adds back what the executable's vertex light adds.
+    Check(Near(EntityMatchScale(0.2f, 0.2f, 0.2f, 0.4f), kEntityMatch * 12.5f, 1e-4f), "ambient 0.2, share 0.4");
+    Check(Near(EntityMatchScale(0.1f, 0.2f, 0.3f, 0.4f), kEntityMatch * 12.5f, 1e-4f), "the channels' mean");
+    Check(Near(EntityMatchScale(0.0f, 0.0f, 0.0f, 0.4f), kEntityMatch / (0.4f * kMinimumAmbientLevel), 1e-3f), "a black ambient: the floor");
     Check(EntityMatchScale(0.2f, 0.2f, 0.2f, 0.0f) == 0.0f, "the sun off: no light");
-    Check(Near(EntityMatchScale(1.0f, 1.0f, 1.0f, 1.0f), 1.0f), "full ambient, full share: the unit mapping");
+    // The measured scene: Grove Street 23:00, CJ's ambient 0.162/0.154/0.113, share 0.40 -> x5.5.
+    Check(Near(EntityMatchScale(0.162f, 0.154f, 0.113f, 0.4f), 5.5f, 0.05f), "the calibration scene's x5.5");
 }
 
 }  // namespace

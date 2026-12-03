@@ -93,10 +93,18 @@ constexpr float kIntensity = 1.0f;          // x pi in the host: BaseColor x col
 // executable's colour of the entity: albedo x its RenderWare lighting, at night mostly the ambient
 // A of SetLightColoursForPedsCarsAndObjects. An Unreal light of strength pi x s adds
 // BaseColor x colour x falloff x facing x s = albedo x A x share x s x colour x ...; s = 1 /
-// (share x A) gives back the executable's term. A is the mean of the ambient's channels (the
-// light has one strength); it is floored at kMinimumAmbientLevel so a black ambient does not
-// make the light unbounded. share 0 (the sun off) gives 0: no lit copy takes the light.
-// Measured on a car under a Grove Street lamp with tools/local_light_calibration.ps1.
+// (share x A) would give back the executable's term if C were albedo x A alone. It is not: the
+// drawn C of a ped carries more than the ambient (measured, below), so s = kEntityMatch /
+// (share x A), kEntityMatch measured. A is the mean of the ambient's channels (the light has one
+// strength); it is floored at kMinimumAmbientLevel so a black ambient does not make the light
+// unbounded. share 0 (the sun off) gives 0: no lit copy takes the light.
+//
+// Measured with tools/local_light_calibration.ps1 -Headlight (CJ 5, 8 and 11 m in front of an
+// Admiral's headlights, Grove Street 23:00, the light the executable's per-vertex lighting adds
+// against the Unreal light's, display bytes; ADR 0198): with s = 1 the Unreal light was 0.179,
+// 0.185 and 0.182 of the executable's (the same at every distance: the falloff fits), at ambient
+// 0.162/0.154/0.113 (A 0.143) and share 0.40: s = 5.5 matches, kEntityMatch = 5.5 x 0.40 x 0.143.
+constexpr float kEntityMatch = 0.315f;
 constexpr float kMinimumAmbientLevel = 0.05f;
 SA_CORE_API float EntityMatchScale(float ambientRed, float ambientGreen, float ambientBlue, float share);
 constexpr float kFalloffExponent = 0.74f;   // least squares of min(1, 2 (1 - x)) by (1 - x^2)^e, x in (0, 1)
