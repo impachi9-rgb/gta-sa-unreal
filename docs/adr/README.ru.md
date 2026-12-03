@@ -302,3 +302,4 @@ flowchart LR
 | [0205](0205-colour-octree-context.ru.md) | COctTree: отдельный контекст, индексы и PoolSlots; сбой вставки и разрушающий FillPalette по EXE, PC24 | предложено | `SA_COLOUR_OCTREE_EXE` |
 | [0206](0206-scripted-task-record-services.ru.md) | ScriptedTaskRecord: явные reference/task services, 128 записей, native callback order и primary-slot priority | предложено | `SA_SCRIPTED_TASK_RECORDS_EXE` |
 | [0207](0207-bone-node-indexed-links.ru.md) | BoneNode: существующий IK node с индексами intrusive-списков, частичный Construct, no-op Destroy, явные native skip-флаги clamps | предложено | `SA_IK_BONE_LIFECYCLE_EXE` |
+| [0208](0208-matrix-primitives-state.ru.md) | CMatrix: portable векторы и metadata, optional handle, release до очистки, десять примитивов с exe-only oracle | предложено | `SA_MATRIX_PRIMITIVES_EXE` |
