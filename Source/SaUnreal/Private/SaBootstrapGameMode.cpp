@@ -82,6 +82,7 @@
 #include "SaReflections.h"
 #include "SaLocalShadows.h"
 #include "SaSunLight.h"
+#include "SaWireAA.h"
 
 #include <cmath>
 #include <string_view>
@@ -438,6 +439,7 @@ void ASaBootstrapGameMode::StartPlay()
     }
     SaStatusNote(FString::Printf(TEXT("Map: %s"), *GetWorld()->GetMapName()));
     SaStatusNote(FString::Printf(TEXT("MPC_GtaWorld: %s"), WorldParameters ? TEXT("loaded") : TEXT("missing")));
+    SaApplyWireAA(*GetWorld());
     for (TActorIterator<AActor> It(GetWorld()); It; ++It)
     {
         for (const FName& Tag : It->Tags)

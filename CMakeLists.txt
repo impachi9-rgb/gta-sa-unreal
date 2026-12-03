@@ -136,6 +136,8 @@ if(Python3_FOUND)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/content_diff_behavior.py")
     add_test(NAME story_run_report_behavior COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/story_run_report_behavior.py")
+    add_test(NAME wire_aa_behavior COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/wire_aa_behavior.py")
 endif()
 
 include(cmake/Oracles.cmake)
