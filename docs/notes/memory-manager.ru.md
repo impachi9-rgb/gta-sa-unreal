@@ -96,9 +96,10 @@ charge, общие block counters, id=0 в обоих register, два знач�
 результат Pop/heap IDs, последний zeroed элемент и выход за границу массива.
 После восстановления реализация снова прошла все случаи.
 
-Полная headless Release сборка прошла за 25,92 с на прогретом build, включая
-DLL-interface check. Весь CTest: 350 тестов, 342 passed, 0 failed, 8 skipped,
-24,83 с. Пропущены content-зависимые timecycle, plane, stencil_shadows, stats,
+Первичная полная headless Release сборка прошла за 25,92 с на прогретом build,
+включая DLL-interface check. Затем подтянуты ещё пять upstream-коммитов, сборка
+и весь CTest повторены: 350 тестов, 342 passed, 0 failed, 8 skipped, 27,40 с.
+Пропущены content-зависимые timecycle, plane, stencil_shadows, stats,
 fx, occlusion, vehicle_fx и weapon_fx: для них в этом quick-path окружении нет
 подготовленного контента.
 
