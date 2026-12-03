@@ -37,6 +37,14 @@ const FName kTextureParameter(TEXT("BaseColorTexture"));
 // console variable's -1 means "use it"). Set while the reflections run, so the core's clamp
 // (sa::reflections::kMaxTracedRoughness) and the engine agree whatever a volume says.
 constexpr float kMaxRoughnessToTrace = 0.4f;
+// Lumen's rays end at the post process's Max Trace Distance (200 m, FPostProcessSettings::
+// LumenMaxTraceDistance; Lumen::GetMaxTraceDistance scales it by r.Lumen.TraceDistanceScale). The
+// sky is a sphere 2 km in radius around the camera (FollowSky, tools/ue_world_scene.py): a ray
+// that met nothing within 200 m ended there with nothing (no sky light), so a wet road reflected
+// buildings and cars but never the sky over them (bug 341). While the reflections run the rays
+// reach past the sphere; without Lumen GI the scale changes nothing else.
+constexpr float kProjectMaxTraceDistance = 20000.f;  // cm, the engine's default (no volume overrides it)
+constexpr float kSkyTraceDistance = 210000.f;        // cm: the 2 km sky sphere and a margin
 
 struct FReflectionState
 {
@@ -59,6 +67,10 @@ struct FReflectionState
 
     int32 RoadCopies = 0;
     int32 CarMaterials = 0;
+    // The car material instances given a reflection that still exist: they belong to their car
+    // (ASaVehicle::Materials) and go with it; the log shows both counts (bug 341: the cumulative
+    // count grows with every spawned car and is no leak).
+    TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> LiveCarMaterials;
     TSet<FString> Logged;
     double NextLog = 0.0;
 };
@@ -164,6 +176,7 @@ void ApplyVariables(bool bOn)
     S.bApplied = bOn;
     SetVariable(TEXT("r.ReflectionMethod"), bOn ? 1.f : 0.f);
     SetVariable(TEXT("r.Lumen.Reflections.MaxRoughnessToTrace"), bOn ? kMaxRoughnessToTrace : -1.f);
+    SetVariable(TEXT("r.Lumen.TraceDistanceScale"), bOn ? kSkyTraceDistance / kProjectMaxTraceDistance : 1.f);
     SaRayTracing::Request(SaRayTracing::EUser::Reflections, bOn);
     UE_LOG(LogSaReflections, Display, TEXT("Reflections: %s (r.ReflectionMethod %d)."), bOn ? TEXT("on") : TEXT("off"), bOn ? 1 : 0);
 }
@@ -251,6 +264,7 @@ void SetCarMaterial(UMaterialInstanceDynamic& Material, uint32 EnvFlags, std::ui
     Material.SetVectorParameterValue(kCarParameter,
         FLinearColor(Surface.specular, Surface.roughness, Surface.replacesEnvMap ? 1.f : 0.f, 0.f));
     ++S.CarMaterials;
+    S.LiveCarMaterials.Emplace(&Material);
 }
 
 void Reset()
@@ -264,6 +278,7 @@ void Reset()
     S.AppliedWet = FLinearColor(-1.f, -1.f, -1.f, -1.f);
     S.RoadCopies = 0;
     S.CarMaterials = 0;
+    S.LiveCarMaterials.Reset();
 }
 }
 
@@ -308,8 +323,9 @@ void ASaBootstrapGameMode::DrawReflections()
     if (Now >= S.NextLog)
     {
         S.NextLog = Now + 5.0;
+        S.LiveCarMaterials.RemoveAllSwap([](const TWeakObjectPtr<UMaterialInstanceDynamic>& Material) { return !Material.IsValid(); });
         UE_LOG(LogSaReflections, Display, TEXT("Reflections: %s; wet roads %.2f (specular %.3f, roughness %.3f), %d road copies, "
-            "%d car materials."), bOn ? TEXT("on") : TEXT("off (no sun)"), WetRoads, Road.specular, Road.roughness, S.RoadCopies,
-            S.CarMaterials);
+            "car materials %d live of %d set."), bOn ? TEXT("on") : TEXT("off (no sun)"), WetRoads, Road.specular, Road.roughness,
+            S.RoadCopies, S.LiveCarMaterials.Num(), S.CarMaterials);
     }
 }
