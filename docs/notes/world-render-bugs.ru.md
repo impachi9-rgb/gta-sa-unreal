@@ -524,6 +524,51 @@ exe рисует такие модели в непрозрачных списк�
 - Не проверено: кадр порта после скрипта (сценарии `watts-towers-lattice-183`, `traffic-arm-216`),
   вид остальных 928 моделей.
 
+## Баг 344: башни Уоттс снова — исправление 183 не дошло до `Content/`
+
+Это не регресс от draw-last (баг 324) или `SaFadeDither` (8a936171): ни то, ни другое не трогает
+модели без флага draw-last. В `Content/` основной копии материалы `wattsstax1_LAe` и `wattsstax4_LAe`
+модели `wattspark1_LAe2` (`/Game/WorldProbe/M17563_bc28c94fccfab2fb/...`, файлы от 2026-11-10) по-прежнему
+наследуют translucent `M_GtaWorld_Alpha`, а `M_GtaWorld_AlphaTestOpaque` в `Content/SaMaterials/World`
+нет совсем. Полный импорт карты сделан до исправления 183 (2026-11-24); `ue_world_blend_modes.py`,
+которым координатор должен был мигрировать `Content/`, обходил только grove-пробу
+(`references/grove-world.json`, пути `M17563_323fe7…` — их в `Content/WorldProbe` уже нет, только в
+`WorldProbe.grove-backup`), а `world-blend-modes.json` датирован 2026-11-09. Сценарий
+`watts-towers-lattice-183` проверял только тени и проходил каждую ночь.
+
+exe (gtasa-pc-matching `CRenderer::RenderEverythingBarRoads` 0x553AA0): вне интерьеров ставит
+`ALPHATESTFUNCTIONREF = 140`, здание из видимого списка рисуется `RenderOneNonRoad` сразу, в
+сортированный список уходят только машины и педы с альфой клумпа < 255. То есть правило 183 верно.
+
+### Исправление
+
+- `tools/ue_world_blend_modes.py` обходит все модели `Content/World/WorldRegistry.txt`, флаги IDE —
+  из корня glb в `SA_CONTENT_ROOT` (ADR 0200). Правило `apply()` прежнее: draw-last → `AlphaTest`
+  (100/255), прочие `BLEND` → `AlphaTestOpaque` (140/255), noZBufferWrite и additive не меняются.
+  Интерьеры (баг 324) хост переключает на лету (`ApplyInteriorBlend`), их это не касается; затухание
+  уже знает `AlphaTestOpaque` (`FadeMaterial`, `ModelDithersFade` через `BaseDithersClip`).
+- `FSaWorldStreamer::CreateModel` → `CheckOpaqueListAlpha`: предупреждение `Opaque-list alpha:`
+  один раз за прогон. Сценарии `watts-towers-lattice-183` и `watts-towers-lattice-344` (камера
+  пользователя 2306.2, −1366.4, 24.4, 07:18) его запрещают.
+
+### Что сделать координатору (меняет `Content/`)
+
+После `Wait-SaUserGame`, в основной копии, с этой веткой в `tools/`:
+
+    toolsun_content_scripts.ps1 -OneEditor ue_world_blend_modes.py ue_world_alphatest_dither.py "ue_world_alpha_coverage_mips.py -SaAlphaCoverageMips=on" ue_lit_materials.py
+
+Ассеты: новый `/Game/SaMaterials/World/M_GtaWorld_AlphaTestOpaque` (+ `_Lit`, `_Lit_TwoSided` от
+`ue_lit_materials.py`), перепривязанные экземпляры материалов `/Game/WorldProbe/*/Materials/*`
+(по данным 183 — около 928 моделей: заборы, решётки, фермы), `references/world-blend-modes.json`.
+Затем пакет `-Full`. HLOD-прокси (`ue_world_hlod.py`) после этого устарели по материалам этих моделей.
+
+### Проверено / не проверено
+
+- Найдено по заголовкам `.uasset` (родитель экземпляров) и датам файлов `Content/`.
+- Кадры «до» (пакет 957d0cd9) на обеих камерах: `build/original-frames/bug344/before-*.png`.
+- Не проверено: запуск скрипта на `Content/` (автоматический режим сессии не дал изменить общий
+  `Content/`), кадры «после», вид остальных ~928 моделей с альфа-тестом 140.
+
 ## Баг 310: дальние провода — пунктир (исправление в скрипте, нужен прогон и полный пакет)
 
 Кадры с одной точки (Гантон, глаз 2330,−1700,16 → 2420,−1700,18, полдень): оригинал —
