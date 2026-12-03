@@ -1,6 +1,7 @@
 # Grain of the ray-traced ambient occlusion (ADR 0196, ADR 0198) for several settings of one shot:
 # each variant is a run of the game with its own switches, a burst of frames from a still camera;
-# the first variant is the frame without AO the others are compared with (tools/ao_grain.py).
+# the first variant is the run without AO the others are compared with (tools/ao_grain.py: the
+# frames' fine detail beyond the AO-off run's, the grain).
 #
 #   tools\ao_grain.ps1 -Package build\package-play -Out build\original-frames\rt-night\ao `
 #       -Variants 'off|-SaGfx=light:sun','rtao|-SaGfx=light:sun,ao:rt','spp4|-SaGfx=light:sun,ao:rt -ExecCmds="r.RayTracing.AmbientOcclusion.SamplesPerPixel 4"'

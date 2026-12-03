@@ -67,6 +67,8 @@ std::vector<Variable> Variables(const Setup& setup, bool reflections) {
         // the whole scene colour as the static fraction (engine default -1: the post process's 1).
         {"r.RayTracing.AmbientOcclusion", rtao ? 1.0f : -1.0f},
         {"r.AmbientOcclusionStaticFraction", rtao ? 1.0f : -1.0f},
+        // RTAO's rays per pixel (engine default -1: the post process volume's 1, grainy; ADR 0198).
+        {"r.RayTracing.AmbientOcclusion.SamplesPerPixel", rtao ? static_cast<float>(kRtaoSamplesPerPixel) : -1.0f},
     };
 }
 

@@ -90,6 +90,13 @@ struct Variable {
 // r.Lumen.HardwareRayTracing.LightingMode, whose default is the surface cache).
 SA_CORE_API std::vector<Variable> Variables(const Setup& setup, bool reflections);
 
+// RTAO's rays per pixel (ADR 0198). One ray (the engine's default) leaves a grain on the ground
+// that Unreal's AO denoiser does not remove; measured at Grove Street 12:00, 1440p with
+// tools/ao_grain.ps1 (the frames' fine detail beyond the AO-off frame's, display bytes): 1 ray
+// +0.53, 2 rays +0.39, 4 rays -0.21 (none); 16 samples of the denoiser's history filter instead
+// changed nothing (+0.53). The AO's mean darkening is the same at every count (4.4 %).
+constexpr std::int32_t kRtaoSamplesPerPixel = 4;
+
 // The sun with GI (see the top of the file): the lit share of the executable's colour and the
 // scale of the sun's direct light. Without GI: the sun's own share and 1, nothing changes.
 struct SunBalance {
