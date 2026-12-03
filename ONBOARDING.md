@@ -161,7 +161,15 @@ labels and how issues are sized.
 2. If an issue has neither label, read which files it names: `Source/SaGameCore` and `tests/`
    only is the quick path; `Source/SaUnreal`, `Content/`, `Config/` or `tools/scenarios.json` is
    the full path. For a first task prefer `size:S`.
-3. Show the human two or three candidates with a line each and let them choose.
+3. Find the consumer before you choose: which host code (`Source/SaUnreal`) calls the system, or
+   would call it. `python tools/core_host_usage.py <System>` shows whether the host already reaches
+   it. Prefer, in this order: a fix of core the game already calls; finishing a system the host
+   already uses; a new piece with a named caller; an isolated port with none. A core port without a
+   caller is not a finished game mechanic: say so in the PR and name the host code that should
+   call it. Size is not only bytes: a short wrapper that needs a new set of host services can cost
+   more than a long function on an existing call path.
+   Show the human two or three candidates with a line each, with their consumer, and let them
+   choose. If the human allowed you to work on your own, choose yourself.
 4. Claim it by commenting `/claim` on the issue:
    `gh issue comment <number> --repo sonochiwa/gta-sa-unreal --body "/claim"` from PowerShell.
    From Git Bash prefix it with `MSYS_NO_PATHCONV=1`: otherwise Git Bash rewrites `/claim` into a
@@ -197,12 +205,24 @@ proves it, then the host (full path only). In short, for a core port:
    `0x7F` before each call (`uc.reg_write(UC_X86_REG_FPCW, 0x7F)`): the game runs at 24-bit
    precision, and Unicorn's default 64-bit precision gives different floats. An oracle whose CMake
    block also needs a `*_DATA` or `*_CONTENT` option is not built on the quick path. After adding
-   a new `SA_<FEATURE>_EXE` option, run `tools\configure_oracles.ps1` again so it is filled.
+   a new `SA_<FEATURE>_EXE` option, run `tools\configure_oracles.ps1` (it configures the build
+   itself; no separate `cmake -S` before it).
 4. Build, run your own tests (`ctest --test-dir build/headless -C Release -R <feature>`), then
-   break the port on purpose in a few places and confirm the oracle notices each break. Undo the
-   breaks.
-5. Write `docs/notes/<feature>.ru.md` and an ADR for any deviation, new tool or rejected approach.
-6. Run the whole `ctest` once before the PR: nothing you did may break another test.
+   break the port on purpose and confirm the oracle notices: **3–5 breaks**, each on a different
+   real risk (rounding or float width, a signed/unsigned boundary, an overflow, the order of
+   callbacks, aliasing, ownership); 5–8 for a risky port. More only when a break slipped through
+   and you added cases for it. A break that does not compile is not a catch. Do not break every
+   setter or forwarding wrapper, and do not aim for a count. Name each break in one line in the PR
+   so a reviewer can repeat it. Undo the breaks.
+5. Write `docs/notes/<feature>.ru.md`: the one place for sources, addresses, quirks, results and
+   limits. An ADR only for a real decision: a deviation from the executable, or a new contract with
+   the host that no earlier ADR covers. A port that follows the executable and an existing pattern
+   (host services like ADR 0202) needs none; cite the earlier ADR in the note instead. Name a new
+   ADR `docs/adr/new-<slug>.ru.md` and do not edit `docs/adr/README.ru.md`: the maintainer gives it
+   its number and index line when merging, so parallel PRs do not fight over the next number.
+6. Run the whole `ctest` once before the PR: nothing you did may break another test. Once this
+   final gate (build, `ctest`, `python tools/public_audit.py --tree`) has passed, do not repeat it
+   unless files changed since.
 
 A small port with an oracle typically takes 20–60 minutes of agent time once the machine is set
 up; a whole system takes several sessions. If the task grows well past that, tell the human and
@@ -222,9 +242,10 @@ suggest splitting the issue.
    gh pr create --draft --repo sonochiwa/gta-sa-unreal --base main --head <github user>:feature/<short-name> --title "<what it does>" --body-file pr-body.md
    ```
 
-   Every section of the template is filled: what changed, the exe addresses, the oracle output and
-   how many deliberate breaks it caught, what was **not** checked, `Closes #<issue>`, the
-   **Model** and the agent tool. A check fails the PR unless the body has a filled
+   Every section of the template is filled, briefly: what changed, the exe addresses, the consumer
+   (which host code calls it, or none), the oracle output and the deliberate breaks it caught, what
+   was **not** checked, `Closes #<issue>`, the **Model** and the agent tool. Details live in the
+   note; the PR links it instead of repeating it. A check fails the PR unless the body has a filled
    `Model: <value>` line (an empty template line, `TODO`, `?` or `n/a` fail); it runs on drafts
    too, so fix the body before the next step. Delete `pr-body.md` afterwards; it is not
    committed. A draft is not reviewed and leaves the issue `claimed`.
@@ -246,6 +267,12 @@ for updates, carefully, so nothing of the human's is lost:
 
 - **When.** At the start of every new conversation in this clone, before you pick the next task,
   and right before you open or update a pull request. Not in the middle of a build or a test run.
+- **Merge only when it matters.** Before a pull request, fetch and read what changed, but merge
+  `upstream/main` into a task branch only when: GitHub reports a conflict, the update touches
+  files or core headers your task uses, `cmake/` or `CMakeLists.txt` changed, the rules changed in
+  a way that affects your work, or CI asks for it. Unrelated new commits (other systems, the
+  Unreal host, documents) do not block a checked PR; the maintainer merges it onto the current
+  `main` and reruns the checks.
 - **Look first, change nothing.** `git fetch upstream`, then
   `git log --oneline HEAD..upstream/main` (what is new) and
   `git diff --stat HEAD...upstream/main -- AGENTS.md ONBOARDING.md` (did the rules change). If
