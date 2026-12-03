@@ -2303,6 +2303,7 @@ include(cmake/TagOperations.cmake)
 
 include(cmake/Interiors.cmake)
 include(cmake/CoreGeometry.cmake)
+include(cmake/MemoryManager.cmake)
 include(cmake/PoolSlots.cmake)
 include(cmake/ShelterAttractor.cmake)
 include(cmake/VehicleAnimGroupData.cmake)
