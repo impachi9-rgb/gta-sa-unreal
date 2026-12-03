@@ -1281,9 +1281,8 @@
     {
       "name": "simple-car-gear",
       "kind": "logic",
-      "nogpu": true,
       "seconds": 90,
-      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaSimpleCarGearLog",
+      "args": "-SaNoScripts -SaPed -SaPedAt=2340,-1625,0 -SaSimpleCarGearLog",
       "expect": [
         "Simple car gear: car \\d+ \\(model \\d+\\) gear 1 -> 2 at actual speed"
       ],

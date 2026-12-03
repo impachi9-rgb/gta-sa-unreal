@@ -159,6 +159,20 @@ handling модели, в порту — копия машины). `-SaSimpleCar
 
 ## Проверено
 
-- Ядро: headless-сборка, `ctest -R script_vm_behavior` (новая проверка 0x087F).
-- Unreal: см. отчёт коммита (сборка `tools\build_branch.ps1` и офскрин-прогоны сценариев
-  `simple-car-gear`, `accident-report`, `ped-group-separation`).
+- Ядро: headless-сборка и весь `ctest` (292 из 292, сравнения с exe, которым нужны свои
+  `SA_<FEATURE>_EXE`, пропущены); новая проверка 0x087F в `script_vm_behavior`.
+- Unreal: `toolsuild_branch.ps1` (SaUnreal Win64 Development) собрался. Офскрин-прогоны на
+  пакете ветки (`toolsranch_package.ps1`, exe ветки поверх пака main; слоту на время прогонов
+  дан junction `Plugins\Vendor` на плагины main, потом снят):
+  - `ped-group-separation`: пед −1000 вступил в группу, после `-SaPedWarpAt` игрока на Грув-стрит
+    «group 0 slot 0: ped … leaves (too far, 458.3 m from the leader)» и «leaves the group»;
+  - `accident-report`: «ambient ped −200000 reported; 1 free accidents, the nearest … is ped
+    −200000», в конце «1 reported»;
+  - `simple-car-gear`: 40 смен передач трафика за прогон, например «car 2 (model 400) gear 2 -> 3
+    at actual speed 19.00».
+  Все ожидания сценариев совпали. Каждый прогон, и контрольный нетронутый `traffic` на том же
+  паке, завершается кодом 777003 уже после `LogExit` — это сборка exe ветки с чужим паком, не
+  эти изменения; на паке координатора не проверялось.
+- Не проверено: звук переключения передач на слух; поведение членства в миссиях со скриптовыми
+  педами в группе (сценарий только с членом из толпы); `-SaNoScripts` выключает членство вместе
+  со скриптами.
