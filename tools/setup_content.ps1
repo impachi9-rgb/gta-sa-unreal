@@ -83,8 +83,8 @@ $KnownExe = @{
 # Left out: reports (ue_material_report, ue_world_texture_report), the grove probe and the dev
 # region (world_manifest, ue_world_scene, ue_world_lod_bounds, region_manifest), migrations the
 # world importer now does itself (ue_world_texture_filter, ue_world_texture_mips,
-# ue_world_disable_nanite, ue_texture_colour) and ue_world_blend_modes.py, which works on the grove
-# manifest and would rewrite the full import's cache records.
+# ue_world_disable_nanite, ue_texture_colour) and ue_world_blend_modes.py, whose rules the importer
+# applies to every model it imports (the script is the migration of a Content\ imported earlier).
 $ImportSteps = @(
     # Every world model of the IDE files, prepared GLBs in references\full-world-sources
     # (docs/notes/streaming.ru.md, "Импорт всей карты").
