@@ -109,7 +109,37 @@ constexpr float kWaterRoughness = 0.08f;
 SA_CORE_API Surface WaterSurface();
 // Glass is a polished sheet: a mirror within Lumen's traced range (kMinRoughness).
 constexpr float kGlassRoughness = kMinRoughness;
-SA_CORE_API Surface GlassSurface(std::uint32_t materialFlags, std::uint8_t shininess);
+// How strongly car glass reflects (ADR 0198).
+//   * Physical (the default of the reflections): glass's own Fresnel, F0 0.04 (n = 1.5) at normal
+//     incidence rising to about 1 at grazing angles, the reflection at its full weight F. The lit
+//     copy blends premultiplied (M_GtaCarVertex_Alpha_Fresnel_Lit, BLEND_AlphaComposite), so the
+//     glass's opacity no longer scales the reflection down (GlassReflectionWeight).
+//   * Executable (-SaReflectionsGlassExe): the env map's strength of CarSurface on the straight
+//     translucent copy M_GtaCarVertex_Alpha_Lit, whose blend scales the reflection by the opacity
+//     A' as the executable's blend scaled its env map (ADR 0197): faint (bug of the RT pass).
+// Which blended car materials reflect is the executable's either way: those with an env map or a
+// highlight; the others reflect nothing, as in the executable.
+enum class GlassStrength : std::uint8_t { Physical, Executable };
+constexpr float kGlassF0 = 0.04f;
+SA_CORE_API Surface GlassSurface(std::uint32_t materialFlags, std::uint8_t shininess, GlassStrength strength);
+
+// The weight of the reflection the engine adds for these Specular and Roughness at this angle
+// (|N.V|): UE's EnvBRDFApprox (BRDF.ush) with F0 = 0.08 x Specular and F90 = saturate(50 F0), the
+// F the lit translucent copies compute (tools/ue_rt_translucent_materials.py, FRESNEL_SHADER).
+SA_CORE_API float EnvBrdfApprox(float specular, float roughness, float nDotV);
+// A lit translucent copy draws C (the executable's colour) at opacity A over what is behind it,
+// with the reflection's share F: opacity A' = A + (1 - A) F, colour C (1 - F) A / A' (ADR 0197).
+// The share of the reflection in the final pixel:
+//   * premultiplied (GlassStrength::Physical, BLEND_AlphaComposite): F;
+//   * straight (GlassStrength::Executable and the water, BLEND_Translucent): A' F, the opacity
+//     scaling the reflection with the colour.
+// And what is behind keeps (1 - A') in both, C keeps (1 - F) A: nothing is added twice.
+struct BlendShares {
+    float reflection{};
+    float colour{};
+    float behind{};
+};
+SA_CORE_API BlendShares GlassBlend(float alpha, float fresnel, GlassStrength strength);
 
 // Whether a world texture is a road surface (asphalt, crossings, junctions, freeways), by its name
 // in the game's TXDs, case-insensitive. SA has no road flag on a material and its names do not say
