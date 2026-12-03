@@ -28,6 +28,14 @@
 Destroy RenderWare заменён обязательным сервисом освобождения ресурса; core не зависит от RW.
 Решение: [ADR без номера](../adr/new-matrix-primitives-state.ru.md); номер назначается при merge.
 
+## Потребитель
+
+`python tools/core_host_usage.py MatrixPrimitives`: 0 host, 0 core, 11 tests only.
+Модуль пока не вызывается production-кодом. Возможная точка последующего подключения:
+`ASaBootstrapGameMode::ScriptObjectCreate` в `SaBootstrapScriptObjects.cpp` (инициализация
+матрицы и установка позиции); `SaBootstrapWeaponEffects.cpp` потребляет матрицы объектов
+и снарядов. Это проверенный фундамент CMatrix, а не законченная игровая механика.
+
 ## Проверки и границы
 
 `tools/prepare_matrix_primitives_oracle.py` исполняет все десять функций EXE на 5120 случаях,
@@ -45,7 +53,7 @@ signed zero, subnormal, infinities и payload NaN для операций коп
 RW-флагов; ResetOrientation сбрасывает позицию; Detach признаёт только owner==1;
 SetRotateYOnly использует неверный знак синуса. После восстановления оба теста прошли снова.
 
-Финальная полная headless-сборка Release (MSVC 19.44, x64, parallel 2) прошла,
+До обновления main полная headless-сборка Release (MSVC 19.44, x64, parallel 2) прошла,
 включая `sa_core_dll_interface_check`; повторная инкрементальная сборка заняла 58,92 с.
 Первый полный build занял 1065,95 с и остановился на существующем weather-upstream oracle:
 MSBuild не передал пустое унаследованное `GIT_CONFIG_VALUE_0` вложенному Git. Повтор с
@@ -56,6 +64,13 @@ MSBuild не передал пустое унаследованное `GIT_CONFI
 После первоначальной ошибки импорта numpy в существующем `wire_aa_behavior` в отдельный
 venv добавлены numpy 2.5.5 и Pillow 13.0.0; финальный прогон выполнен с ними,
 Unicorn 2.1.4 и Capstone 5.0.7. Конвертация контента не выполнялась.
+
+После merge актуального main (`a294a997`) в свою ветку headless-сборка снова прошла;
+весь `ctest`: 353 passed, 6 skipped, 0 failed, 76,05 с. Оба matrix-примитива теста прошли.
+К четырём пропускам выше добавились новые upstream-сравнения
+`audio_smooth_fades_executable_comparison` и `memory_manager_executable_comparison`:
+их новые EXE cache-опции оставлены пустыми; эти два чужих oracle в данной проверке не запускались.
+По обновлённому onboarding собственный ADR оставлен без номера и строки индекса.
 
 Не перенесены остальные методы CMatrix, создание и уничтожение объектов RenderWare,
 автоматическое применение этих функций существующими системами host. Unreal не собирался,
