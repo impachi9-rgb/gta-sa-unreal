@@ -70,7 +70,7 @@ void AddBuiltinSettings(Registry& registry) {
         // executable draws each frame on its own, sharp, aliased with the menu's antialiasing off
         // (its default) and multisampled with a level; deferred has no MSAA, and SMAA is the method
         // that, like it, smooths edges within one frame without a history (no blur, no ghosting).
-        // The modern menu offers DLAA, TSR, TAA, SMAA and Off (ADR 0207): FXAA and Game menu left
+        // The modern menu offers DLAA, TSR, TAA, SMAA and Off (ADR 0209): FXAA and Game menu left
         // it; an older ini's FXAA loads as SMAA (the other method without a history), its Game
         // menu as the default. No costs on the values: the owner wants none shown next to them.
         // The default is TSR here; the host makes it DLAA where the plugin and the card run it.

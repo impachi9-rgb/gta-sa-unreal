@@ -574,7 +574,7 @@ same streamer and renderer over a turning camera, a drive through Los Santos or 
 budget, `PROBE_POP_LOG=<m>` names the pop-ins nearer than that).
 
 Antialiasing: the renderer is deferred only (ADR 0159), which has no MSAA. The method is the
-graphics settings' **Anti-aliasing** (`aa`, ADR 0207). The modern menu offers DLAA (NVIDIA's
+graphics settings' **Anti-aliasing** (`aa`, ADR 0209). The modern menu offers DLAA (NVIDIA's
 plugin and an RTX card; the default where both are there), TSR (the default elsewhere,
 `kModernAa` in `GraphicsSettings.h`; its history at the output resolution,
 `r.TSR.History.ScreenPercentage 100`, `-SaTsrHistory200` keeps the engine's 200 %), TAA, SMAA and

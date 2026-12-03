@@ -13,7 +13,7 @@
 #
 # Configurations (F10's values through -SaGfx, GraphicsSettingsCatalog.cpp):
 #   tsr      TSR at 100 %, the modern default without DLAA (the reference of the report); its
-#            history at 100 % (ADR 0207); tsr200 the engine's 200 % (-SaTsrHistory200)
+#            history at 100 % (ADR 0209); tsr200 the engine's 200 % (-SaTsrHistory200)
 #   taa      TAA
 #   smaa     SMAA: no history, no ghosting
 #   noaa     no anti-aliasing (F10 "Off"): the floor of the frame

@@ -41,14 +41,14 @@ SA_CORE_API const char* PresetName(Preset preset);
 // The values of the "aa" setting in the catalog's order (GraphicsSettingsCatalog.cpp; the host
 // maps them to r.AntiAliasingMethod, SaGraphicsOptions.cpp). The renderer is deferred only
 // (docs/adr/0159-deferred-only.ru.md): there is no MSAA. The modern menu offers DLAA, TSR, TAA,
-// SMAA and Off (docs/adr/0207-aa-menu-tsr-history.ru.md); GameMenu is Original's value only: it
+// SMAA and Off (docs/adr/0209-aa-menu-tsr-history.ru.md); GameMenu is Original's value only: it
 // follows the original Display menu's antialiasing level, off draws none, any level SMAA.
 // Indices are never saved (the ini keeps value names), so the order may change.
 enum AntiAliasing : std::int32_t { kAaDlaa, kAaTsr, kAaTaa, kAaSmaa, kAaOff, kAaGameMenu };
 // The modern default where DLAA cannot run, and the catalog's registered default: TSR at 100 %
 // is the sharpest of Unreal's own temporal methods on thin alpha-tested detail (wires, fences,
 // foliage). The host makes DLAA the default where NVIDIA's plugin is installed and the card runs
-// it (ChooseModernAa, SetModernDefault; ADR 0207).
+// it (ChooseModernAa, SetModernDefault; ADR 0209).
 inline constexpr std::int32_t kModernAa = kAaTsr;
 // The modern anti-aliasing for this machine: DLAA where it is available, else kModernAa.
 SA_CORE_API std::int32_t ChooseModernAa(bool dlaaAvailable);

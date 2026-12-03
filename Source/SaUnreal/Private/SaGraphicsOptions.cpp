@@ -332,7 +332,7 @@ void FSaGraphicsOptions::Start(UWorld* World, const FString& UserFilesDirectory)
     }
     UE_LOG(LogSaGraphics, Display, TEXT("Unreal graphics: vendor plugin variables:%s."), Vendors.IsEmpty() ? TEXT(" none") : *Vendors);
 
-    // ADR 0207: the modern anti-aliasing is DLAA where it runs, else TSR; a profile that names
+    // ADR 0209: the modern anti-aliasing is DLAA where it runs, else TSR; a profile that names
     // its own keeps it. Decided once per process: the plugin and the card do not change.
     static bool bDefaultChosen = false;
     if (!bDefaultChosen)
@@ -539,7 +539,7 @@ void FSaGraphicsOptions::ApplyValues()
         }
     }
     ApplyConsoleVariable(TEXT("r.AntiAliasingMethod"), true, AaMethod);
-    // ADR 0207: TSR keeps its history at the output resolution instead of the engine's 200 %
+    // ADR 0209: TSR keeps its history at the output resolution instead of the engine's 200 %
     // (2.5 ms of TSR at 2560x1440 on an RTX 5070); the wires keep their pixel through wire AA
     // (ADR 0203). -SaTsrHistory200 keeps the engine's history.
     ApplyConsoleVariable(TEXT("r.TSR.History.ScreenPercentage"), !SaRunParam(TEXT("SaTsrHistory200")), 100.f);

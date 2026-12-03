@@ -274,7 +274,7 @@ void AntiAliasingIsDeferredOnly() {
     for (const Value& value : aa->values) {
         Check(value.name.find("MSAA") == std::string::npos, "no value names MSAA: " + value.name);
         Check(value.switches.empty(), "a live option: no start switch on " + value.name);
-        // ADR 0207: the owner wants no price next to an anti-aliasing value.
+        // ADR 0209: the owner wants no price next to an anti-aliasing value.
         Check(value.note.empty(), "no cost shown next to " + value.name);
     }
     Check(aa->original == kAaGameMenu, "Original follows the original Display menu");
@@ -292,7 +292,7 @@ void AntiAliasingIsDeferredOnly() {
 }
 
 void ModernAntiAliasingMenu() {
-    // ADR 0207: the modern menu offers DLAA, TSR, TAA, SMAA and Off; Game menu is Original's alone.
+    // ADR 0209: the modern menu offers DLAA, TSR, TAA, SMAA and Off; Game menu is Original's alone.
     const Registry registry = Builtin();
     const Setting* aa = registry.Find("aa");
     if (!aa) {
@@ -360,7 +360,7 @@ void ModernAntiAliasingMenu() {
 }
 
 void ModernAntiAliasingFollowsTheMachine() {
-    // ADR 0207: DLAA by default where the plugin and the card run it, else TSR.
+    // ADR 0209: DLAA by default where the plugin and the card run it, else TSR.
     Check(ChooseModernAa(true) == kAaDlaa && ChooseModernAa(false) == kAaTsr, "DLAA where available, else TSR");
     Registry registry = Builtin();
     Profile fresh(registry);
