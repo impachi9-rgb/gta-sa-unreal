@@ -13,6 +13,7 @@
 # (-Region x0,y0,x1,y1 for the region line): the A/B check of a flicker fix (bug 312).
 # -Res WxH sets the window size (default 1280x720); -ForceRes keeps it when the engine finds it
 # bigger than the desktop (UGameEngine::DetermineGameWindowResolution would pick a smaller one).
+# -Rhi d3d12 runs on Direct3D 12 (the ray-traced options need it; default d3d11, as before).
 # Runs at Normal priority with -RenderOffscreen, never a visible window.
 param(
     [Parameter(Mandatory)][string]$Package,
@@ -26,6 +27,7 @@ param(
     [int]$Burst = 1,
     [string]$Region = '',
     [string]$Res = '1280x720',
+    [ValidateSet('d3d11', 'd3d12')][string]$Rhi = 'd3d11',
     [switch]$Spectator
 )
 $resX, $resY = $Res -split 'x'
@@ -44,7 +46,7 @@ foreach ($shot in $Shots) {
         $capture = "ab-$name-$mode"
         $switch = if ($mode -eq 'off') { $Off } else { '' }
         $log = Join-Path $outDir "$name-$mode.log"
-        $arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$resX -ResY=$resY -ForceRes " +
+        $arguments = "/Game/Maps/WorldStream -$Rhi -SaClock=$clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$resX -ResY=$resY -ForceRes " +
             "-nosound -unattended $Extra $(if ($Spectator) { "-SaCamera=$eye -SaLookAt=$look" } else { "-SaCaptureEye=$eye -SaCaptureLookAt=$look -SaCaptureBurst=$Burst" }) -SaBootstrapCapture " +
             "-SaCaptureName=$capture $switch `"-SaContentRoot=$Content`" $gameDirArg " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +

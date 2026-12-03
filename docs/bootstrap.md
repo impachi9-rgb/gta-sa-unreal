@@ -1438,7 +1438,27 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   logs every 5 s `Reflections: on; wet roads W (specular, roughness), N road copies, M car
   materials.` A check: `-SaGfx=light:sun,reflections:rt -SaWeather=8 -SaClock=23:00` (rain at night)
   (rain in San Fierro weather; CWeather::WetRoads grows over minutes of rain, so `-SaReflectionsWet=1`
-  is the quick check, also at noon). Car glass and the water are not ported (one line).
+  is the quick check, also at noon). Car glass and the water reflect too (stage 3b, ADR 0197): with
+  the reflections the blended car materials take `M_GtaCarVertex_Alpha_Lit` and the water surface
+  `M_GtaWater_Lit` (lit translucent copies, `tools/ue_rt_translucent_materials.py`), and the host
+  sets `r.Lumen.TranslucencyReflections.FrontLayer.Enable=1`; without the copies one line
+  `Reflections: ... is not cooked ...` and both keep the executable's look.
+  `-SaReflectionsNoGlass` / `-SaReflectionsNoWater` leave one of them out (`-SaReflectionsNoCars`
+  leaves out the glass as well). The 5 s line ends `(G of them glass); water reflects|as the
+  executable`. The blended world materials (`M_GtaWorld_Alpha`) are not ported (one line).
+- `-SaLocalShadows` (or `-SaGfx=localshadows:rt`, the "RT" value of the graphics option "Street lamp
+  and headlight shadows") turns the step's CPointLights list (lamps, headlights, brake lights,
+  fires, explosions) into Unreal point and spot lights with hardware ray-traced shadows (ADR 0197,
+  docs/notes/ray-tracing.ru.md stage 3b). Like the reflections it needs the sun and a run that can
+  trace rays, else one line `Local shadows: ray-traced local lights are off: <why>`. The budget:
+  `-SaLocalShadowsMax=<0..16>` lights (8), `-SaLocalShadowsRadius=<metres>` (60, at most 200: how
+  near the camera a light's lit sphere must come; the nearest come first). A headlight's light,
+  at the car's centre in the executable, moves `-SaLocalShadowsHeadlightOffset=<metres>` (3) ahead
+  so the car does not shadow it; `-SaLocalShadowsIntensity=<scale>` scales the lights (1: the
+  sun's normalisation, BaseColor x colour at full strength). `LogSaLocalShadows` logs every 5 s
+  `Local shadows: on; P point and S spot lights drawn of C candidates (B beyond R m), at most M so
+  far.`; `-SaLocalShadowsLog` lists the drawn lights once a second. A check:
+  `-SaGfx=light:sun,localshadows:rt -SaClock=23:00` on a street with traffic.
 
 Details and what is not ported: `docs/notes/ped-avoidance.ru.md`.
 
