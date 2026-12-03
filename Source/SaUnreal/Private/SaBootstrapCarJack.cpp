@@ -768,6 +768,7 @@ void ASaBootstrapGameMode::StepCarJack(float StepSeconds)
                     Body.State.health = Seated.health;
                     Body.bDead = true;
                     StartDeadPedBlood(Ped.id); // CTaskSimpleDead with CEventDeath's time
+                    ReportAmbientAccident(Ped.id); // and its CAccidentManager::ReportAccident
                 }
                 UE_LOG(LogSaCarJack, Display,
                     TEXT("Car jack: population ped %d was killed in the seat (health %.1f); out of the car it gets CEventDeath, lies in anim %d and stays dead (CTaskSimpleDead)."),

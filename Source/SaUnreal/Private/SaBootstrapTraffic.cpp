@@ -801,6 +801,8 @@ void ASaBootstrapGameMode::StepTrafficControl()
             {
                 State.matrix = Entry.Rails.matrix;
                 State.moveSpeed = Entry.Rails.moveSpeed;
+                // 0x6B521F: CalculateGearForSimpleCar after UpdateCarOnRails (SaBootstrapSimpleCarGear.cpp).
+                StepSimpleCarGear(Entry, *Car);
                 State.turnSpeed = {};
                 State.steerAngle = Entry.Rails.steerAngle;
                 State.collisionLighting = Entry.Rails.collisionLighting;

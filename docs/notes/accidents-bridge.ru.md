@@ -115,3 +115,9 @@ Unreal и игра, реальные reference graph/allocator, исключен
 Неверные handles/null injured ped вне определённого домена Report не тестируются.
 Нет проверки производительности или реализации разводного моста: в PC EXE
 эта логика отсутствует. Решение о математике и границах — ADR 0192.
+
+## Подключение к хосту
+
+`ReportAccident` вызывается для мёртвых пешеходов толпы (`CTaskSimpleDead`, 0x63079F) в
+`Source/SaUnreal/Private/SaBootstrapAccidents.cpp`; скорая и медики, которые читают таблицу, не
+перенесены (`core-host-usage.ru.md`). `CBridge` хосту не нужен: на PC все его функции пустые.

@@ -1373,6 +1373,7 @@ The log category is `LogSaPedCombat` (the decision, the start of the fight, each
 tasks that are not ported); `LogSaPedReactions` logs the response and the task.
 
 - `-SaPlayerGroupRecruit` (checks): the nearest ambient ped within 10 m becomes the mouse target until one is in the player's group, then the target is let go; `-SaPlayerGroupKey=<forward|back>@<s>[:<held s>][,...]` holds the group keys (0.1 s by default) at those game times (docs/notes/player-group.ru.md).
+- `-SaNoPedGroupMembership` leaves the ped groups' membership as the scripts and orders set it: without it every step runs `CPedGroups::Process`'s membership (dead members and followers beyond 60 m leave, `LogSaPedGroupMembership`); `-SaAccidentLog` logs every accident a dead ambient ped reports and the nearest free one (`LogSaAccidents`), `-SaNoAccidents` reports none; `-SaSimpleCarGearLog` logs the first 40 gear changes of traffic cars on rails (`LogSaSimpleCarGear`), `-SaNoSimpleCarGear` keeps their gear (docs/notes/core-host-usage.ru.md).
 - `-SaTestPedDecisionMaker=<n>` gives the test ped of `-SaTestPedAt` the decision maker slot `n`
   (2 R_Norm, 3 R_Tough, 4 R_Weak) instead of its pedstats one. With `-SaPedFight` the player
   punches it: with 3 it always fights back, with 4 it always flees.
