@@ -13,6 +13,7 @@ enum class EUser : uint8
 {
     SunShadows,   // "Sun RT" (ADR 0180, SaBootstrapSunLight.cpp)
     Reflections,  // ray-traced reflections (ADR 0184, SaBootstrapReflections.cpp)
+    IndirectLighting,  // ray-traced GI and AO (ADR 0196, SaBootstrapGlobalIllumination.cpp)
     LocalShadows, // ray-traced shadows of local lights (ADR 0197, SaBootstrapLocalShadows.cpp)
 };
 

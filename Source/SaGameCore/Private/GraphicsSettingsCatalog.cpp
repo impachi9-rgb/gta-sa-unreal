@@ -125,6 +125,36 @@ void AddBuiltinSettings(Registry& registry) {
         Add(registry, std::move(s));
     }
     {
+        // ADR 0196 (docs/notes/ray-tracing.ru.md stage 3a): Lumen hardware ray-traced global
+        // illumination on the sun's lit materials, balanced against the executable's prelight
+        // (sa::gi::Balance), so it needs "light" Sun or Sun RT like the reflections; offered only
+        // where the run can trace rays. Not in the presets.
+        Value traced{"RT", "ray-traced; RTX/DXR card, Direct3D 12, needs Sun", "-SaGlobalIllumination"};
+        traced.needsSetting = "light";
+        traced.needsValues = {1, 2};
+        Setting s = Make("gi", "Global illumination", Category::Quality, {{"Off", "", ""}, std::move(traced)},
+                         "Ray-traced bounced light: sunlight bouncing off the ground and walls into shadows, "
+                         "colour bleeding, darker corners. Needs Sun or Sun RT, a ray tracing card (NVIDIA RTX, AMD "
+                         "RX 6000 or newer) and Direct3D 12.");
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0196-ray-traced-gi-ao.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        // ADR 0196: ray-traced ambient occlusion (Unreal's RTAO on the whole colour without GI,
+        // Lumen's short-range AO on the bounced light with GI; sa::gi::Choose).
+        Value traced{"RT", "ray-traced; RTX/DXR card, Direct3D 12, needs Sun", "-SaAmbientOcclusion"};
+        traced.needsSetting = "light";
+        traced.needsValues = {1, 2};
+        Setting s = Make("ao", "Ambient occlusion", Category::Quality, {{"Off", "", ""}, std::move(traced)},
+                         "Ray-traced contact shadows in corners, under cars and where objects meet. With global "
+                         "illumination on it darkens the bounced light only. Needs Sun or Sun RT, a ray tracing card "
+                         "and Direct3D 12.");
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0196-ray-traced-gi-ao.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
         // ADR 0197 (docs/notes/ray-tracing.ru.md stage 3b): the step's CPointLights (lamps,
         // headlights, fires) as Unreal local lights with hardware ray-traced shadows, at most
         // -SaLocalShadowsMax lights within -SaLocalShadowsRadius of the camera. They light the

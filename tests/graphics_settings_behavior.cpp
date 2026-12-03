@@ -78,7 +78,7 @@ void CatalogIsComplete() {
                            "filmgrain", "fringe", "scale", "upscaler", "framegen", "framelimit", "vsync", "lowlatency", "viewdist",
                            "lodfade", "carfade", "grass", "skysmooth", "deband", "lightsmooth", "weaponalpha",
                            "hdtextures", "hlod", "farpose", "light", "shadowstack", "reflections", "softshadows",
-                           "shadowtone"}) {
+                           "shadowtone", "gi", "ao"}) {
         Check(registry.Find(id) != nullptr, std::string("the catalog registers ") + id);
     }
     std::set<int> categories;
@@ -214,6 +214,47 @@ void RayTracedReflections() {
     screen.Press(ScreenKey::Right, live);
     screen.Press(ScreenKey::Right, live);
     Check(screen.Edited().Value("reflections") == 0, "no ray tracing in the run: RT is skipped");
+}
+
+void RayTracedGiAndAo() {
+    // ADR 0196: gi and ao are Off / RT like the reflections: off in Original, the modern default and
+    // every preset; RT needs the sun, a restart, and asks through its own switch.
+    const Registry registry = Builtin();
+    const std::pair<const char*, const char*> options[] = {{"gi", "-SaGlobalIllumination"}, {"ao", "-SaAmbientOcclusion"}};
+    for (const auto& [id, switches] : options) {
+        const std::string name(id);
+        const Setting* setting = registry.Find(id);
+        Check(setting != nullptr && setting->values.size() == 2, name + " has Off and RT");
+        if (!setting || setting->values.size() != 2) {
+            continue;
+        }
+        Check(setting->values[1].switches == switches && setting->values[0].switches.empty(), name + ": RT adds its switch, Off nothing");
+        Check(Registry::FindValue(*setting, "rt") == 1, "-SaGfx=" + name + ":rt finds RT");
+        Check(setting->original == 0 && setting->modern == 0, name + ": Original and the modern default stay off");
+        for (const std::int32_t preset : setting->presets) {
+            Check(preset == -1, name + ": the presets leave it alone");
+        }
+        Check(setting->applies == Applies::Restart, name + " is read at start");
+        Check(setting->category == Category::Quality, name + " is a quality option");
+        Check(setting->values[1].needsSetting == "light" && setting->values[1].needsValues == std::vector<std::int32_t>{1, 2},
+              name + ": RT needs Sun or Sun RT");
+        Check(setting->values[1].note.find("Direct3D 12") != std::string::npos, name + ": RT says what it needs");
+        Profile profile(registry);
+        Check(!ValueNeedsMet(profile, *setting, 1), name + ": no sun, no RT");
+        profile.SetModernValue("light", 2);
+        Check(ValueNeedsMet(profile, *setting, 1), name + ": Sun RT allows RT");
+        Profile original(registry);
+        original.SetModernValue("light", 1);
+        original.SetModernValue(id, 1);
+        original.SetMode(Mode::Original);
+        Check(!Contains(original.Switches(), switches), name + ": Original never asks for it");
+    }
+    Profile both(registry);
+    both.ApplyOverrides("light:sunrt,gi:rt,ao:rt,reflections:rt");
+    const std::string switches = both.Switches();
+    Check(Contains(switches, "-SaGlobalIllumination") && Contains(switches, "-SaAmbientOcclusion") &&
+              Contains(switches, "-SaReflections") && Contains(switches, "-SaSunRayTraced"),
+          "-SaGfx=light:sunrt,gi:rt,ao:rt,reflections:rt asks for all four");
 }
 
 void AntiAliasingIsDeferredOnly() {
@@ -530,6 +571,7 @@ int main() {
     SunRayTracedShadows();
     RayTracedReflections();
     RayTracedLocalShadows();
+    RayTracedGiAndAo();
     ModernDefaultsAreThePortsDefaults();
     OriginalIsTheExecutablesLook();
     WorldFadeFollowsTheAntiAliasing();

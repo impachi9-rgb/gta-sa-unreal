@@ -3,6 +3,7 @@
 // and CShadows::StoreRealTimeShadow (0x707CA0) for CJ and the ambient peds, drawn the way
 // CShadows::RenderStoredShadows casts a stored quad onto the world (tools/ue_ped_shadow_materials.py).
 #include "SaBootstrapGameMode.h"
+#include "SaPedShadowBlur.h"
 #include "SaProfileSystems.h"
 #include "SaScenarioSequence.h"
 #include "SaTextureDeband.h"
@@ -93,6 +94,14 @@ struct ASaBootstrapGameMode::FPedShadowHost
     bool bTried{};
     bool bReady{};
     bool bSeparateCaptures{};                              // -SaShadowCaptureSeparate
+    // Diagnostics for the frame cost (bug 254): -SaPedShadowDiag=noblur,nocapture,nomark leave out
+    // the blur, the capture or the cars' stencil mark (the picture is wrong; measurement only).
+    bool bDiagNoBlur{}, bDiagNoCapture{}, bDiagNoMark{};
+    // ADR 0195: the blur as the executable's passes on the render thread (SaPedShadowBlur), not
+    // M_GtaPedShadow_Blur through DrawMaterialToRenderTarget; -SaPedShadowMaterialBlur keeps the
+    // material (A/B runs). Either needs the materials that have M_GtaPedShadow_Blur.
+    bool bMaterialBlur{};
+    double NextBlurDump{};
     TStrongObjectPtr<UTexture2D> PedTexture;               // particle.txd's shad_ped
     TStrongObjectPtr<UMaterialInterface> BlobParent, RealTimeParent, BlurParent;
     TStrongObjectPtr<UStaticMesh> Box;
@@ -111,6 +120,8 @@ struct ASaBootstrapGameMode::FPedShadowHost
         // materials of tools/ue_ped_shadow_materials.py that have M_GtaPedShadow_Blur).
         TStrongObjectPtr<UTextureRenderTarget2D> Blurred;
         TStrongObjectPtr<UMaterialInstanceDynamic> Blur;
+        // The render thread blur's targets (ADR 0195): the 128 px coverage and two 64 px rasters.
+        TStrongObjectPtr<UTextureRenderTarget2D> Binary, PingA, PingB;
         FProjector Projector;
     };
     std::array<FCapture, sa::shadows::RealTimeShadowManager::kShadows> Captures;
@@ -148,6 +159,15 @@ struct ASaBootstrapGameMode::FPedShadowHost
         bTried = true;
         bSeparateCaptures = FParse::Param(SaCommandLine(), TEXT("SaShadowCaptureSeparate"));
         bEvenDarkness = !FParse::Param(SaCommandLine(), TEXT("SaPedShadowExeDarkness"));
+        bMaterialBlur = FParse::Param(SaCommandLine(), TEXT("SaPedShadowMaterialBlur"));
+        FString Diag;
+        if (FParse::Value(SaCommandLine(), TEXT("SaPedShadowDiag="), Diag))
+        {
+            bDiagNoBlur = Diag.Contains(TEXT("noblur"));
+            bDiagNoCapture = Diag.Contains(TEXT("nocapture"));
+            bDiagNoMark = Diag.Contains(TEXT("nomark"));
+            UE_LOG(LogSaPedShadows, Warning, TEXT("Ped shadows: diagnostic -SaPedShadowDiag=%s (the picture is wrong)."), *Diag);
+        }
         FString ContentRoot;
         if (!FParse::Value(SaCommandLine(), TEXT("SaContentRoot="), ContentRoot))
         {
@@ -196,7 +216,9 @@ struct ASaBootstrapGameMode::FPedShadowHost
         bReady = true;
         UE_LOG(LogSaPedShadows, Display, TEXT("Ped shadows: ready (shad_ped %s; real-time pictures %s; captures %s)."),
             PedTexture.IsValid() ? TEXT("loaded") : TEXT("missing"),
-            BlurParent.IsValid() ? TEXT("resampled to 64 px and blurred four times") : TEXT("blurred 5 x 5 at 128 px (old materials)"),
+            !BlurParent.IsValid() ? TEXT("blurred 5 x 5 at 128 px (old materials)")
+                : bMaterialBlur ? TEXT("resampled to 64 px and blurred four times by M_GtaPedShadow_Blur")
+                                : TEXT("resampled to 64 px and blurred four times on the render thread (ADR 0195)"),
             bSeparateCaptures ? TEXT("each with its own renderer") : TEXT("in the main renderer"));
         return true;
     }
@@ -537,6 +559,7 @@ void ASaBootstrapGameMode::DrawPedShadows()
     // The real-time shadows: CRealTimeShadow::Update (the shadow camera's picture of the ped)
     // and StoreRealTimeShadow, for each slot the manager keeps visible.
     int32 Captures = 0;
+    TArray<SaPedShadowBlur::FTargets> BlurTargets;
     for (int Slot = 0; Slot < sa::shadows::RealTimeShadowManager::kShadows; ++Slot)
     {
         FPedShadowHost::FCapture& Capture = Host.Captures[static_cast<size_t>(Slot)];
@@ -574,7 +597,10 @@ void ASaBootstrapGameMode::DrawPedShadows()
             Target->UpdateResourceImmediate(true);
             USceneCaptureComponent2D* Component = NewObject<USceneCaptureComponent2D>(Host.Actor.Get());
             Component->ProjectionType = ECameraProjectionMode::Orthographic;
-            Component->CaptureSource = ESceneCaptureSource::SCS_SceneDepth;
+            // The render thread blur reads the device depth (0 where the ped is not), the material
+            // the scene depth (< 100000 where it is).
+            Component->CaptureSource = Host.BlurParent.IsValid() && !Host.bMaterialBlur ? ESceneCaptureSource::SCS_DeviceDepth
+                                                                                       : ESceneCaptureSource::SCS_SceneDepth;
             Component->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
             Component->bCaptureEveryFrame = false;
             Component->bCaptureOnMovement = false;
@@ -603,10 +629,31 @@ void ASaBootstrapGameMode::DrawPedShadows()
                 Blurred->AddressY = TA_Clamp;
                 Blurred->InitAutoFormat(kBlurredRaster, kBlurredRaster);
                 Blurred->UpdateResourceImmediate(true);
-                UMaterialInstanceDynamic* Blur = UMaterialInstanceDynamic::Create(Host.BlurParent.Get(), Host.Actor.Get());
-                Blur->SetTextureParameterValue(TEXT("Capture"), Target);
                 Capture.Blurred.Reset(Blurred);
-                Capture.Blur.Reset(Blur);
+                if (Host.bMaterialBlur)
+                {
+                    UMaterialInstanceDynamic* Blur = UMaterialInstanceDynamic::Create(Host.BlurParent.Get(), Host.Actor.Get());
+                    Blur->SetTextureParameterValue(TEXT("Capture"), Target);
+                    Capture.Blur.Reset(Blur);
+                }
+                else
+                {
+                    const auto Raster = [&Host](ETextureRenderTargetFormat Format, int32 Size)
+                    {
+                        UTextureRenderTarget2D* Made = NewObject<UTextureRenderTarget2D>(Host.Actor.Get());
+                        Made->RenderTargetFormat = Format;
+                        Made->ClearColor = FLinearColor::Black;
+                        Made->Filter = TF_Bilinear;
+                        Made->AddressX = TA_Clamp;
+                        Made->AddressY = TA_Clamp;
+                        Made->InitAutoFormat(Size, Size);
+                        Made->UpdateResourceImmediate(true);
+                        return Made;
+                    };
+                    Capture.Binary.Reset(Raster(RTF_R8, kShadowRaster));
+                    Capture.PingA.Reset(Raster(RTF_R32f, kBlurredRaster));
+                    Capture.PingB.Reset(Raster(RTF_R32f, kBlurredRaster));
+                }
             }
         }
         USceneCaptureComponent2D* Component = Capture.Capture.Get();
@@ -625,13 +672,33 @@ void ASaBootstrapGameMode::DrawPedShadows()
         Component->SetWorldLocationAndRotation(Bounds.Origin - At * Radius, FRotationMatrix::MakeFromXZ(At, Up).ToQuat());
         Component->ClearShowOnlyComponents();
         Component->ShowOnlyComponent(Mesh);
-        Component->CaptureScene();
+        if (!Host.bDiagNoCapture)
+        {
+            Component->CaptureScene();
+        }
         ++Captures;
         UTexture* Picture = Capture.Target.Get();
-        if (Capture.Blurred.IsValid())
+        if (Capture.Blurred.IsValid() && !Host.bDiagNoBlur)
         {
             // CShadowCamera::RasterResample (0x706070) and four RasterBlur passes (0x706170).
-            UKismetRenderingLibrary::DrawMaterialToRenderTarget(GetWorld(), Capture.Blurred.Get(), Capture.Blur.Get());
+            if (Capture.Blur.IsValid())
+            {
+                UKismetRenderingLibrary::DrawMaterialToRenderTarget(GetWorld(), Capture.Blurred.Get(), Capture.Blur.Get());
+            }
+            else
+            {
+                SaPedShadowBlur::FTargets& Blur = BlurTargets.AddDefaulted_GetRef();
+                Blur.Capture = Capture.Target->GameThread_GetRenderTargetResource();
+                Blur.Binary = Capture.Binary->GameThread_GetRenderTargetResource();
+                Blur.PingA = Capture.PingA->GameThread_GetRenderTargetResource();
+                Blur.PingB = Capture.PingB->GameThread_GetRenderTargetResource();
+                Blur.Out = Capture.Blurred->GameThread_GetRenderTargetResource();
+                if (FParse::Param(SaCommandLine(), TEXT("SaPedShadowBlurDump")) && FPlatformTime::Seconds() >= Host.NextBlurDump)
+                {
+                    Host.NextBlurDump = FPlatformTime::Seconds() + 2.0;
+                    Blur.bDump = true;
+                }
+            }
             Picture = Capture.Blurred.Get();
         }
         Host.Place(Capture.Projector, *Stored, GtaOrigin, Picture);
@@ -662,6 +729,7 @@ void ASaBootstrapGameMode::DrawPedShadows()
             }
         }
     }
+    SaPedShadowBlur::Enqueue(MoveTemp(BlurTargets));
     {
         TArray<TWeakObjectPtr<UStaticMeshComponent>> Meshes;
         for (const FPedShadowHost::FProjector& Blob : Host.Blobs)
@@ -674,7 +742,10 @@ void ASaBootstrapGameMode::DrawPedShadows()
         }
         TArray<FBoxSphereBounds> Boxes;
         VisibleBoxes(Meshes, Boxes);
-        MarkCarsUnderPedShadows(GetWorld(), Host.MarkedCars, Boxes, kNoPedShadowStencil);
+        if (!Host.bDiagNoMark)
+        {
+            MarkCarsUnderPedShadows(GetWorld(), Host.MarkedCars, Boxes, kNoPedShadowStencil);
+        }
     }
     CSV_CUSTOM_STAT(SaUnreal, PedShadowCaptures, Captures, ECsvCustomStatOp::Set);
     CSV_CUSTOM_STAT(SaUnreal, PedShadowBlobs, Blobs.Num(), ECsvCustomStatOp::Set);

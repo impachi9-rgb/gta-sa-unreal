@@ -1875,6 +1875,12 @@ target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/LocalLightShadows.cp
 add_executable(local_light_shadows_behavior tests/local_light_shadows_behavior.cpp)
 target_link_libraries(local_light_shadows_behavior PRIVATE SaGameCore)
 add_test(NAME local_light_shadows_behavior COMMAND local_light_shadows_behavior)
+# Ray-traced GI and AO of the "Modern" graphics (GlobalIllumination.h, docs/notes/ray-tracing.ru.md
+# stage 3a, ADR 0196): a deviation behind two options, not a port, so behaviour checks only.
+target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/GlobalIllumination.cpp)
+add_executable(gi_behavior tests/gi_behavior.cpp)
+target_link_libraries(gi_behavior PRIVATE SaGameCore)
+add_test(NAME gi_behavior COMMAND gi_behavior)
 
 # Peds walking round cars (PedGeometry.h, PedWalkRoundCar.h, docs/notes/ped-avoidance.ru.md),
 # with an optional executable oracle.

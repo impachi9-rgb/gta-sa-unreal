@@ -665,6 +665,11 @@ bool FSaGraphicsOptions::IsValueAvailable(const sa::gfx::Setting& Setting, int32
     {
         return SaSunLight::RayTracingAvailable();
     }
+    // ADR 0196: ray-traced GI and AO the same way (their "RT" is value 1 too).
+    if ((Setting.id == "gi" || Setting.id == "ao") && Value == ReflectionsRayTraced)
+    {
+        return SaSunLight::RayTracingAvailable();
+    }
     // ADR 0197: ray-traced shadows of local lights ("localshadows" value "RT") the same way.
     if (Setting.id == "localshadows" && Value == LocalShadowsRayTraced)
     {

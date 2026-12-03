@@ -6,6 +6,7 @@
 #include "SaReflections.h"
 
 #include "SaBootstrapGameMode.h"
+#include "SaGlobalIllumination.h"
 #include "SaRayTracing.h"
 #include "SaScenarioSequence.h"
 #include "SaSunLight.h"
@@ -164,7 +165,9 @@ const sa::reflections::Setup& Chosen()
     }
     else
     {
-        UE_LOG(LogSaReflections, Display, TEXT("Reflections: Lumen hardware ray-traced reflections, hit lighting, no Lumen GI%s."),
+        // With the "gi" option Lumen GI runs too and its host keeps the hit lighting (ADR 0196).
+        UE_LOG(LogSaReflections, Display, TEXT("Reflections: Lumen hardware ray-traced reflections, hit lighting%s%s."),
+            SaGlobalIllumination::IsAsked() ? TEXT(" (Lumen GI as the gi option chooses)") : TEXT(", no Lumen GI"),
             (S.bGlass || S.bWater) ? TEXT("; front-layer translucency reflections on the car glass and the water") : TEXT(""));
         // Not ported: said once for a run that has them.
         Once(TEXT("alpha world"), TEXT("Reflections: the blended world materials (M_GtaWorld_Alpha: shop windows, fences) "

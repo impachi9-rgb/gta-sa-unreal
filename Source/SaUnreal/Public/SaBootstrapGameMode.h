@@ -2186,6 +2186,7 @@ private:
     void DrawReflections();                // ray-traced reflections, ADR 0184 (SaBootstrapReflections.cpp)
     void StepLocalLights();                // ray-traced local light shadows, ADR 0197: the step's lights
     void DrawLocalLights(float Alpha);     // ... drawn between the steps (SaBootstrapLocalShadows.cpp)
+    void DrawGlobalIllumination();         // ray-traced GI and AO, ADR 0196 (SaBootstrapGlobalIllumination.cpp)
     // Coronas (SaBootstrapCoronas.cpp, docs/notes/lights.ru.md): the sun, the 2dfx lights of
     // the drawn buildings and objects and the vehicle lights as the core's CCoronas, drawn as
     // camera-facing sprites; the headlight beams.

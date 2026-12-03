@@ -5,6 +5,7 @@
 #include "SaSunLight.h"
 
 #include "SaBootstrapGameMode.h"
+#include "SaGlobalIllumination.h"
 #include "SaRayTracing.h"
 #include "SaReflections.h"
 #include "SaScenarioSequence.h"
@@ -456,8 +457,10 @@ void ASaBootstrapGameMode::DrawSunLight()
     }
 
     // The lit materials' share: 0 with the option off, so a lit copy kept by a host (a car made
-    // while it was on) draws its emissive alone, the executable's colour.
-    const float Share = S.bOn ? S.Share : 0.f;
+    // while it was on) draws its emissive alone, the executable's colour. With ray-traced GI the
+    // share and the sun's direct light come from its balance against the prelight (ADR 0196).
+    const sa::gi::SunBalance Balance = SaGlobalIllumination::Balance(S.Share);
+    const float Share = S.bOn ? Balance.share : 0.f;
     if (UMaterialParameterCollection* Parameters = Collection(); Parameters && Share != S.AppliedShare)
     {
         UKismetMaterialLibrary::SetScalarParameterValue(World, Parameters, kShareParameter, Share);
@@ -540,14 +543,19 @@ void ASaBootstrapGameMode::DrawSunLight()
     In.vectorToSun = TimeCycle.VectorToSun();
     In.pedShadow = TimeCycle.PedShadow();
     In.shadowStrength = TimeCycle.Current().shadowStrength;
-    In.share = S.Share;
+    In.share = Balance.share;
     In.direction = S.Direction;
     const sa::sunlight::Light Sun = sa::sunlight::Compute(In);
     // GTA (x, y, z) is Unreal (x, -y, z); a directional light shines along its actor's X axis.
     const FVector Travel(Sun.travel.x, -Sun.travel.y, Sun.travel.z);
     Light->SetActorRotation(Travel.Rotation());
     // Lambert in Unreal is BaseColor / pi times the illuminance: pi lux give BaseColor back.
-    Component->SetIntensity(UE_PI * Sun.intensity);
+    Component->SetIntensity(UE_PI * Sun.intensity * Balance.sunScale);
+    // Its bounce feeds Lumen GI only while GI runs (0 otherwise: no indirect light anywhere).
+    if (Component->IndirectLightingIntensity != Balance.sunIndirect)
+    {
+        Component->SetIndirectLightingIntensity(Balance.sunIndirect);
+    }
     Component->SetShadowAmount(Sun.shadowAmount);
     Component->SetVisibility(true);
 

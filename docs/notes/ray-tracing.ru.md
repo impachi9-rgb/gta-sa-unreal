@@ -131,6 +131,39 @@ BaseColor/Emissive дорожных копий на долю `WetRoads` (нуж�
 PS2/мобильными отражениями или по фото); (б) оставить как есть — отражение без смены цвета. Цвет
 дороги exe на PC от `WetRoads` не меняется, поэтому (а) — новое отклонение и решается владельцем.
 
+## Этап 3a. RT-GI и RT-AO поверх солнца (ADR 0196)
+
+Сделано в коде (формулы, отвергнутое и полные замеры — ADR 0196):
+
+1. Опции `gi` и `ao` (Off / RT; `-SaGlobalIllumination`, `-SaAmbientOcclusion`, `-SaGfx=gi:rt,ao:rt`),
+   условия как у `reflections`: `light` = Sun/Sun RT и RT в запуске, иначе одна строка в логе.
+   Ядро `sa::gi` (`GlobalIllumination.h`): выбор, переменные движка, баланс солнца. Хост
+   `SaBootstrapGlobalIllumination.cpp`, `LogSaGlobalIllumination`.
+2. GI — Lumen HW (`r.DynamicGlobalIlluminationMethod=1`). С отражениями ADR 0184 их лучи сохраняют
+   hit lighting (`r.Lumen.HardwareRayTracing.LightingMode=2`), а `r.Lumen.TraceDistanceScale` отражений
+   (2,1 км) теперь удлиняет и лучи GI.
+3. AO: без GI — RTAO как static fraction на **весь** цвет (затемняет и цвет exe в emissive); с GI —
+   short-range AO Lumen (HW), только на непрямой свет: RTAO при Lumen GI движок не считает.
+4. **Предосвещение и GI.** Emissive lit-копий (цвет exe × (1 − k)) остаётся в сцене Lumen: убрать
+   его можно только в материале. GI как есть даёт +0,7 % на свету и +4,1 % в тени — двойной свет.
+   Под GI доля `k` = 0,42 и прямое солнце × 0,97: средняя яркость на свету и в тени та же, что без
+   GI (Грув 12:00: +0,2 % / +1,5 %; 23:00: −1,2 % / −2,0 %), GI только перераспределяет свет. В
+   закрытом интерьере GI светлее на 4–7 % (отскок стен). Материалы и контент не меняются.
+
+**Гейт этапа 3a** (закрывает координатор):
+
+- [x] ядро: `ctest -R "gi_behavior|graphics_settings|reflections|sun_light"`, 5 из 5 поломок пойманы;
+- [x] игровой таргет собран `tools\build_branch.ps1` (ветка `claude/dazzling-nobel-d2b315`);
+- [x] кадры off/on: Грув 12:00 и 23:00, дом CJ (area 3) 12:00 — `build\original-frames\rt-gi\`;
+- [x] цена: `lscentre` 1440p, GPU p50 `sun` 4,23 → `gi` 7,19, `ao` 7,29, `gi+ao` 8,42 мс; `sunrt` 6,33 →
+      `sunrt+gi+ao+reflections` 11,17 мс (по одному прогону);
+- [ ] владелец смотрит кадры и решает, оставить ли баланс (средняя яркость как без GI) или
+      дать GI светлее;
+- [ ] RTAO зернистый (1 луч на пиксель): решить про `r.RayTracing.AmbientOcclusion.SamplesPerPixel`
+      по цене;
+- [ ] `-d3d11` с `gi:rt,ao:rt`: строка отката без падения — не проверено;
+- [ ] сцена Lumen: карточки поверхностного кэша в куке не проверялись отдельно, GI на кадрах есть.
+
 ## Этап 3b. Стекло машин, вода, RT-тени локальных источников (ADR 0197)
 
 Сделано в коде (подробности, отображения и шаги координатора — ADR 0197):

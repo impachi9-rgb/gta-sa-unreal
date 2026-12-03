@@ -1398,6 +1398,16 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   turns them off for an A/B frame. Scenarios: `stencil-shadows-car`, `stencil-shadows-pole`.
   The volumes' vertices and screen bounds are made in the passes' lambdas, off the render thread (ADR 0165);
   `-SaStencilShadowsSetupOnRenderThread` makes them on the render thread as before (A/B runs).
+  The mask and reach passes draw straight into the soft-shadow material's targets when the view
+  starts at the corner and the targets have the scene's size, and the reach pass draws only where
+  the stencil counts a volume (bug 254, ADR 0195); `-SaStencilShadowScreensCopied` draws into
+  scene-sized screens and copies them as before, `-SaStencilReachEverywhere` draws the reach on
+  every pixel the volumes cover (A/B runs).
+- The real-time ped shadow's resample, blur and gradient (bug 254, ADR 0195) run on the render
+  thread (`SaPedShadowBlur.cpp`); `-SaPedShadowMaterialBlur` draws them with `M_GtaPedShadow_Blur`
+  through DrawMaterialToRenderTarget as before. Diagnostics: `-SaPedShadowBlurDump` logs the
+  rasters' ranges and sums of one capture (`LogSaPedShadowBlur`),
+  `-SaPedShadowDiag=noblur,nocapture,nomark` skips parts of the chain to measure their cost.
 - Overlapping shadows (bug 248, ADR 0168; graphics option `shadowstack`): by default a ped's shadow
   inside a stencil shadow darkens only beyond it (the volumes' screen is copied into a mask the ped
   shadow materials read); `-SaShadowsStack` darkens twice, as the executable does. Ped shadows never
@@ -1459,6 +1469,20 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   `Local shadows: on; P point and S spot lights drawn of C candidates (B beyond R m), at most M so
   far.`; `-SaLocalShadowsLog` lists the drawn lights once a second. A check:
   `-SaGfx=light:sun,localshadows:rt -SaClock=23:00` on a street with traffic.
+- `-SaGlobalIllumination` (or `-SaGfx=gi:rt`, the "RT" value of the graphics option "Global
+  illumination") turns on Lumen's hardware ray-traced GI and `-SaAmbientOcclusion` (`-SaGfx=ao:rt`,
+  "Ambient occlusion") ray-traced AO (ADR 0196, docs/notes/ray-tracing.ru.md stage 3a): RTAO on the whole
+  colour without GI, Lumen's short-range AO on the bounced light with it. Both fall on the sun's lit
+  materials only, so they need `-SaSunLight` (or `light:sun` / `light:sunrt`) and a run that can trace
+  rays; otherwise one line `Global illumination: GI is off: <why>` (or `ambient occlusion is off`).
+  Under GI the sun's share of the colour is 0.42 and its direct light x 0.97 (the balance against the
+  prelight); `-SaGiShare=<0..1>` and `-SaGiSunScale=<0..1>` override them for a calibration with
+  `tools/gi_balance.py`. `LogSaGlobalIllumination` logs the choice and every variable it sets
+  (`r.DynamicGlobalIlluminationMethod`, `r.Lumen.HardwareRayTracing.LightingMode` 2 with the
+  reflections, the short-range AO, `r.RayTracing.AmbientOcclusion`, `r.AmbientOcclusionStaticFraction`);
+  `LogSaRayTracing`: `Ray tracing: asked for GI and AO`. Frames of an option off and on:
+  `tools\port_ab_frames.ps1 -Rhi d3d12 -On '-SaGfx=light:sun,gi:rt' -Off '-SaGfx=light:sun' ...` (`-On`
+  adds a switch to the "on" runs only), then `python tools/gi_balance.py exe.png sun.png gi.png`.
 
 Details and what is not ported: `docs/notes/ped-avoidance.ru.md`.
 
