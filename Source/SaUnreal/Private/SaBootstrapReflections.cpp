@@ -1,6 +1,8 @@
-// Ray-traced reflections (SaReflections.h, docs/notes/ray-tracing.ru.md stage 2, ADR 0184). The core
-// (sa::reflections) chooses the mode and maps the executable's values to Specular and Roughness;
-// this file switches Lumen's standalone reflections and feeds the lit copies of the materials.
+// Ray-traced reflections (SaReflections.h, docs/notes/ray-tracing.ru.md stages 2 and 3b, ADR 0184
+// and 0197). The core (sa::reflections) chooses the mode and maps the executable's values to
+// Specular and Roughness; this file switches Lumen's standalone reflections (and its front-layer
+// translucency reflections for the car glass and the water) and feeds the lit copies of the
+// materials.
 #include "SaReflections.h"
 
 #include "SaBootstrapGameMode.h"
@@ -34,6 +36,12 @@ const FName kWetParameter(TEXT("WetRoadSurface"));
 const FName kRoadParameter(TEXT("ReflectRoad"));
 const FName kCarParameter(TEXT("ReflectionSurface"));
 const FName kTextureParameter(TEXT("BaseColorTexture"));
+// Stage 3b (ADR 0197, tools/ue_rt_translucent_materials.py): the lit translucent copies of the
+// blended car material and the water surface. Their names end in _Lit, so the car copy takes
+// ReflectionSurface from SetCarMaterial like the opaque ones; the water copy takes it from
+// SetWaterMaterial.
+const TCHAR* const kGlassPath = TEXT("/Game/SaMaterials/Peds/M_GtaCarVertex_Alpha_Lit.M_GtaCarVertex_Alpha_Lit");
+const TCHAR* const kWaterPath = TEXT("/Game/SaMaterials/Water/M_GtaWater_Lit.M_GtaWater_Lit");
 // Lumen traces dedicated reflection rays only below this roughness (the post process default; the
 // console variable's -1 means "use it"). Set while the reflections run, so the core's clamp
 // (sa::reflections::kMaxTracedRoughness) and the engine agree whatever a volume says.
@@ -53,6 +61,8 @@ struct FReflectionState
     bool bAsked = false;
     bool bRoads = true;
     bool bCars = true;
+    bool bGlass = true;
+    bool bWater = true;
     float WetOverride = -1.f;
     bool bChosen = false;
     sa::reflections::Setup Setup;
@@ -65,6 +75,15 @@ struct FReflectionState
     bool bHasWetParameter = false;
     float AppliedOn = -1.f;
     FLinearColor AppliedWet{-1.f, -1.f, -1.f, -1.f};
+
+    // The lit translucent parents (stage 3b), looked up once per run: a synchronous load of a
+    // package that is not cooked flushes the streaming in flight.
+    TStrongObjectPtr<UMaterialInterface> GlassParent;
+    TStrongObjectPtr<UMaterialInterface> WaterParent;
+    bool bGlassLooked = false;
+    bool bWaterLooked = false;
+    int32 GlassMaterials = 0;
+    bool bWaterReflects = false;
 
     int32 RoadCopies = 0;
     int32 CarMaterials = 0;
@@ -105,14 +124,17 @@ void ReadOptions()
     S.bAsked = SaRunParam(TEXT("SaReflections"));
     S.bRoads = !SaRunParam(TEXT("SaReflectionsNoRoads"));
     S.bCars = !SaRunParam(TEXT("SaReflectionsNoCars"));
+    S.bGlass = S.bCars && !SaRunParam(TEXT("SaReflectionsNoGlass"));
+    S.bWater = !SaRunParam(TEXT("SaReflectionsNoWater"));
     if (FParse::Value(SaCommandLine(), TEXT("SaReflectionsWet="), S.WetOverride))
     {
         S.WetOverride = FMath::Clamp(S.WetOverride, 0.f, 1.f);
     }
     if (S.bAsked)
     {
-        UE_LOG(LogSaReflections, Display, TEXT("Reflections: ray-traced reflections asked for (roads %s, cars %s%s)."),
-            S.bRoads ? TEXT("on") : TEXT("off"), S.bCars ? TEXT("on") : TEXT("off"),
+        UE_LOG(LogSaReflections, Display, TEXT("Reflections: ray-traced reflections asked for (roads %s, cars %s, car glass %s, "
+            "water %s%s)."), S.bRoads ? TEXT("on") : TEXT("off"), S.bCars ? TEXT("on") : TEXT("off"),
+            S.bGlass ? TEXT("on") : TEXT("off"), S.bWater ? TEXT("on") : TEXT("off"),
             S.WetOverride >= 0.f ? *FString::Printf(TEXT(", roads wet %.2f by -SaReflectionsWet"), S.WetOverride) : TEXT(""));
     }
 }
@@ -144,12 +166,12 @@ const sa::reflections::Setup& Chosen()
     else
     {
         // With the "gi" option Lumen GI runs too and its host keeps the hit lighting (ADR 0196).
-        UE_LOG(LogSaReflections, Display, TEXT("Reflections: Lumen hardware ray-traced reflections, hit lighting%s."),
-            SaGlobalIllumination::IsAsked() ? TEXT(" (Lumen GI as the gi option chooses)") : TEXT(", no Lumen GI"));
+        UE_LOG(LogSaReflections, Display, TEXT("Reflections: Lumen hardware ray-traced reflections, hit lighting%s%s."),
+            SaGlobalIllumination::IsAsked() ? TEXT(" (Lumen GI as the gi option chooses)") : TEXT(", no Lumen GI"),
+            (S.bGlass || S.bWater) ? TEXT("; front-layer translucency reflections on the car glass and the water") : TEXT(""));
         // Not ported: said once for a run that has them.
-        Once(TEXT("glass"), TEXT("Reflections: blended car materials (glass) and the water keep the executable's look "
-            "(no lit translucent copy for Lumen's front-layer translucency reflections; the water has its own pass); "
-            "not ported."));
+        Once(TEXT("alpha world"), TEXT("Reflections: the blended world materials (M_GtaWorld_Alpha: shop windows, fences) "
+            "keep the executable's look; not ported."));
     }
     return S.Setup;
 }
@@ -180,6 +202,14 @@ void ApplyVariables(bool bOn)
     SetVariable(TEXT("r.ReflectionMethod"), bOn ? 1.f : 0.f);
     SetVariable(TEXT("r.Lumen.Reflections.MaxRoughnessToTrace"), bOn ? kMaxRoughnessToTrace : -1.f);
     SetVariable(TEXT("r.Lumen.TraceDistanceScale"), bOn ? kSkyTraceDistance / kProjectMaxTraceDistance : 1.f);
+    // Stage 3b: Lumen's reflections on the frontmost translucent layer (FrontLayerTranslucency.cpp,
+    // Lumen::UseFrontLayerTranslucencyReflections); the layer is the lit translucent copies
+    // (Surface ForwardShading, bAllowFrontLayerTranslucency), nothing else of the port writes it.
+    // Without it a translucent surface takes only Lumen's glossy radiance cache.
+    if (S.bGlass || S.bWater)
+    {
+        SetVariable(TEXT("r.Lumen.TranslucencyReflections.FrontLayer.Enable"), bOn ? 1.f : 0.f);
+    }
     SaRayTracing::Request(SaRayTracing::EUser::Reflections, bOn);
     UE_LOG(LogSaReflections, Display, TEXT("Reflections: %s (r.ReflectionMethod %d)."), bOn ? TEXT("on") : TEXT("off"), bOn ? 1 : 0);
 }
@@ -204,6 +234,29 @@ UMaterialParameterCollection* Collection()
         }
     }
     return S.Collection.Get();
+}
+
+// A lit translucent parent of stage 3b, or null (logged once) when the content has none.
+UMaterialInterface* TranslucentParent(TStrongObjectPtr<UMaterialInterface>& Cache, bool& bLooked, const TCHAR* Path,
+    const TCHAR* What)
+{
+    if (!bLooked)
+    {
+        bLooked = true;
+        Cache.Reset(LoadObject<UMaterialInterface>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
+        if (!Cache)
+        {
+            Once(Path, FString::Printf(TEXT("Reflections: %s is not cooked (tools/ue_rt_translucent_materials.py); %s keeps "
+                "the executable's look."), Path, What));
+        }
+        else if (Cache->GetBlendMode() != BLEND_Translucent || !Cache->IsTranslucencyWritingFrontLayerTransparency())
+        {
+            Once(FString(Path) + TEXT(" layer"), FString::Printf(TEXT("Reflections: %s does not write the front translucent "
+                "layer (Surface ForwardShading and front-layer translucency); %s keeps the executable's look."), Path, What));
+            Cache.Reset();
+        }
+    }
+    return Cache.Get();
 }
 
 bool IsLitBase(const UMaterial* Base, const TCHAR* Prefix)
@@ -251,6 +304,47 @@ void PrepareLitCopy(UMaterialInstanceDynamic& Copy, UMaterialInterface& Source, 
     }
 }
 
+UMaterialInterface* GlassParent(UMaterialInterface* Blended)
+{
+    ReadOptions();
+    FReflectionState& S = State();
+    if (!Blended || !S.bGlass || Chosen().mode != sa::reflections::Mode::RayTraced || Blended->GetName() != TEXT("M_GtaCarVertex_Alpha"))
+    {
+        return Blended;
+    }
+    UMaterialInterface* Lit = TranslucentParent(S.GlassParent, S.bGlassLooked, kGlassPath, TEXT("car glass"));
+    if (!Lit)
+    {
+        return Blended;
+    }
+    ++S.GlassMaterials;
+    return Lit;
+}
+
+UMaterialInterface* WaterSurfaceParent(UMaterialInterface* Surface)
+{
+    ReadOptions();
+    FReflectionState& S = State();
+    if (!Surface || !S.bWater || Chosen().mode != sa::reflections::Mode::RayTraced || Surface->GetName() != TEXT("M_GtaWater"))
+    {
+        return Surface;
+    }
+    UMaterialInterface* Lit = TranslucentParent(S.WaterParent, S.bWaterLooked, kWaterPath, TEXT("the water"));
+    S.bWaterReflects = Lit != nullptr;
+    return Lit ? Lit : Surface;
+}
+
+void SetWaterMaterial(UMaterialInstanceDynamic& Material)
+{
+    const UMaterial* Base = Material.GetMaterial();
+    if (!Base || Base->GetName() != TEXT("M_GtaWater_Lit"))
+    {
+        return;
+    }
+    const sa::reflections::Surface Surface = sa::reflections::WaterSurface();
+    Material.SetVectorParameterValue(kCarParameter, FLinearColor(Surface.specular, Surface.roughness, 0.f, 0.f));
+}
+
 void SetCarMaterial(UMaterialInstanceDynamic& Material, uint32 EnvFlags, std::uint8_t Shininess, float Specularity)
 {
     ReadOptions();
@@ -281,6 +375,8 @@ void Reset()
     S.AppliedWet = FLinearColor(-1.f, -1.f, -1.f, -1.f);
     S.RoadCopies = 0;
     S.CarMaterials = 0;
+    S.GlassMaterials = 0;
+    S.bWaterReflects = false;
     S.LiveCarMaterials.Reset();
 }
 }
@@ -328,7 +424,8 @@ void ASaBootstrapGameMode::DrawReflections()
         S.NextLog = Now + 5.0;
         S.LiveCarMaterials.RemoveAllSwap([](const TWeakObjectPtr<UMaterialInstanceDynamic>& Material) { return !Material.IsValid(); });
         UE_LOG(LogSaReflections, Display, TEXT("Reflections: %s; wet roads %.2f (specular %.3f, roughness %.3f), %d road copies, "
-            "car materials %d live of %d set."), bOn ? TEXT("on") : TEXT("off (no sun)"), WetRoads, Road.specular, Road.roughness,
-            S.RoadCopies, S.LiveCarMaterials.Num(), S.CarMaterials);
+            "car materials %d live of %d set (%d of them glass); water %s."), bOn ? TEXT("on") : TEXT("off (no sun)"), WetRoads,
+            Road.specular, Road.roughness, S.RoadCopies, S.LiveCarMaterials.Num(), S.CarMaterials, S.GlassMaterials,
+            S.bWaterReflects ? TEXT("reflects") : TEXT("as the executable"));
     }
 }

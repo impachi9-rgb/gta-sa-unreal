@@ -31,9 +31,12 @@ const TCHAR* UserName(SaRayTracing::EUser User)
         return TEXT("sun shadows");
     case SaRayTracing::EUser::Reflections:
         return TEXT("reflections");
-    default:
+    case SaRayTracing::EUser::IndirectLighting:
         return TEXT("GI and AO");
+    case SaRayTracing::EUser::LocalShadows:
+        return TEXT("local light shadows");
     }
+    return TEXT("unknown");
 }
 }
 

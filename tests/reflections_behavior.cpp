@@ -105,6 +105,15 @@ void Roads() {
     Check(falling, "wetter is smoother");
 }
 
+void Water() {
+    // Stage 3b (ADR 0197): the water surface reflects as water, inside Lumen's traced range.
+    const Surface water = WaterSurface();
+    Check(Near(water.specular, kWaterSpecular) && Near(water.specular * kMaxF0, 0.02f), "water's F0 is 0.02");
+    Check(water.roughness > 0.0f && water.roughness <= kMaxTracedRoughness, "the water is traced");
+    Check(Near(water.roughness, kWetRoughnessSoaked), "the water is as smooth as a soaked road");
+    Check(!water.replacesEnvMap, "the water has no env map to replace");
+}
+
 void RoadNames() {
     // tools/road_textures.py's table (bug 341, ADR 0189): measured from where the cars drive.
     const auto names = RoadTextureNames();
@@ -137,6 +146,7 @@ int main() {
     Choice();
     Cars();
     Roads();
+    Water();
     RoadNames();
     if (failures) {
         std::cerr << failures << " failures\n";

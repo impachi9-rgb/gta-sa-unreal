@@ -84,9 +84,8 @@ exe** за опциями Modern graphics: Original и значение Modern �
    плёнка воды от `CWeather::WetRoads` (F0 до 0.02, roughness 0.38 → 0.08), дорожные копии — по
    таблице замера `tools/road_textures.py` (77 текстур, баг 341, ниже). Без опции копии рисуют как
    до этапа.
-3. **Не перенесено:** стекло машин и окна (смешиваемые слои: lit-копия `M_GtaCarVertex_Alpha` с
-   Surface Forward Shading и Lumen front-layer translucency — отдельная работа с замером цены);
-   вода — свой отражённый проход exe (`water.ru.md`). Строка в логе один раз.
+3. **Не перенесено на этапе 2:** стекло машин и окна, вода — сделаны на этапе 3b (ADR 0197), кроме
+   окон мира (`M_GtaWorld_Alpha`).
 
 **Гейт этапа 2** (закрывает координатор; команды — ADR 0184, «Шаги координатора»):
 
@@ -164,6 +163,44 @@ PS2/мобильными отражениями или по фото); (б) ос
       по цене;
 - [ ] `-d3d11` с `gi:rt,ao:rt`: строка отката без падения — не проверено;
 - [ ] сцена Lumen: карточки поверхностного кэша в куке не проверялись отдельно, GI на кадрах есть.
+
+## Этап 3b. Стекло машин, вода, RT-тени локальных источников (ADR 0197)
+
+Сделано в коде (подробности, отображения и шаги координатора — ADR 0197):
+
+1. **Стекло машин и вода отражают** при `reflections:rt`. Lumen отражает на прозрачной
+   поверхности только через front-layer translucency reflections: материалу нужны освещение
+   «Surface ForwardShading» и Allow Front Layer Translucency
+   (`UMaterial::IsTranslucencyWritingFrontLayerTransparency`). `tools/ue_rt_translucent_materials.py`
+   делает две lit-копии рядом с родителями, не трогая их: `M_GtaCarVertex_Alpha_Lit` (все
+   смешиваемые материалы машин) и `M_GtaWater_Lit` (поверхность воды; туман воды и дно — свои).
+   В копии Emissive — цвет exe как был, BaseColor 0, Specular/Roughness из `ReflectionSurface` ×
+   `MPC_GtaSun.Reflections`; у стекла env-map гасится там, где есть отражение (как у кузова).
+   Хост берёт копию только пока отражения идут (`SaReflections::GlassParent`, `WaterSurfaceParent`)
+   и ставит `r.Lumen.TranslucencyReflections.FrontLayer.Enable=1`. Стекло — `CarSurface` (те же флаги
+   env-map exe), вода — `WaterSurface` (F0 0,02, roughness 0,08). Смешивание взвешивает отражение
+   прозрачностью, как в exe оно взвешивало env-map. Без копий в Content — строка в логе, вид exe.
+   **Не перенесено:** смешиваемые материалы мира (`M_GtaWorld_Alpha`: витрины, заборы).
+2. **Опция `localshadows`** (Off / RT, «Street lamp and headlight shadows», `-SaLocalShadows`):
+   в порте не было ни одного источника света Unreal — CPointLights в exe освещает повершинно только
+   педов, машины и объекты, и ничего не отбрасывает тень. Теперь список CPointLights шага
+   (`sa::localshadows::Select`) — до 8 точечных/прожекторных источников Unreal в 60 м от камеры с
+   RT-тенями, ближние первыми, с интерполяцией между шагами. Фары: в exe свет фар — в центре машины
+   (0x6E2753), RT-тень оттуда — кузов самой машины; источник Unreal сдвинут на 3 м вперёд по оси.
+   Отображение спада, конуса и силы — в `LocalLightShadows.h`. Требует солнце (lit-копии) и RT.
+
+**Гейт этапа 3b** (закрывает координатор; команды — ADR 0197, «Шаги координатора»):
+
+- [x] ядро: `ctest -R "local_light_shadows|reflections|graphics_settings"` проходит, 6 намеренных
+      поломок пойманы;
+- [x] `ue_rt_translucent_materials.py` прогнан во временной копии `SaMaterials` (не в главном
+      Content): 2 копии сохранены, кук с RT — 0 материалов без карты шейдеров;
+- [x] игровой таргет собран `tools\build_branch.ps1` (a46f7c5c);
+- [ ] `ue_rt_translucent_materials.py` прогнан в главном checkout, пакет `-Full`;
+- [ ] кадры стекла и моря с копиями в пакете (до кука копий кадры «вкл» стекла/воды равны «выкл»);
+- [x] источники фар и фонарей на кадре 23:00 (`build\original-frames\rt-local\street-23-*`): есть, но
+      слабы — свет ложится на C × доля солнца (ADR 0197); сила — решение владельца;
+- [x] цена `lscentre` вкл/выкл: 5,72 / 5,72 мс GPU p50, но днём без источников; ночная цена не измерена.
 
 ## Этап 3. Lumen GI
 

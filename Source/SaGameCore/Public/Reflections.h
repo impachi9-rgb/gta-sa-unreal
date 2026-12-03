@@ -23,7 +23,8 @@
 //     strength of its env map at normal incidence, and its own env map is then not drawn (the
 //     reflection replaces it, never both);
 //   * a road reflects when the roads are wet (CWeather::WetRoads), as a water film: dry roads do
-//     not reflect at all.
+//     not reflect at all;
+//   * car glass and the water reflect through their lit translucent copies (stage 3b, below).
 namespace sa::reflections {
 
 enum class Mode : std::uint8_t {
@@ -89,6 +90,20 @@ constexpr float kWaterSpecular = 0.25f;
 constexpr float kWetRoughnessDamp = 0.38f;
 constexpr float kWetRoughnessSoaked = 0.08f;
 SA_CORE_API Surface WetRoadSurface(float wetRoads);
+
+// Stage 3b (ADR 0197): the blended surfaces, drawn with Lumen's front-layer translucency
+// reflections on a lit translucent copy of their material (the host's choice; nothing changes
+// with the option off).
+//   * Car glass and the other blended car materials (M_GtaCarVertex_Alpha) take CarSurface like
+//     the opaque ones: the same env map flags in the executable. The translucent blend weights the
+//     reflection by the material's opacity, as it weighted the executable's env map, which the
+//     pixel stage adds before the blend.
+//   * The water (CWaterLevel::RenderWater, water.ru.md): the executable on PC reflects nothing
+//     there (waterclear256 times the vertex colour, blended). A water surface, F0 0.02 (Specular
+//     kWaterSpecular) and nearly a mirror: the mesh's normals are flat (the waves move the
+//     vertices only), so the roughness stands for the ripples the texture draws.
+constexpr float kWaterRoughness = 0.08f;
+SA_CORE_API Surface WaterSurface();
 
 // Whether a world texture is a road surface (asphalt, crossings, junctions, freeways), by its name
 // in the game's TXDs, case-insensitive. SA has no road flag on a material and its names do not say

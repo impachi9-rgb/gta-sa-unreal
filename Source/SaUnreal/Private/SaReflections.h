@@ -21,9 +21,13 @@ class UMaterialInterface;
 // Off by default: without -SaReflections nothing here runs, r.ReflectionMethod stays 0 and ray
 // tracing stays off (unless "Sun RT" asks for it).
 //
-// Not ported (logged once): car glass and other blended car materials (M_GtaCarVertex_Alpha stays
-// unlit, with the executable's env map: Lumen's front-layer translucency reflections need a lit
-// translucent copy), the water (its own reflected pass of the executable, water.ru.md).
+//   * car glass and the water (stage 3b, ADR 0197): the blended car parent M_GtaCarVertex_Alpha and
+//     the water surface M_GtaWater give way to their lit translucent copies (_Lit, made by
+//     tools/ue_rt_translucent_materials.py: Surface ForwardShading, front-layer translucency),
+//     which Lumen's front-layer translucency reflections trace; the glass takes ReflectionSurface
+//     like the cars' opaque copies, the water sa::reflections::WaterSurface. Without the copies
+//     both keep the executable's look and say so once.
+// Not ported (logged once): the blended world materials (M_GtaWorld_Alpha).
 //
 // Switches (read through SaCommandLine(), so the graphics settings registry can give them):
 //   -SaReflections                  the option on (also -SaGfx=reflections:rt); needs the sun
@@ -32,7 +36,9 @@ class UMaterialInterface;
 //   -SaReflectionsWet=<0..1>        the roads' wetness instead of CWeather::WetRoads (a check of a
 //                                   wet road at any weather; the gameplay's value is not changed)
 //   -SaReflectionsNoRoads           cars only
-//   -SaReflectionsNoCars            roads only
+//   -SaReflectionsNoCars            no car bodies and no car glass
+//   -SaReflectionsNoGlass           car glass as the executable draws it
+//   -SaReflectionsNoWater           the water as the executable draws it
 namespace SaReflections
 {
 // Asked for by the run's options.
@@ -44,6 +50,15 @@ bool IsOn();
 // A lit copy of a material was made (SaBootstrapSunLight.cpp): a road's world material gets
 // ReflectRoad 1 while the reflections are asked for and roads are not left out.
 void PrepareLitCopy(UMaterialInstanceDynamic& Copy, UMaterialInterface& Source, const UMaterial& Base);
+
+// The parent of a vehicle's blended materials (SaVehicle.cpp): the lit translucent copy of
+// M_GtaCarVertex_Alpha while the reflections run (stage 3b), else Blended itself.
+UMaterialInterface* GlassParent(UMaterialInterface* Blended);
+// The parent of the water surface (SaBootstrapWater.cpp): M_GtaWater's lit translucent copy while
+// the reflections run, else Surface itself. Chosen once, when the water is first drawn.
+UMaterialInterface* WaterSurfaceParent(UMaterialInterface* Surface);
+// The water surface's instance of that copy gets the water's ReflectionSurface; others are left alone.
+void SetWaterMaterial(UMaterialInstanceDynamic& Material);
 
 // A car material instance of a lit car parent (SaVehicle.cpp): its ReflectionSurface from the
 // executable's env map flags (CarEnvMapMaterialFlags), the plugin's shininess byte and the
