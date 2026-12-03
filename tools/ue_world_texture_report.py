@@ -1,4 +1,9 @@
-"""Read-only report of the imported world textures: filter, mip generation, LOD group, compression.
+"""Read-only report of the imported textures: filter, mip generation, LOD group, compression.
+
+Per root (the world, the peds, the resource probe) it counts the textures drawn with one level:
+TMGS_NoMipmaps, or tagged SaTxdMipmaps=false and put back to one level by
+ue_world_texture_mips.py -SaWorldMips=source. The textures the host makes at run time are counted
+by tools/runtime_texture_report.py (statically) and by the console command sa.RuntimeTextureMips.
 
 Counts the asset registry tags of every Texture2D under the world roots and loads a sample to
 read the properties the registry does not carry (mip count of the platform data, streaming,
@@ -13,7 +18,8 @@ import sys
 
 import unreal
 
-ROOTS = ["/Game/WorldProbe", "/Game/CoordinateProbe"]
+ROOTS = ["/Game/WorldProbe", "/Game/CoordinateProbe", "/Game/World", "/Game/Peds", "/Game/ResourceProbe",
+         "/Game/SaMaterials"]
 TAGS = ("Filter", "MipGenSettings", "LODGroup", "CompressionSettings", "NeverStream", "SRGB",
         "Dimensions", "Format", "NumMips", "LODBias", "MaxTextureSize")
 SAMPLE = 400
@@ -42,7 +48,14 @@ def main():
     found = list(registry.get_assets(search))
     counts = {tag: collections.Counter() for tag in TAGS}
     pairs = collections.Counter()
+    per_root = {root: collections.Counter() for root in ROOTS}
     for data in found:
+        root = next((r for r in ROOTS if str(data.package_name).startswith(r + "/")), None)
+        if root:
+            mipgen = data.get_tag_value("MipGenSettings")
+            single = mipgen is not None and "NoMipmaps" in str(mipgen)
+            per_root[root]["textures"] += 1
+            per_root[root]["one_level" if single else "chain"] += 1
         values = {}
         for tag in TAGS:
             value = data.get_tag_value(tag)
@@ -72,6 +85,7 @@ def main():
                                          item["never_stream"], item["lod_bias"]) for item in sample)
     report = {
         "textures": len(found),
+        "per_root": {root: dict(counter) for root, counter in per_root.items()},
         "tags": {tag: dict(counter.most_common()) for tag, counter in counts.items()},
         "filter_x_mipgen": {f"{a} | {b}": n for (a, b), n in pairs.most_common()},
         "sample_size": len(sample),

@@ -5,6 +5,7 @@
 // was not there). The placement and the clips are the core's (ScriptObjects.h); here the glb is
 // read, the clump's frames are built and the object is drawn at its matrix in its area.
 #include "SaBootstrapGameMode.h"
+#include "SaRuntimeTexture.h"
 
 #include "AnimBlendHierarchy.h"
 #include "EntityLighting.h"
@@ -109,17 +110,10 @@ UTexture2D* MakeObjectTexture(const FSaWeaponImage& Image, UObject* Outer)
     {
         return nullptr;
     }
-    UTexture2D* Texture = UTexture2D::CreateTransient(Image.Width, Image.Height, PF_B8G8R8A8);
-    if (!Texture)
-    {
-        return nullptr;
-    }
-    Texture->SRGB = true;
-    void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-    FMemory::Memcpy(Pixels, Image.Bgra.GetData(), Image.Bgra.Num());
-    Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-    Texture->UpdateResource();
-    return Texture;
+    FSaRuntimeTextureOptions Options;
+    Options.Source = TEXT("ScriptObjects");
+    Options.SingleLevelFilter = TF_Default;
+    return SaMakeRuntimeTexture(Image.Bgra, Image.Width, Image.Height, Options);
 }
 
 // The frame's matrix in the clump frame: its local one (the clip's once a clip wrote it, else the

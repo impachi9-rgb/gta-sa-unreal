@@ -6,6 +6,7 @@
 // immediate-mode triangles: the vertex colours, the texture of the piece's material, the alpha
 // from its timer.
 #include "SaBootstrapGameMode.h"
+#include "SaRuntimeTexture.h"
 
 #include "BreakObject.h"
 #include "Engine/Texture2D.h"
@@ -70,19 +71,9 @@ UTexture2D* PngTexture(const TArray<uint8>& Bytes)
     {
         return nullptr;
     }
-    UTexture2D* Result = UTexture2D::CreateTransient(static_cast<int32>(Png->GetWidth()), static_cast<int32>(Png->GetHeight()),
-        PF_B8G8R8A8);
-    if (Result)
-    {
-        Result->Filter = TF_Bilinear;
-        Result->SRGB = true;
-        Result->NeverStream = true;
-        FTexture2DMipMap& Mip = Result->GetPlatformData()->Mips[0];
-        FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Raw.GetData(), Raw.Num());
-        Mip.BulkData.Unlock();
-        Result->UpdateResource();
-    }
-    return Result;
+    FSaRuntimeTextureOptions Options;
+    Options.Source = TEXT("BreakObjects");
+    return SaMakeRuntimeTexture(Raw, static_cast<int32>(Png->GetWidth()), static_cast<int32>(Png->GetHeight()), Options);
 }
 
 // The texture of a glTF material: its base colour image, embedded or beside the glb.

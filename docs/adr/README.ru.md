@@ -103,7 +103,7 @@ flowchart LR
 | [0028](0028-cutscene-scene-whole.ru.md) | Сцена катсцены загружается целиком | принято | `-SaCutsceneStreamExe` |
 | [0029](0029-user-files-isolation.ru.md) | Свои файлы пользователя: сохранения и настройки оригинала не трогаются | принято | нет (постоянное отклонение) |
 | [0030](0030-f10-graphics-menu.ru.md) | Меню графики Unreal по F10 | принято (всё выключено по умолчанию) | всё Off по умолчанию |
-| [0031](0031-world-texture-mips.ru.md) | Mip-уровни для однослойных текстур мира | принято | `-SaWorldMips=source` (инструмент импорта) |
+| [0031](0031-world-texture-mips.ru.md) | Mip-уровни для однослойных текстур мира; с 2026-12-03 — педов и рантайм-текстур (машины, одежда, оружие, вода, трава) | принято | `-SaWorldMips=source` (инструмент импорта), `-SaRuntimeMips=off` |
 | [0032](0032-alpha-to-coverage.ru.md) | Alpha to coverage для моделей «рисовать последними» | заменено ADR 0159 | нет |
 | [0033](0033-monster-truck-as-car.ru.md) | MONSTERMASH создаёт монстр-трак как обычную машину | принято | `-SaNoMonsterTruckAsCar` |
 | [0117](0117-hlod-held-entity-reach.ru.md) | Сущности в прокси рисуются, пока прокси не непрозрачен (баг 291) | принято | `-SaHlodNoReach` |

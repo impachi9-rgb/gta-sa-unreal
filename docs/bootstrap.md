@@ -744,7 +744,8 @@ photographs the first car that starts fading in in view at each alpha it is draw
 (`<capture name>_carfade_NN.png`, `Traffic: fade capture NN: car <n> drawn at alpha <a>, <d> m from the camera.`). `LogSaTraffic` says `Traffic: car <n> starts fading in <d> m
 from the camera, in view|out of view.`, the smoke log `Traffic fade: ...`. Scenario `traffic-fade`. `python tools/frame_flicker.py <Screenshots folder> <capture name> [--region x0,y0,x1,y1]` measures
 flicker in a `-SaCaptureBurst` series from a fixed `-SaCaptureEye`/`-SaCaptureLookAt` (pixels changing and
-flipping back between frames, a heat map). `-SaWeatherFxSameSort` (diagnostic) gives the weather's streaks and
+flipping back between frames, a heat map); `-SaCaptureEyeStep=dx,dy,dz` moves that eye and the point looked
+at by the step (GTA metres) more for each burst frame, a slow pan for the shimmer of minified textures. `-SaWeatherFxSameSort` (diagnostic) gives the weather's streaks and
 fog the grass's translucency sort priority again (they are drawn over it, as in the executable).
 A fatal hit that takes a body part off logs `Body part: ambient ped <id> loses node <n> (head removed
 <0|1>)` or `Body part: ped <id> in car <car> loses node …`; a headless ped bleeds from the neck
@@ -1121,7 +1122,14 @@ two-sided. World textures get `TF_Default` (the World group's anisotropic filter
 `mipmaps: false` hints, Unreal's mip chain (`tools/ue_world_texture_mips.py`, which also updates an
 existing import; `-SaWorldMips=source` keeps single-level textures). The host sets
 `r.MaxAnisotropy` from the menu's effects quality (16 above medium, else 1), as
-RwTextureGtaStreamRead does (docs/notes/world-render-bugs.ru.md, bug 32).
+RwTextureGtaStreamRead does (docs/notes/world-render-bugs.ru.md, bug 32). The same script covers the
+peds and the other imported roots (`-SaMipRoots=/Game/A,/Game/B` limits a run). The textures the host
+makes at run time (vehicles, CJ's clothes, cutscene models, weapons, pickups, script and breakable
+objects, markers, water, the plants' txgrass) get a full mip chain built on the CPU when they are
+made (`SaRuntimeTexture.h`, the core's `TextureMips.h`) and the World group's sampler;
+`-SaRuntimeMips=off` makes them one level with their own filter again. HUD sprites and fonts keep one
+level. The console command `sa.RuntimeTextureMips` logs how many each source made;
+`python tools/runtime_texture_report.py` lists the call sites (docs/notes/texture-mips.ru.md).
 
 Delete stale `Content/WorldProbe`, `Content/SaMaterials`,
 `references/world-import-cache` and the GroveProbe map before reimporting with

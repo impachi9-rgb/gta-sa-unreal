@@ -1,4 +1,5 @@
 #include "SaCutscene.h"
+#include "SaRuntimeTexture.h"
 
 #include "SaClothesContent.h"
 #include "Async/ParallelFor.h"
@@ -169,17 +170,12 @@ sa::AnimRwMatrix GtaRwMatrix(const FTransform& Transform)
 
 UTexture2D* MakeTexture(int32 Width, int32 Height, const uint8* Bgra, bool Bilinear)
 {
-    UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
-    Texture->SRGB = true;
-    // RwTextureGtaStreamRead (0x730F58) turns a TXD's rwFILTERNEAREST into rwFILTERLINEAR.
-    Texture->Filter = TF_Bilinear;
-    Texture->AddressX = TA_Wrap;
-    Texture->AddressY = TA_Wrap;
-    void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-    FMemory::Memcpy(Pixels, Bgra, static_cast<SIZE_T>(Width) * Height * 4);
-    Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-    Texture->UpdateResource();
-    return Texture;
+    // RwTextureGtaStreamRead (0x730F58) turns a TXD's rwFILTERNEAREST into rwFILTERLINEAR (the
+    // single-level filter); the cutscene's models get their chain as the game's (SaRuntimeTexture.h).
+    FSaRuntimeTextureOptions Options;
+    Options.Source = TEXT("Cutscene");
+    Options.SingleLevelFilter = Bilinear ? TF_Bilinear : TF_Nearest;
+    return SaMakeRuntimeTexture(Bgra, Width, Height, Options);
 }
 
 }
@@ -461,7 +457,7 @@ bool FSaCutscene::LoadModel(const std::string& Name, FModel& Out, FString& Error
         {
             return INDEX_NONE;
         }
-        const int32 Slot = Out.Textures.Add(MakeTexture(Png->GetWidth(), Png->GetHeight(), Raw.GetData(), true));
+        const int32 Slot = Out.Textures.Add(MakeTexture(static_cast<int32>(Png->GetWidth()), static_cast<int32>(Png->GetHeight()), Raw.GetData(), true));
         TextureSlot.Add(Index, Slot);
         return Slot;
     };

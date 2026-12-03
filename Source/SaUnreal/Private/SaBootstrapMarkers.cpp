@@ -4,6 +4,7 @@
 // executable's order (CSpecialFX::Update, CSpecialFX::Render, CHud::Draw). Every frame the listed
 // markers are drawn with the particle.txd models. docs/notes/markers.ru.md.
 #include "SaBootstrapGameMode.h"
+#include "SaRuntimeTexture.h"
 #include "SaScenarioSequence.h"
 
 #include "Engine/Texture2D.h"
@@ -120,13 +121,11 @@ void ASaBootstrapGameMode::LoadMarkerModels()
                 const FSaWeaponImage& Image = Loaded.Images[Part.Image];
                 if (Image.Width > 0 && Image.Height > 0 && Image.Bgra.Num() == Image.Width * Image.Height * 4)
                 {
-                    if (UTexture2D* Texture = UTexture2D::CreateTransient(Image.Width, Image.Height, PF_B8G8R8A8))
+                    FSaRuntimeTextureOptions Options;
+                    Options.Source = TEXT("Markers");
+                    Options.SingleLevelFilter = TF_Default;
+                    if (UTexture2D* Texture = SaMakeRuntimeTexture(Image.Bgra, Image.Width, Image.Height, Options))
                     {
-                        Texture->SRGB = true;
-                        void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-                        FMemory::Memcpy(Pixels, Image.Bgra.GetData(), Image.Bgra.Num());
-                        Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-                        Texture->UpdateResource();
                         Texture->AddToRoot();
                         Model.Texture = Texture;
                     }

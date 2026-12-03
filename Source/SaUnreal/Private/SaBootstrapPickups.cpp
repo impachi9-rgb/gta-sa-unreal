@@ -1,6 +1,7 @@
 // Pickups in the game (docs/notes/pickups.ru.md): CPickups on the fixed step, the scripts'
 // pickup commands, the drawn object of each pickup and what collecting one does to CJ.
 #include "SaBootstrapGameMode.h"
+#include "SaRuntimeTexture.h"
 #include "SaScenarioSequence.h"
 #include "SaProfile.h"
 
@@ -51,17 +52,10 @@ UTexture2D* MakePickupTexture(const FSaWeaponImage& Image, UObject* Outer)
     {
         return nullptr;
     }
-    UTexture2D* Texture = UTexture2D::CreateTransient(Image.Width, Image.Height, PF_B8G8R8A8);
-    if (!Texture)
-    {
-        return nullptr;
-    }
-    Texture->SRGB = true;
-    void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-    FMemory::Memcpy(Pixels, Image.Bgra.GetData(), Image.Bgra.Num());
-    Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-    Texture->UpdateResource();
-    return Texture;
+    FSaRuntimeTextureOptions Options;
+    Options.Source = TEXT("Pickups");
+    Options.SingleLevelFilter = TF_Default;
+    return SaMakeRuntimeTexture(Image.Bgra, Image.Width, Image.Height, Options);
 }
 
 // The world queries of CPickup::Update on the game mode's systems.

@@ -1,4 +1,5 @@
 #include "SaBootstrapGameMode.h"
+#include "SaRuntimeTexture.h"
 #include "SaScenarioSequence.h"
 #include "SaProfile.h"
 #include "SaProfileSystems.h"
@@ -1238,19 +1239,14 @@ void ASaBootstrapGameMode::BuildCjBody(const FString& ContentRoot)
         Positions.Init(FVector::ZeroVector, Section.Vertices.Num());
         PedBody->CreateMeshSection_LinearColor(PedBodySections.Num(), Positions, Section.Triangles, TArray<FVector>(), Uvs,
             TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
-        // The material's texture from the rebuilt player dictionary (B8G8R8A8, no mips, bilinear).
+        // The material's texture from the rebuilt player dictionary (B8G8R8A8, one level, bilinear;
+        // with its mip chain unless -SaRuntimeMips=off, SaRuntimeTexture.h).
         UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, PedBody);
         if (const sa::ClothesImage* Image = Dictionary.FindNamedTexture(Body->materials[MaterialIndex].texture))
         {
-            UTexture2D* Texture = UTexture2D::CreateTransient(Image->width, Image->height, PF_B8G8R8A8);
-            Texture->SRGB = true;
-            Texture->Filter = TF_Bilinear;
-            Texture->AddressX = TA_Wrap;
-            Texture->AddressY = TA_Wrap;
-            void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-            FMemory::Memcpy(Pixels, Image->bgra.data(), Image->bgra.size());
-            Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-            Texture->UpdateResource();
+            FSaRuntimeTextureOptions Options;
+            Options.Source = TEXT("Clothes");
+            UTexture2D* Texture = SaMakeRuntimeTexture(Image->bgra.data(), Image->width, Image->height, Options);
             Material->SetTextureParameterValue(TEXT("BaseColorTexture"), Texture);
             PedBodyTextures.Add(Texture);
         }
@@ -4790,6 +4786,9 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
             }
             // -SaCaptureEye=x,y,z -SaCaptureLookAt=x,y,z (GTA metres): the burst frames from a fixed
             // place, whatever camera the game runs (the follow camera of a car included).
+            // -SaCaptureEyeStep=dx,dy,dz moves the eye and the point looked at by that much more for
+            // each burst frame: a slow pan at a known speed, for the shimmer of minified textures
+            // (tools/frame_flicker.py, docs/notes/texture-mips.ru.md).
             {
                 FString EyeText, LookText;
                 const auto Parse = [](const FString& Text, FVector3f& Out)
@@ -4812,6 +4811,13 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
                     {
                         return FVector((G.X - GtaOrigin.x) * 100.0, -(G.Y - GtaOrigin.y) * 100.0, (G.Z - GtaOrigin.z) * 100.0);
                     };
+                    FString StepText;
+                    FVector3f EyeStep(0.f);
+                    if (FParse::Value(SaCommandLine(), TEXT("SaCaptureEyeStep="), StepText, false) && Parse(StepText, EyeStep))
+                    {
+                        Eye += EyeStep * static_cast<float>(CaptureBurstShot);
+                        Look += EyeStep * static_cast<float>(CaptureBurstShot);
+                    }
                     const FVector EyeAt = ToUnreal(Eye);
                     ApplyCameraView(EyeAt, (ToUnreal(Look) - EyeAt).Rotation(), 70.f);
                 }
