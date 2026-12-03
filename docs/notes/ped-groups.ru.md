@@ -44,7 +44,9 @@ MAKE_ROOM_IN_PLAYER_GANG_FOR_MISSION_PEDS 0x47AD5A; 010D/010E ALTER_WANTED_LEVEL
   FollowLimited, ...), CTaskComplexFollowLeaderInFormation (0x696940, в gta-reversed не разобрана,
   смещения строя 0xC196E8), атака группы, посадка в машину лидера (групповое событие в 0631).
   Члены группы стоят на месте; хост пишет это в лог один раз. Это следующий крупный шаг для SWEET1B.
-- Предмет в руки безоружному (GetObjectForPedToHold), decision maker, bDrownsInWater, блип при смерти.
+- Выдача предмета в руки безоружному, реальный decision maker, bDrownsInWater, блип при смерти.
+  Выбор model ID и новые операции membership с явными сервисами педа перенесены отдельно:
+  `ped-group-membership.ru.md` (#103); подключение этих сервисов к старым вызовам хоста ещё не сделано.
 - CREATE_GROUP при восьми активных группах (в exe — запись до начала массива): хэндл −1, лог.
 - Список очистки миссии для групп (тип 5).
 
@@ -53,5 +55,5 @@ MAKE_ROOM_IN_PLAYER_GANG_FOR_MISSION_PEDS 0x47AD5A; 010D/010E ALTER_WANTED_LEVEL
 - `tests/mission_systems_behavior.cpp`: хэндлы и устаревшие id, предел семи, лидер, RemoveNFollowers
   с миссионными педами, GetPedsGroup, удаление педа, предел восьми групп.
 - `script_vm_executable_layouts`: новые команды потребляют столько байт, сколько exe.
-- Оракула нет: логика членства без арифметики; задачи следования (где есть вычисления) не
-  перенесены.
+- Новые операции состава, порядок host effects и дистанция проверяются отдельным
+  EXE-only oracle: `ped-group-membership.ru.md`. Старые проверки скриптов перечислены выше.
