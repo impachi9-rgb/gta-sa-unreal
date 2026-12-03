@@ -55,7 +55,12 @@ FPCW=0x7f устанавливает существующий runner.
 `tools/mutation_check.py` с target `cullzones_exe_comparison` и командой
 `Build/headless/Release/cullzones_exe_comparison.exe Build/headless/cullzones_exe_oracle/fixture.txt`.
 Проверяют strict boundary, замыкающее ребро, широкий exponent, неверный traffic bit
-и camera/player source. Полный результат фиксируется в PR.
+и camera/player source: 5/5 компилируемых мутаций пойманы. Восстановленная версия:
+118803/118803 проверок совпали с EXE (включая прежние случаи oracle).
+Полная headless Release сборка с DLL-interface check прошла за 52,42 с после
+обновления upstream; весь CTest — 343 passed, 0 failed, 8 skipped из 351, 27,91 с.
+Пропущены content-зависимые timecycle, plane, stencil_shadows, stats, fx, occlusion,
+vehicle_fx и weapon_fx. Unreal не собирался.
 
 Новых архитектурных отклонений, host services и runtime options нет; отдельный ADR
 не добавлен. Unreal, визуальная погода/камера/трафик и производительность не
