@@ -4,6 +4,8 @@
 #include "SaCoreExport.h"
 
 #include <cstdint>
+#include <array>
+#include <functional>
 
 namespace sa::projectile {
 
@@ -68,5 +70,58 @@ struct ThrownResult {
 // 0x738B20, the per-slot branch for 16, 17, 18 and 39. Mutates state (elasticity, fuse,
 // lastPosition). The satchel's attach to what it hit (0x54D690) is not ported.
 SA_CORE_API ThrownResult UpdateThrown(ThrownState& state, const ThrownInputs& in);
+
+// One registry slot reuses ThrownState's type/fuse/lastPosition. The object's live position
+// is resolved by the host, as in the EXE; all handles are explicit (-1 means absent).
+struct RegistrySlot {
+    ThrownState flight{};
+    std::int32_t object{-1};
+    std::int32_t owner{-1};
+    std::int32_t target{-1};
+    std::int32_t fx{-1};
+    bool active{};
+};
+
+struct DetonatorExplosion {
+    std::int32_t victim{-1};
+    std::int32_t owner{-1};
+    std::int32_t type{}; // grenade explosion, 0
+    Vector3 position{};
+    std::uint32_t delay{};
+    bool makeSound{true};
+    float cameraShake{-1.0f};
+    bool invisible{};
+};
+
+// Required services. Callbacks perform the host effects, without mutating registry slots.
+struct RegistryServices {
+    std::function<Vector3(std::int32_t object)> position;
+    std::function<void(std::int32_t fx)> killFx;
+    std::function<void(std::int32_t fx)> destroyFx;
+    std::function<void(std::int32_t object)> clearObjectBlip;
+    std::function<void(std::int32_t object)> removeFromWorld;
+    std::function<void(std::int32_t object)> deleteObject;
+    std::function<void(std::int32_t object)> markForRemoval;
+    std::function<void(const DetonatorExplosion&)> explode;
+};
+
+class SA_CORE_API Registry {
+public:
+    static constexpr std::size_t kCapacity = 32;
+    std::array<RegistrySlot,kCapacity> slots{};
+
+    void Initialise(); // 0x737B40; preserve target/old coordinates, no external cleanup.
+    void RemoveFXSystem(std::size_t index, bool instantly, const RegistryServices& services); // 0x737B80
+    void Shutdown(const RegistryServices& services); // 0x737BC0: FX only, even on inactive slots.
+    RegistrySlot& GetProjectileInfo(std::size_t index); // 0x737BF0
+    void RemoveDetonatorProjectiles(const RegistryServices& services); // 0x738860
+    bool IsProjectileInRange(const Vector3& minimum, const Vector3& maximum, bool remove,
+                             const RegistryServices& services); // 0x739860
+    void RemoveAllProjectiles(const RegistryServices& services); // 0x7399B0
+    bool RemoveIfThisIsAProjectile(std::int32_t object, const RegistryServices& services); // 0x739A40
+
+private:
+    void Remove(std::size_t index, bool instantly, const RegistryServices& services);
+};
 
 } // namespace sa::projectile

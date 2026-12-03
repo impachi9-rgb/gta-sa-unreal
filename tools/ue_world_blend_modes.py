@@ -183,10 +183,8 @@ def refresh_digests(project):
             if checkpoint.exists():
                 record = json.loads(checkpoint.read_text(encoding="utf-8"))
                 record["files"] = asset["files"]
-                checkpoint.write_text(json.dumps(record, indent=2) + "
-", encoding="utf-8")
-        result_path.write_text(json.dumps(imported, indent=2) + "
-", encoding="utf-8")
+                checkpoint.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        result_path.write_text(json.dumps(imported, indent=2) + "\n", encoding="utf-8")
 
 
 def main():
@@ -215,8 +213,7 @@ def main():
         unreal.log_warning(f"Blend modes: no converted glb for {len(missing)} registry models, e.g. {', '.join(missing[:5])}")
     refresh_digests(project)
     (project / "references/world-blend-modes.json").write_text(
-        json.dumps({"models": models, "material_instances_changed": changed}, indent=2) + "
-", encoding="utf-8")
+        json.dumps({"models": models, "material_instances_changed": changed}, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
