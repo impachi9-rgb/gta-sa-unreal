@@ -12,8 +12,9 @@
 // The arm's inverse kinematics of gta_sa.exe 1.0 US: BoneNode_c, IKChain_c and the task that
 // owns a chain, CTaskSimpleIKChain as CTaskSimpleIKPointArm sets it up (IKChainManager_c::PointArm).
 // Ported from the disassembly; gta-reversed is the map of names (its EulerToQuat, IsFacingTarget,
-// the task's effector offset and end-time test differ from the exe). The look-at chain
-// (CTaskSimpleIKLookAt) is not ported. Addresses are in docs/notes/weapons.ru.md.
+// the task's effector offset and end-time test differ from the exe). The look-at task's
+// request and lifetime logic is in IkLookAt.h; its skeletal host is separate.
+// Addresses are in docs/notes/weapons.ru.md and docs/notes/ik-look-at.ru.md.
 namespace sa {
 
 // BoneInfo_t (0x28 bytes) of BoneNodeManager_c::ms_boneInfos (0x8D26D0, 32 rows): the bone, its
