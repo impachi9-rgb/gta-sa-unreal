@@ -20,6 +20,7 @@
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "ProceduralMeshComponent.h"
+#include "RenderUtils.h"
 #include "TextureResource.h"
 #include "UObject/StrongObjectPtr.h"
 
@@ -194,6 +195,17 @@ UStaticMesh* MakeFrameMesh(TUniquePtr<FStaticMeshRenderData> RenderData)
         Slot.UVChannelData.bInitialized = true;
     }
     Mesh->SetStaticMaterials(Slots);
+#if RHI_RAYTRACING
+    // Bug 342: what UStaticMesh::BuildFromMeshDescriptions does for a mesh built at runtime. The
+    // ray tracing proxy shares the LOD's buffers; without it the scene proxy leaves the car out of
+    // the ray tracing scene (no ray-traced sun shadow, reflection or GI) and ensures on
+    // "missing RayTracingProxy". Without ray tracing allowed (r.RayTracing off, -nullrhi) the
+    // engine builds none either.
+    if (Mesh->bSupportRayTracing && IsRayTracingAllowed())
+    {
+        RenderData->InitializeRayTracingRepresentationFromRenderingLODs();
+    }
+#endif
     Mesh->SetRenderData(MoveTemp(RenderData));
     // Without a renderer (-nullrhi, the scenario runs that need no GPU) the engine refuses to
     // create render resources in a cooked game; the mesh keeps its data and is never drawn.
