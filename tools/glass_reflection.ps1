@@ -13,7 +13,9 @@
 #
 #   tools\glass_reflection.ps1 -Package build\package-branch-x -Out <main>\build\original-frames\rt-glass-linear
 #
-# The default shots are ADR 0198's (Infernus in Grove Street; -Shots as in port_ab_frames.ps1).
+# The default shots are ADR 0198's (Infernus in Grove Street; -Shots as in port_ab_frames.ps1) and
+# headon-12, the camera on the windscreen's normal (the glass leans about 30 degrees from the
+# horizontal: eye 4 m along (-0.43, 0.25, 0.87) from its centre).
 # -Measure skips the runs and measures the frames already in -Out.
 param(
     [string]$Package = '',
@@ -21,7 +23,8 @@ param(
     [string[]]$Shots = @(
         'glancing-12|12:00|2485.5,-1664,14.6|2493,-1668,14.4',
         'windscreen-12|12:00|2487.8,-1665,15.6|2493,-1668,14.4',
-        'windscreen-19|19:30|2487.8,-1665,15.6|2493,-1668,14.4'),
+        'windscreen-19|19:30|2487.8,-1665,15.6|2493,-1668,14.4',
+        'headon-12|12:00|2491.0,-1666.85,18.3|2492.7,-1667.85,14.8'),
     [string]$Extra = '-SaNoScripts -SaNoPopulation -SaGfx=light:sun -SaReflections -SaVehicle=infernus -SaVehicleAt=2493,-1668,60,13.9',
     [string]$Res = '2560x1440',
     [int]$Seconds = 20,
@@ -59,5 +62,5 @@ if (-not $Measure) {
         if (-not (Get-ChildItem $pairDir -ErrorAction SilentlyContinue)) { Remove-Item -Force -Confirm:$false $pairDir }
     }
 }
-$names = $Shots | ForEach-Object { ($_ -split '\|')[0] }
+$names = @($Shots | ForEach-Object { ($_ -split '\|')[0] })
 & python (Join-Path $PSScriptRoot 'glass_reflection.py') $outDir @names
