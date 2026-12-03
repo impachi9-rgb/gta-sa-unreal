@@ -106,6 +106,10 @@ public:
     // -SaStencilShadowsSetupOnRenderThread: the volume's vertices and screen bounds made on the
     // render thread while the passes are set up, as before ADR 0165 (diagnostic, A/B runs).
     bool bSetupOnRenderThread{};
+    // Bug 254 (ADR 0195), A/B switches of the old passes: -SaStencilShadowScreensCopied (the mask
+    // and reach drawn into scene-sized targets and copied) and -SaStencilReachEverywhere.
+    bool bCopyShadowScreens{};
+    bool bReachEverywhereSwitch{};
 
     void SetupViewFamily(FSceneViewFamily&) override {}
     void SetupView(FSceneViewFamily&, FSceneView&) override {}
@@ -275,7 +279,12 @@ public:
             // Not in the executable (ADR 0168, "Overlapping shadows: Single"): white where the
             // stencil counts a volume, before the shade pass puts it back to 0, into a target of
             // the scene's size; then the view's rectangle is copied into the materials' target.
-            FRDGTextureRef Full = GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(SceneDepth->Desc.Extent, PF_G8,
+            // Bug 254 (ADR 0195): when the materials' targets have the scene's size and the view starts at
+            // its corner, the passes draw into them directly; otherwise into targets of the scene's size
+            // (the depth stencil's), copied.
+            const bool bDirect = Rect.Min == FIntPoint::ZeroValue && MaskTarget->Desc.Extent == SceneDepth->Desc.Extent &&
+                (!ReachTarget || ReachTarget->Desc.Extent == SceneDepth->Desc.Extent) && !bCopyShadowScreens;
+            FRDGTextureRef Full = bDirect ? MaskTarget : GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(SceneDepth->Desc.Extent, PF_G8,
                 FClearValueBinding::Black, TexCreate_RenderTargetable | TexCreate_ShaderResource), TEXT("SaStencilShadowMaskFull"));
             FRenderTargetParameters* MaskParameters = GraphBuilder.AllocParameters<FRenderTargetParameters>();
             MaskParameters->RenderTargets[0] = FRenderTargetBinding(Full, ERenderTargetLoadAction::EClear);
@@ -302,7 +311,10 @@ public:
             // left out rather than copied out of bounds).
             Copy.Size = FIntVector(FMath::Min(Rect.Width(), MaskTarget->Desc.Extent.X),
                 FMath::Min(Rect.Height(), MaskTarget->Desc.Extent.Y), 1);
-            AddCopyTexturePass(GraphBuilder, Full, MaskTarget, Copy);
+            if (!bDirect)
+            {
+                AddCopyTexturePass(GraphBuilder, Full, MaskTarget, Copy);
+            }
             GraphBuilder.UseExternalAccessMode(MaskTarget, ERHIAccess::SRVMask);
             if (ReachTarget)
             {
@@ -310,30 +322,41 @@ public:
                 // reach along the light, where they lie behind the scene (the faces the z-fail count
                 // meets), the nearest one kept (min blend). At a shadow's edge that face meets the
                 // receiver, so its reach is the receiver's distance from the caster along the light.
-                FRDGTextureRef ReachFull = GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(SceneDepth->Desc.Extent, PF_R16F,
+                FRDGTextureRef ReachFull = bDirect ? ReachTarget : GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(SceneDepth->Desc.Extent, PF_R16F,
                     FClearValueBinding::Black, TexCreate_RenderTargetable | TexCreate_ShaderResource), TEXT("SaStencilShadowReachFull"));
                 AddClearRenderTargetPass(GraphBuilder, ReachFull, FLinearColor(kNoReach, kNoReach, kNoReach, kNoReach));
                 FRenderTargetParameters* ReachParameters = GraphBuilder.AllocParameters<FRenderTargetParameters>();
                 ReachParameters->RenderTargets[0] = FRenderTargetBinding(ReachFull, ERenderTargetLoadAction::ELoad);
                 ReachParameters->RenderTargets.DepthStencil = FDepthStencilBinding(Stencil, ERenderTargetLoadAction::ELoad,
                     ERenderTargetLoadAction::ELoad, FExclusiveDepthStencil::DepthRead_StencilRead);
+                // The material reads the reach only where the mask is 1 (M_GtaStencilShadow_Soft: the
+                // centre and the ring taps count a reach only with mask > 0.5), so the pass writes only
+                // where the stencil counts a volume (bug 254, ADR 0195): the same texels read, the rest
+                // stays cleared. -SaStencilReachEverywhere: every texel, as before (A/B).
+                const bool bReachEverywhere = bReachEverywhereSwitch;
                 GraphBuilder.AddPass(RDG_EVENT_NAME("SaStencilShadowReach"), ReachParameters, ERDGPassFlags::Raster,
-                    [Work, Reach = Reach, TranslatedWorldToClip, Rect, Setup, Parameters](FRHICommandList& RHICmdList)
+                    [Work, Reach = Reach, TranslatedWorldToClip, Rect, Setup, Parameters, bReachEverywhere](FRHICommandList& RHICmdList)
                     {
                         const TArray<FSimpleElementVertex> Volume = Work->MakeVolume(Reach.Get());
                         RHICmdList.SetViewport(Rect.Min.X, Rect.Min.Y, 0.0f, Rect.Max.X, Rect.Max.Y, 1.0f);
                         FGraphicsPipelineStateInitializer Pso;
                         Setup(RHICmdList, Pso);
                         Pso.BlendState = TStaticBlendState<CW_RED, BO_Min, BF_One, BF_One>::GetRHI();
-                        Pso.DepthStencilState = TStaticDepthStencilState<false, CF_DepthFarther>::GetRHI();
-                        SetGraphicsPipelineState(RHICmdList, Pso, 0);
+                        Pso.DepthStencilState = bReachEverywhere ? TStaticDepthStencilState<false, CF_DepthFarther>::GetRHI()
+                            : TStaticDepthStencilState<false, CF_DepthFarther,
+                                  true, CF_LessEqual, SO_Keep, SO_Keep, SO_Keep,
+                                  false, CF_Always, SO_Keep, SO_Keep, SO_Keep, 0xFF, 0x00>::GetRHI();
+                        SetGraphicsPipelineState(RHICmdList, Pso, 1);
                         Parameters(RHICmdList, TranslatedWorldToClip);
                         FBufferRHIRef VolumeBuffer = UE::RHIResourceUtils::CreateVertexBufferFromArray(
                             RHICmdList, TEXT("SaStencilShadowReach"), EBufferUsageFlags::Volatile, MakeConstArrayView(Volume));
                         RHICmdList.SetStreamSource(0, VolumeBuffer, 0);
                         RHICmdList.DrawPrimitive(0, Volume.Num() / 3, 1);
                     });
-                AddCopyTexturePass(GraphBuilder, ReachFull, ReachTarget, Copy);
+                if (!bDirect)
+                {
+                    AddCopyTexturePass(GraphBuilder, ReachFull, ReachTarget, Copy);
+                }
                 GraphBuilder.UseExternalAccessMode(ReachTarget, ERHIAccess::SRVMask);
             }
         }
@@ -698,6 +721,8 @@ void ASaBootstrapGameMode::DrawStencilShadows()
         Host.Extension = FSceneViewExtensions::NewExtension<FSaStencilShadowExtension>(GetWorld());
         Host.Extension->bFullScreen = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowFullScreen"));
         Host.Extension->bSetupOnRenderThread = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowsSetupOnRenderThread"));
+        Host.Extension->bCopyShadowScreens = FParse::Param(SaCommandLine(), TEXT("SaStencilShadowScreensCopied"));
+        Host.Extension->bReachEverywhereSwitch = FParse::Param(SaCommandLine(), TEXT("SaStencilReachEverywhere"));
     }
     // The soft shadow material's blendable weight in the level's post process volumes (ADR 0179).
     const auto SetSoftShadowWeight = [](FStencilShadowHost& Host, UWorld* World, float Weight)
