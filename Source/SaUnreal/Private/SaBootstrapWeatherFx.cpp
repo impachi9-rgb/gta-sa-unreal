@@ -3,7 +3,8 @@
 // run on the simulation step in the executable's order (CWeather::AddRain at the end of
 // CWeather::Update; the render-side functions once a step, the executable's once a frame at
 // 30 FPS); this file feeds them from the game mode and draws what they return:
-//   - rain streaks: 1-pixel lines as thin camera-facing quads (white texture, vertex colour);
+//   - rain streaks: the executable's 1-pixel lines as thin camera-facing quads (white texture,
+//     vertex colour), height / 480 pixels wide (bug 340, ADR 0185; -SaRainStreaksExeWidth: 1 pixel);
 //   - splashes, rain haze and sandstorm dust: particles of the FX system (AddVehicleParticle);
 //   - moving fog: camera-facing quads with cloudmasked;
 //   - wet-road corona reflections: coronareflect sprites without the depth test;
@@ -432,6 +433,9 @@ public:
 struct FWeatherFxState
 {
     bool bInit{}, bDisabled{}, bNoPlants{}, bLog{};
+    // -SaRainStreaksExeWidth: the streaks one pixel wide at any resolution, as the executable's
+    // D3D9 line list draws them. By default they are height / 480 pixels wide (bug 340, ADR 0185).
+    bool bRainStreaksExeWidth{};
     // Evidence for the plants' pop-in (-SaPlantsPopLog): the triangles drawn in the last step and
     // what appeared since the start (docs/notes/plants.ru.md).
     bool bPopLog{};
@@ -587,6 +591,11 @@ void Init(FWeatherFxState& S, const sa::SurfaceInfos& Surfaces, sa::CollisionWor
     S.bNoPlants = FParse::Param(SaCommandLine(), TEXT("SaNoPlants"));
     S.bLog = FParse::Param(SaCommandLine(), TEXT("SaWeatherFxLog"));
     S.bHazeInMaterial = FParse::Param(SaCommandLine(), TEXT("SaHeatHazeInMaterial"));
+    S.bRainStreaksExeWidth = FParse::Param(SaCommandLine(), TEXT("SaRainStreaksExeWidth"));
+    UE_LOG(LogSaWeatherFx, Log, TEXT("Weather FX: rain streaks %s"),
+        S.bRainStreaksExeWidth
+            ? TEXT("one pixel wide, as the executable's lines (-SaRainStreaksExeWidth)")
+            : TEXT("height / 480 pixels wide (deviation, ADR 0185; -SaRainStreaksExeWidth for one pixel)"));
     FParse::Value(SaCommandLine(), TEXT("SaContentRoot="), S.ContentRoot);
     if (S.ContentRoot.IsEmpty())
     {
@@ -1182,7 +1191,11 @@ void ASaBootstrapGameMode::DrawWeatherFx(float Alpha)
     TMap<TPair<UTexture2D*, bool>, FSection> Sections;
     if (!S.bDisabled)
     {
-        // The rain streaks: a line list one pixel wide.
+        // The rain streaks: the executable's line list, one pixel wide at any resolution (D3D9 lines),
+        // which at 640x480 is 1/480 of the screen height. At 1125 lines and more a pixel line of
+        // alpha 66 or less nearly vanishes, more so under TSR (bug 340): the quads keep the
+        // executable's share of the screen, height / 480 pixels, unless -SaRainStreaksExeWidth.
+        const float StreakPixels = S.bRainStreaksExeWidth ? 1.0f : FMath::Max(1.0f, Cam.rasterHeight / 480.0f);
         if (S.White.IsValid() && S.Lines.size() >= 2)
         {
             FSection& Section = Sections.FindOrAdd(TPair<UTexture2D*, bool>(S.White.Get(), false));
@@ -1194,10 +1207,10 @@ void ASaBootstrapGameMode::DrawWeatherFx(float Alpha)
                 const sa::Vector3 Mid = Add(A.position, Dir, 0.5f);
                 const sa::Vector3 ToCam{Cam.position.x - Mid.x, Cam.position.y - Mid.y, Cam.position.z - Mid.z};
                 const sa::Vector3 Side = Normalised(Cross(Dir, ToCam));
-                const auto HalfPixel = [&Cam](const sa::Vector3& P) {
+                const auto HalfPixel = [&Cam, StreakPixels](const sa::Vector3& P) {
                     const float Depth = (P.x - Cam.position.x) * Cam.forward.x + (P.y - Cam.position.y) * Cam.forward.y +
                         (P.z - Cam.position.z) * Cam.forward.z;
-                    return FMath::Max(Depth, 0.05f) * Cam.viewWindowX / Cam.rasterWidth;
+                    return FMath::Max(Depth, 0.05f) * Cam.viewWindowX / Cam.rasterWidth * StreakPixels;
                 };
                 const float Ha = HalfPixel(A.position), Hb = HalfPixel(B.position);
                 const FColor Ca(A.red, A.green, A.blue, A.alpha), Cb(B.red, B.green, B.blue, B.alpha);
