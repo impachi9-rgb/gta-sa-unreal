@@ -1456,6 +1456,11 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   `-SaReflectionsNoGlass` / `-SaReflectionsNoWater` leave one of them out (`-SaReflectionsNoCars`
   leaves out the glass as well). The 5 s line ends `(G of them glass); water reflects|as the
   executable`. The blended world materials (`M_GtaWorld_Alpha`) are not ported (one line).
+  The glass reflects as glass by default (ADR 0198): F0 0.04 rising to about 0.9 at grazing angles,
+  on the premultiplied copy `M_GtaCarVertex_Alpha_Fresnel_Lit`, so its opacity does not scale the
+  reflection down; `-SaReflectionsGlassExe` gives the executable's env map strength on
+  `M_GtaCarVertex_Alpha_Lit` (ADR 0197's faint look). The "asked for" line says which (`car glass
+  on, glass's Fresnel`); without the Fresnel copy it falls back to the other and says so once.
 - `-SaLocalShadows` (or `-SaGfx=localshadows:rt`, the "RT" value of the graphics option "Street lamp
   and headlight shadows") turns the step's CPointLights list (lamps, headlights, brake lights,
   fires, explosions) into Unreal point and spot lights with hardware ray-traced shadows (ADR 0197,

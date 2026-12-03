@@ -38,6 +38,9 @@ class UMaterialInterface;
 //   -SaReflectionsNoRoads           cars only
 //   -SaReflectionsNoCars            no car bodies and no car glass
 //   -SaReflectionsNoGlass           car glass as the executable draws it
+//   -SaReflectionsGlassExe          car glass reflects at the executable's env map strength on the
+//                                   straight copy (ADR 0197) instead of glass's Fresnel on the
+//                                   premultiplied one (ADR 0198)
 //   -SaReflectionsNoWater           the water as the executable draws it
 namespace SaReflections
 {
