@@ -57,3 +57,10 @@ MAKE_ROOM_IN_PLAYER_GANG_FOR_MISSION_PEDS 0x47AD5A; 010D/010E ALTER_WANTED_LEVEL
 - `script_vm_executable_layouts`: новые команды потребляют столько байт, сколько exe.
 - Новые операции состава, порядок host effects и дистанция проверяются отдельным
   EXE-only oracle: `ped-group-membership.ru.md`. Старые проверки скриптов перечислены выше.
+
+## Подключение к хосту
+
+`CPedGroups::Process` (0x5FC800) с `CPedGroupMembership::Process` (0x5FBA60) для всех активных
+групп и `SET_CHAR_NEVER_LEAVES_GROUP` (0x087F) подключены в
+`Source/SaUnreal/Private/SaBootstrapPedGroupMembership.cpp`; что не перенесено — в
+`core-host-usage.ru.md`.
