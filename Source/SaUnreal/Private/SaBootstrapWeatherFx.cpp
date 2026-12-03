@@ -508,7 +508,10 @@ private:
         {
             return Target;
         }
-        FRenderTargetParameters* Parameters = GraphBuilder.AllocParameters<FRenderTargetParameters>();
+        // The layer is read in the pass: it is declared as its input so RDG allows the access.
+        FCopyRectPS::FParameters* Parameters = GraphBuilder.AllocParameters<FCopyRectPS::FParameters>();
+        Parameters->InputTexture = Layer;
+        Parameters->InputSampler = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
         Parameters->RenderTargets[0] = FRenderTargetBinding(Target.Texture, ERenderTargetLoadAction::ELoad);
         const FIntRect Rect = Target.ViewRect;
         const FIntPoint Extent = Target.Texture->Desc.Extent;
