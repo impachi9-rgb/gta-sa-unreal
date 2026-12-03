@@ -707,7 +707,10 @@ fog, wet-road corona reflections) and the procedural grass run with the weather 
 plants.ru.md); `-SaNoWeatherFx` and `-SaNoPlants` switch them off, `-SaWeatherFxLog` logs (`LogSaWeatherFx`)
 `Weather FX: <n> streak lines, <n> fog quads, grain <a>, heat haze <n> quads …`, `Weather FX: AddRain added
 <n> particles` and `Plants: <n> triangles, <n> plants near …`. The grain and heat haze need `M_GtaWeatherPost`
-(`tools/ue_weather_materials.py`). The last `-SaWeather=N` on the command line counts (a scenario's overrides
+(`tools/ue_weather_materials.py`). Rain streaks are height / 480 pixels wide (ADR 0194;
+`-SaRainStreaksExeWidth`: one pixel as the executable, `-SaRainStreakPixels=<n>`: a fixed width) and drawn
+over the finished frame after the upscaler (`-SaRainStreaksInScene`: in the scene under TSR, as before); with
+`-SaWeatherFxLog` a line `Weather FX: rain … (frame …), streak strength …` every 60 frames of 30 FPS. The last `-SaWeather=N` on the command line counts (a scenario's overrides
 the common one). Scenarios `weather-rain`, `weather-fog-sf`, `weather-sandstorm`, `weather-heat-haze`, `plants-grass`.
 The grass is drawn further than in the executable by default (a deviation, docs/notes/plants.ru.md, the
 graphics option `grass` "Far": full to 150 m, gone at 170 m, triangles within 190 m, a pool of 2048, each new
@@ -972,6 +975,8 @@ function it came from; per cause hitches, total and worst frame ms. `tools\hitch
 flight [-Ms 12] [-Stacks 2]` runs a `perf_routes.ps1` route off screen with the log at 12 ms and prints that report
 (`build\perf-routes\hitch\hitch-<route>-report.md`). Route `sfdrive` (bug 335): CJ drives a Premier at 20 m/s
 through downtown San Fierro among the ambient peds and traffic.
+
+Bug 335 (ADR 0190): the sound banks are read on a worker thread, as CdStream reads them (`-SaAudioSyncReads`: on the game thread, as before); the effect textures load with the FX project behind the loading screen (`-SaFxLazyTextures`: on first use); the glb list of breakable models is scanned on a worker from load; the game streams no textures (`r.TextureStreaming=0` in the Windows device profile; `-dpcvars=r.TextureStreaming=1` streams). Each `tools\perf_routes.ps1` run line ends with the CPU other processes used during it (`other processes N cores (...)`): another session's compile shows as render-thread waits. `python tools\perf_routes_table.py build\perf-routes\<label> ...` prints p50/p99/p99.9/max and frames over 16.7/33.3 ms per run and per route.
 
 **F9, the hitch mark** (bug 335, `SaHitchMark.cpp`, ADR 0175): while playing (Play.cmd, any run outside Shipping),
 press F9 right after a stutter. The game writes the last 10 s to `Saved\Hitches\<date>_<time>.txt` (in the package:

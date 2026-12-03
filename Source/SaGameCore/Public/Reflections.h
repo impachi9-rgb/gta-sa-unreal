@@ -3,6 +3,7 @@
 #include "SaCoreExport.h"
 
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 // Ray-traced reflections of the "Modern" graphics (docs/notes/ray-tracing.ru.md stage 2, ADR 0184).
@@ -89,14 +90,16 @@ constexpr float kWetRoughnessDamp = 0.38f;
 constexpr float kWetRoughnessSoaked = 0.08f;
 SA_CORE_API Surface WetRoadSurface(float wetRoads);
 
-// Whether a world texture is a road surface (asphalt, freeway, crossing, car park), by its name in
-// the game's TXDs, case-insensitive. SA has no road flag on a material; the collision's surface
-// type (SURFACE_TARMAC...) is not tied to the render material. Names with one of these parts
-// count: "road", "freeway", "hiway", "highway", "tarmac", "asphalt", "junction", "crossing",
-// "carpark"; names that also have "dirt", "grass", "sand", "gravel" (unpaved roads and blends),
-// "sign", "wall", "verge", "edge", "roadside", "wideside", "rail", "wheel", "font" or "ruff" do
-// not. Checked against the 5135 texture names of the converted content (2026-12-03): 188 have a
-// paved part, 156 count as roads.
+// Whether a world texture is a road surface (asphalt, crossings, junctions, freeways), by its name
+// in the game's TXDs, case-insensitive. SA has no road flag on a material and its names do not say
+// it (the asphalt of most of Los Santos is "snpedtest1"; bug 341: the name rule of ADR 0184 missed
+// it). The names come from tools/road_textures.py, which measures where the cars drive: a texture
+// whose upward area lies on the carriageways of the car path links (nodes*.dat, lanes x 5.4 m)
+// over a paved collision surface (data/surfinfo.dat: DEFAULT, TARMAC*, PAVEMENT*, concrete,
+// painted ground), for a quarter of its area and at least 100 m2 (ADR 0189). LOD models have no
+// collision and are not measured: a far LOD road stays dry.
 SA_CORE_API bool IsRoadTextureName(std::string_view name);
+// The table itself (lower case, sorted), for the checks.
+SA_CORE_API std::span<const std::string_view> RoadTextureNames();
 
 }  // namespace sa::reflections

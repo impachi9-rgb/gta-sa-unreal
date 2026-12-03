@@ -194,6 +194,10 @@ void TransformStreamBuffer(std::span<std::uint8_t> buffer, std::uint64_t filePos
     }
 }
 
+void AudioFileSystem::ReadAsync(const std::string& path, std::uint64_t offset, std::shared_ptr<AudioAsyncRead> read) {
+    read->Finish(ReadAt(path, offset, read->data.data(), read->data.size()));
+}
+
 bool AudioFileSystem::ReadWhole(const std::string& path, std::vector<std::uint8_t>& out) {
     const std::int64_t size = FileSize(path);
     if (size < 0) {

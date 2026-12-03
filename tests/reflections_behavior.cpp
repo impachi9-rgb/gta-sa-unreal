@@ -5,6 +5,7 @@
 #include "Reflections.h"
 
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <string>
 
@@ -105,16 +106,27 @@ void Roads() {
 }
 
 void RoadNames() {
-    // Real texture names of the converted content.
-    for (const char* road : {"sf_road5", "vegasroad1_256", "roadnew4_256", "ws_freeway3", "laroad_centre1", "crossing_law",
-                             "sf_junction1", "ap_tarmac", "ws_carpark2", "cos_hiwaymid_256", "hiwayinside_256",
-                             "plaintarmac1", "ws_asphaltlod", "Freeway1_LAn2", "LAROAD_CENTRE1"}) {
+    // tools/road_textures.py's table (bug 341, ADR 0189): measured from where the cars drive.
+    const auto names = RoadTextureNames();
+    Check(names.size() >= 50, "the table has the road textures");
+    bool sorted = true;
+    bool lower = true;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        sorted &= i == 0 || names[i - 1] < names[i];
+        for (const char c : names[i]) {
+            lower &= !(c >= 'A' && c <= 'Z');
+        }
+        Check(IsRoadTextureName(names[i]), std::string(names[i]) + " of the table is a road");
+    }
+    Check(sorted, "the table is sorted and has no duplicates (the lookup is a binary search)");
+    Check(lower, "the table is lower case (the lookup lowers the name)");
+    // The asphalt of downtown Los Santos (Market, bug 341) and of its crossings, any case.
+    for (const char* road : {"snpedtest1", "SNPEDTEST1", "crossing_law", "Crossing_LAW"}) {
         Check(IsRoadTextureName(road), std::string(road) + " is a road");
     }
-    for (const char* other : {"vegasdirtyroad1_256", "desertgravelgrassroad", "dt_road2grasstype4", "hiway2sand1a",
-                              "hiwaygravel1_256", "cj_road_sign1", "roadsignfont", "ce_roadverge", "des_roadedge1",
-                              "ws_carparkwall1", "trackroadside", "cunte_roadwideside", "vgsrailroad_lod", "wheel_offroad64",
-                              "ruffroadlas", "vgsroadirt1_256", "grass", "sidewalk", "tattcolor", ""}) {
+    // Pavements, kerbs, walls and the grass beside the same roads; no name at all.
+    for (const char* other : {"sidewalk4_lae", "sidelatino1_lae", "newpavement", "backstageceiling1_128",
+                              "starpave_law", "sjmhoodlawn41", "grass", "tattcolor", ""}) {
         Check(!IsRoadTextureName(other), std::string("'") + other + "' is not a road");
     }
 }

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iterator>
 #include <string>
 
 // Ray-traced reflections (Reflections.h). Not a port: a deviation behind an option; the inputs
@@ -81,26 +82,23 @@ Surface WetRoadSurface(float wetRoads) {
     return surface;
 }
 
+namespace {
+// tools/road_textures.py: the textures of the world that lie on the carriageways of the car paths
+// over a paved collision surface (bug 341, ADR 0189). Lower case, sorted.
+constexpr std::string_view kRoadTextures[] = {
+#include "RoadTextures.inc"
+};
+}  // namespace
+
+std::span<const std::string_view> RoadTextureNames() {
+    return kRoadTextures;
+}
+
 bool IsRoadTextureName(std::string_view name) {
     std::string lower(name);
     std::transform(lower.begin(), lower.end(), lower.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    const auto has = [&lower](const char* part) { return lower.find(part) != std::string::npos; };
-    // Not a paved driving surface: unpaved roads and road blends, and the road things that are no
-    // road (signs, walls, verges, kerb edges, rails, tyres).
-    for (const char* unpaved : {"dirt", "grass", "sand", "gravel", "sign", "wall", "verge", "edge", "roadside",
-                                "wideside", "rail", "wheel", "font", "ruff"}) {
-        if (has(unpaved)) {
-            return false;
-        }
-    }
-    for (const char* paved : {"road", "freeway", "hiway", "highway", "tarmac", "asphalt", "junction", "crossing",
-                              "carpark"}) {
-        if (has(paved)) {
-            return true;
-        }
-    }
-    return false;
+    return std::binary_search(std::begin(kRoadTextures), std::end(kRoadTextures), std::string_view(lower));
 }
 
 }  // namespace sa::reflections

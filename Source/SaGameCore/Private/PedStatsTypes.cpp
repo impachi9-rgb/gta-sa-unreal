@@ -18,6 +18,7 @@ constexpr std::array<std::string_view, 32> kNames{
 
 }
 
+// CPedType::FindPedType, 0x608790. Exact, case-sensitive C strings; 32 is not a ped.
 std::int32_t PedTypes::FindPedType(std::string_view name) {
     name = name.substr(0, name.find('\0'));
     for (unsigned i = 0; i < kNames.size(); ++i) {
@@ -28,6 +29,7 @@ std::int32_t PedTypes::FindPedType(std::string_view name) {
 std::string_view PedTypes::GetPedTypeName(unsigned type) {
     return type < 32 ? kNames[type] : std::string_view{};
 }
+// CPedType::GetPedFlag, 0x608830.
 std::uint32_t PedTypes::GetPedFlag(std::int32_t type) {
     // The signed native comparison lets negative IDs reach x86's masked shift.
     return type < 32 ? 1u << (static_cast<std::uint32_t>(type) & 31) : 0;
@@ -36,6 +38,7 @@ bool PedTypes::PoliceDontCareAboutCrimesAgainstPedType(std::int32_t type) {
     return (type >= 7 && type <= 16) || type == 20 || type == 17;
 }
 
+// CPedType::GetPedTypeAcquaintances, 0x6089B0 (row), 0x6089D0 (mask).
 const PedAcquaintances* PedTypes::GetPedTypeAcquaintances(unsigned type) const {
     return type < 32 ? &types_[type] : nullptr;
 }
@@ -49,6 +52,7 @@ bool PedTypes::SetAcquaintances(AcquaintanceKind kind, unsigned type, std::uint3
     types_[type].masks[id] = mask;
     return true;
 }
+// CPedType::SetPedTypeAsAcquaintance, 0x608E20 -> CAcquaintance::SetAsAcquaintance 0x608DA0.
 bool PedTypes::SetPedTypeAsAcquaintance(AcquaintanceKind kind, unsigned type, std::uint32_t mask) {
     const auto id = static_cast<unsigned>(kind);
     if (type >= 32 || id >= 5) { return false; }
@@ -60,9 +64,11 @@ bool PedTypes::SetPedTypeAsAcquaintance(AcquaintanceKind kind, unsigned type, st
     }
     return true;
 }
+// CPedType::ClearPedTypeAcquaintances, 0x608A20.
 bool PedTypes::ClearPedTypeAcquaintances(AcquaintanceKind kind, unsigned type) {
     return SetAcquaintances(kind, type, 0);
 }
+// CPedType::ClearPedTypeAsAcquaintance, 0x6089F0.
 bool PedTypes::ClearPedTypeAsAcquaintance(AcquaintanceKind kind, unsigned type,
                                           std::uint32_t mask) {
     const auto id = static_cast<unsigned>(kind);
@@ -71,6 +77,7 @@ bool PedTypes::ClearPedTypeAsAcquaintance(AcquaintanceKind kind, unsigned type,
     return true;
 }
 
+// CPedType::Initialise, 0x608E40: zero all 32 rows before loading.
 bool PedTypes::Initialise(std::string_view bytes, std::string* error) {
     PedTypes pending;
     if (!pending.LoadPedData(bytes, error)) { return false; }
@@ -78,6 +85,7 @@ bool PedTypes::Initialise(std::string_view bytes, std::string* error) {
     return true;
 }
 
+// CPedType::LoadPedData, 0x608B30: replace only the categories present in the file.
 bool PedTypes::LoadPedData(std::string_view bytes, std::string* error) {
     if (error) { error->clear(); }
     auto pending = types_;

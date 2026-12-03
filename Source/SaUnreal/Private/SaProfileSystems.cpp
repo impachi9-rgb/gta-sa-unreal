@@ -142,8 +142,9 @@ void WriteHitchLine(const FString& Line)
     if (GHitch.File)
     {
         const FTCHARToUTF8 Utf8(*(Line + TEXT("\n")));
+        // No Flush: the archive's buffer is written when it fills and when the log stops. A flush
+        // per line put FlushFileBuffers in the frame being logged (400 ms with a busy disk, bug 335).
         GHitch.File->Serialize(const_cast<ANSICHAR*>(Utf8.Get()), Utf8.Length());
-        GHitch.File->Flush();
     }
 }
 
