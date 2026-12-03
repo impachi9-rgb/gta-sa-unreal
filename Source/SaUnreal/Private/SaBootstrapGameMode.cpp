@@ -4169,11 +4169,12 @@ void ASaBootstrapGameMode::SimulationStep()
         SA_SYSTEM_SCOPE(Coronas);
         StepCoronas();
     }
+    // ADR 0197: the complete list as the step's Unreal local lights (with -SaLocalShadows); ADR
+    // 0198: the lights it draws leave the per-vertex list the relighting below reads.
+    StepLocalLights();
     // The frame's entities are drawn after their PreRender: CJ, the vehicles and the other peds
     // lit again with the complete list of point lights (SaBootstrapPointLights.cpp).
     RelightWithPointLights();
-    // ADR 0197: the same complete list as the step's Unreal local lights (with -SaLocalShadows).
-    StepLocalLights();
     {
         SA_SYSTEM_SCOPE(Weather);
         StepWeatherFx();

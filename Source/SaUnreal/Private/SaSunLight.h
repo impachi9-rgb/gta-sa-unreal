@@ -37,6 +37,9 @@ bool IsOn();
 // Live switch (the graphics settings): the materials of tracked components are swapped on the
 // next frame, the light shown or hidden. Components made later choose at creation.
 void SetOn(bool bOn);
+// The lit share k the lit copies' BaseColor takes of the executable's colour (the sun's share, or
+// the GI balance's, ADR 0196); 0 with the option off.
+float LitShare();
 // The executable's stencil and ped shadows are skipped while this holds.
 bool ReplacesExeShadows();
 // The run can trace rays (Unreal's ray tracing mode is not disabled: D3D12, a DXR card, a package

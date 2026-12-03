@@ -188,9 +188,43 @@ void Mapping() {
     Check(Near(std::cos(kSpotOuterDegrees * 3.14159265f / 180.0f), 0.5f, 1e-4f), "the cone ends where the facing does (cos 0.5)");
 }
 
+void VertexLightsOfDrawn() {
+    // The drawn lights leave the entities' list; the rest keep their order.
+    pointlights::PointLights list;
+    Add(list, pointlights::kPointLight, {0, 0, 0}, 10.0f, 1.0f);    // 0: near, drawn
+    Add(list, pointlights::kAntiLight, {1, 0, 0}, 10.0f, 0.0f);     // 1: anti-light, never drawn
+    Add(list, pointlights::kPointLight, {500, 0, 0}, 10.0f, 1.0f);  // 2: beyond the radius
+    Add(list, pointlights::kDirectional, {2, 0, 0}, 20.0f, 1.0f, {1, 0, 0}, 7);  // 3: a car's brake light, drawn
+    Add(list, pointlights::kOnlyFogEffect, {3, 0, 0}, 10.0f, 1.0f); // 4: fog only
+    const Selection selection = Select(list, {0, 0, 0}, Budget{});
+    Check(selection.count == 2, "two of the list are drawn");
+    const pointlights::PointLights kept = WithoutDrawn(list, selection);
+    Check(kept.count == 3, "three lights stay for the per-vertex lighting");
+    Check(kept.lights[0].type == pointlights::kAntiLight && kept.lights[1].position.x == 500.0f &&
+              kept.lights[2].type == pointlights::kOnlyFogEffect,
+          "the anti-light, the far lamp and the fog entry stay, in their order");
+    Check(WithoutDrawn(list, Selection{}).count == list.count, "nothing drawn: the list unchanged");
+    Budget one;
+    one.maxLights = 1;
+    const pointlights::PointLights fewer = WithoutDrawn(list, Select(list, {0, 0, 0}, one));
+    Check(fewer.count == 4 && fewer.lights[2].type == pointlights::kDirectional,
+          "a light the budget leaves out keeps its per-vertex light");
+}
+
+void MatchScale() {
+    // share x A x s = 1: the Unreal light adds back what the executable's vertex light adds.
+    Check(Near(EntityMatchScale(0.2f, 0.2f, 0.2f, 0.4f), 12.5f, 1e-4f), "ambient 0.2, share 0.4: x12.5");
+    Check(Near(EntityMatchScale(0.1f, 0.2f, 0.3f, 0.4f), 12.5f, 1e-4f), "the channels' mean");
+    Check(Near(EntityMatchScale(0.0f, 0.0f, 0.0f, 0.4f), 1.0f / (0.4f * kMinimumAmbientLevel), 1e-3f), "a black ambient: the floor");
+    Check(EntityMatchScale(0.2f, 0.2f, 0.2f, 0.0f) == 0.0f, "the sun off: no light");
+    Check(Near(EntityMatchScale(1.0f, 1.0f, 1.0f, 1.0f), 1.0f), "full ambient, full share: the unit mapping");
+}
+
 }  // namespace
 
 int main() {
+    MatchScale();
+    VertexLightsOfDrawn();
     Choice();
     Budgets();
     Types();

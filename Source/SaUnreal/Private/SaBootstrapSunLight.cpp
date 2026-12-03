@@ -366,6 +366,13 @@ void SetOn(bool bOn)
     }
 }
 
+float LitShare()
+{
+    ReadOptions();
+    const FSunState& S = State();
+    return S.bOn ? SaGlobalIllumination::Balance(S.Share).share : 0.f;
+}
+
 bool ReplacesExeShadows()
 {
     ReadOptions();

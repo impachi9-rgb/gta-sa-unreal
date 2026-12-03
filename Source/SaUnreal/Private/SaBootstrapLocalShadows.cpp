@@ -16,8 +16,19 @@
 //                                     most 200)
 //   -SaLocalShadowsHeadlightOffset=<metres>  how far ahead of the car's centre a headlight's
 //                                     light sits (3; 0 is the executable's place, inside the car)
-//   -SaLocalShadowsIntensity=<scale>  the lights' strength times this (1: BaseColor x colour at
-//                                     full strength, the sun's normalisation)
+//   -SaLocalShadowsIntensity=<scale>  the lights' strength times this (1: a ped or vehicle gets
+//                                     the light the executable's per-vertex lighting gives it)
+//   -SaLocalShadowsUnitScale          ADR 0197's strength: BaseColor x colour at full strength (the
+//                                     sun's normalisation; at night far fainter than the executable)
+//   -SaLocalShadowsKeepVertexLights   the drawn lights also stay in the per-vertex lighting of peds
+//                                     and vehicles (ADR 0197: both, double light)
+//
+// The strength (ADR 0198, measured with tools/local_light_calibration.ps1): the executable adds
+// albedo x colour to an entity a light reaches, the lit copies' BaseColor is the executable's
+// colour C x share and C is albedo x the entity's ambient at night, so the light's strength is
+// pi / (share x ambient) (sa::localshadows::EntityMatchScale, the player's ambient of the step).
+// The lights drawn leave the per-vertex list (sa::localshadows::WithoutDrawn): an entity takes a
+// drawn light once, from the Unreal light with its shadow.
 //   -SaLocalShadowsLog                the drawn lights once a second
 #include "SaLocalShadows.h"
 
@@ -49,7 +60,10 @@ struct FLocalShadowState
     bool bRead = false;
     bool bAsked = false;
     bool bLog = false;
+    bool bUnitScale = false;
+    bool bKeepVertexLights = false;
     float IntensityScale = 1.f;
+    float StepScale = 1.f;             // EntityMatchScale of the step (1 with -SaLocalShadowsUnitScale)
     sa::localshadows::Budget Budget;
     bool bChosen = false;
     sa::localshadows::Setup Setup;
@@ -95,6 +109,8 @@ void ReadOptions()
     S.bRead = true;
     S.bAsked = SaRunParam(TEXT("SaLocalShadows"));
     S.bLog = SaRunParam(TEXT("SaLocalShadowsLog"));
+    S.bUnitScale = SaRunParam(TEXT("SaLocalShadowsUnitScale"));
+    S.bKeepVertexLights = SaRunParam(TEXT("SaLocalShadowsKeepVertexLights"));
     int32 Max = sa::localshadows::kDefaultMaxLights;
     float Radius = sa::localshadows::kDefaultRadiusMetres;
     FParse::Value(SaCommandLine(), TEXT("SaLocalShadowsMax="), Max);
@@ -108,8 +124,10 @@ void ReadOptions()
     if (S.bAsked)
     {
         UE_LOG(LogSaLocalShadows, Display, TEXT("Local shadows: ray-traced local lights asked for (at most %d within %.0f m, "
-            "headlights %.1f m ahead, intensity x%.2f)."), S.Budget.maxLights, S.Budget.radiusMetres,
-            S.Budget.headlightOffsetMetres, S.IntensityScale);
+            "headlights %.1f m ahead, intensity x%.2f, %s, %s)."), S.Budget.maxLights, S.Budget.radiusMetres,
+            S.Budget.headlightOffsetMetres, S.IntensityScale,
+            S.bUnitScale ? TEXT("unit strength (ADR 0197)") : TEXT("strength matched to the executable's per-vertex light"),
+            S.bKeepVertexLights ? TEXT("per-vertex light kept as well") : TEXT("drawn lights leave the per-vertex lighting"));
     }
 }
 
@@ -140,8 +158,11 @@ const sa::localshadows::Setup& Chosen()
     {
         UE_LOG(LogSaLocalShadows, Display, TEXT("Local shadows: CPointLights' lamps, headlights and fires as Unreal point and "
             "spot lights with ray-traced shadows (at most %d within %.0f m)."), S.Budget.maxLights, S.Budget.radiusMetres);
-        Once(TEXT("not ported"), TEXT("Local shadows: anti-lights (CPointLights type 2) and the fog-only lights have no Unreal "
-            "light; the executable's per-vertex point lighting of peds and cars stays and adds to the new lights."));
+        Once(TEXT("not ported"), S.bKeepVertexLights
+            ? TEXT("Local shadows: anti-lights (CPointLights type 2) and the fog-only lights have no Unreal light; the "
+                   "executable's per-vertex point lighting of peds and cars stays and adds to the new lights.")
+            : TEXT("Local shadows: anti-lights (CPointLights type 2) and the fog-only lights have no Unreal light; the lights "
+                   "drawn leave the per-vertex point lighting of peds, vehicles and objects (ADR 0198)."));
     }
     return S.Setup;
 }
@@ -210,6 +231,17 @@ void ASaBootstrapGameMode::StepLocalLights()
     S.Previous = S.bHasCurrent ? S.Current : sa::localshadows::Selection{};
     S.Current = sa::localshadows::Select(PointLightList, GtaCamera(nullptr), S.Budget);
     S.bHasCurrent = true;
+    const bool bDrawn = SaSunLight::IsOn();
+    // ADR 0198: a drawn light lights the entities once, as the Unreal light (RelightWithPointLights
+    // and the entities lit after it read EntityPointLights()).
+    if (bDrawn && !S.bKeepVertexLights)
+    {
+        EntityPointLightList = sa::localshadows::WithoutDrawn(PointLightList, S.Current);
+        bEntityPointLightsFiltered = true;
+    }
+    // The player's ambient of the last lighting (the other peds share it, SaBootstrapPointLights.cpp).
+    S.StepScale = S.bUnitScale ? 1.f : sa::localshadows::EntityMatchScale(PedLights.ambientRed, PedLights.ambientGreen,
+        PedLights.ambientBlue, SaSunLight::LitShare());
 }
 
 void ASaBootstrapGameMode::DrawLocalLights(float Alpha)
@@ -293,8 +325,9 @@ void ASaBootstrapGameMode::DrawLocalLights(float Alpha)
             }
             Component->SetLightColor(FLinearColor(Light.red, Light.green, Light.blue), false);
             // Lambert in Unreal is BaseColor / pi times the illuminance (unitless, no inverse-square
-            // falloff: the intensity itself): pi gives BaseColor x colour, as the sun's.
-            const float Intensity = UE_PI * sa::localshadows::kIntensity * S.IntensityScale;
+            // falloff: the intensity itself): pi gives BaseColor x colour, as the sun's; the step's
+            // scale makes it the executable's albedo x colour on an entity (ADR 0198).
+            const float Intensity = UE_PI * sa::localshadows::kIntensity * S.IntensityScale * S.StepScale;
             if (Component->Intensity != Intensity)
             {
                 Component->SetIntensity(Intensity);
@@ -327,8 +360,10 @@ void ASaBootstrapGameMode::DrawLocalLights(float Alpha)
     {
         S.NextLog = Now + (S.bLog ? 1.0 : 5.0);
         UE_LOG(LogSaLocalShadows, Display, TEXT("Local shadows: %s; %d point and %d spot lights drawn of %d candidates "
-            "(%d beyond %.0f m), at most %d so far."), bOn ? TEXT("on") : TEXT("off (no sun)"), UsedPoints, UsedSpots,
-            S.Current.candidates, S.Current.outOfRadius, S.Budget.radiusMetres, S.MaxDrawn);
+            "(%d beyond %.0f m), at most %d so far; strength x%.2f (ambient %.3f %.3f %.3f, share %.2f)."),
+            bOn ? TEXT("on") : TEXT("off (no sun)"), UsedPoints, UsedSpots, S.Current.candidates, S.Current.outOfRadius,
+            S.Budget.radiusMetres, S.MaxDrawn, S.IntensityScale * S.StepScale, PedLights.ambientRed, PedLights.ambientGreen,
+            PedLights.ambientBlue, SaSunLight::LitShare());
         if (S.bLog)
         {
             for (int32 Index = 0; Index < S.Current.count; ++Index)

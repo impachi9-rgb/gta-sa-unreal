@@ -142,4 +142,31 @@ std::int32_t Match(const Selection& previous, const LocalLight& light) {
     return best;
 }
 
+float EntityMatchScale(float ambientRed, float ambientGreen, float ambientBlue, float share) {
+    if (!(share > 0.0f)) {
+        return 0.0f;
+    }
+    const float level = (ambientRed + ambientGreen + ambientBlue) / 3.0f;
+    return 1.0f / (share * std::max(kMinimumAmbientLevel, level));  // the floor also for a NaN level
+}
+
+pointlights::PointLights WithoutDrawn(const pointlights::PointLights& list, const Selection& selection) {
+    std::array<bool, pointlights::kMaxPointLights> drawn{};
+    const std::int32_t selected = std::clamp(selection.count, 0, kMaxLights);
+    for (std::int32_t index = 0; index < selected; ++index) {
+        const std::int32_t at = selection.lights[static_cast<std::size_t>(index)].listIndex;
+        if (at >= 0 && at < pointlights::kMaxPointLights) {
+            drawn[static_cast<std::size_t>(at)] = true;
+        }
+    }
+    pointlights::PointLights kept;
+    const std::int32_t listCount = std::clamp(list.count, 0, pointlights::kMaxPointLights);
+    for (std::int32_t index = 0; index < listCount; ++index) {
+        if (!drawn[static_cast<std::size_t>(index)]) {
+            kept.lights[static_cast<std::size_t>(kept.count++)] = list.lights[static_cast<std::size_t>(index)];
+        }
+    }
+    return kept;
+}
+
 }  // namespace sa::localshadows
