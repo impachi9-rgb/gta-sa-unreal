@@ -436,6 +436,7 @@ struct FWeatherFxState
     // -SaRainStreaksExeWidth: the streaks one pixel wide at any resolution, as the executable's
     // D3D9 line list draws them. By default they are height / 480 pixels wide (bug 340, ADR 0185).
     bool bRainStreaksExeWidth{};
+    int32 StreakLogSteps{};
     // Evidence for the plants' pop-in (-SaPlantsPopLog): the triangles drawn in the last step and
     // what appeared since the start (docs/notes/plants.ru.md).
     bool bPopLog{};
@@ -789,6 +790,25 @@ void ASaBootstrapGameMode::StepWeatherFx()
         Streak.windDir = W.windDir;
         S.Lines.clear();
         S.Streaks.Render(Streak, S.RenderRandom, S.Lines);
+        // -SaWeatherFxLog, every 60 steps (2 s): what the streaks are (bug 340).
+        if (S.bLog && (++S.StreakLogSteps % 60) == 0)
+        {
+            int32 MaxAlpha = 0;
+            float Near = 1.0e9f, Far = 0.0f;
+            for (std::size_t I = 0; I < S.Lines.size(); I += 2)
+            {
+                const LineVertex& V = S.Lines[I];
+                MaxAlpha = FMath::Max<int32>(MaxAlpha, V.alpha);
+                const float D = FMath::Sqrt(FMath::Square(V.position.x - Camera.x) + FMath::Square(V.position.y - Camera.y) +
+                    FMath::Square(V.position.z - Camera.z));
+                Near = FMath::Min(Near, D);
+                Far = FMath::Max(Far, D);
+            }
+            UE_LOG(LogSaWeatherFx, Display,
+                TEXT("Weather FX: rain %.2f, streak strength %u, fog reduction %d, %d lines, max alpha %d, %.1f..%.1f m from the camera"),
+                W.rain, S.Streaks.currentStrength, Streak.fogReduction, static_cast<int32>(S.Lines.size() / 2), MaxAlpha,
+                S.Lines.empty() ? 0.0f : Near, Far);
+        }
 
         // CClouds::MovingFogRender (Game::RenderEffects).
         MovingFogInputs FogIn;
