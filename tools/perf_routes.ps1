@@ -87,6 +87,30 @@ $settings = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SA-Unreal U
 if ((Test-Path $settings) -and -not (Test-Path (Join-Path $userFiles 'sa_unreal.set'))) { Copy-Item $settings $userFiles }
 
 . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
+# Other work on the machine during a run (another session's compile, a cook) starves the engine's
+# worker threads and shows as render-thread waits (bug 335): each run reports the CPU time other
+# processes used during it, in cores, and the three largest users.
+function Get-SaCpuTimes {
+    $times = @{}
+    foreach ($p in Get-Process -ErrorAction SilentlyContinue) {
+        try { $times[$p.Id] = @($p.ProcessName, $p.TotalProcessorTime.TotalSeconds) } catch {}
+    }
+    $times
+}
+function Format-SaOtherLoad($Before, $After, [double]$Seconds, [int[]]$Exclude) {
+    $use = @{}
+    foreach ($id in $After.Keys) {
+        if ($Exclude -contains $id -or $id -eq $PID -or $id -eq 0) { continue }
+        $name = $After[$id][0]
+        if ($name -eq 'Idle' -or $name -like 'SaUnreal*') { continue }
+        $start = if ($Before.ContainsKey($id) -and $Before[$id][0] -eq $name) { $Before[$id][1] } else { 0 }
+        $use[$name] = [double]$use[$name] + ($After[$id][1] - $start)
+    }
+    $total = ($use.Values | Measure-Object -Sum).Sum
+    $top = ($use.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 3 |
+        ForEach-Object { '{0} {1:N1}' -f $_.Key, ($_.Value / $Seconds) }) -join ', '
+    'other processes {0:N1} cores ({1})' -f ($total / $Seconds), $top
+}
 $common = "/Game/Maps/WorldStream -d3d12 -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 " +
     "-nosound -unattended `"-SaContentRoot=$Content`" `"-SaUserFiles=$userFiles`" -SaLocalPlayer " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`""
@@ -105,6 +129,7 @@ for ($i = 1; $i -le $Runs; $i++) {
         foreach ($dir in @($packageSaved, $userSaved)) { Remove-Item (Join-Path $dir "Perf\$name.*"), (Join-Path $dir "Perf\$name-*") -Force -ErrorAction SilentlyContinue }
         Wait-SaUserGame
         $started = Get-Date
+        $cpuBefore = Get-SaCpuTimes
         $process = Start-Process -FilePath $Game -ArgumentList $arguments -WindowStyle Hidden -PassThru
         try { $process.PriorityClass = 'Normal' } catch {}
         $limit = ($r.Seconds + 240) * $(if ($Pgo) { 3 } else { 1 })   # an instrumented binary is slower
@@ -114,6 +139,7 @@ for ($i = 1; $i -le $Runs; $i++) {
             continue
         }
         $took = ((Get-Date) - $started).TotalSeconds
+        $otherLoad = Format-SaOtherLoad $cpuBefore (Get-SaCpuTimes) $took @($process.Id)
         # The run's game log beside its report (the evidence logs -Extra asks for: -SaPlantsPopLog, -SaHitchLog).
         $log = @($packageSaved, $userSaved) | ForEach-Object { Join-Path $_ 'Logs\SaUnreal.log' } | Where-Object { Test-Path $_ } |
             Sort-Object { (Get-Item $_).LastWriteTime } | Select-Object -Last 1
@@ -131,8 +157,8 @@ for ($i = 1; $i -le $Runs; $i++) {
             & "$PSScriptRoot\insights_export.ps1" -Trace $utrace -Out (Join-Path $out "$name-insights") -From ($r.Warmup + 5) -UnrealInsights $UnrealInsights | Out-Null
         }
         $w = (Get-Content (Join-Path $out "$name.json") -Raw | ConvertFrom-Json).warm
-        Write-Output ("{0} - {1:N0} s; warm frames {2}, p50 {3:N2} p99 {4:N2} p99.9 {5:N2} max {6:N1} ms, >8 ms {7}" -f $name, $took, $w.frames,
-            $w.frame_ms.p50, $w.frame_ms.p99, $w.frame_ms.p999, $w.frame_ms.max, $w.frames_over_8ms)
+        Write-Output ("{0} - {1:N0} s; warm frames {2}, p50 {3:N2} p99 {4:N2} p99.9 {5:N2} max {6:N1} ms, >8 ms {7}; {8}" -f $name, $took, $w.frames,
+            $w.frame_ms.p50, $w.frame_ms.p99, $w.frame_ms.p999, $w.frame_ms.max, $w.frames_over_8ms, $otherLoad)
     }
 }
 Write-Output "reports in $out"
