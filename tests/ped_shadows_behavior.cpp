@@ -276,6 +276,47 @@ void Behaviour() {
     request = PedPreRenderShadowRequest(ped);
     Check(!request.realTimeRequested && !request.blob, "no time-cycle shadow strength: nothing");
 
+    // The vehicle part alone (bug 343: the host turns the Unreal sun's ped shadow off with it).
+    // It ignores the quality, distance, strength and visibility gates of the full request.
+    PedPreRenderInputs seat;
+    Check(PedVehicleAllowsShadow(seat), "on foot: a shadow, whatever the other gates");
+    seat.inVehicle = true;
+    Check(!PedVehicleAllowsShadow(seat), "in a vehicle with no m_pVehicle: none");
+    seat.vehicle = true;
+    for (const std::int32_t subType : {0, 1, 3, 4, 5, 6, 11}) {
+        seat.vehicleSubType = subType;
+        Check(!PedVehicleAllowsShadow(seat), "in a car, boat, train, heli, plane or trailer: none");
+    }
+    for (const std::int32_t subType : {2, 9, 10}) {
+        seat.vehicleSubType = subType;
+        Check(PedVehicleAllowsShadow(seat), "on a quad, a bike or a BMX: a shadow");
+    }
+    seat = {};
+    seat.enteringCarAsDriver = true;
+    Check(!PedVehicleAllowsShadow(seat), "on the way to a driver's seat with no target: none");
+    seat.enterTargetCar = true;
+    seat.enterTargetSubType = 0;
+    Check(!PedVehicleAllowsShadow(seat), "on the way to a car's driver's seat: none");
+    seat.enterTargetSubType = 9;
+    Check(PedVehicleAllowsShadow(seat), "on the way to a bike: a shadow");
+    seat.inVehicle = true;
+    seat.vehicle = true;
+    seat.vehicleSubType = 0;
+    Check(PedVehicleAllowsShadow(seat), "the enter-as-driver test comes last, as in the full request");
+    ped = {};
+    ped.visible = true;
+    ped.shadowStrength = 80;
+    ped.alive = true;
+    ped.positionZ = 1.0f;
+    ped.spine1Z = 1.1f;
+    ped.fxQuality = 3;
+    ped.inVehicle = ped.vehicle = true;
+    Check(PedPreRenderShadowRequest(ped).realTimeRequested == PedVehicleAllowsShadow(ped),
+          "the full request agrees with its vehicle part in a car");
+    ped.vehicleSubType = 10;
+    Check(PedPreRenderShadowRequest(ped).realTimeRequested == PedVehicleAllowsShadow(ped),
+          "and on a BMX");
+
     RealTimeShadowManager manager;
     manager.DoShadowThisFrame(7, true, true, 2, false);
     Check(manager.SlotOf(7) == 0, "the player takes slot 0");

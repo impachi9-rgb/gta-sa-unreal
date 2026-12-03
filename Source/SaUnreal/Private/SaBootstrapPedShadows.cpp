@@ -146,6 +146,11 @@ struct ASaBootstrapGameMode::FPedShadowHost
     bool bLoggedEven{};
     // The cars marked in the custom stencil last frame (bug 248).
     TSet<TWeakObjectPtr<ASaVehicle>> MarkedCars;
+    // Bug 343: the ped meshes whose Unreal shadow (cascaded and ray traced) is off because the
+    // executable gives a ped in a vehicle none (PedVehicleAllowsShadow) and the Unreal sun draws
+    // the peds' shadows; turned back on when the rule or the sun lets go of them.
+    TSet<TWeakObjectPtr<UPrimitiveComponent>> SunUnshadowed;
+    bool bLoggedSunRule{};
     // Once every 5 s of frames: what the requests of PreRenderAfterTest came to (frame profiles).
     double NextReport{};
     int32 Asked{}, RealTime{}, Visible{}, TooFar{}, NotStanding{};
@@ -368,9 +373,152 @@ void ASaBootstrapGameMode::DrawPedShadows()
         PedShadowHost = MakeShared<FPedShadowHost>();
     }
     FPedShadowHost& Host = *PedShadowHost;
+    const auto ToGta = [this](const FVector& P) {
+        return sa::Vector3{static_cast<float>(P.X / 100.0) + GtaOrigin.x, static_cast<float>(-P.Y / 100.0) + GtaOrigin.y,
+                           static_cast<float>(P.Z / 100.0) + GtaOrigin.z};
+    };
+
+    // The peds of this frame and what each gives CPed::PreRenderAfterTest, gathered before the
+    // choice of shadow: the Unreal sun reads their vehicle part too (bug 343).
+    struct FPedRequest
+    {
+        FPedShadowHost::FPed Ped;
+        sa::shadows::PedPreRenderInputs In;
+        sa::Vector3 MatrixPosition{};
+    };
+    TArray<FPedRequest> Requests;
+
+    // CJ: the clothes body (PedBody) or a ped model's poseable mesh (PedMesh); his bones as
+    // DrawPed placed them this frame.
+    UPrimitiveComponent* PlayerMesh = PedBody ? static_cast<UPrimitiveComponent*>(PedBody.Get()) : static_cast<UPrimitiveComponent*>(PedMesh.Get());
+    if (PlayerMesh && PedActor && PedPoseCurrent.bValid && DrawnPedBonesSet)
+    {
+        FPedRequest& Request = Requests.AddDefaulted_GetRef();
+        FPedShadowHost::FPed& Ped = Request.Ped;
+        Ped.Owner = kPlayerOwner;
+        Ped.Mesh = PlayerMesh;
+        Ped.bPlayer = true;
+        Ped.Root = DrawnPedRootBone;
+        Ped.Position = DrawnPedPosition;
+        Request.MatrixPosition = DrawnPedPosition;
+        sa::shadows::PedPreRenderInputs& In = Request.In;
+        In.visible = !PedActor->IsHidden() && PlayerMesh->IsVisible();
+        In.isPlayer1 = PedPhysics.pedType == 0;
+        In.inVehicle = PlayerInVehicle;
+        const ESaCarTask Task = VehicleSession ? VehicleSession->CarTask : ESaCarTask::None;
+        // TASK_COMPLEX_LEAVE_CAR while getting out; TASK_COMPLEX_ENTER_CAR_AS_DRIVER from the
+        // walk to the door until the ped sits (the session's car is its target).
+        In.leavingCar = PlayerInVehicle && Task == ESaCarTask::GetOut;
+        In.enteringCarAsDriver = !PlayerInVehicle && (Task == ESaCarTask::GoToDoor || Task == ESaCarTask::Align ||
+            Task == ESaCarTask::OpenDoor || Task == ESaCarTask::GetIn || Task == ESaCarTask::PullOut ||
+            Task == ESaCarTask::PickUpBike);
+        In.enterTargetCar = In.enteringCarAsDriver && Vehicle;
+        In.vehicle = Vehicle != nullptr;
+        if (Vehicle)
+        {
+            In.vehicleSubType = In.enterTargetSubType = SubTypeOf(Vehicle->Physics().kind);
+        }
+        In.submerged = (PedPhysics.physicalFlags & sa::PedPhysicalFlag::kSubmergedInWater) != 0;
+        In.alive = PedPhysics.pedState != kPedStateDie && PedPhysics.pedState != kPedStateDead;
+        In.positionZ = DrawnPedPosition.z;
+        In.spine1Z = DrawnPedSpine1.z;
+        In.ducking = (PedPhysics.pedFlags[0] & kIsDucking) != 0;
+    }
+
+    // The ambient peds (their tasks of entering and leaving cars are not read: not ported here).
+    TSet<int32> Present;
+    Present.Add(kPlayerOwner);
+    if (Streamed)
+    {
+        for (const auto& Pair : Streamed->AmbientPeds)
+        {
+            const FStreamedState::FAmbientPed& Ambient = *Pair.Value;
+            const int32 PedOwner = AmbientOwner(Pair.Key);
+            Present.Add(PedOwner);
+            UPoseableMeshComponent* Mesh = Ambient.Mesh.Get();
+            const FStreamedState::FAmbientPedModel* Model = Streamed->AmbientPedModels.Find(Ambient.Model);
+            if (!Mesh || !Model || !Ambient.bPose)
+            {
+                continue;
+            }
+            int32 RootBone = INDEX_NONE, SpineBone = INDEX_NONE;
+            for (int32 I = 0; I < static_cast<int32>(Ambient.Clump.frames.size()) && I < Model->FrameBones.Num(); ++I)
+            {
+                if (Ambient.Clump.frames[I].boneId == kBoneRoot) RootBone = Model->FrameBones[I];
+                if (Ambient.Clump.frames[I].boneId == kBoneSpine1) SpineBone = Model->FrameBones[I];
+            }
+            if (RootBone == INDEX_NONE || SpineBone == INDEX_NONE)
+            {
+                continue;
+            }
+            FPedRequest& Request = Requests.AddDefaulted_GetRef();
+            FPedShadowHost::FPed& Ped = Request.Ped;
+            Ped.Owner = PedOwner;
+            Ped.Mesh = Mesh;
+            Ped.Root = ToGta(BoneWorld(*Mesh, RootBone));
+            Ped.Position = ToGta(Mesh->GetComponentLocation());
+            Request.MatrixPosition = Ped.Position;
+            sa::shadows::PedPreRenderInputs& In = Request.In;
+            In.visible = Mesh->IsVisible();
+            const ASaVehicle* Car = Ambient.InCarVehicle.Get();
+            In.inVehicle = Car != nullptr;
+            In.vehicle = Car != nullptr;
+            In.vehicleSubType = Car ? SubTypeOf(Car->Physics().kind) : 0;
+            const sa::PedPhysicsState* State = Ambient.Physics ? &Ambient.Physics->State : nullptr;
+            In.submerged = State && (State->physicalFlags & sa::PedPhysicalFlag::kSubmergedInWater) != 0;
+            In.alive = !(Ambient.Physics && Ambient.Physics->bDead);
+            In.positionZ = Ped.Position.z;
+            In.spine1Z = ToGta(BoneWorld(*Mesh, SpineBone)).z;
+            In.ducking = State && (State->pedFlags[0] & kIsDucking) != 0;
+        }
+    }
+
     // The Modern sun's cascaded shadows draw the peds' shadows (SaSunLight.h, ADR 0155): the blobs
     // and the real-time shadows would darken the ground a second time.
-    if (SaSunLight::ReplacesExeShadows())
+    const bool bSunShadows = SaSunLight::ReplacesExeShadows();
+
+    // Bug 343: under the Unreal sun a ped's shadow is its own mesh's, so the executable's rule that
+    // a ped in a vehicle, or on its way to a driver's seat, has none except on a bike, BMX or quad
+    // (0x5E6789..0x5E6864, the core's PedVehicleAllowsShadow) turns that mesh's shadow, cascaded
+    // and ray traced, off. Only the vehicle part: the quality, distance, strength and pose gates
+    // of the request choose among the executable's own shadows, which the sun replaces.
+    {
+        TSet<TWeakObjectPtr<UPrimitiveComponent>> Unshadowed;
+        for (const FPedRequest& Request : Requests)
+        {
+            UPrimitiveComponent* Mesh = Request.Ped.Mesh.Get();
+            if (Mesh && bSunShadows && !sa::shadows::PedVehicleAllowsShadow(Request.In))
+            {
+                Unshadowed.Add(Mesh);
+            }
+        }
+        for (const TWeakObjectPtr<UPrimitiveComponent>& Weak : Host.SunUnshadowed)
+        {
+            UPrimitiveComponent* Mesh = Weak.Get();
+            if (Mesh && !Unshadowed.Contains(Weak) && !Mesh->CastShadow)
+            {
+                Mesh->SetCastShadow(true);
+            }
+        }
+        for (const TWeakObjectPtr<UPrimitiveComponent>& Weak : Unshadowed)
+        {
+            UPrimitiveComponent* Mesh = Weak.Get();
+            if (Mesh->CastShadow)
+            {
+                Mesh->SetCastShadow(false);
+            }
+        }
+        if (!Unshadowed.IsEmpty() && !Host.bLoggedSunRule)
+        {
+            Host.bLoggedSunRule = true;
+            UE_LOG(LogSaPedShadows, Display,
+                TEXT("Ped shadows: under the Unreal sun a ped in a vehicle (but a bike, BMX or quad) casts no shadow, as the executable gives it none (bug 343); %d now."),
+                Unshadowed.Num());
+        }
+        Host.SunUnshadowed = MoveTemp(Unshadowed);
+    }
+
+    if (bSunShadows)
     {
         for (FPedShadowHost::FProjector& Blob : Host.Blobs)
         {
@@ -401,16 +549,16 @@ void ASaBootstrapGameMode::DrawPedShadows()
     const auto SphereVisible = [&](const sa::Vector3& Point) {
         return !bHaveInputs || Streamed->LastInputs.camera.IsSphereVisible(Point, 2.0f);
     };
-    const auto ToGta = [this](const FVector& P) {
-        return sa::Vector3{static_cast<float>(P.X / 100.0) + GtaOrigin.x, static_cast<float>(-P.Y / 100.0) + GtaOrigin.y,
-                           static_cast<float>(P.Z / 100.0) + GtaOrigin.z};
-    };
     const bool bFocusDrivingFast = PlayerInVehicle && Vehicle &&
         sa::shadows::RealTimeShadowManager::DrivingFast(Vehicle->Physics().moveSpeed);
 
     TArray<sa::shadows::StoredShadow> Blobs;
     Host.Peds.Reset();
-    const auto Request = [&](sa::shadows::PedPreRenderInputs& In, const FPedShadowHost::FPed& Ped, const sa::Vector3& MatrixPosition) {
+    for (FPedRequest& Request : Requests)
+    {
+        const FPedShadowHost::FPed& Ped = Request.Ped;
+        Host.Peds.Add(Ped.Owner, Ped);
+        sa::shadows::PedPreRenderInputs& In = Request.In;
         In.shadowStrength = Colours.shadowStrength;
         In.fxQuality = FxQuality;
         In.camera = Camera;
@@ -432,98 +580,13 @@ void ASaBootstrapGameMode::DrawPedShadows()
             Blob.rootBone = Ped.Root;
             Blob.camera = Camera;
             Blob.isPlayer = Ped.bPlayer;
-            Blob.sphereVisible = Ped.bPlayer || SphereVisible(MatrixPosition);
+            Blob.sphereVisible = Ped.bPlayer || SphereVisible(Request.MatrixPosition);
             Blob.shadowStrength = Colours.shadowStrength;
             Blob.values = TimeCycle.PedShadow();
             if (const auto Stored = sa::shadows::StoreShadowForPedObject(Blob))
             {
                 Blobs.Add(*Stored);
             }
-        }
-    };
-
-    // CJ: the clothes body (PedBody) or a ped model's poseable mesh (PedMesh); his bones as
-    // DrawPed placed them this frame.
-    UPrimitiveComponent* PlayerMesh = PedBody ? static_cast<UPrimitiveComponent*>(PedBody.Get()) : static_cast<UPrimitiveComponent*>(PedMesh.Get());
-    if (PlayerMesh && PedActor && PedPoseCurrent.bValid && DrawnPedBonesSet)
-    {
-        FPedShadowHost::FPed Ped;
-        Ped.Owner = kPlayerOwner;
-        Ped.Mesh = PlayerMesh;
-        Ped.bPlayer = true;
-        Ped.Root = DrawnPedRootBone;
-        Ped.Position = DrawnPedPosition;
-        Host.Peds.Add(Ped.Owner, Ped);
-        sa::shadows::PedPreRenderInputs In;
-        In.visible = !PedActor->IsHidden() && PlayerMesh->IsVisible();
-        In.isPlayer1 = PedPhysics.pedType == 0;
-        In.inVehicle = PlayerInVehicle;
-        const ESaCarTask Task = VehicleSession ? VehicleSession->CarTask : ESaCarTask::None;
-        // TASK_COMPLEX_LEAVE_CAR while getting out; TASK_COMPLEX_ENTER_CAR_AS_DRIVER from the
-        // walk to the door until the ped sits (the session's car is its target).
-        In.leavingCar = PlayerInVehicle && Task == ESaCarTask::GetOut;
-        In.enteringCarAsDriver = !PlayerInVehicle && (Task == ESaCarTask::GoToDoor || Task == ESaCarTask::Align ||
-            Task == ESaCarTask::OpenDoor || Task == ESaCarTask::GetIn || Task == ESaCarTask::PullOut ||
-            Task == ESaCarTask::PickUpBike);
-        In.enterTargetCar = In.enteringCarAsDriver && Vehicle;
-        In.vehicle = Vehicle != nullptr;
-        if (Vehicle)
-        {
-            In.vehicleSubType = In.enterTargetSubType = SubTypeOf(Vehicle->Physics().kind);
-        }
-        In.submerged = (PedPhysics.physicalFlags & sa::PedPhysicalFlag::kSubmergedInWater) != 0;
-        In.alive = PedPhysics.pedState != kPedStateDie && PedPhysics.pedState != kPedStateDead;
-        In.positionZ = DrawnPedPosition.z;
-        In.spine1Z = DrawnPedSpine1.z;
-        In.ducking = (PedPhysics.pedFlags[0] & kIsDucking) != 0;
-        Request(In, Ped, DrawnPedPosition);
-    }
-
-    // The ambient peds (their tasks of entering and leaving cars are not read: not ported here).
-    TSet<int32> Present;
-    Present.Add(kPlayerOwner);
-    if (Streamed)
-    {
-        for (const auto& Pair : Streamed->AmbientPeds)
-        {
-            const FStreamedState::FAmbientPed& Ambient = *Pair.Value;
-            const int32 PedOwner = AmbientOwner(Pair.Key);
-            Present.Add(PedOwner);
-            UPoseableMeshComponent* Mesh = Ambient.Mesh.Get();
-            const FStreamedState::FAmbientPedModel* Model = Streamed->AmbientPedModels.Find(Ambient.Model);
-            if (!Mesh || !Model || !Ambient.bPose)
-            {
-                continue;
-            }
-            int32 RootBone = INDEX_NONE, SpineBone = INDEX_NONE;
-            for (int32 I = 0; I < static_cast<int32>(Ambient.Clump.frames.size()) && I < Model->FrameBones.Num(); ++I)
-            {
-                if (Ambient.Clump.frames[I].boneId == kBoneRoot) RootBone = Model->FrameBones[I];
-                if (Ambient.Clump.frames[I].boneId == kBoneSpine1) SpineBone = Model->FrameBones[I];
-            }
-            if (RootBone == INDEX_NONE || SpineBone == INDEX_NONE)
-            {
-                continue;
-            }
-            FPedShadowHost::FPed Ped;
-            Ped.Owner = PedOwner;
-            Ped.Mesh = Mesh;
-            Ped.Root = ToGta(BoneWorld(*Mesh, RootBone));
-            Ped.Position = ToGta(Mesh->GetComponentLocation());
-            Host.Peds.Add(PedOwner, Ped);
-            sa::shadows::PedPreRenderInputs In;
-            In.visible = Mesh->IsVisible();
-            const ASaVehicle* Car = Ambient.InCarVehicle.Get();
-            In.inVehicle = Car != nullptr;
-            In.vehicle = Car != nullptr;
-            In.vehicleSubType = Car ? SubTypeOf(Car->Physics().kind) : 0;
-            const sa::PedPhysicsState* State = Ambient.Physics ? &Ambient.Physics->State : nullptr;
-            In.submerged = State && (State->physicalFlags & sa::PedPhysicalFlag::kSubmergedInWater) != 0;
-            In.alive = !(Ambient.Physics && Ambient.Physics->bDead);
-            In.positionZ = Ped.Position.z;
-            In.spine1Z = ToGta(BoneWorld(*Mesh, SpineBone)).z;
-            In.ducking = State && (State->pedFlags[0] & kIsDucking) != 0;
-            Request(In, Ped, Ped.Position);
         }
     }
     // CRealTimeShadowManager::ReturnRealTimeShadow when the owner is deleted.

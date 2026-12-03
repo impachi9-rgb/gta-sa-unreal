@@ -111,6 +111,12 @@ struct PedPreRenderShadow {
     bool blob{};
 };
 SA_CORE_API PedPreRenderShadow PedPreRenderShadowRequest(const PedPreRenderInputs& in);
+// The vehicle part of that request (0x5E6789..0x5E6864): a ped in a vehicle (bInVehicle), or on
+// its way to a driver's seat (TASK_COMPLEX_ENTER_CAR_AS_DRIVER), keeps a real-time shadow only
+// on a BMX, a bike or a quad (subtypes 10, 9 and 2, 0x5E681B). Reads inVehicle, vehicle, vehicleSubType,
+// enteringCarAsDriver, enterTargetCar and enterTargetSubType. The host also turns the ped's
+// Unreal shadow off with it under the Unreal sun (bug 343, docs/notes/ped-shadows.ru.md).
+SA_CORE_API bool PedVehicleAllowsShadow(const PedPreRenderInputs& in);
 
 // CRealTimeShadowManager (0xC40350): sixteen shadows, the first kept for the player. Owners are
 // the host's ped handles (CPhysical* there); -1 is free. CPhysical::m_pShadowData is the slot
