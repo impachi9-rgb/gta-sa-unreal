@@ -66,22 +66,31 @@ Level Downsample(std::span<const std::uint8_t> bgra, std::int32_t width, std::in
         for (std::int32_t x = 0; x < out.width; ++x) {
             const std::int32_t x0 = x * width / out.width;
             const std::int32_t x1 = std::max(x0 + 1, (x + 1) * width / out.width);
-            double sum[4]{};
+            // Colour weighted by alpha (premultiplied, as sa-modding-hub's ResizeLinearPremultiplied):
+            // the colour of clear texels does not bleed into the visible ones. A footprint with no
+            // alpha at all keeps the plain mean of its colour.
+            double weighted[3]{};
+            double plain[3]{};
+            double alpha = 0.0;
             for (std::int32_t sy = y0; sy < y1; ++sy) {
                 for (std::int32_t sx = x0; sx < x1; ++sx) {
                     const std::uint8_t* texel = bgra.data() + (static_cast<std::size_t>(sy) * width + sx) * 4u;
+                    const double a = texel[3] / 255.0;
                     for (int c = 0; c < 3; ++c) {
-                        sum[c] += srgb ? toLinear[texel[c]] : texel[c];
+                        const double value = srgb ? toLinear[texel[c]] : texel[c];
+                        weighted[c] += value * a;
+                        plain[c] += value;
                     }
-                    sum[3] += texel[3];
+                    alpha += a;
                 }
             }
             const double count = static_cast<double>((y1 - y0) * (x1 - x0));
             std::uint8_t* dest = out.bgra.data() + (static_cast<std::size_t>(y) * out.width + x) * 4u;
             for (int c = 0; c < 3; ++c) {
-                dest[c] = srgb ? LinearToSrgbCode(sum[c] / count) : RoundCode(sum[c] / count);
+                const double mean = alpha > 0.0 ? weighted[c] / alpha : plain[c] / count;
+                dest[c] = srgb ? LinearToSrgbCode(mean) : RoundCode(mean);
             }
-            dest[3] = RoundCode(sum[3] / count);
+            dest[3] = RoundCode(alpha * 255.0 / count);
         }
     }
     return out;
@@ -116,10 +125,10 @@ void ScaleAlphaForCoverage(std::vector<std::uint8_t>& bgra, std::uint8_t referen
     if (bgra.size() < 4u || reference == 0) {
         return;
     }
-    // Coverage grows with the scale: bisect for the smallest scale in [0, 4] that reaches the
-    // target, as DirectXTex does over the same range.
+    // Coverage grows with the scale: bisect for the smallest scale in [0, 8] that reaches the
+    // target (sa-modding-hub's PreserveAlphaCoverage searches the same range).
     double low = 0.0;
-    double high = 4.0;
+    double high = 8.0;
     for (int step = 0; step < 24; ++step) {
         const double middle = (low + high) * 0.5;
         if (ScaledCoverage(bgra, reference, middle) >= target) {
@@ -128,7 +137,7 @@ void ScaleAlphaForCoverage(std::vector<std::uint8_t>& bgra, std::uint8_t referen
             low = middle;
         }
     }
-    // The smallest scale that reaches the target (4 when none does). Far down the chain a texel
+    // The smallest scale that reaches the target (8 when none does). Far down the chain a texel
     // covers more than the line, so reaching the target can overshoot it; that keeps a thin line
     // drawn where the nearest coverage would be none at all.
     const double scale = high;

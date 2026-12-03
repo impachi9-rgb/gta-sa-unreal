@@ -29,16 +29,17 @@ SA_CORE_API std::int32_t FullChainLevels(std::int32_t width, std::int32_t height
 
 // One level down: max(1, size / 2) in each axis. Each texel is the box average of the source
 // texels its footprint covers (2x2 for even sizes; an odd size spreads its last row or column
-// over the last texel, so no source texel is dropped). With srgb the colour is averaged in
-// linear light and encoded back; alpha is always averaged as stored.
+// over the last texel, so no source texel is dropped). The colour is weighted by alpha
+// (premultiplied; a footprint without alpha keeps its plain mean), with srgb in linear light and
+// encoded back; alpha is averaged as stored. The same filter as sa-modding-hub's "Rebuild mips".
 SA_CORE_API Level Downsample(std::span<const std::uint8_t> bgra, std::int32_t width, std::int32_t height, bool srgb);
 
 // The share of texels whose alpha passes an alpha test at `reference` (alpha >= reference).
 SA_CORE_API float AlphaCoverage(std::span<const std::uint8_t> bgra, std::uint8_t reference);
 
 // Scales the alpha of a level so that its coverage at `reference` comes as close as a search over
-// the scale can bring it to `target` (Unreal's bDoScaleMipsForAlphaCoverage, DirectXTex's
-// ScaleMipMapsAlphaForCoverage): a thin opaque line in a clear texture keeps passing the test
+// the scale (0..8) can bring it to `target` (Unreal's bDoScaleMipsForAlphaCoverage, sa-modding-hub's
+// PreserveAlphaCoverage): a thin opaque line in a clear texture keeps passing the test
 // further down the chain instead of fading under it (ADR 0036).
 SA_CORE_API void ScaleAlphaForCoverage(std::vector<std::uint8_t>& bgra, std::uint8_t reference, float target);
 

@@ -56,21 +56,31 @@ int main() {
         Check(same, "a solid colour survives every level in sRGB");
     }
 
-    // Black and white texels: sRGB averaging gives the linear midpoint (code 188), raw gives 128.
+    // Black and white opaque texels: sRGB averaging gives the linear midpoint (code 188), raw gives 128.
     {
         std::vector<std::uint8_t> checker = Solid(2, 2, 0, 0, 0, 255);
         for (int i : {0, 3}) {
             checker[i * 4] = checker[i * 4 + 1] = checker[i * 4 + 2] = 255;
         }
-        checker[3] = 0;
-        checker[7] = 255;
-        checker[11] = 255;
-        checker[15] = 0;
         const Level srgb = Downsample(checker, 2, 2, true);
         const Level raw = Downsample(checker, 2, 2, false);
         Check(srgb.width == 1 && srgb.bgra[0] == 188 && srgb.bgra[2] == 188, "sRGB average of black and white is 188");
         Check(raw.bgra[0] == 128, "raw average of 0 and 255 rounds to 128");
-        Check(srgb.bgra[3] == 128 && raw.bgra[3] == 128, "alpha is averaged as stored");
+        Check(srgb.bgra[3] == 255, "opaque stays opaque");
+    }
+
+    // Premultiplied: two clear white texels do not lighten two opaque red ones; alpha averages to 128.
+    {
+        std::vector<std::uint8_t> edge = Solid(2, 2, 0, 0, 200, 255);
+        for (int i : {1, 3}) {
+            edge[i * 4] = edge[i * 4 + 1] = edge[i * 4 + 2] = 255;
+            edge[i * 4 + 3] = 0;
+        }
+        const Level down = Downsample(edge, 2, 2, true);
+        Check(down.bgra[0] == 0 && down.bgra[1] == 0 && down.bgra[2] == 200, "clear texels do not bleed their colour");
+        Check(down.bgra[3] == 128, "alpha is averaged as stored");
+        const Level clear = Downsample(Solid(2, 2, 10, 20, 30, 0), 2, 2, true);
+        Check(clear.bgra[0] == 10 && clear.bgra[2] == 30 && clear.bgra[3] == 0, "an all-clear footprint keeps its colour");
     }
 
     // An odd width keeps every column: 3x1 of 0, 0, 255 (raw) gives one texel of 85.
@@ -99,14 +109,14 @@ int main() {
         // Level 1 (16x16): rows 15 and 16 each average with a clear row, alpha 128 < 140.
         Check(AlphaCoverage(plain[0].bgra, reference) == 0.f, "plain level 1 drops the wire");
         Check(std::fabs(AlphaCoverage(kept[0].bgra, reference) - 2.f / 16.f) < 1e-6f, "scaled level 1 keeps both rows");
-        // Levels 1 and 2 need a scale of 140/128 and 140/64; level 3 would need 140/32, above the
-        // search's 4 (DirectXTex's range), and fades as a plain chain does.
-        for (std::size_t i = 0; i < 2; ++i) {
+        // Levels 1..3 need a scale of 140/128, 140/64 and 140/32; level 4 would need 140/16, above
+        // the search's 8 (sa-modding-hub's range), and fades as a plain chain does.
+        for (std::size_t i = 0; i < 3; ++i) {
             Check(AlphaCoverage(kept[i].bgra, reference) >= target,
                   "level " + std::to_string(i + 1) + " keeps at least level 0's coverage");
         }
-        Check(AlphaCoverage(plain[1].bgra, reference) == 0.f && kept[2].bgra[(1 * 4 + 0) * 4 + 3] == 128,
-              "level 3 is scaled by the cap: 32 * 4");
+        Check(AlphaCoverage(plain[1].bgra, reference) == 0.f && kept[3].bgra[(0 * 2 + 0) * 4 + 3] == 128,
+              "level 4 is scaled by the cap: 16 * 8");
         // Colour is not touched by the alpha scale.
         Check(kept[1].bgra[0] == plain[1].bgra[0], "the scale changes alpha only");
     }

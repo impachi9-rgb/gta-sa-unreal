@@ -27,3 +27,36 @@
 ## Где код
 
 - `docs/notes/colour-survey.ru.md`, `docs/bootstrap.md`; слияние `a441bcde`
+
+## Дополнение 2026-12-03: все рисуемые текстуры
+
+**Контекст.** С SMAA и FXAA владелец видит лесенки и рябь (TSR — 220 FPS, TAA — 350-400 FPS;
+SMAA/FXAA так же быстры, но рябь не прячут). Цепочки были только у текстур мира. Без них оставались
+352 текстуры педов (`/Game/Peds`, импорт `TMGS_NoMipmaps`), 3 текстуры `/Game/ResourceProbe` и все
+текстуры, создаваемые в рантайме через `UTexture2D::CreateTransient`: машины (модели, грязь,
+env-карта, номера, фары — `SaVehicle.cpp`, вся машина), одежда CJ, модели катсцен, оружие, пикапы,
+скриптовые и ломаемые объекты, маркеры, вода, txgrass травы (`docs/notes/texture-mips.ru.md`).
+
+**Решение.** То же отклонение на всё, что рисуется в 3D:
+- импорт: `tools/ue_world_texture_mips.py` обходит все корни, тот же тег `SaTxdMipmaps=false`;
+- рантайм: цепочка строится на CPU при создании (`TextureMips.h` в ядре: тот же фильтр, что
+  «Rebuild mips» плагина sa-modding-hub — бокс 2x2 в линейном свете с премультиплицированной альфой,
+  при альфа-тесте — масштаб альфы до покрытия уровня 0 в диапазоне 0..8, как ADR 0036 и плагин;
+  `SaRuntimeTexture.h` в хосте), сэмплер группы World (анизотропия из меню, линейно между уровнями);
+- HUD-спрайты, шрифты, заливки 1x1, текстуры данных, небо, короны и спрайты бага 184 остаются
+  одноуровневыми: 2D-рисование должно быть резким.
+
+**Отвергнуто.** Unreal-генерация мипов в рантайме (`UTexture2D` без исходника в редакторе их не
+строит, `bNotOfflineProcessed`); Kaiser-фильтр (звон на контрастных краях; плагин владельца
+строит бокс, `transform.GenerateMipChain` + `ResizeLinearPremultiplied`); импорт машин в ассеты (машины целиком собираются в рантайме из glb, это
+отдельная большая работа).
+
+**Измерено.** См. `docs/notes/texture-mips.ru.md`, раздел «Измерения».
+
+**Как вернуть.** `-SaRuntimeMips=off` (игра) — рантайм-текстуры снова одноуровневые с прежним
+фильтром; `tools/ue_world_texture_mips.py -SaWorldMips=source -SaMipRoots=/Game/Peds,...` —
+импортированные.
+
+**Где код.** `Source/SaGameCore/Public/TextureMips.h`, `Source/SaUnreal/Public/SaRuntimeTexture.h`,
+`tools/ue_world_texture_mips.py`, `tools/ue_world_texture_report.py`, `tools/runtime_texture_report.py`,
+`tests/texture_mips_behavior.cpp`.
