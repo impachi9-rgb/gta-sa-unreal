@@ -25,7 +25,16 @@ FRayTracingState& State()
 
 const TCHAR* UserName(SaRayTracing::EUser User)
 {
-    return User == SaRayTracing::EUser::SunShadows ? TEXT("sun shadows") : TEXT("reflections");
+    switch (User)
+    {
+    case SaRayTracing::EUser::SunShadows:
+        return TEXT("sun shadows");
+    case SaRayTracing::EUser::Reflections:
+        return TEXT("reflections");
+    case SaRayTracing::EUser::LocalShadows:
+        return TEXT("local light shadows");
+    }
+    return TEXT("unknown");
 }
 }
 

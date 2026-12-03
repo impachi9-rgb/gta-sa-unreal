@@ -80,6 +80,7 @@
 #include "RemoveBodyPart.h"
 #include "SaRenderOnly.h"
 #include "SaReflections.h"
+#include "SaLocalShadows.h"
 #include "SaSunLight.h"
 
 #include <cmath>
@@ -4171,6 +4172,8 @@ void ASaBootstrapGameMode::SimulationStep()
     // The frame's entities are drawn after their PreRender: CJ, the vehicles and the other peds
     // lit again with the complete list of point lights (SaBootstrapPointLights.cpp).
     RelightWithPointLights();
+    // ADR 0197: the same complete list as the step's Unreal local lights (with -SaLocalShadows).
+    StepLocalLights();
     {
         SA_SYSTEM_SCOPE(Weather);
         StepWeatherFx();
@@ -4502,6 +4505,7 @@ void ASaBootstrapGameMode::DrawFrame(float Alpha, float DeltaSeconds)
         DrawStencilShadows();
         DrawSunLight();
         DrawReflections();
+        DrawLocalLights(Alpha);
     }
     FollowSky();
     {
@@ -5188,6 +5192,7 @@ void ASaBootstrapGameMode::EndPlay(const EEndPlayReason::Type Reason)
     // The Modern sun's light actor, cached lit copies and tracked components go with the world.
     SaSunLight::Reset();
     SaReflections::Reset();
+    SaLocalShadows::Reset();
     ReleaseWeatherFx();
     // Bug 206: work this world gave the thread pool must end with it. At exit the engine shuts
     // its modules down (UnloadModulesAtShutdown) before it destroys the thread pool, and a car

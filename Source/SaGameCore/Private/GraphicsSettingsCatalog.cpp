@@ -117,11 +117,29 @@ void AddBuiltinSettings(Registry& registry) {
         traced.needsSetting = "light";
         traced.needsValues = {1, 2};
         Setting s = Make("reflections", "Reflections", Category::Quality, {{"Off", "", ""}, std::move(traced)},
-                         "Ray-traced reflections on wet roads and car bodies, instead of the cars' painted "
-                         "reflection. Needs Sun or Sun RT, a ray tracing card (NVIDIA RTX, AMD RX 6000 or newer) and "
-                         "Direct3D 12.");
+                         "Ray-traced reflections on wet roads, car bodies, car glass and the sea, instead of the "
+                         "cars' painted reflection. Needs Sun or Sun RT, a ray tracing card (NVIDIA RTX, AMD RX 6000 "
+                         "or newer) and Direct3D 12.");
         s.applies = Applies::Restart;
         s.reference = "docs/adr/0184-ray-traced-reflections.ru.md";
+        Add(registry, std::move(s));
+    }
+    {
+        // ADR 0197 (docs/notes/ray-tracing.ru.md stage 3b): the step's CPointLights (lamps,
+        // headlights, fires) as Unreal local lights with hardware ray-traced shadows, at most
+        // -SaLocalShadowsMax lights within -SaLocalShadowsRadius of the camera. They light the
+        // sun's lit materials, so the value needs "light" Sun or Sun RT; offered only where the run
+        // can trace rays (FSaGraphicsOptions::IsValueAvailable). Not in the presets.
+        Value traced{"RT", "ray-traced; RTX/DXR card, Direct3D 12, needs Sun", "-SaLocalShadows"};
+        traced.needsSetting = "light";
+        traced.needsValues = {1, 2};
+        Setting s = Make("localshadows", "Street lamp and headlight shadows", Category::Quality,
+                         {{"Off", "", ""}, std::move(traced)},
+                         "Street lamps, headlights and fires light the world around them and cast ray-traced "
+                         "shadows (the nearest 8 within 60 m). The original lights only peds and cars and casts "
+                         "nothing. Needs Sun or Sun RT, a ray tracing card and Direct3D 12.");
+        s.applies = Applies::Restart;
+        s.reference = "docs/adr/0197-rt-glass-water-local-shadows.ru.md";
         Add(registry, std::move(s));
     }
     {

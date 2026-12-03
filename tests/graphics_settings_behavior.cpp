@@ -113,6 +113,39 @@ void SunRayTracedShadows() {
     Check(light->values[2].note.find("Direct3D 12") != std::string::npos, "Sun RT says what it needs");
 }
 
+void RayTracedLocalShadows() {
+    // ADR 0197: Off / RT, off in Original, the modern default and every preset; RT needs the sun.
+    const Registry registry = Builtin();
+    const Setting* local = registry.Find("localshadows");
+    Check(local != nullptr && local->values.size() == 2, "localshadows has Off and RT");
+    if (!local || local->values.size() != 2) {
+        return;
+    }
+    Check(local->values[1].switches == "-SaLocalShadows" && local->values[0].switches.empty(),
+          "RT adds -SaLocalShadows, Off nothing");
+    Check(local->original == 0 && local->modern == 0, "Original and the modern default stay off");
+    for (const std::int32_t preset : local->presets) {
+        Check(preset == -1, "the presets leave local shadows alone");
+    }
+    Check(local->applies == Applies::Restart, "read at start");
+    Check(local->values[1].needsSetting == "light" && local->values[1].needsValues == std::vector<std::int32_t>{1, 2},
+          "RT needs Sun or Sun RT");
+    Check(local->values[1].note.find("Direct3D 12") != std::string::npos, "RT says what it needs");
+    Profile profile(registry);
+    Check(!ValueNeedsMet(profile, *local, 1), "no sun: RT's condition does not hold");
+    profile.SetModernValue("light", 2);
+    Check(ValueNeedsMet(profile, *local, 1), "Sun RT: RT can be chosen");
+    Profile original(registry);
+    original.SetModernValue("light", 1);
+    original.SetModernValue("localshadows", 1);
+    original.SetMode(Mode::Original);
+    Check(!Contains(original.Switches(), "-SaLocalShadows"), "Original asks for no local shadows");
+    Profile forced(registry);
+    forced.ApplyOverrides("localshadows:rt");
+    Check(forced.Value("localshadows") == 1 && Contains(forced.Switches(), "-SaLocalShadows"),
+          "-SaGfx=localshadows:rt asks; the host decides");
+}
+
 void RayTracedReflections() {
     // ADR 0184: Off / RT, off in Original, the modern default and every preset; RT needs the sun.
     const Registry registry = Builtin();
@@ -496,6 +529,7 @@ int main() {
     AntiAliasingIsDeferredOnly();
     SunRayTracedShadows();
     RayTracedReflections();
+    RayTracedLocalShadows();
     ModernDefaultsAreThePortsDefaults();
     OriginalIsTheExecutablesLook();
     WorldFadeFollowsTheAntiAliasing();

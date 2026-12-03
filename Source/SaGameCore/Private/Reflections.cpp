@@ -82,6 +82,13 @@ Surface WetRoadSurface(float wetRoads) {
     return surface;
 }
 
+Surface WaterSurface() {
+    Surface surface;
+    surface.specular = kWaterSpecular;
+    surface.roughness = kWaterRoughness;
+    return surface;
+}
+
 namespace {
 // tools/road_textures.py: the textures of the world that lie on the carriageways of the car paths
 // over a paved collision surface (bug 341, ADR 0189). Lower case, sorted.

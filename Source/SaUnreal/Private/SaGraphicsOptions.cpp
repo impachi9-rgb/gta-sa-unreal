@@ -63,6 +63,8 @@ const TCHAR* const OptionIds[OptionCount] = {TEXT("aa"), TEXT("bloom"), TEXT("le
 constexpr int32 LightSunRayTraced = 2;
 // The "reflections" value "RT" (GraphicsSettingsCatalog.cpp, ADR 0184).
 constexpr int32 ReflectionsRayTraced = 1;
+// The "localshadows" value "RT" (GraphicsSettingsCatalog.cpp, ADR 0197).
+constexpr int32 LocalShadowsRayTraced = 1;
 // The first "Auto" value of the render scale option (dynamic resolution).
 constexpr int32 FirstAutoScale = 6;
 // The upscaler's values; the vendor ones follow VendorPlugins' order.
@@ -660,6 +662,11 @@ bool FSaGraphicsOptions::IsValueAvailable(const sa::gfx::Setting& Setting, int32
     // ADR 0184: ray-traced reflections the same way; their need of the sun is the registry's
     // (sa::gfx::ValueNeedsMet), checked by the screen against the edited profile.
     if (Setting.id == "reflections" && Value == ReflectionsRayTraced)
+    {
+        return SaSunLight::RayTracingAvailable();
+    }
+    // ADR 0197: ray-traced shadows of local lights ("localshadows" value "RT") the same way.
+    if (Setting.id == "localshadows" && Value == LocalShadowsRayTraced)
     {
         return SaSunLight::RayTracingAvailable();
     }

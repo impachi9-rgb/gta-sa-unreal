@@ -5,6 +5,7 @@
 // Command line: -SaNoWater draws none; -SaWaterLog logs the drawn batches once a second.
 #include "SaBootstrapGameMode.h"
 #include "SaProfileSystems.h"
+#include "SaReflections.h"
 #include "SaScenarioSequence.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -216,7 +217,10 @@ void ASaBootstrapGameMode::DrawWater(float Alpha, float DeltaSeconds)
             Instance->SetTextureParameterValue(TEXT("BaseColorTexture"), Texture);
             return Instance;
         };
-        State.SurfaceMaterial.Reset(Make(Surface, State.ClearTexture.Get()));
+        // ADR 0197: with ray-traced reflections the surface (not the fog layers) is drawn by the
+        // lit translucent copy of M_GtaWater, which Lumen's front-layer reflections trace.
+        State.SurfaceMaterial.Reset(Make(SaReflections::WaterSurfaceParent(Surface), State.ClearTexture.Get()));
+        SaReflections::SetWaterMaterial(*State.SurfaceMaterial);
         State.SeabedMaterial.Reset(Make(Seabed, State.SeabedTexture.Get()));
         State.FogMaterial.Reset(Make(Surface, State.WhiteTexture.Get()));
         AActor* Actor = GetWorld()->SpawnActor<AActor>();
