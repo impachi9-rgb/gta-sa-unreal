@@ -111,7 +111,7 @@ function Format-SaOtherLoad($Before, $After, [double]$Seconds, [int[]]$Exclude) 
         ForEach-Object { '{0} {1:N1}' -f $_.Key, ($_.Value / $Seconds) }) -join ', '
     'other processes {0:N1} cores ({1})' -f ($total / $Seconds), $top
 }
-$common = "/Game/Maps/WorldStream -d3d12 -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 " +
+$common = "/Game/Maps/WorldStream -d3d12 -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ForceRes -ResX=2560 -ResY=1440 " +
     "-nosound -unattended `"-SaContentRoot=$Content`" `"-SaUserFiles=$userFiles`" -SaLocalPlayer " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`""
 for ($i = 1; $i -le $Runs; $i++) {

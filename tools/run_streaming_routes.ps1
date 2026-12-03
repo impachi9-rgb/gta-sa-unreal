@@ -152,7 +152,7 @@ foreach ($route in $Routes.Split([char[]]', ', [StringSplitOptions]::RemoveEmpty
         $log = Join-Path $out "$name.log"
         Remove-Item "$out\$name.*" -Force -ErrorAction SilentlyContinue
         $modeArgs = if ($mode -eq 'exe') { '-SaStreamExe -SaStreamExeOrder' } elseif ($mode -eq 'fadeexe') { '-SaLodFadeExe' } else { '' }
-        $arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$ResX -ResY=$ResY " +
+        $arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ForceRes -ResX=$ResX -ResY=$ResY " +
             "-nosound -unattended `"-SaContentRoot=$Content`" " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
             "$routeArgs -SaPerf=$name -SaPerfWarmup=$Warmup -SaLodSwapMeter $modeArgs -csvCaptureFrames=10000000 -csvGpuStats $weakArgs " +

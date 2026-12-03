@@ -94,7 +94,7 @@ foreach ($route in $Routes.Split([char[]]', ', [StringSplitOptions]::RemoveEmpty
         Remove-Item "$out\$tag.*" -Force -ErrorAction SilentlyContinue
         $traceArgs = if ($Insights) { "-trace=cpu,gpu,frame,loadtime,task,bookmark -statnamedevents `"-tracefile=$out\$tag.utrace`"" } else { '' }
         $arguments = "/Game/Maps/WorldStream -$Rhi -SaSimHz=60 -SaSmoothAimStrafe -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed " +
-            "-ResX=$ResX -ResY=$ResY -nosound -unattended `"-SaContentRoot=$Content`" " +
+            "-ForceRes -ResX=$ResX -ResY=$ResY -nosound -unattended `"-SaContentRoot=$Content`" " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
             "$routeArgs -SaPerf=$tag -SaPerfWarmup=$Warmup -SaHitchLog=$Limit -SaHitchLogWarmup=$Warmup " +
             "-csvCaptureFrames=10000000 -csvGpuStats $traceArgs `"-abslog=$log`" $Extra"

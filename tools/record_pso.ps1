@@ -76,7 +76,7 @@ if (-not $ExpandOnly) {
     . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
     foreach ($path in $Paths) {
         $log = Join-Path $recordings "$path.log"
-        $common = "/Game/Maps/WorldStream -d3d12 -logPSO -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ResX=2560 -ResY=1440 " +
+        $common = "/Game/Maps/WorldStream -d3d12 -logPSO -SaClock=12:00 -SaWeather=0 -RenderOffscreen -windowed -ForceRes -ResX=2560 -ResY=1440 " +
             "-nosound -unattended `"-SaContentRoot=$Content`" " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" `"-abslog=$log`""
         switch ($path) {

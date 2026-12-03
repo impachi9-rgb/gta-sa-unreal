@@ -75,7 +75,7 @@ $saved = if ((Split-Path -Leaf $gameDir) -eq 'Win64') { Join-Path (Split-Path (S
 $csvDir = Join-Path $saved 'Profiling\CSV'
 $started = Get-Date
 
-$common = "/Game/Maps/WorldStream -$Rhi -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$ResX -ResY=$ResY " +
+$common = "/Game/Maps/WorldStream -$Rhi -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ForceRes -ResX=$ResX -ResY=$ResY " +
     "-nosound -unattended `"-SaContentRoot=$Content`" " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
     "-csvCaptureFrames=10000000 -csvGpuStats `"-abslog=$log`""
