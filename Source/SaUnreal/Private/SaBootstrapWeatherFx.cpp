@@ -4,7 +4,7 @@
 // CWeather::Update; the render-side functions once a step, the executable's once a frame at
 // 30 FPS); this file feeds them from the game mode and draws what they return:
 //   - rain streaks: the executable's 1-pixel lines as thin camera-facing quads (white texture,
-//     vertex colour), height / 480 pixels wide (bug 340, ADR 0185; -SaRainStreaksExeWidth: 1 pixel);
+//     vertex colour), height / 480 pixels wide (bug 340, ADR 0194; -SaRainStreaksExeWidth: 1 pixel);
 //   - splashes, rain haze and sandstorm dust: particles of the FX system (AddVehicleParticle);
 //   - moving fog: camera-facing quads with cloudmasked;
 //   - wet-road corona reflections: coronareflect sprites without the depth test;
@@ -62,6 +62,7 @@
 #include "SaWeaponContent.h"
 #include "WeatherFx.h"
 #include "SaRenderOnly.h"
+#include "FXRenderingUtils.h"  // GetRawViewRectUnsafe
 
 #include <bit>
 #include <cmath>
@@ -150,6 +151,23 @@ struct FHazeDraw
     float Alpha{};
 };
 
+// Where a post process pass callback draws: the override output when it is the last pass (the
+// frame copied there first), else the scene colour in place. CopyFromSlice copies raw texels:
+// with the half-float post process chain (bug 156, r.PostProcessing.PropagateAlpha) the scene
+// colour is FloatRGBA and the back buffer A2B10G10R10, so a format change goes through a draw.
+FScreenPassTexture PostPassTarget(FRDGBuilder& GraphBuilder, const FSceneView& View, const FPostProcessMaterialInputs& Inputs)
+{
+    const FScreenPassTextureSlice Scene = Inputs.GetInput(EPostProcessMaterialInput::SceneColor);
+    if (Inputs.OverrideOutput.IsValid() && Scene.TextureSRV &&
+        Scene.TextureSRV->Desc.Texture->Desc.Format != Inputs.OverrideOutput.Texture->Desc.Format)
+    {
+        const FScreenPassTexture Source(Scene.TextureSRV->Desc.Texture, Scene.ViewRect);
+        AddDrawTexturePass(GraphBuilder, FScreenPassViewInfo(View), Source, Inputs.OverrideOutput);
+        return Inputs.OverrideOutput;
+    }
+    return FScreenPassTexture::CopyFromSlice(GraphBuilder, Scene, Inputs.OverrideOutput);
+}
+
 // HeatHazeFX's drawing (0x701780): a copy of the frame, then each quad a rectangle of that copy
 // drawn over the frame, white at the quad alpha, source alpha over inverse source alpha. The
 // pass runs after the post process materials of BL_SceneColorAfterTonemapping (the colour filter
@@ -187,22 +205,8 @@ private:
     {
         // The frame, in the override output when this is the last pass (a copy then), else in place.
         RDG_EVENT_SCOPE_STAT(GraphBuilder, SaHeatHaze, "SaHeatHaze");
-        // CopyFromSlice copies raw texels: with the half-float post process chain (bug 156,
-        // r.PostProcessing.PropagateAlpha) the scene colour is FloatRGBA and the back buffer
-        // A2B10G10R10, so a format change goes through a draw instead of a copy.
         const FScreenPassTextureSlice Scene = Inputs.GetInput(EPostProcessMaterialInput::SceneColor);
-        FScreenPassTexture Target;
-        if (Inputs.OverrideOutput.IsValid() && Scene.TextureSRV &&
-            Scene.TextureSRV->Desc.Texture->Desc.Format != Inputs.OverrideOutput.Texture->Desc.Format)
-        {
-            const FScreenPassTexture Source(Scene.TextureSRV->Desc.Texture, Scene.ViewRect);
-            AddDrawTexturePass(GraphBuilder, FScreenPassViewInfo(View), Source, Inputs.OverrideOutput);
-            Target = Inputs.OverrideOutput;
-        }
-        else
-        {
-            Target = FScreenPassTexture::CopyFromSlice(GraphBuilder, Scene, Inputs.OverrideOutput);
-        }
+        FScreenPassTexture Target = PostPassTarget(GraphBuilder, View, Inputs);
         if (!Target.IsValid())
         {
             return Target;
@@ -328,6 +332,234 @@ private:
     FHazeDraw Current;
 };
 
+// The rain streaks of one frame (CWeather::RenderRainStreaks): the two ends of each line in
+// Unreal world space with their colours (the executable's bytes / 255, drawn into the encoded
+// frame as the executable blends them) and the line's width in output pixels.
+struct FStreakDraw
+{
+    TArray<FVector> Ends;
+    TArray<FLinearColor> Colours;
+    float Pixels{1.0f};
+};
+
+// The rain streaks over the finished frame (bug 340). The executable draws them as a line list
+// without antialiasing: z test on, no z write, source alpha over inverse source alpha, one pixel
+// wide. Drawn into the scene colour before TSR, lines a pixel or two wide flicker in the jitter and
+// TSR's history averages them away. So they are drawn as the executable composes them: after the
+// base pass the lines are rasterised into a layer of their own, depth tested against the scene
+// depth with the unjittered projection (premultiplied: colour · alpha, coverage in alpha); after
+// the upscaler and the tonemapper (EPostProcessingPass::Tonemap's after-pass, before the grain of
+// the after-tonemapping materials) the layer goes over the frame, one over inverse source alpha,
+// which is the executable's blend of each line over the frame.
+class FSaRainStreakExtension : public FWorldSceneViewExtension
+{
+public:
+    FSaRainStreakExtension(const FAutoRegister& AutoRegister, UWorld* World)
+        : FWorldSceneViewExtension(AutoRegister, World)
+    {
+    }
+
+    void SetFrame_RenderThread(FStreakDraw&& Frame) { Current = MoveTemp(Frame); }
+
+    void SetupViewFamily(FSceneViewFamily&) override {}
+    void SetupView(FSceneViewFamily&, FSceneView&) override {}
+    void BeginRenderViewFamily(FSceneViewFamily&) override {}
+
+    void PostRenderBasePassDeferred_RenderThread(FRDGBuilder& GraphBuilder, FSceneView& View,
+        const FRenderTargetBindingSlots& RenderTargets, TRDGUniformBufferRef<FSceneTextureUniformParameters>) override
+    {
+        Layer = nullptr;
+        LayerBuilder = nullptr;
+        if (View.bIsSceneCapture || Current.Ends.Num() < 2)
+        {
+            return;
+        }
+        FRDGTextureRef SceneDepth = RenderTargets.DepthStencil.GetTexture();
+        if (!SceneDepth || SceneDepth->Desc.NumSamples != 1)
+        {
+            return;
+        }
+        const FIntRect Scaled = View.bIsViewInfo ? UE::FXRenderingUtils::GetRawViewRectUnsafe(View) : View.UnscaledViewRect;
+        const FIntPoint Extent = SceneDepth->Desc.Extent;
+        const FIntRect Rect = Scaled.IsEmpty() ? FIntRect(FIntPoint::ZeroValue, Extent)
+                                               : FIntRect(Scaled.Min.ComponentMax(FIntPoint::ZeroValue), Scaled.Max.ComponentMin(Extent));
+        if (Rect.Area() <= 0)
+        {
+            return;
+        }
+        // The lines in clip space of the unjittered projection, widened in pixels of this
+        // rectangle (the output's pixels times the render scale) across their screen direction.
+        const FVector PreView = View.ViewMatrices.GetPreViewTranslation();
+        const FMatrix ToClip = View.ViewMatrices.GetTranslatedViewMatrix() * View.ViewMatrices.GetProjectionNoAAMatrix();
+        const float OutputHeight = static_cast<float>(FMath::Max(1, View.UnscaledViewRect.Height()));
+        const float HalfWidth = 0.5f * Current.Pixels * static_cast<float>(Rect.Height()) / OutputHeight;
+        const FVector2f Size(Rect.Size());
+        TArray<FSimpleElementVertex> Quads;
+        Quads.Reserve(Current.Ends.Num() * 3);
+        for (int32 I = 0; I + 1 < Current.Ends.Num(); I += 2)
+        {
+            FVector4 A = ToClip.TransformFVector4(FVector4(Current.Ends[I] + PreView, 1.0));
+            FVector4 B = ToClip.TransformFVector4(FVector4(Current.Ends[I + 1] + PreView, 1.0));
+            FLinearColor Ca = Current.Colours[I], Cb = Current.Colours[I + 1];
+            // The near side of the camera only (the executable's clipper): cut at w = 1 cm.
+            constexpr double MinW = 1.0;
+            if (A.W < MinW && B.W < MinW)
+            {
+                continue;
+            }
+            if (A.W < MinW || B.W < MinW)
+            {
+                const double T = (MinW - A.W) / (B.W - A.W);
+                const FVector4 Cut = A + (B - A) * T;
+                const FLinearColor Cc = FMath::Lerp(Ca, Cb, static_cast<float>(T));
+                if (A.W < MinW)
+                {
+                    A = Cut;
+                    Ca = Cc;
+                }
+                else
+                {
+                    B = Cut;
+                    Cb = Cc;
+                }
+            }
+            // Pixels of the rectangle (y down), the line's normal there, back to clip space.
+            const FVector2f Pa(static_cast<float>((A.X / A.W * 0.5 + 0.5) * Size.X), static_cast<float>((0.5 - A.Y / A.W * 0.5) * Size.Y));
+            const FVector2f Pb(static_cast<float>((B.X / B.W * 0.5 + 0.5) * Size.X), static_cast<float>((0.5 - B.Y / B.W * 0.5) * Size.Y));
+            FVector2f Dir = Pb - Pa;
+            if (Dir.SizeSquared() < 1.0e-8f)
+            {
+                Dir = FVector2f(0.0f, 1.0f);
+            }
+            Dir.Normalize();
+            const FVector2f Offset(-Dir.Y * HalfWidth * 2.0f / Size.X, Dir.X * HalfWidth * 2.0f / Size.Y);
+            const auto Corner = [&Quads](const FVector4& P, float Sign, const FVector2f& O, const FLinearColor& C) {
+                // An offset of O in NDC (y up: the pixel offset's y flips).
+                Quads.Emplace(FVector4f(static_cast<float>(P.X + Sign * O.X * P.W), static_cast<float>(P.Y - Sign * O.Y * P.W),
+                                  static_cast<float>(P.Z), static_cast<float>(P.W)),
+                    FVector2D(0.5, 0.5), C, FColor::Black);
+            };
+            Corner(A, -1.0f, Offset, Ca);
+            Corner(A, 1.0f, Offset, Ca);
+            Corner(B, 1.0f, Offset, Cb);
+            Corner(A, -1.0f, Offset, Ca);
+            Corner(B, 1.0f, Offset, Cb);
+            Corner(B, -1.0f, Offset, Cb);
+        }
+        if (Quads.IsEmpty())
+        {
+            return;
+        }
+        RDG_EVENT_SCOPE(GraphBuilder, "SaRainStreaks");
+        FRDGTextureDesc Desc = FRDGTextureDesc::Create2D(Extent, PF_FloatRGBA, FClearValueBinding::Transparent,
+            TexCreate_ShaderResource | TexCreate_RenderTargetable);
+        FRDGTextureRef Target = GraphBuilder.CreateTexture(Desc, TEXT("SaRainStreakLayer"));
+        FRenderTargetParameters* Parameters = GraphBuilder.AllocParameters<FRenderTargetParameters>();
+        Parameters->RenderTargets[0] = FRenderTargetBinding(Target, ERenderTargetLoadAction::EClear);
+        Parameters->RenderTargets.DepthStencil = FDepthStencilBinding(SceneDepth, ERenderTargetLoadAction::ELoad,
+            ERenderTargetLoadAction::ELoad, FExclusiveDepthStencil::DepthRead_StencilNop);
+        const ERHIFeatureLevel::Type FeatureLevel = View.GetFeatureLevel();
+        GraphBuilder.AddPass(RDG_EVENT_NAME("SaRainStreaks %d lines", Quads.Num() / 6), Parameters, ERDGPassFlags::Raster,
+            [Quads = MoveTemp(Quads), Rect, FeatureLevel](FRHICommandList& RHICmdList)
+            {
+                RHICmdList.SetViewport(Rect.Min.X, Rect.Min.Y, 0.0f, Rect.Max.X, Rect.Max.Y, 1.0f);
+                TShaderMapRef<FSimpleElementVS> VertexShader(GetGlobalShaderMap(FeatureLevel));
+                TShaderMapRef<FSaElementPS> PixelShader(GetGlobalShaderMap(FeatureLevel));
+                FGraphicsPipelineStateInitializer Pso;
+                RHICmdList.ApplyCachedRenderTargets(Pso);
+                Pso.BoundShaderState.VertexDeclarationRHI = GSimpleElementVertexDeclaration.VertexDeclarationRHI;
+                Pso.BoundShaderState.VertexShaderRHI = VertexShader.GetVertexShader();
+                Pso.BoundShaderState.PixelShaderRHI = PixelShader.GetPixelShader();
+                Pso.PrimitiveType = PT_TriangleList;
+                Pso.RasterizerState = TStaticRasterizerState<FM_Solid, CM_None>::GetRHI();
+                // rwRENDERSTATEZTESTENABLE on, ZWRITEENABLE off.
+                Pso.DepthStencilState = TStaticDepthStencilState<false, CF_DepthNearOrEqual>::GetRHI();
+                // Source alpha over inverse source alpha into a transparent layer: colour · alpha
+                // and the coverage, the same lines over the frame once composited.
+                Pso.BlendState = TStaticBlendState<CW_RGBA, BO_Add, BF_SourceAlpha, BF_InverseSourceAlpha,
+                    BO_Add, BF_One, BF_InverseSourceAlpha>::GetRHI();
+                SetGraphicsPipelineState(RHICmdList, Pso, 0);
+                SetShaderParametersLegacyVS(RHICmdList, VertexShader, FMatrix::Identity);
+                SetShaderParametersLegacyPS(RHICmdList, PixelShader, GWhiteTexture);
+                FBufferRHIRef Buffer = UE::RHIResourceUtils::CreateVertexBufferFromArray(
+                    RHICmdList, TEXT("SaRainStreaks"), EBufferUsageFlags::Volatile, MakeConstArrayView(Quads));
+                RHICmdList.SetStreamSource(0, Buffer, 0);
+                RHICmdList.DrawPrimitive(0, Quads.Num() / 3, 1);
+            });
+        Layer = Target;
+        LayerRect = Rect;
+        LayerBuilder = &GraphBuilder;
+    }
+
+    void SubscribeToPostProcessingPass(EPostProcessingPass Pass, const FSceneView&,
+        FPostProcessingPassDelegateArray& InOutPassCallbacks, bool) override
+    {
+        if (Pass == EPostProcessingPass::Tonemap && Current.Ends.Num() >= 2)
+        {
+            InOutPassCallbacks.Add(FPostProcessingPassDelegate::CreateRaw(this, &FSaRainStreakExtension::Composite_RenderThread));
+        }
+    }
+
+private:
+    FScreenPassTexture Composite_RenderThread(FRDGBuilder& GraphBuilder, const FSceneView& View, const FPostProcessMaterialInputs& Inputs)
+    {
+        FScreenPassTexture Target = PostPassTarget(GraphBuilder, View, Inputs);
+        if (!Target.IsValid() || !Layer || LayerBuilder != &GraphBuilder)
+        {
+            return Target;
+        }
+        FRenderTargetParameters* Parameters = GraphBuilder.AllocParameters<FRenderTargetParameters>();
+        Parameters->RenderTargets[0] = FRenderTargetBinding(Target.Texture, ERenderTargetLoadAction::ELoad);
+        const FIntRect Rect = Target.ViewRect;
+        const FIntPoint Extent = Target.Texture->Desc.Extent;
+        const FIntPoint LayerExtent = Layer->Desc.Extent;
+        const FIntRect Source = LayerRect;
+        const auto Corner = [&](int32 X, int32 Y, int32 U, int32 V) {
+            return FSimpleElementVertex(FVector4f(X * 2.0f / Extent.X - 1.0f, 1.0f - Y * 2.0f / Extent.Y, 0.0f, 1.0f),
+                FVector2D(static_cast<double>(U) / LayerExtent.X, static_cast<double>(V) / LayerExtent.Y), FLinearColor::White,
+                FColor::Black);
+        };
+        TArray<FSimpleElementVertex> Quad = {Corner(Rect.Min.X, Rect.Min.Y, Source.Min.X, Source.Min.Y),
+            Corner(Rect.Max.X, Rect.Min.Y, Source.Max.X, Source.Min.Y), Corner(Rect.Max.X, Rect.Max.Y, Source.Max.X, Source.Max.Y),
+            Corner(Rect.Min.X, Rect.Min.Y, Source.Min.X, Source.Min.Y), Corner(Rect.Max.X, Rect.Max.Y, Source.Max.X, Source.Max.Y),
+            Corner(Rect.Min.X, Rect.Max.Y, Source.Min.X, Source.Max.Y)};
+        const ERHIFeatureLevel::Type FeatureLevel = View.GetFeatureLevel();
+        FRDGTextureRef LayerTexture = Layer;
+        GraphBuilder.AddPass(RDG_EVENT_NAME("SaRainStreaksComposite"), Parameters, ERDGPassFlags::Raster,
+            [Quad = MoveTemp(Quad), Extent, FeatureLevel, LayerTexture](FRHICommandList& RHICmdList)
+            {
+                RHICmdList.SetViewport(0.0f, 0.0f, 0.0f, Extent.X, Extent.Y, 1.0f);
+                TShaderMapRef<FSimpleElementVS> VertexShader(GetGlobalShaderMap(FeatureLevel));
+                TShaderMapRef<FSaElementPS> PixelShader(GetGlobalShaderMap(FeatureLevel));
+                FGraphicsPipelineStateInitializer Pso;
+                RHICmdList.ApplyCachedRenderTargets(Pso);
+                Pso.BoundShaderState.VertexDeclarationRHI = GSimpleElementVertexDeclaration.VertexDeclarationRHI;
+                Pso.BoundShaderState.VertexShaderRHI = VertexShader.GetVertexShader();
+                Pso.BoundShaderState.PixelShaderRHI = PixelShader.GetPixelShader();
+                Pso.PrimitiveType = PT_TriangleList;
+                Pso.RasterizerState = TStaticRasterizerState<FM_Solid, CM_None>::GetRHI();
+                Pso.DepthStencilState = TStaticDepthStencilState<false, CF_Always>::GetRHI();
+                Pso.BlendState = TStaticBlendState<CW_RGB, BO_Add, BF_One, BF_InverseSourceAlpha>::GetRHI();
+                SetGraphicsPipelineState(RHICmdList, Pso, 0);
+                SetShaderParametersLegacyVS(RHICmdList, VertexShader, FMatrix::Identity);
+                FTexture LayerResource;
+                LayerResource.TextureRHI = LayerTexture->GetRHI();
+                LayerResource.SamplerStateRHI = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
+                SetShaderParametersLegacyPS(RHICmdList, PixelShader, &LayerResource);
+                FBufferRHIRef Buffer = UE::RHIResourceUtils::CreateVertexBufferFromArray(
+                    RHICmdList, TEXT("SaRainStreaksComposite"), EBufferUsageFlags::Volatile, MakeConstArrayView(Quad));
+                RHICmdList.SetStreamSource(0, Buffer, 0);
+                RHICmdList.DrawPrimitive(0, 2, 1);
+            });
+        return Target;
+    }
+
+    FStreakDraw Current;
+    FRDGTextureRef Layer{};
+    FIntRect LayerRect;
+    const FRDGBuilder* LayerBuilder{};
+};
+
 struct FSection
 {
     TArray<FVector> Positions;
@@ -434,7 +666,7 @@ struct FWeatherFxState
 {
     bool bInit{}, bDisabled{}, bNoPlants{}, bLog{};
     // -SaRainStreaksExeWidth: the streaks one pixel wide at any resolution, as the executable's
-    // D3D9 line list draws them. By default they are height / 480 pixels wide (bug 340, ADR 0185).
+    // D3D9 line list draws them. By default they are height / 480 pixels wide (bug 340, ADR 0194).
     bool bRainStreaksExeWidth{};
     int32 StreakLogSteps{};
     float StreakPixelsOverride{}; // -SaRainStreakPixels=<n>: a fixed width in pixels (diagnostic)
@@ -528,6 +760,11 @@ struct FWeatherFxState
     TStrongObjectPtr<UTexture2D> GrainTexture, HazeTexture;
     int32 LastHazeCount{-1};
     TSharedPtr<FSaHeatHazeExtension, ESPMode::ThreadSafe> HazeExtension;
+    // The rain streaks over the finished frame (bug 340); -SaRainStreaksInScene draws them as
+    // translucent quads in the scene instead, under TSR, as before (diagnostic).
+    TSharedPtr<FSaRainStreakExtension, ESPMode::ThreadSafe> StreakExtension;
+    bool bStreaksInScene{};
+    bool bStreaksSent{};
     bool bHazeInMaterial{};     // -SaHeatHazeInMaterial: the haze in M_GtaWeatherPost's loop, as before
     float PostWeight{-1.0f};
 
@@ -595,10 +832,14 @@ void Init(FWeatherFxState& S, const sa::SurfaceInfos& Surfaces, sa::CollisionWor
     S.bHazeInMaterial = FParse::Param(SaCommandLine(), TEXT("SaHeatHazeInMaterial"));
     S.bRainStreaksExeWidth = FParse::Param(SaCommandLine(), TEXT("SaRainStreaksExeWidth"));
     FParse::Value(SaCommandLine(), TEXT("SaRainStreakPixels="), S.StreakPixelsOverride);
+    S.bStreaksInScene = FParse::Param(SaCommandLine(), TEXT("SaRainStreaksInScene"));
     UE_LOG(LogSaWeatherFx, Log, TEXT("Weather FX: rain streaks %s"),
         S.bRainStreaksExeWidth
             ? TEXT("one pixel wide, as the executable's lines (-SaRainStreaksExeWidth)")
-            : TEXT("height / 480 pixels wide (deviation, ADR 0185; -SaRainStreaksExeWidth for one pixel)"));
+            : TEXT("height / 480 pixels wide (deviation, ADR 0194; -SaRainStreaksExeWidth for one pixel)"));
+    UE_LOG(LogSaWeatherFx, Log, TEXT("Weather FX: rain streaks %s"),
+        S.bStreaksInScene ? TEXT("in the scene under TSR (-SaRainStreaksInScene, diagnostic)")
+                          : TEXT("over the finished frame, after the upscaler, depth tested (ADR 0194)"));
     FParse::Value(SaCommandLine(), TEXT("SaContentRoot="), S.ContentRoot);
     if (S.ContentRoot.IsEmpty())
     {
@@ -714,7 +955,11 @@ void ASaBootstrapGameMode::StepWeatherRain(const sa::WeatherInputs& Conditions)
     {
         Init(S, PedSurfaces, Collision);
     }
-    if (S.bDisabled)
+    // CWeather::AddRain runs once a frame of the executable (the end of CWeather::Update in
+    // CGame::Process): once per 30 FPS frame here (StepRate::Tick), not at every step, so that
+    // its splashes, haze and StreamAfterRainTimer count as at 30 FPS whatever the step rate
+    // (bug 340).
+    if (S.bDisabled || !Rate.Tick())
     {
         return;
     }
@@ -770,13 +1015,16 @@ void ASaBootstrapGameMode::StepWeatherFx()
     const sa::Vector3 Camera = StepCameraPosition(&Forward);
     sa::Vector3 Right, Up;
     CameraAxes(Forward, Right, Up);
-    const float TimeStep = Timer.State().timeStep;
+    // The render-side functions below run once a frame of the executable (Game::RenderScene,
+    // RenderEffects, CPostEffects at 30 FPS): once per 30 FPS frame (StepRate::Tick), with that
+    // frame's time step, not at every step of the simulation (60 Hz by default; bug 340).
+    const float TimeStep = Rate.scaled ? Timer.State().timeStep / Rate.frames : Timer.State().timeStep;
     FVector2D Viewport(1280, 720);
     if (GEngine && GEngine->GameViewport)
     {
         GEngine->GameViewport->GetViewportSize(Viewport);
     }
-    if (!S.bDisabled)
+    if (!S.bDisabled && Rate.Tick())
     {
         // CWeather::RenderRainStreaks (Game::RenderScene).
         RainStreakInputs Streak;
@@ -792,7 +1040,7 @@ void ASaBootstrapGameMode::StepWeatherFx()
         Streak.windDir = W.windDir;
         S.Lines.clear();
         S.Streaks.Render(Streak, S.RenderRandom, S.Lines);
-        // -SaWeatherFxLog, every 60 steps (2 s): what the streaks are (bug 340).
+        // -SaWeatherFxLog, every 60 frames of 30 FPS (2 s): what the streaks are (bug 340).
         if (S.bLog && (++S.StreakLogSteps % 60) == 0)
         {
             int32 MaxAlpha = 0;
@@ -807,8 +1055,8 @@ void ASaBootstrapGameMode::StepWeatherFx()
                 Far = FMath::Max(Far, D);
             }
             UE_LOG(LogSaWeatherFx, Display,
-                TEXT("Weather FX: rain %.2f, streak strength %u, fog reduction %d, %d lines, max alpha %d, %.1f..%.1f m from the camera"),
-                W.rain, S.Streaks.currentStrength, Streak.fogReduction, static_cast<int32>(S.Lines.size() / 2), MaxAlpha,
+                TEXT("Weather FX: rain %.2f (frame %u), streak strength %u, fog reduction %d, %d lines, max alpha %d, %.1f..%.1f m from the camera"),
+                W.rain, Rate.frameCounter, S.Streaks.currentStrength, Streak.fogReduction, static_cast<int32>(S.Lines.size() / 2), MaxAlpha,
                 S.Lines.empty() ? 0.0f : Near, Far);
         }
 
@@ -1219,7 +1467,32 @@ void ASaBootstrapGameMode::DrawWeatherFx(float Alpha)
         // executable's share of the screen, height / 480 pixels, unless -SaRainStreaksExeWidth.
         const float StreakPixels = S.StreakPixelsOverride > 0.0f ? S.StreakPixelsOverride
             : S.bRainStreaksExeWidth ? 1.0f : FMath::Max(1.0f, Cam.rasterHeight / 480.0f);
-        if (S.White.IsValid() && S.Lines.size() >= 2)
+        if (!S.bStreaksInScene)
+        {
+            FStreakDraw Frame;
+            Frame.Pixels = StreakPixels;
+            Frame.Ends.Reserve(static_cast<int32>(S.Lines.size()));
+            Frame.Colours.Reserve(static_cast<int32>(S.Lines.size()));
+            for (const LineVertex& V : S.Lines)
+            {
+                Frame.Ends.Add(ToUnreal(V.position, Origin));
+                Frame.Colours.Add(FLinearColor(V.red / 255.0f, V.green / 255.0f, V.blue / 255.0f, V.alpha / 255.0f));
+            }
+            if (!S.StreakExtension && Frame.Ends.Num() >= 2)
+            {
+                S.StreakExtension = FSceneViewExtensions::NewExtension<FSaRainStreakExtension>(World);
+            }
+            if (S.StreakExtension && (Frame.Ends.Num() >= 2 || S.bStreaksSent))
+            {
+                S.bStreaksSent = Frame.Ends.Num() >= 2;
+                ENQUEUE_RENDER_COMMAND(SaRainStreakFrame)(
+                    [Extension = S.StreakExtension, Frame = MoveTemp(Frame)](FRHICommandListImmediate&) mutable
+                    {
+                        Extension->SetFrame_RenderThread(MoveTemp(Frame));
+                    });
+            }
+        }
+        else if (S.White.IsValid() && S.Lines.size() >= 2)
         {
             FSection& Section = Sections.FindOrAdd(TPair<UTexture2D*, bool>(S.White.Get(), false));
             for (std::size_t I = 0; I + 1 < S.Lines.size(); I += 2)
