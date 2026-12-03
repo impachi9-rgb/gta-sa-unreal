@@ -165,7 +165,19 @@ void SaPedShadowBlur::Enqueue(TArray<FTargets>&& Captures)
                         {
                             const FIntPoint Size = Texture->GetSizeXY();
                             TArray<FLinearColor> Data;
-                            RHICmdList.ReadSurfaceData(Texture, FIntRect(0, 0, Size.X, Size.Y), Data, FReadSurfaceDataFlags(RCM_MinMax));
+                            if (Texture == Binary)
+                            {
+                                TArray<FColor> Bytes;
+                                RHICmdList.ReadSurfaceData(Texture, FIntRect(0, 0, Size.X, Size.Y), Bytes, FReadSurfaceDataFlags());
+                                for (const FColor& C : Bytes)
+                                {
+                                    Data.Add(FLinearColor(C.R / 255.0f, 0.0f, 0.0f, 1.0f));
+                                }
+                            }
+                            else
+                            {
+                                RHICmdList.ReadSurfaceData(Texture, FIntRect(0, 0, Size.X, Size.Y), Data, FReadSurfaceDataFlags(RCM_MinMax));
+                            }
                             float Min = TNumericLimits<float>::Max(), Max = -Min;
                             double Sum = 0.0;
                             int32 NonZero = 0;
