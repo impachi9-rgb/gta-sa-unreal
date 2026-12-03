@@ -13,6 +13,11 @@ Closes #
 
 <!-- A few lines: the behaviour, not the file list. -->
 
+## Consumer
+
+<!-- Separate the three: ported in core; called from production host code (file and function, or
+"none: <host code that should call it>"); checked in the engine (the scenario or run, or "no"). -->
+
 ## Executable addresses
 
 <!-- Every function of gta_sa.exe 1.0 US this ports or relies on, as `0xADDRESS Name`. -->
@@ -20,7 +25,7 @@ Closes #
 ## Proof
 
 - Oracle: <!-- the script and test, the number of cases and the result, e.g. "tools/prepare_x_oracle.py, tests/x_comparison.cpp: 20 000 cases, 0 mismatches" -->
-- Deliberate breaks: <!-- how many places you broke on purpose and how many of them the oracle caught, e.g. "4 of 4 caught: ..." -->
+- Deliberate breaks: <!-- 3-5 on different real risks (5-8 for a risky port), one line each so a reviewer can repeat it, and how many the oracle caught, e.g. "4 of 4 caught: ..." -->
 - ctest: <!-- passed / failed / skipped counts of the whole run, and which comparisons were skipped -->
 - Unreal: <!-- not built (quick path), or which target was built and what was run -->
 
@@ -39,8 +44,8 @@ skipped, no Unreal build, not seen in game, and so on. "Everything" is not an an
 
 ## Deviations and records
 
-<!-- Any difference from the executable (behind which option) and the ADR / note written:
-docs/adr/NNNN-*.ru.md, docs/notes/*.ru.md. -->
+<!-- Any difference from the executable (behind which option), the note (docs/notes/*.ru.md) and an
+ADR only for a real decision (docs/adr/new-<slug>.ru.md; the maintainer numbers it at merge). -->
 
 ## Checklist
 

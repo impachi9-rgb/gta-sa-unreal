@@ -110,8 +110,10 @@ arithmetic stay exactly as in the executable (`std::int32_t`, `float`), never
    bigger state, `pickups` with `tests/pickups_behavior.cpp`), set the x87 control
    word to `0x7F` as the game runs it, and register the script with
    `sa_add_oracle` (cmake/Oracles.cmake): the fixture is a build step, never a
-   configure step. Break the port on purpose in a few places and confirm the
-   oracle notices; say in the report how many of those it caught.
+   configure step. Break the port on purpose in 3–5 places, each a different
+   real risk (rounding, width, signedness, overflow, call order, aliasing,
+   ownership; 5–8 for a risky port; a break that does not compile is no catch),
+   confirm the oracle notices, and name each break in one line in the report.
 3. Then the host. `Source/SaUnreal` feeds the core from the game and draws the
    result: one `SaBootstrap<Feature>.cpp` beside the others, a log category, and
    command-line options for unattended checks (`-Sa<Feature>...`), documented in
@@ -128,7 +130,10 @@ arithmetic stay exactly as in the executable (`std::int32_t`, `float`), never
 7. Record decisions: every deviation from the exe, optimization, new tool or rejected approach
    gets a record in `docs/adr/NNNN-<slug>.ru.md` (template `docs/adr/0000-template.ru.md`:
    context, decision, alternatives rejected and why, measured result, how to switch back, where
-   the code is) and a line in `docs/adr/README.ru.md`.
+   the code is) and a line in `docs/adr/README.ru.md`. A port that follows the exe and an
+   established pattern (host services, explicit handles) is no new decision: its note cites the
+   earlier ADR. An outside contributor names a new ADR `docs/adr/new-<slug>.ru.md` and leaves the
+   index alone; the number and index line are given at merge (ONBOARDING.md, section 4).
 8. Attribute the model. Every commit names the model that wrote it in a trailer:
    `Co-Authored-By: <model> <noreply@...>` as Claude Code writes it (for example
    `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`), or `Model: <model>, <effort>`
@@ -167,6 +172,8 @@ What a contributor checks, and what it does not:
 - Stay up to date with the project the careful way: fetch and read what changed, merge
   `upstream/main` into your branch only on a clean tree, never rebase or force-push an open
   PR's branch, stop on a conflict, and rerun your checks afterwards (ONBOARDING.md, section 6).
+  Merge only when the update matters to the task (a conflict, files or headers it uses, build
+  files, rules, CI); unrelated commits do not block a checked PR.
 
 Finishing a piece of work:
 
