@@ -103,8 +103,11 @@ constexpr float kIntensity = 1.0f;          // x pi in the host: BaseColor x col
 // Admiral's headlights, Grove Street 23:00, the light the executable's per-vertex lighting adds
 // against the Unreal light's, display bytes; ADR 0198): with s = 1 the Unreal light was 0.179,
 // 0.185 and 0.182 of the executable's (the same at every distance: the falloff fits), at ambient
-// 0.162/0.154/0.113 (A 0.143) and share 0.40: s = 5.5 matches, kEntityMatch = 5.5 x 0.40 x 0.143.
-constexpr float kEntityMatch = 0.315f;
+// 0.162/0.154/0.113 (A 0.143) and share 0.40: s = 5.5 would match, kEntityMatch = 5.5 x 0.40 x
+// 0.143 = 0.315. With that (x5.51) the Unreal light was 0.73, 0.85 and 0.88 of the executable's
+// (the frame's bytes respond a little less than linearly): its own match, x1.22 on average, gives
+// kEntityMatch = 0.385 (x6.7 in that scene).
+constexpr float kEntityMatch = 0.385f;
 constexpr float kMinimumAmbientLevel = 0.05f;
 SA_CORE_API float EntityMatchScale(float ambientRed, float ambientGreen, float ambientBlue, float share);
 constexpr float kFalloffExponent = 0.74f;   // least squares of min(1, 2 (1 - x)) by (1 - x^2)^e, x in (0, 1)
