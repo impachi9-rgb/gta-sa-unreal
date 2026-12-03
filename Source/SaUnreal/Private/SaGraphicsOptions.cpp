@@ -663,6 +663,11 @@ bool FSaGraphicsOptions::IsValueAvailable(const sa::gfx::Setting& Setting, int32
     {
         return SaSunLight::RayTracingAvailable();
     }
+    // ADR 0196: ray-traced GI and AO the same way (their "RT" is value 1 too).
+    if ((Setting.id == "gi" || Setting.id == "ao") && Value == ReflectionsRayTraced)
+    {
+        return SaSunLight::RayTracingAvailable();
+    }
     for (int32 Index = 0; Index < Options.Num(); ++Index)
     {
         if (Options[Index].Key.Equals(UTF8_TO_TCHAR(Setting.id.c_str())))

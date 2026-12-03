@@ -13,6 +13,7 @@ enum class EUser : uint8
 {
     SunShadows,   // "Sun RT" (ADR 0180, SaBootstrapSunLight.cpp)
     Reflections,  // ray-traced reflections (ADR 0184, SaBootstrapReflections.cpp)
+    IndirectLighting,  // ray-traced GI and AO (ADR 0196, SaBootstrapGlobalIllumination.cpp)
 };
 
 // The run can trace rays: Unreal's ray tracing mode is not disabled (D3D12 at SM6, a DXR card and
