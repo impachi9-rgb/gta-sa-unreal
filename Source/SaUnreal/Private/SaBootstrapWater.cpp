@@ -4,6 +4,7 @@
 //
 // Command line: -SaNoWater draws none; -SaWaterLog logs the drawn batches once a second.
 #include "SaBootstrapGameMode.h"
+#include "SaRuntimeTexture.h"
 #include "SaProfileSystems.h"
 #include "SaReflections.h"
 #include "SaScenarioSequence.h"
@@ -60,21 +61,10 @@ UTexture2D* LoadPng(const FString& Path)
     {
         return nullptr;
     }
-    UTexture2D* Result = UTexture2D::CreateTransient(static_cast<int32>(Png->GetWidth()), static_cast<int32>(Png->GetHeight()), PF_B8G8R8A8);
-    if (Result)
-    {
-        Result->Filter = TF_Default;
-        Result->LODGroup = TEXTUREGROUP_World;
-        Result->AddressX = TA_Wrap;
-        Result->AddressY = TA_Wrap;
-        Result->SRGB = true;
-        Result->NeverStream = true;
-        FTexture2DMipMap& Mip = Result->GetPlatformData()->Mips[0];
-        FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Raw.GetData(), Raw.Num());
-        Mip.BulkData.Unlock();
-        Result->UpdateResource();
-    }
-    return Result;
+    FSaRuntimeTextureOptions Options;
+    Options.Source = TEXT("Water");
+    Options.SingleLevelFilter = TF_Default;
+    return SaMakeRuntimeTexture(Raw, static_cast<int32>(Png->GetWidth()), static_cast<int32>(Png->GetHeight()), Options);
 }
 
 // rwRENDERSTATETEXTURERASTER 0: the fog layers have no texture.

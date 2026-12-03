@@ -18,6 +18,13 @@ builds Unreal's chain (TMGS_FromTextureGroup, World: SimpleAverage) for them and
 texture with SaTxdMipmaps=false; "source" puts the tagged textures back to a single level. This
 is a deviation from the converted data, not from the executable, and the note records it.
 
+Roots. Every root the content setup imports drawn textures into: the world (WorldProbe,
+CoordinateProbe, World), the peds (Peds, whose 352 textures came in without mips as well) and the
+resource probe. -SaMipRoots=/Game/A,/Game/B limits a run to some of them. /Game/SaMaterials holds
+no imported texture. The textures the host makes at run time (vehicles, clothes, weapons, pickups,
+water, plants...) get their chain from SaRuntimeTexture.h, with -SaRuntimeMips=off as the switch
+(docs/notes/texture-mips.ru.md); HUD sprites and fonts are drawn 2D and keep one level.
+
 Run through the editor's Python commandlet; it is idempotent:
 
     UnrealEditor-Cmd SaUnreal.uproject -run=pythonscript "-script=tools/ue_world_texture_mips.py -SaWorldMips=generate" -unattended -nosplash -nullrhi
@@ -26,7 +33,7 @@ import sys
 
 import unreal
 
-ROOTS = ["/Game/WorldProbe", "/Game/CoordinateProbe"]
+ROOTS = ["/Game/WorldProbe", "/Game/CoordinateProbe", "/Game/World", "/Game/Peds", "/Game/ResourceProbe"]
 SOURCE_TAG = "SaTxdMipmaps"
 MODES = ("generate", "source")
 DEFAULT_MODE = "generate"
@@ -69,14 +76,21 @@ def apply_texture(asset, txd_has_mips, mode):
     return changed
 
 
+def roots():
+    given = argument("SaMipRoots", "")
+    return [root for root in given.split(",") if root] if given else ROOTS
+
+
 def main():
     mode = argument("SaWorldMips", DEFAULT_MODE)
+    chosen = roots()
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
     registry.search_all_assets(True)
     search = unreal.ARFilter(class_paths=[unreal.TopLevelAssetPath("/Script/Engine", "Texture2D")],
-                             package_paths=ROOTS, recursive_paths=True)
+                             package_paths=chosen, recursive_paths=True)
     found = list(registry.get_assets(search))
     changed = 0
+    per_root = {root: [0, 0] for root in chosen}
     for index, data in enumerate(found):
         if index and index % 500 == 0:
             unreal.SystemLibrary.collect_garbage()
@@ -84,9 +98,16 @@ def main():
         asset = data.get_asset()
         if not isinstance(asset, unreal.Texture2D):
             continue
+        root = next((r for r in chosen if str(data.package_name).startswith(r + "/")), None)
+        if root:
+            per_root[root][0] += 1
         if apply_texture(asset, None, mode):
             unreal.EditorAssetLibrary.save_loaded_asset(asset, False)
             changed += 1
+            if root:
+                per_root[root][1] += 1
+    for root, (count, root_changed) in per_root.items():
+        unreal.log(f"World texture mips ({mode}): {root}: {count} textures, {root_changed} changed.")
     unreal.log(f"World texture mips ({mode}): {len(found)} textures, {changed} changed.")
 
 

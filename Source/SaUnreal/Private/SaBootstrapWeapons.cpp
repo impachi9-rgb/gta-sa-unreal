@@ -6,6 +6,7 @@
 // RenderWeaponPedsForPC) and the HUD's weapon fields. What is not ported is listed in
 // docs/notes/weapons.ru.md.
 #include "SaBootstrapGameMode.h"
+#include "SaRuntimeTexture.h"
 #include "SaScenarioSequence.h"
 #include "SaProfile.h"
 
@@ -129,23 +130,18 @@ public:
 
 // bClamp: a HUD sprite. CSprite2d only sets the raster; the address mode in force is the clamp
 // CPostEffects::Render (0x7046E0) sets before Render2dStuff and does not reset, so the sniper
-// scope's black outer edge does not take the white of its inner edge (bug 134).
+// scope's black outer edge does not take the white of its inner edge (bug 134). A HUD sprite
+// keeps one level (drawn 2D, it must stay sharp); a weapon model's texture gets its chain.
 UTexture2D* MakeTexture(const FSaWeaponImage& Image, UObject* Outer, bool bClamp = false)
 {
-    UTexture2D* Texture = UTexture2D::CreateTransient(Image.Width, Image.Height, PF_B8G8R8A8);
-    if (!Texture)
-    {
-        return nullptr;
-    }
-    Texture->SRGB = true;
-    Texture->Filter = TF_Bilinear;
-    Texture->AddressX = bClamp ? TA_Clamp : TA_Wrap;
-    Texture->AddressY = bClamp ? TA_Clamp : TA_Wrap;
-    void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-    FMemory::Memcpy(Pixels, Image.Bgra.GetData(), Image.Bgra.Num());
-    Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-    Texture->UpdateResource();
-    return Texture;
+    FSaRuntimeTextureOptions Options;
+    Options.Source = bClamp ? TEXT("WeaponHud") : TEXT("Weapons");
+    Options.AddressX = Options.AddressY = bClamp ? TA_Clamp : TA_Wrap;
+    Options.bMips = !bClamp;
+    // RenderWeaponPedsForPC's alpha test reference (20, M_GtaPedVertex_AlphaTest) for the parts
+    // drawn masked; an opaque texture is left as it is by the coverage scale.
+    Options.AlphaReference = 20;
+    return SaMakeRuntimeTexture(Image.Bgra, Image.Width, Image.Height, Options);
 }
 
 }

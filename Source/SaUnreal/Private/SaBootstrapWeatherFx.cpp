@@ -16,6 +16,7 @@
 //     recreated each time, as before bug 152).
 // -SaNoWeatherFx and -SaNoPlants switch the two parts off; -SaWeatherFxLog logs the counts.
 #include "SaBootstrapGameMode.h"
+#include "SaRuntimeTexture.h"
 #include "SaScenarioSequence.h"
 #include "SaTextureDeband.h"
 
@@ -93,21 +94,13 @@ UTexture2D* LoadPngTexture(const FString& Path, bool bWrap, bool bDeband = false
     {
         return SaMakeDebandedTexture(Raw, static_cast<int32>(Png->GetWidth()), static_cast<int32>(Png->GetHeight()), true, bWrap);
     }
-    UTexture2D* Result = UTexture2D::CreateTransient(static_cast<int32>(Png->GetWidth()), static_cast<int32>(Png->GetHeight()),
-        PF_B8G8R8A8);
-    if (Result)
-    {
-        Result->Filter = TF_Bilinear;
-        Result->AddressX = bWrap ? TA_Wrap : TA_Clamp;
-        Result->AddressY = bWrap ? TA_Wrap : TA_Clamp;
-        Result->SRGB = true;
-        Result->NeverStream = true;
-        FTexture2DMipMap& Mip = Result->GetPlatformData()->Mips[0];
-        FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Raw.GetData(), Raw.Num());
-        Mip.BulkData.Unlock();
-        Result->UpdateResource();
-    }
-    return Result;
+    // The plants' txgrass (wrapped, drawn over the ground at every distance) get their chain; the
+    // clamped particle sprites (white) keep one level.
+    FSaRuntimeTextureOptions Options;
+    Options.Source = TEXT("Plants");
+    Options.AddressX = Options.AddressY = bWrap ? TA_Wrap : TA_Clamp;
+    Options.bMips = bWrap;
+    return SaMakeRuntimeTexture(Raw, static_cast<int32>(Png->GetWidth()), static_cast<int32>(Png->GetHeight()), Options);
 }
 
 // A texture the shader reads, uploaded whole each time it changes.

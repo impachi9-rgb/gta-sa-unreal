@@ -1,4 +1,5 @@
 #include "SaBootstrapGameMode.h"
+#include "SaRuntimeTexture.h"
 #include "SaScenarioSequence.h"
 #include "SaProfile.h"
 #include "SaProfileSystems.h"
@@ -1236,19 +1237,14 @@ void ASaBootstrapGameMode::BuildCjBody(const FString& ContentRoot)
         Positions.Init(FVector::ZeroVector, Section.Vertices.Num());
         PedBody->CreateMeshSection_LinearColor(PedBodySections.Num(), Positions, Section.Triangles, TArray<FVector>(), Uvs,
             TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
-        // The material's texture from the rebuilt player dictionary (B8G8R8A8, no mips, bilinear).
+        // The material's texture from the rebuilt player dictionary (B8G8R8A8, one level, bilinear;
+        // with its mip chain unless -SaRuntimeMips=off, SaRuntimeTexture.h).
         UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, PedBody);
         if (const sa::ClothesImage* Image = Dictionary.FindNamedTexture(Body->materials[MaterialIndex].texture))
         {
-            UTexture2D* Texture = UTexture2D::CreateTransient(Image->width, Image->height, PF_B8G8R8A8);
-            Texture->SRGB = true;
-            Texture->Filter = TF_Bilinear;
-            Texture->AddressX = TA_Wrap;
-            Texture->AddressY = TA_Wrap;
-            void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-            FMemory::Memcpy(Pixels, Image->bgra.data(), Image->bgra.size());
-            Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-            Texture->UpdateResource();
+            FSaRuntimeTextureOptions Options;
+            Options.Source = TEXT("Clothes");
+            UTexture2D* Texture = SaMakeRuntimeTexture(Image->bgra.data(), Image->width, Image->height, Options);
             Material->SetTextureParameterValue(TEXT("BaseColorTexture"), Texture);
             PedBodyTextures.Add(Texture);
         }

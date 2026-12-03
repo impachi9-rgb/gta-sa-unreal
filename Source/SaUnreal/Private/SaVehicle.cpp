@@ -1,5 +1,6 @@
 #include "SaVehicle.h"
 #include "Misc/App.h"
+#include "SaRuntimeTexture.h"
 #include "SaScenarioSequence.h"
 #include "SaCheats.h"
 #include "PlanePhysics.h"
@@ -67,15 +68,13 @@ UTexture2D* EnvTexture(const FSaVehicleMaterial& Source, IImageWrapperModule& Im
         UE_LOG(LogSaVehicle, Warning, TEXT("Vehicle: cannot read the env texture %s."), *Source.EnvTexture);
         return nullptr;
     }
-    UTexture2D* Texture = UTexture2D::CreateTransient(Png->GetWidth(), Png->GetHeight(), PF_B8G8R8A8);
-    Texture->SRGB = true;
-    Texture->Filter = TF_Bilinear;
-    Texture->AddressX = TA_Wrap;
-    Texture->AddressY = TA_Wrap;
-    void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-    FMemory::Memcpy(Pixels, Raw.GetData(), Raw.Num());
-    Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-    Texture->UpdateResource();
+    FSaRuntimeTextureOptions Options;
+    Options.Source = TEXT("VehicleEnv");
+    UTexture2D* Texture = SaMakeRuntimeTexture(Raw, static_cast<int32>(Png->GetWidth()), static_cast<int32>(Png->GetHeight()), Options);
+    if (!Texture)
+    {
+        return nullptr;
+    }
     Shared.Add(Source.EnvTexture, Texture);
     return Texture;
 }
@@ -366,18 +365,14 @@ bool DecodePng(IImageWrapperModule& Images, const FString& Path, TArray<uint8>& 
     return true;
 }
 
+// Filter is the plate raster's own (with -SaRuntimeMips=off); with its chain it is sampled as the world.
 UTexture2D* MakePlateTexture(const uint8* Bgra, int32 Width, int32 Height, TextureFilter Filter, TextureAddress Address)
 {
-    UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
-    Texture->SRGB = true;
-    Texture->Filter = Filter;
-    Texture->AddressX = Address;
-    Texture->AddressY = Address;
-    void* Locked = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-    FMemory::Memcpy(Locked, Bgra, Width * Height * 4);
-    Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-    Texture->UpdateResource();
-    return Texture;
+    FSaRuntimeTextureOptions Options;
+    Options.Source = TEXT("VehiclePlates");
+    Options.AddressX = Options.AddressY = Address;
+    Options.SingleLevelFilter = Filter;
+    return SaMakeRuntimeTexture(Bgra, Width, Height, Options);
 }
 
 // CCustomCarPlateMgr::Initialise (0x6FD500): platecharset (filter nearest) and plateback1..3
@@ -911,15 +906,10 @@ void ASaVehicle::BuildMeshes()
             }
             TArray<uint8> Pixels = Decoded;
             sa::cardirt::MakeDirtTexture(std::span<std::uint8_t>(Pixels.GetData(), Pixels.Num()), Each);
-            UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
-            Texture->SRGB = true;
-            Texture->Filter = TF_Bilinear; // 0x5D5BF5: the source's filter mode set to 2 (linear)
-            Texture->AddressX = TA_Wrap;
-            Texture->AddressY = TA_Wrap;
-            void* Locked = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-            FMemory::Memcpy(Locked, Pixels.GetData(), Pixels.Num());
-            Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-            Texture->UpdateResource();
+            // 0x5D5BF5: the source's filter mode set to 2 (linear): the single-level filter.
+            FSaRuntimeTextureOptions Options;
+            Options.Source = TEXT("VehicleDirt");
+            UTexture2D* Texture = SaMakeRuntimeTexture(Pixels, Width, Height, Options);
             DirtTextures[Each].Reset(Texture);
         }
         return DirtTextures[Level].Get();
@@ -1046,17 +1036,14 @@ void ASaVehicle::BuildMeshes()
             const TArray<uint8>& Raw = Source.Bgra.IsEmpty() ? Decoded : Source.Bgra;
             if (!Raw.IsEmpty())
             {
-                UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
-                Texture->SRGB = true;
                 // RwTextureGtaStreamRead (0x730F58) turns a TXD's rwFILTERNEAREST into
-                // rwFILTERLINEAR: no texture of the game is point filtered.
-                Texture->Filter = TF_Bilinear;
-                Texture->AddressX = TA_Wrap;
-                Texture->AddressY = TA_Wrap;
-                void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-                FMemory::Memcpy(Pixels, Raw.GetData(), Raw.Num());
-                Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-                Texture->UpdateResource();
+                // rwFILTERLINEAR: no texture of the game is point filtered (the single-level
+                // filter). A one-bit alpha material is drawn alpha-tested at the masked parent's
+                // reference (140, tools/ue_car_vertex_material.py): its chain keeps that coverage.
+                FSaRuntimeTextureOptions Options;
+                Options.Source = TEXT("Vehicle");
+                Options.AlphaReference = Source.Blend && Source.BinaryAlpha ? 140 : 0;
+                UTexture2D* Texture = SaMakeRuntimeTexture(Raw, Width, Height, Options);
                 Material->SetTextureParameterValue(TEXT("BaseColorTexture"), Texture);
                 Textures.Add(Texture);
                 SharedTextures.Add(TextureKey, Texture);
@@ -1928,13 +1915,9 @@ void ASaVehicle::SetRenderLights(uint8 RenderLights)
         if (FFileHelper::LoadFileToArray(Png, *FPaths::Combine(ContentRoot, TEXT("textures/shared/vehicle/vehiclelightson128.png"))) &&
             Wrapper.IsValid() && Wrapper->SetCompressed(Png.GetData(), Png.Num()) && Wrapper->GetRaw(ERGBFormat::BGRA, 8, Raw))
         {
-            UTexture2D* Texture = UTexture2D::CreateTransient(Wrapper->GetWidth(), Wrapper->GetHeight(), PF_B8G8R8A8);
-            Texture->SRGB = true;
-            Texture->Filter = TF_Bilinear;
-            void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-            FMemory::Memcpy(Pixels, Raw.GetData(), Raw.Num());
-            Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-            Texture->UpdateResource();
+            FSaRuntimeTextureOptions Options;
+            Options.Source = TEXT("VehicleLights");
+            UTexture2D* Texture = SaMakeRuntimeTexture(Raw, static_cast<int32>(Wrapper->GetWidth()), static_cast<int32>(Wrapper->GetHeight()), Options);
             OnTexture.Reset(Texture);
         }
         else

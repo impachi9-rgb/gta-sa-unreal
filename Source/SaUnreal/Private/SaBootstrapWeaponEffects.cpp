@@ -8,6 +8,7 @@
 // explosion and the fires go through SaBootstrapExplosions.cpp. Particle effects are the FX
 // session's: this file only logs the effect events (flamethrower, extinguisher, spray, steam).
 #include "SaBootstrapGameMode.h"
+#include "SaRuntimeTexture.h"
 #include "SaScenarioSequence.h"
 
 #include "Engine/Texture2D.h"
@@ -535,13 +536,11 @@ void ASaBootstrapGameMode::DrawThrownProjectiles(float Alpha)
                     if (Weapon.Images.IsValidIndex(Piece.Image))
                     {
                         const FSaWeaponImage& Image = Weapon.Images[Piece.Image];
-                        if (UTexture2D* Texture = UTexture2D::CreateTransient(Image.Width, Image.Height, PF_B8G8R8A8))
+                        FSaRuntimeTextureOptions Options;
+                        Options.Source = TEXT("WeaponEffects");
+                        Options.SingleLevelFilter = TF_Default;
+                        if (UTexture2D* Texture = SaMakeRuntimeTexture(Image.Bgra, Image.Width, Image.Height, Options))
                         {
-                            void* Pixels = Texture->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
-                            FMemory::Memcpy(Pixels, Image.Bgra.GetData(), Image.Bgra.Num());
-                            Texture->GetPlatformData()->Mips[0].BulkData.Unlock();
-                            Texture->SRGB = true;
-                            Texture->UpdateResource();
                             Material->SetTextureParameterValue(TEXT("BaseColorTexture"), Texture);
                         }
                     }
