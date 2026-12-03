@@ -409,6 +409,7 @@ add_test(NAME zones_behavior COMMAND zones_behavior)
 add_executable(pedstats_behavior tests/pedstats_behavior.cpp)
 target_link_libraries(pedstats_behavior PRIVATE SaGameCore)
 add_test(NAME pedstats_behavior COMMAND pedstats_behavior)
+include(cmake/PedTypes.cmake)
 
 foreach(zone_ped_subject ZONES PEDSTATS)
     string(TOLOWER "${zone_ped_subject}" zone_ped_lower)
