@@ -85,6 +85,29 @@
 запуск умеет RT (D3D12, карта с DXR, пакет с `r.RayTracing=1`); иначе каскады и строка в логе.
 План следующих RT-этапов — `ray-tracing.ru.md`.
 
+**Машины в RT-сцене (баг 342, 2026-12-03).** Меши кадров машин строятся в рантайме
+(`SaVehicle.cpp`, `BuildFrameRenderData` / `MakeFrameMesh`) своим `FStaticMeshRenderData` без
+RT-прокси: `FStaticMeshSceneProxy` срабатывал ensure `missing RayTracingProxy` и выключал меш из
+RT-сцены — машины не отбрасывали RT-тень солнца, не отражались и не участвовали в RT GI.
+Теперь `MakeFrameMesh` перед `InitResources` вызывает
+`FStaticMeshRenderData::InitializeRayTracingRepresentationFromRenderingLODs()` — то же, что
+`UStaticMesh::BuildFromMeshDescriptions` для меша, собранного в рантайме (прокси делит буферы LOD,
+если RT разрешён: `bSupportRayTracing && IsRayTracingAllowed()`; под `-nullrhi` и без RT — нет,
+как у движка). Других построителей `UStaticMesh` в рантайме в `Source/SaUnreal` нет (поиск по
+`NewObject<UStaticMesh>` / `SetRenderData`). Педы, оружие, пикапы, объекты скриптов, кат-сцены —
+`UProceduralMeshComponent`, в RT-сцене они есть (`r.RayTracing.Geometry.ProceduralMeshes=1`).
+Вне RT-сцены остаются `USaImmediateMeshComponent` (свой прокси без RT: трава, вода, небо, частицы,
+короны) — тень они не отбрасывают (`SetCastShadow(false)`), в RT-отражениях их нет; не перенесено.
+
+**Пешеход в машине (баг 343, 2026-12-03).** Под солнцем Unreal тень пешехода — тень его меша.
+Exe даёт пешеходу в транспорте реальную тень только на велосипеде, BMX и квадроцикле, а идущему к
+месту водителя — только если цель такая же (`CPed::PreRenderAfterTest` 0x5E6789..0x5E6864, в ядре
+`sa::shadows::PedVehicleAllowsShadow`); блоб в машине exe не рисует. Хост
+(`SaBootstrapPedShadows.cpp`) при `SaSunLight::ReplacesExeShadows()` выключает `CastShadow` меша
+(каскады и RT) по этому результату ядра и включает обратно, когда правило или солнце отпускают.
+Берётся только часть «транспорт»: ворота качества, дистанции, силы теней и позы выбирают между
+собственными тенями exe, которые солнце заменяет. Подробнее — `ped-shadows.ru.md`.
+
 ### В реестре настроек графики (ADR 0154)
 
 Опция `light` в категории Quality (`GraphicsSettingsCatalog.cpp`), значения `Off`, `Sun` и `Sun RT`
