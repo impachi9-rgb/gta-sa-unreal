@@ -628,6 +628,12 @@ void FSaWorldStreamer::AddReferencedObjects(FReferenceCollector& Collector)
         Collector.AddReferencedObject(Entry.Value);
     }
     Collector.AddReferencedObject(BlendedParent);
+    for (TPair<TObjectPtr<UMaterialInterface>, TObjectPtr<UMaterialInterface>>& Entry : InteriorMaterials)
+    {
+        Collector.AddReferencedObject(Entry.Key);
+        Collector.AddReferencedObject(Entry.Value);
+    }
+    Collector.AddReferencedObject(DitherParent);
     Proxies.AddReferencedObjects(Collector);
 }
 
@@ -695,6 +701,10 @@ UInstancedStaticMeshComponent* FSaWorldStreamer::ComponentFor(int32 Model, int32
         // the option is on; the fading set keeps its blended unlit ones.
         if (SetIndex != SetFading)
         {
+            if (bInteriorBlend)
+            {
+                ApplyInteriorBlend(*Component, true);
+            }
             SaSunLight::Track(*Component);
         }
         Component->SetupAttachment(Root->GetRootComponent());
@@ -863,6 +873,68 @@ UMaterialInterface* FSaWorldStreamer::FadeMaterial(UMaterialInterface* Source)
         bLogged = true;
     }
     FadeMaterials.Add(Source, Result);
+    return Result;
+}
+
+int32 FSaWorldStreamer::ApplyInteriorBlend(UInstancedStaticMeshComponent& Component, bool bInterior)
+{
+    const UStaticMesh* Mesh = Component.GetStaticMesh();
+    if (!Mesh)
+    {
+        return 0;
+    }
+    int32 Skipped = 0;
+    for (int32 Slot = 0; Slot < Mesh->GetStaticMaterials().Num(); ++Slot)
+    {
+        UMaterialInterface* Source = Mesh->GetMaterial(Slot);
+        const UMaterial* Base = Source ? Source->GetMaterial() : nullptr;
+        if (!Base || Base->GetName() != TEXT("M_GtaWorld_AlphaTest"))
+        {
+            continue;
+        }
+        UMaterialInterface* Blended = InteriorMaterial(Source);
+        if (Blended == Source)
+        {
+            continue;
+        }
+        UMaterialInterface* Current = Component.GetMaterial(Slot);
+        UMaterialInterface* Wanted = bInterior ? Blended : Source;
+        if (Current == Wanted)
+        {
+            continue;
+        }
+        if (Current != Source && Current != Blended)
+        {
+            ++Skipped;
+            continue;
+        }
+        Component.SetMaterial(Slot, Wanted);
+    }
+    return Skipped;
+}
+
+UMaterialInterface* FSaWorldStreamer::InteriorMaterial(UMaterialInterface* Source)
+{
+    if (const TObjectPtr<UMaterialInterface>* Known = InteriorMaterials.Find(Source))
+    {
+        return *Known;
+    }
+    if (!bDitherParentTried)
+    {
+        bDitherParentTried = true;
+        DitherParent = LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Game/SaMaterials/World/M_GtaWorld_AlphaDither.M_GtaWorld_AlphaDither"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+        UE_CLOG(!DitherParent, LogSaStreaming, Warning, TEXT("Draw-last alpha: M_GtaWorld_AlphaDither is missing "
+            "(tools/ue_world_interior_alpha.py); interiors keep the alpha test at 100/255 (bug 324)."));
+    }
+    UMaterialInterface* Result = Source;
+    if (UMaterialInstance* Instance = Cast<UMaterialInstance>(Source); Instance && DitherParent)
+    {
+        UMaterialInstanceDynamic* Dithered = UMaterialInstanceDynamic::Create(DitherParent, Root.Get());
+        Dithered->CopyParameterOverrides(Instance);
+        Result = Dithered;
+    }
+    InteriorMaterials.Add(Source, Result);
     return Result;
 }
 
@@ -1459,6 +1531,27 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     LastCamera = RendererInputs.camera;
     bHasLastCamera = true;
     CSV_SCOPED_TIMING_STAT(SaUnreal, StreamerDraw);
+    // Bug 324: draw-last alpha blends without the alpha test in an interior (ApplyInteriorBlend);
+    // -SaInteriorAlphaTest keeps the test there too, as before (diagnostic).
+    const bool bInterior = RendererInputs.currArea != 0 && !SaRunParam(TEXT("SaInteriorAlphaTest"));
+    if (bInterior != bInteriorBlend)
+    {
+        bInteriorBlend = bInterior;
+        int32 Swapped = 0;
+        int32 Skipped = 0;
+        for (TPair<int32, FModelComponent>& Entry : Components)
+        {
+            if (UInstancedStaticMeshComponent* Component = Entry.Value.Sets[SetDrawn].Component)
+            {
+                Skipped += ApplyInteriorBlend(*Component, bInterior);
+                ++Swapped;
+            }
+        }
+        UE_LOG(LogSaStreaming, Log, TEXT("Draw-last alpha: %s (area %d; CVisibilityPlugins::RenderEntity, bug 324); "
+            "%d drawn components checked, %d slots kept by another system (Modern sun, layer alpha)."),
+            bInterior ? TEXT("dithered coverage of the alpha in the interior") : TEXT("alpha test at 100/255 outside"),
+            static_cast<int32>(RendererInputs.currArea), Swapped, Skipped);
+    }
     // Instances that waited for the component budget, before this frame's fades (all of them in a
     // cutscene, bug 235).
     CreateDeferred(bInstantScene);
