@@ -544,6 +544,42 @@ void FSaWorldStreamer::SyncRead(std::int32_t Channel)
     }
 }
 
+namespace
+{
+// CRenderer::RenderEverythingBarRoads (0x553AA0) draws the models that are not draw-last, additive or
+// noZBufferWrite in the opaque lists, depth written, their alpha tested at 140/255 outside interiors;
+// tools/ue_world_blend_modes.py gives their alpha materials M_GtaWorld_AlphaTestOpaque. A mesh of
+// such a model still on the translucent M_GtaWorld_Alpha writes no depth and Unreal does not sort its
+// triangles: the far lattice cone of the Watts towers drew over the near one (bugs 183, 344, a
+// Content/ imported before the rule). Logged once per run, for the first such model; the scenario
+// watts-towers-lattice-344 forbids the line.
+void CheckOpaqueListAlpha(const sa::IdeModel* Ide, const UStaticMesh& Mesh)
+{
+    if (!Ide || (Ide->flags & (sa::kIdeDrawLast | sa::kIdeAdditive | sa::kIdeNoZBufferWrite)) != 0)
+    {
+        return;
+    }
+    for (int32 Slot = 0; Slot < Mesh.GetStaticMaterials().Num(); ++Slot)
+    {
+        const UMaterialInterface* Source = Mesh.GetMaterial(Slot);
+        const UMaterial* Base = Source ? Source->GetMaterial() : nullptr;
+        if (Base && Base->GetName() == TEXT("M_GtaWorld_Alpha"))
+        {
+            static TSaPerRun<bool> bLogged;
+            if (!bLogged)
+            {
+                bLogged = true;
+                UE_LOG(LogSaStreaming, Warning, TEXT("Opaque-list alpha: model %hs (flags 0x%x) draws its alpha material "
+                    "%s translucent without depth; the executable tests it at 140/255 with depth (bug 183, "
+                    "tools/ue_world_blend_modes.py has not run on this Content/)."),
+                    Ide->name.c_str(), Ide->flags, *Source->GetName());
+            }
+            return;
+        }
+    }
+}
+}
+
 bool FSaWorldStreamer::CreateModel(std::int32_t Model)
 {
     CSV_CUSTOM_STAT(SaUnreal, ModelsCreated, 1, ECsvCustomStatOp::Accumulate);
@@ -556,6 +592,7 @@ bool FSaWorldStreamer::CreateModel(std::int32_t Model)
         if (UStaticMesh* Mesh = Cast<UStaticMesh>(Path->ResolveObject()))
         {
             Meshes.Add(Model, Mesh);
+            CheckOpaqueListAlpha(Core.Model(Model), *Mesh);
         }
     }
     return true;

@@ -23,14 +23,27 @@ M_GtaWorld_AlphaTestOpaque, at 140/255 (bug 183: the lattice of the Watts towers
 wattspark1_LAe2, drawn translucent without depth, showed its far cone over the near one).
 noZBufferWrite models keep the translucent parent.
 
-Run through the Python commandlet after tools/ue_world_import.py; it is idempotent and also used
-by that script for fresh imports.
+tools/ue_world_import.py calls apply() for each model it imports. Run on its own (Python
+commandlet, it changes Content/), the script reparents every imported world model of
+Content/World/WorldRegistry.txt by the IDE flags in the root node of the model's converted glb
+(SA_CONTENT_ROOT): the migration for a Content/ imported before a rule here changed. Bug 344: until
+then it walked only the grove probe (references/grove-world.json), so the full map imported before
+bug 183 kept the translucent parent and M_GtaWorld_AlphaTestOpaque was never made. It is
+idempotent; afterwards rerun ue_world_alphatest_dither.py, ue_world_alpha_coverage_mips.py and
+ue_lit_materials.py (tools/setup_content.ps1 orders them), then cook:
+
+    tools\run_content_scripts.ps1 -OneEditor ue_world_blend_modes.py ue_world_alphatest_dither.py ...
 """
 import hashlib
 import json
+import struct
+import sys
 from pathlib import Path
 
 import unreal
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sa_paths import lookup as sa_lookup  # noqa: E402
 
 ROOT = "/Game/SaMaterials/World"
 ALPHA = f"{ROOT}/M_GtaWorld_Alpha"
@@ -139,29 +152,71 @@ def apply(mesh_path, flags, additive_parent, tested_parent, opaque_tested_parent
     return changed
 
 
-def main():
-    project = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
-    manifest = json.loads((project / "references/grove-world.json").read_text(encoding="utf-8"))
-    imported = json.loads((project / "references/world-import-result.json").read_text(encoding="utf-8"))
-    flags = {a["definition"]["id"]: a["root_metadata"].get("flags", []) for a in manifest["assets"]}
-    additive, tested, opaque_tested = ensure_parents()
-    changed = sum(apply(asset["mesh"], flags[asset["model_id"]], additive, tested, opaque_tested)
-                  for asset in imported["assets"])
-    # The import cache and the scene check asset digests: record the new ones.
+def glb_flags(path):
+    """The IDE flags of a converted model: its root node's extras (none when the flags are 0)."""
+    with path.open("rb") as source:
+        header = source.read(20)
+        length = struct.unpack_from("<I", header, 12)[0]
+        document = json.loads(source.read(length))
+    for node in document.get("nodes", []):
+        gtasa = (node.get("extras") or {}).get("gtasa") or {}
+        if gtasa.get("role") == "root":
+            return gtasa.get("flags", [])
+    return []
+
+
+def refresh_digests(project):
+    """The import cache and the scene check asset digests: record the new ones."""
     def digest(path):
         with Path(path).open("rb") as source:
             return hashlib.file_digest(source, "sha256").hexdigest()
-    for asset in imported["assets"]:
-        asset["files"] = {name: digest(project / name) for name in asset["files"]}
-        checkpoint = project / "references/world-import-cache" / (asset["cache_key"] + ".json")
-        if checkpoint.exists():
-            record = json.loads(checkpoint.read_text(encoding="utf-8"))
-            record["files"] = asset["files"]
-            checkpoint.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    (project / "references/world-import-result.json").write_text(json.dumps(imported, indent=2) + "\n",
-                                                                  encoding="utf-8")
+    for result_name in ("world-import-result.json", "full-world-import-result.json"):
+        result_path = project / "references" / result_name
+        if not result_path.exists():
+            continue
+        imported = json.loads(result_path.read_text(encoding="utf-8"))
+        for asset in imported["assets"]:
+            if not all((project / name).exists() for name in asset["files"]):
+                continue  # an asset of an earlier import, gone from Content/
+            asset["files"] = {name: digest(project / name) for name in asset["files"]}
+            checkpoint = project / "references/world-import-cache" / (asset["cache_key"] + ".json")
+            if checkpoint.exists():
+                record = json.loads(checkpoint.read_text(encoding="utf-8"))
+                record["files"] = asset["files"]
+                checkpoint.write_text(json.dumps(record, indent=2) + "
+", encoding="utf-8")
+        result_path.write_text(json.dumps(imported, indent=2) + "
+", encoding="utf-8")
+
+
+def main():
+    project = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
+    content = Path(sa_lookup("SA_CONTENT_ROOT"))
+    glbs = {p.stem.lower(): p for p in (content / "objects").rglob("*.glb")}
+    additive, tested, opaque_tested = ensure_parents()
+    changed = models = 0
+    missing = []
+    for line in (project / "Content/World/WorldRegistry.txt").read_text(encoding="utf-8").splitlines():
+        fields = line.split("	")
+        if len(fields) != 3:
+            continue
+        mesh = fields[1]
+        name = mesh.split("/")[-1].split(".")[0].lower()
+        glb = glbs.get(name)
+        if glb is None:
+            missing.append(name)
+            continue
+        if not unreal.EditorAssetLibrary.does_asset_exist(mesh.split(".")[0]):
+            continue
+        changed += apply(mesh, glb_flags(glb), additive, tested, opaque_tested)
+        models += 1
+    unreal.log(f"Blend modes: {models} world models, {changed} alpha material instances set")
+    if missing:
+        unreal.log_warning(f"Blend modes: no converted glb for {len(missing)} registry models, e.g. {', '.join(missing[:5])}")
+    refresh_digests(project)
     (project / "references/world-blend-modes.json").write_text(
-        json.dumps({"material_instances_changed": changed}, indent=2) + "\n", encoding="utf-8")
+        json.dumps({"models": models, "material_instances_changed": changed}, indent=2) + "
+", encoding="utf-8")
 
 
 if __name__ == "__main__":

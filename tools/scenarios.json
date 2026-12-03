@@ -3127,10 +3127,29 @@
       "expect": [
         "Stencil shadows: fx [123], [1-9]\\d* objects and \\d+ cars in the pool, [1-9]\\d* volume vertices"
       ],
-      "forbid": [],
+      "forbid": [
+        "Opaque-list alpha:"
+      ],
       "covers": [
         "Source/*SaWorldStreamer*",
         "tools/ue_world_blend_modes.py"
+      ]
+    },
+    {
+      "name": "watts-towers-lattice-344",
+      "kind": "visual",
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaCamera=2306.2,-1366.4,24.4 -SaLookAt=2307.9,-1434,30 -SaClock=07:18 -SaFreezeClock -SaBootstrapCapture -SaCaptureName=watts-towers-lattice-344",
+      "expect": [
+        "Stencil shadows: fx [123], [1-9]\\d* objects and \\d+ cars in the pool, [1-9]\\d* volume vertices"
+      ],
+      "forbid": [
+        "Opaque-list alpha:"
+      ],
+      "covers": [
+        "Source/*SaWorldStreamer*",
+        "tools/ue_world_blend_modes.py",
+        "tools/ue_world_import.py"
       ]
     },
     {
