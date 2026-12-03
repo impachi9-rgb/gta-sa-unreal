@@ -5,7 +5,8 @@
 # looking south-west over Market and Verona (the bug 151 frames, docs/notes/streaming.ru.md).
 #
 #   tools\capture_view.ps1 -Package <folder with Windows\> -Name <capture name>
-#       [-Camera 'x,y,z'] [-LookAt 'x,y,z'] [-Clock 'hh:mm'] [-Extra '-SaHdDistance=300 ...']
+#       [-Camera 'x,y,z'] [-LookAt 'x,y,z'] [-Clock 'hh:mm'] [-Weather 16] [-Extra '-SaHdDistance=300 ...']
+#       -Weather: the weather type of -SaWeather (0 clear by default; 16 rain in Los Santos)
 #       [-Rhi d3d12]   the RHI (d3d11 by default; -d3d11 and -d3d12 in -Extra together stop the game)
 param(
     [Parameter(Mandatory)] [string]$Package,
@@ -13,6 +14,7 @@ param(
     [string]$Camera = '1380,-830,120',
     [string]$LookAt = '1000,-1700,20',
     [string]$Clock = '12:00',
+    [int]$Weather = 0,
     [string]$Extra = '',
     [ValidateSet('d3d11', 'd3d12')][string]$Rhi = 'd3d11',
     [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT),
@@ -23,7 +25,7 @@ param(
 $gameDirArg = if ($GameDir) { "`"-SaGameDir=$GameDir`"" } else { '' }
 $game = Join-Path $Package 'Windows\SaUnreal\Binaries\Win64\SaUnreal.exe'
 $log = Join-Path $Package "$Name.log"
-$arguments = "/Game/Maps/WorldStream -$Rhi -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=1920 -ResY=1080 " +
+$arguments = "/Game/Maps/WorldStream -$Rhi -SaClock=$Clock -SaWeather=$Weather -RenderOffscreen -windowed -ResX=1920 -ResY=1080 " +
     "-nosound -unattended `"-SaContentRoot=$Content`" $gameDirArg " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
     "-SaBootstrapSmokeSeconds=25 -SaBootstrapCapture -SaCaptureName=$Name `"-SaCamera=$Camera`" `"-SaLookAt=$LookAt`" " +
