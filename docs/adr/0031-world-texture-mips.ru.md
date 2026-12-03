@@ -51,7 +51,10 @@ env-карта, номера, фары — `SaVehicle.cpp`, вся машина)
 строит бокс, `transform.GenerateMipChain` + `ResizeLinearPremultiplied`); импорт машин в ассеты (машины целиком собираются в рантайме из glb, это
 отдельная большая работа).
 
-**Измерено.** См. `docs/notes/texture-mips.ru.md`, раздел «Измерения».
+**Измерено.** SMAA, D3D12, 2560x1440, медленный проезд камеры (1 см за кадр, 24 кадра,
+`tools/frame_flicker.py`): мигающие пиксели машины в 36 м 0,89 -> 0,64 %, постоянно мигающие
+0,20 -> 0,02 %; CJ 1,02 -> 0,35 % и 0,37 -> 0 %; весь кадр 0,20 -> 0,15 %. Подробно —
+`docs/notes/texture-mips.ru.md`, «Измерения».
 
 **Как вернуть.** `-SaRuntimeMips=off` (игра) — рантайм-текстуры снова одноуровневые с прежним
 фильтром; `tools/ue_world_texture_mips.py -SaWorldMips=source -SaMipRoots=/Game/Peds,...` —
