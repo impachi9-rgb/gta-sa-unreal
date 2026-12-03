@@ -8,6 +8,8 @@
 # A variant is name|switches. The shot is -Eye/-Look (GTA metres) at -Clock; frames go to
 # <Out>\<name>\ (the burst) and <Out>\<name>.png (its first frame). D3D12 (ray tracing needs it),
 # -RenderOffscreen at Normal priority under the GPU lock, never a visible window.
+# The game gets a user-files folder of its own (<Out>\userfiles, -SaUserFiles): the player's
+# SaUnrealGraphics.ini and settings would otherwise switch on whatever they chose in the menu (ADR 0198).
 param(
     [Parameter(Mandatory)][string]$Package,
     [Parameter(Mandatory)][string]$Out,
@@ -31,6 +33,8 @@ $game = Join-Path $packageRoot 'Windows\SaUnreal.exe'
 $shotsDir = Join-Path $packageRoot 'Windows\SaUnreal\Saved\Screenshots'
 $outDir = if ([System.IO.Path]::IsPathRooted($Out)) { $Out } else { Join-Path $root $Out }
 New-Item -ItemType Directory -Force $outDir | Out-Null
+$userFiles = Join-Path $outDir 'userfiles'
+New-Item -ItemType Directory -Force $userFiles | Out-Null
 . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
 $names = @()
 foreach ($variant in $Variants) {
@@ -39,7 +43,7 @@ foreach ($variant in $Variants) {
     $capture = "aograin-$name"
     $log = Join-Path $outDir "$name.log"
     $arguments = "/Game/Maps/WorldStream -d3d12 -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$resX -ResY=$resY -ForceRes " +
-        "-nosound -unattended $Extra -SaCaptureEye=$Eye -SaCaptureLookAt=$Look -SaCaptureBurst=$Burst -SaBootstrapCapture " +
+        "-nosound -unattended `"-SaUserFiles=$userFiles`" $Extra -SaCaptureEye=$Eye -SaCaptureLookAt=$Look -SaCaptureBurst=$Burst -SaBootstrapCapture " +
         "-SaCaptureName=$capture $switches `"-SaContentRoot=$Content`" $gameDirArg " +
         "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
         "-SaBootstrapSmokeSeconds=$Seconds `"-abslog=$log`""
@@ -57,7 +61,7 @@ foreach ($variant in $Variants) {
     Copy-Item $frames[0].FullName (Join-Path $outDir "$name.png") -Force
     Write-Output "frames $name ($($frames.Count))"
 }
-$grainArgs = @((Join-Path $PSScriptRoot 'ao_grain.py'), (Join-Path $outDir "$($names[0]).png"))
+$grainArgs = @((Join-Path $PSScriptRoot 'ao_grain.py'), (Join-Path $outDir $names[0]))
 $grainArgs += @($names | Select-Object -Skip 1 | ForEach-Object { Join-Path $outDir $_ })
 if ($Region) { $grainArgs += @('--region', $Region) }
 & python @grainArgs

@@ -20,7 +20,7 @@ where E is below 1: the executable never lights them) are reported as the mean U
 
 A name's distance is read from its name (d7 -> 7 m along the ground from the lamp's foot); with
 --range and --height (the lamp's CPointLights range and its height above the car's roof) the table
-also prints the executable's falloff (GenerateLightsAffectingObject 0x6FFBB0: full within half the
+(--unreal-offset: the Unreal light that much nearer, a headlight's) also prints the executable's falloff (GenerateLightsAffectingObject 0x6FFBB0: full within half the
 range, linear to zero at it) and the Unreal one (1 - x^2)^0.74 (LocalLightShadows.h) at that
 distance, for the shape of the ratio.
 """
@@ -84,6 +84,8 @@ def main() -> None:
     parser.add_argument("--names", nargs="*")
     parser.add_argument("--range", type=float, default=0.0, help="the lamp's CPointLights range, metres")
     parser.add_argument("--height", type=float, default=0.0, help="the lamp above the lit surface, metres")
+    parser.add_argument("--unreal-offset", type=float, default=0.0,
+                        help="the Unreal light this much nearer the surface (a headlight's 3 m), metres")
     parser.add_argument("--threshold", type=float, default=6.0)
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--json", type=Path)
@@ -101,7 +103,8 @@ def main() -> None:
             distance = math.hypot(ground, args.height)
             row["distance"] = round(distance, 2)
             row["falloff_exe"] = round(exe_falloff(distance, args.range), 3)
-            row["falloff_unreal"] = round(unreal_falloff(distance, args.range), 3)
+            unreal = math.hypot(max(ground - args.unreal_offset, 0.0), args.height)
+            row["falloff_unreal"] = round(unreal_falloff(unreal, args.range), 3)
         rows.append(row)
         fmt = lambda v: "/".join(f"{x:.1f}" for x in v) if v else "-"
         spread = row.get("ratio_p25_p50_p75")

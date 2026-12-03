@@ -9,8 +9,10 @@ shape of the occlusion) and how much it darkens.
 A burst folder (tools/port_ab_frames.ps1 -Burst N: <name>-on\\*.png) in place of an "on" frame
 adds the temporal noise: the mean over pixels of R's standard deviation across the burst's
 frames (a still camera: what changes between frames is the noise). Grain and noise are in units of
-R (0.01 = 1 % of the pixel's brightness); pixels darker than --min-luma (display bytes) in the frame
-without AO are left out, where a byte's step is already a large part of R.
+R (0.01 = 1 % of the pixel's brightness). Only flat pixels count: brighter than --min-luma (display
+bytes) in the frame without AO (where a byte's step is not already a large part of R) and with a
+3x3 spread below --flat bytes there (edges move with the anti-aliasing's jitter, which is not the
+AO's noise). An "off" burst folder gives its own frame-to-frame noise as the floor ("off temporal").
 """
 from __future__ import annotations
 
@@ -39,13 +41,18 @@ def box_mean(values: np.ndarray, size: int = 9) -> np.ndarray:
     return window / (size * size)
 
 
+def spread3(values: np.ndarray) -> np.ndarray:
+    mean = box_mean(values, 3)
+    return np.sqrt(np.maximum(box_mean(values * values, 3) - mean * mean, 0.0))
+
+
 def factor(off: np.ndarray, on: np.ndarray, valid: np.ndarray) -> np.ndarray:
     ratio = np.where(valid, on / np.maximum(off, 1e-6), 1.0)
     return np.clip(ratio, 0.0, 2.0)
 
 
-def measure(off: np.ndarray, frames: list[np.ndarray], min_luma: float) -> dict:
-    valid = off >= min_luma
+def measure(off: np.ndarray, frames: list[np.ndarray], min_luma: float, flat: float) -> dict:
+    valid = (off >= min_luma) & (spread3(off) < flat)
     ratios = [factor(off, frame, valid) for frame in frames]
     first = ratios[0]
     residual = (first - box_mean(first))[valid]
@@ -69,16 +76,18 @@ def main() -> None:
     parser.add_argument("on", type=Path, nargs="+")
     parser.add_argument("--region")
     parser.add_argument("--min-luma", type=float, default=24.0)
+    parser.add_argument("--flat", type=float, default=2.0)
     args = parser.parse_args()
     region = tuple(int(v) for v in args.region.split(",")) if args.region else None
-    off_path = args.off
-    if off_path.is_dir():
-        off_path = sorted(off_path.glob("*.png"))[0]
-    off = luma(off_path, region)
+    off_files = sorted(args.off.glob("*.png")) if args.off.is_dir() else [args.off]
+    off = luma(off_files[0], region)
     print(f"{'frames':<48} {'darkening':>9} {'grain':>7} {'grain MAD':>9} {'temporal':>8} {'pixels':>9}")
+    if len(off_files) >= 3:
+        row = measure(off, [luma(f, region) for f in off_files], args.min_luma, args.flat)
+        print(f"{'off temporal (floor)':<48} {'':>9} {'':>7} {'':>9} {row['temporal']:8.4f} {row['pixels']:9d}")
     for path in args.on:
         files = sorted(path.glob("*.png")) if path.is_dir() else [path]
-        row = measure(off, [luma(f, region) for f in files], args.min_luma)
+        row = measure(off, [luma(f, region) for f in files], args.min_luma, args.flat)
         temporal = f"{row['temporal']:8.4f}" if "temporal" in row else f"{'-':>8}"
         print(f"{str(path)[-48:]:<48} {row['darkening']:9.4f} {row['grain']:7.4f} {row['grain_mad']:9.4f} {temporal} {row['pixels']:9d}")
 

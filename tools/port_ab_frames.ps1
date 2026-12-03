@@ -16,6 +16,8 @@
 # -On adds a switch to the "on" runs only (the A/B of an option that is off by default, such as
 # -SaGlobalIllumination). -Rhi d3d12 runs on Direct3D 12 instead of 11 (ray tracing needs it).
 # Runs at Normal priority with -RenderOffscreen, never a visible window.
+# The game gets a user-files folder of its own (<Out>\userfiles, -SaUserFiles): the player's
+# SaUnrealGraphics.ini and settings would otherwise switch on whatever they chose in the menu (ADR 0198).
 param(
     [Parameter(Mandatory)][string]$Package,
     [Parameter(Mandatory)][string]$Out,
@@ -42,6 +44,8 @@ $game = Join-Path $packageRoot 'Windows\SaUnreal.exe'
 $shotsDir = Join-Path $packageRoot 'Windows\SaUnreal\Saved\Screenshots'
 $outDir = if ([System.IO.Path]::IsPathRooted($Out)) { $Out } else { Join-Path $root $Out }
 New-Item -ItemType Directory -Force $outDir | Out-Null
+$userFiles = Join-Path $outDir 'userfiles'
+New-Item -ItemType Directory -Force $userFiles | Out-Null
 foreach ($shot in $Shots) {
     $name, $clock, $eye, $look = $shot -split '\|'
     foreach ($mode in @('on', 'off')) {
@@ -49,7 +53,7 @@ foreach ($shot in $Shots) {
         $switch = if ($mode -eq 'off') { $Off } else { $On }
         $log = Join-Path $outDir "$name-$mode.log"
         $arguments = "/Game/Maps/WorldStream -$Rhi -SaClock=$clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$resX -ResY=$resY -ForceRes " +
-            "-nosound -unattended $Extra $(if ($Spectator) { "-SaCamera=$eye -SaLookAt=$look" } else { "-SaCaptureEye=$eye -SaCaptureLookAt=$look -SaCaptureBurst=$Burst" }) -SaBootstrapCapture " +
+            "-nosound -unattended `"-SaUserFiles=$userFiles`" $Extra $(if ($Spectator) { "-SaCamera=$eye -SaLookAt=$look" } else { "-SaCaptureEye=$eye -SaCaptureLookAt=$look -SaCaptureBurst=$Burst" }) -SaBootstrapCapture " +
             "-SaCaptureName=$capture $switch `"-SaContentRoot=$Content`" $gameDirArg " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
             "-SaBootstrapSmokeSeconds=$Seconds `"-abslog=$log`""
