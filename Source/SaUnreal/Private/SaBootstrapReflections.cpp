@@ -41,6 +41,11 @@ const FName kTextureParameter(TEXT("BaseColorTexture"));
 // ReflectionSurface from SetCarMaterial like the opaque ones; the water copy takes it from
 // SetWaterMaterial.
 const TCHAR* const kGlassPath = TEXT("/Game/SaMaterials/Peds/M_GtaCarVertex_Alpha_Lit.M_GtaCarVertex_Alpha_Lit");
+// ADR 0198: the premultiplied copy (BLEND_AlphaComposite) the glass takes by default, so its
+// reflection keeps its full Fresnel weight; -SaReflectionsGlassExe takes kGlassPath (ADR 0197).
+const TCHAR* const kGlassFresnelPath =
+    TEXT("/Game/SaMaterials/Peds/M_GtaCarVertex_Alpha_Fresnel_Lit.M_GtaCarVertex_Alpha_Fresnel_Lit");
+const TCHAR* const kGlassFresnelName = TEXT("M_GtaCarVertex_Alpha_Fresnel_Lit");
 const TCHAR* const kWaterPath = TEXT("/Game/SaMaterials/Water/M_GtaWater_Lit.M_GtaWater_Lit");
 // Lumen traces dedicated reflection rays only below this roughness (the post process default; the
 // console variable's -1 means "use it"). Set while the reflections run, so the core's clamp
@@ -63,6 +68,7 @@ struct FReflectionState
     bool bCars = true;
     bool bGlass = true;
     bool bWater = true;
+    sa::reflections::GlassStrength GlassStrength = sa::reflections::GlassStrength::Physical;
     float WetOverride = -1.f;
     bool bChosen = false;
     sa::reflections::Setup Setup;
@@ -126,6 +132,8 @@ void ReadOptions()
     S.bCars = !SaRunParam(TEXT("SaReflectionsNoCars"));
     S.bGlass = S.bCars && !SaRunParam(TEXT("SaReflectionsNoGlass"));
     S.bWater = !SaRunParam(TEXT("SaReflectionsNoWater"));
+    S.GlassStrength = SaRunParam(TEXT("SaReflectionsGlassExe")) ? sa::reflections::GlassStrength::Executable
+                                                                  : sa::reflections::GlassStrength::Physical;
     if (FParse::Value(SaCommandLine(), TEXT("SaReflectionsWet="), S.WetOverride))
     {
         S.WetOverride = FMath::Clamp(S.WetOverride, 0.f, 1.f);
@@ -134,7 +142,11 @@ void ReadOptions()
     {
         UE_LOG(LogSaReflections, Display, TEXT("Reflections: ray-traced reflections asked for (roads %s, cars %s, car glass %s, "
             "water %s%s)."), S.bRoads ? TEXT("on") : TEXT("off"), S.bCars ? TEXT("on") : TEXT("off"),
-            S.bGlass ? TEXT("on") : TEXT("off"), S.bWater ? TEXT("on") : TEXT("off"),
+            !S.bGlass ? TEXT("off")
+                      : S.GlassStrength == sa::reflections::GlassStrength::Physical
+                            ? TEXT("on, glass's Fresnel")
+                            : TEXT("on, the executable's env map strength by -SaReflectionsGlassExe"),
+            S.bWater ? TEXT("on") : TEXT("off"),
             S.WetOverride >= 0.f ? *FString::Printf(TEXT(", roads wet %.2f by -SaReflectionsWet"), S.WetOverride) : TEXT(""));
     }
 }
@@ -238,7 +250,7 @@ UMaterialParameterCollection* Collection()
 
 // A lit translucent parent of stage 3b, or null (logged once) when the content has none.
 UMaterialInterface* TranslucentParent(TStrongObjectPtr<UMaterialInterface>& Cache, bool& bLooked, const TCHAR* Path,
-    const TCHAR* What)
+    const TCHAR* What, EBlendMode Blend = BLEND_Translucent)
 {
     if (!bLooked)
     {
@@ -249,7 +261,7 @@ UMaterialInterface* TranslucentParent(TStrongObjectPtr<UMaterialInterface>& Cach
             Once(Path, FString::Printf(TEXT("Reflections: %s is not cooked (tools/ue_rt_translucent_materials.py); %s keeps "
                 "the executable's look."), Path, What));
         }
-        else if (Cache->GetBlendMode() != BLEND_Translucent || !Cache->IsTranslucencyWritingFrontLayerTransparency())
+        else if (Cache->GetBlendMode() != Blend || !Cache->IsTranslucencyWritingFrontLayerTransparency())
         {
             Once(FString(Path) + TEXT(" layer"), FString::Printf(TEXT("Reflections: %s does not write the front translucent "
                 "layer (Surface ForwardShading and front-layer translucency); %s keeps the executable's look."), Path, What));
@@ -312,7 +324,24 @@ UMaterialInterface* GlassParent(UMaterialInterface* Blended)
     {
         return Blended;
     }
-    UMaterialInterface* Lit = TranslucentParent(S.GlassParent, S.bGlassLooked, kGlassPath, TEXT("car glass"));
+    UMaterialInterface* Lit = nullptr;
+    if (S.GlassStrength == sa::reflections::GlassStrength::Physical)
+    {
+        // The premultiplied copy; without it the straight one, at the executable's strength (the
+        // strength follows the copy taken: SetCarMaterial reads it from the parent's name).
+        Lit = TranslucentParent(S.GlassParent, S.bGlassLooked, kGlassFresnelPath,
+            TEXT("car glass falls back to the executable's env map strength (-SaReflectionsGlassExe) or"),
+            BLEND_AlphaComposite);
+        if (!Lit)
+        {
+            S.bGlassLooked = false;
+            S.GlassStrength = sa::reflections::GlassStrength::Executable;
+        }
+    }
+    if (!Lit)
+    {
+        Lit = TranslucentParent(S.GlassParent, S.bGlassLooked, kGlassPath, TEXT("car glass"));
+    }
     if (!Lit)
     {
         return Blended;
@@ -353,10 +382,14 @@ void SetCarMaterial(UMaterialInstanceDynamic& Material, uint32 EnvFlags, std::ui
     {
         return;
     }
-    // The blended copy (car glass, stage 3b) is a mirror with the env map's F0; the opaque copies
-    // take the highlight's roughness (sa::reflections::GlassSurface, ADR 0197).
-    const bool bGlass = IsLitBase(Material.GetMaterial(), TEXT("M_GtaCarVertex_Alpha"));
-    const sa::reflections::Surface Surface = bGlass ? sa::reflections::GlassSurface(EnvFlags, Shininess)
+    // The blended copies (car glass, stage 3b) are mirrors: glass's F0 on the premultiplied copy
+    // (ADR 0198), the env map's on the straight one (ADR 0197); the opaque copies take the
+    // highlight's roughness (sa::reflections::GlassSurface).
+    const UMaterial* Base = Material.GetMaterial();
+    const bool bGlass = IsLitBase(Base, TEXT("M_GtaCarVertex_Alpha"));
+    const sa::reflections::GlassStrength Strength = Base->GetName() == kGlassFresnelName
+        ? sa::reflections::GlassStrength::Physical : sa::reflections::GlassStrength::Executable;
+    const sa::reflections::Surface Surface = bGlass ? sa::reflections::GlassSurface(EnvFlags, Shininess, Strength)
                                                     : sa::reflections::CarSurface(EnvFlags, Shininess, Specularity);
     if (Surface.specular <= 0.f)
     {

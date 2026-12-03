@@ -71,7 +71,7 @@ Surface CarSurface(std::uint32_t materialFlags, std::uint8_t shininess, float sp
     return surface;
 }
 
-Surface GlassSurface(std::uint32_t materialFlags, std::uint8_t shininess) {
+Surface GlassSurface(std::uint32_t materialFlags, std::uint8_t shininess, GlassStrength strength) {
     // The env map's strength of CarSurface; the highlight's power is left out (see the header).
     Surface surface = CarSurface(materialFlags & (kCarMaterialShineCam | kCarMaterialShineWave), shininess, 0.0f);
     if (surface.specular <= 0.0f && (materialFlags & kCarMaterialSpecularity) != 0) {
@@ -79,8 +79,35 @@ Surface GlassSurface(std::uint32_t materialFlags, std::uint8_t shininess) {
     }
     if (surface.specular > 0.0f) {
         surface.roughness = kGlassRoughness;
+        if (strength == GlassStrength::Physical) {
+            surface.specular = kGlassF0 / kMaxF0;  // glass's F0, whatever the env map's strength
+        }
     }
     return surface;
+}
+
+float EnvBrdfApprox(float specular, float roughness, float nDotV) {
+    // BRDF.ush EnvBRDFApprox (Karis), as the copies' FRESNEL_SHADER writes it.
+    const float n = std::clamp(std::fabs(nDotV), 0.0f, 1.0f);
+    const float f0 = 0.08f * specular;
+    const float f90 = std::clamp(50.0f * f0, 0.0f, 1.0f);
+    const float r0 = 1.0f - roughness;
+    const float r1 = roughness * -0.0275f + 0.0425f;
+    const float r2 = roughness * -0.572f + 1.04f;
+    const float r3 = roughness * 0.022f - 0.04f;
+    const float a004 = std::min(r0 * r0, std::exp2(-9.28f * n)) * r0 + r1;
+    return std::clamp(f0 * (-1.04f * a004 + r2) + f90 * (1.04f * a004 + r3), 0.0f, 1.0f);
+}
+
+BlendShares GlassBlend(float alpha, float fresnel, GlassStrength strength) {
+    const float a = std::clamp(alpha, 0.0f, 1.0f);
+    const float f = std::clamp(fresnel, 0.0f, 1.0f);
+    const float opacity = a + (1.0f - a) * f;
+    BlendShares shares;
+    shares.colour = (1.0f - f) * a;
+    shares.behind = 1.0f - opacity;
+    shares.reflection = strength == GlassStrength::Physical ? f : opacity * f;
+    return shares;
 }
 
 Surface WetRoadSurface(float wetRoads) {

@@ -118,19 +118,74 @@ void Glass() {
     // Stage 3b (ADR 0197): the Infernus windscreen (vehiclegeneric256, wave env map, shininess
     // 0.09, specularity 0.25) reflects as strongly as its env map at normal incidence, as a mirror.
     const std::uint32_t windscreen = kCarMaterialShineWave | kCarMaterialSpecularity;
-    const Surface glass = GlassSurface(windscreen, 23);
+    constexpr GlassStrength exe = GlassStrength::Executable;
+    constexpr GlassStrength physical = GlassStrength::Physical;
+    const Surface glass = GlassSurface(windscreen, 23, exe);
     const Surface paint = CarSurface(windscreen, 23, 0.25f);
     Check(Near(glass.specular, paint.specular) && glass.specular > 0.0f, "glass keeps the env map's F0");
     Check(Near(glass.roughness, kGlassRoughness), "glass is a mirror");
     Check(paint.roughness > 0.3f, "the highlight's power would make the windscreen a blur");
     Check(glass.replacesEnvMap, "the reflection replaces the glass's env map");
-    Check(GlassSurface(0, 200).specular == 0.0f && GlassSurface(0, 200).roughness == 1.0f,
-          "glass without an env map or a highlight reflects nothing, as in the executable");
-    const Surface shine = GlassSurface(kCarMaterialSpecularity, 0);
+    for (const GlassStrength strength : {exe, physical}) {
+        Check(GlassSurface(0, 200, strength).specular == 0.0f && GlassSurface(0, 200, strength).roughness == 1.0f,
+              "glass without an env map or a highlight reflects nothing, as in the executable");
+    }
+    const Surface shine = GlassSurface(kCarMaterialSpecularity, 0, exe);
     Check(Near(shine.specular * kMaxF0, 0.04f) && Near(shine.roughness, kGlassRoughness) && !shine.replacesEnvMap,
           "a highlight alone: plain glass, F0 0.04");
-    Check(Near(GlassSurface(kCarMaterialShineCam, 10).specular, CarSurface(kCarMaterialShineCam, 10, 0.0f).specular),
+    Check(Near(GlassSurface(kCarMaterialShineCam, 10, exe).specular, CarSurface(kCarMaterialShineCam, 10, 0.0f).specular),
           "a camera env map: its shininess");
+
+    // ADR 0198: physical glass, F0 0.04 whatever the env map's strength, still a mirror that
+    // replaces the env map.
+    for (const std::uint32_t flags : {windscreen, std::uint32_t{kCarMaterialShineCam}, std::uint32_t{kCarMaterialSpecularity}}) {
+        const Surface real = GlassSurface(flags, 10, physical);
+        Check(Near(real.specular * kMaxF0, kGlassF0) && Near(real.roughness, kGlassRoughness),
+              "physical glass: F0 0.04, a mirror");
+        Check(real.replacesEnvMap == GlassSurface(flags, 10, exe).replacesEnvMap, "the env map is replaced as before");
+    }
+}
+
+void GlassFresnel() {
+    // EnvBRDFApprox for glass (Specular 0.5, roughness 0.05): about 4 % head on, near 1 grazing,
+    // rising monotonically.
+    const float specular = kGlassF0 / kMaxF0;
+    const float head = EnvBrdfApprox(specular, kGlassRoughness, 1.0f);
+    const float graze = EnvBrdfApprox(specular, kGlassRoughness, 0.0f);
+    Check(head > 0.035f && head < 0.05f, "glass head on: about 4 %");
+    Check(graze > 0.85f, "glass at a grazing angle: nearly a mirror (EnvBRDFApprox gives 0.90 at roughness 0.05)");
+    float last = graze;
+    bool falls = true;
+    for (int i = 1; i <= 20; ++i) {
+        const float f = EnvBrdfApprox(specular, kGlassRoughness, static_cast<float>(i) / 20.0f);
+        falls = falls && f <= last + 1e-6f;
+        last = f;
+    }
+    Check(falls, "the weight falls from grazing to head on");
+    Check(Near(EnvBrdfApprox(specular, kGlassRoughness, -0.3f), EnvBrdfApprox(specular, kGlassRoughness, 0.3f)),
+          "a back face reflects as its front (|N.V|)");
+    Check(EnvBrdfApprox(0.0f, kGlassRoughness, 0.0f) == 0.0f, "Specular 0: no reflection, also at grazing");
+
+    // The blends: nothing is created or lost. With what is behind, C and the reflection all 1,
+    // the pixel is 1.
+    for (const float alpha : {0.0f, 0.3f, 0.6f, 1.0f}) {
+        for (const float f : {0.0f, 0.04f, 0.2f, 0.9f, 1.0f}) {
+            const BlendShares real = GlassBlend(alpha, f, GlassStrength::Physical);
+            Check(Near(real.reflection + real.colour + real.behind, 1.0f), "premultiplied glass conserves energy");
+            Check(Near(real.reflection, f), "premultiplied: the reflection at its full Fresnel weight");
+            const BlendShares old = GlassBlend(alpha, f, GlassStrength::Executable);
+            Check(old.reflection + old.colour + old.behind <= 1.0f + 1e-5f, "straight blend adds nothing");
+            Check(Near(old.reflection, (alpha + (1.0f - alpha) * f) * f), "straight: the opacity scales the reflection");
+            Check(Near(old.colour, real.colour) && Near(old.behind, real.behind), "the colour and behind are the same");
+        }
+    }
+    // The faint windscreen of ADR 0197: alpha 0.3 at |N.V| 0.4 (a raked windscreen from the
+    // front). Physical glass reflects about twice as strongly though its F0 is half.
+    const float oldF = EnvBrdfApprox(1.0f, kGlassRoughness, 0.4f);
+    const float newF = EnvBrdfApprox(specular, kGlassRoughness, 0.4f);
+    const float oldShare = GlassBlend(0.3f, oldF, GlassStrength::Executable).reflection;
+    const float newShare = GlassBlend(0.3f, newF, GlassStrength::Physical).reflection;
+    Check(newShare > 1.5f * oldShare, "physical glass reflects visibly more than the executable's strength");
 }
 
 void RoadNames() {
@@ -167,6 +222,7 @@ int main() {
     Roads();
     Water();
     Glass();
+    GlassFresnel();
     RoadNames();
     if (failures) {
         std::cerr << failures << " failures\n";

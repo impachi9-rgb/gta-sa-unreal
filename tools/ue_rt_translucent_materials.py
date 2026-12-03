@@ -8,8 +8,11 @@ only through its front-layer translucency reflections, which need the material t
 UMaterial::IsTranslucencyWritingFrontLayerTransparency). This script adds, next to each parent
 and without touching it, one copy that the host takes while the reflections run:
 
-    /Game/SaMaterials/Peds/M_GtaCarVertex_Alpha_Lit   from M_GtaCarVertex_Alpha (car glass,
-                                                     every blended car material)
+    /Game/SaMaterials/Peds/M_GtaCarVertex_Alpha_Fresnel_Lit
+                                                     from M_GtaCarVertex_Alpha (car glass, every
+                                                     blended car material; the default, ADR 0198)
+    /Game/SaMaterials/Peds/M_GtaCarVertex_Alpha_Lit   the same at the executable's strength
+                                                     (-SaReflectionsGlassExe, ADR 0197)
     /Game/SaMaterials/Water/M_GtaWater_Lit           from M_GtaWater (the water surface; the
                                                      fog layers and the sea floor keep theirs)
 
@@ -32,6 +35,13 @@ the sky on top of the sea's own colour). With A' and the colour above the result
 F x reflection + (1 - F) x lerp(behind, C, A) up to the opacity's factor A' on the reflection
 (which is 1 where F is large): the reflection replaces its share of the executable's blend.
 
+The Fresnel copy of the glass (ADR 0198) blends premultiplied (BLEND_AlphaComposite: the pixel is
+Emissive + F x reflection + behind x (1 - Opacity), BasePassPixelShader.usf), with the same opacity
+A' and the colour already multiplied by it, C (1 - F) A. The pixel is then exactly
+F x reflection + (1 - F) x lerp(behind, C, A): the reflection at its full Fresnel weight, not scaled
+down by the opacity A' (which made glass of opacity 0.3 reflect a third of its F head on). The
+host gives it glass's F0 0.04 (sa::reflections::GlassSurface, GlassStrength::Physical).
+
 ReflectionSurface is a vector parameter (default (0, 1, 0, 0): no reflection), the host's
 sa::reflections::CarSurface for car materials, sa::reflections::WaterSurface for the water;
 Reflections is MPC_GtaSun's scalar (tools/ue_lit_materials.py makes it), 1 while the reflections
@@ -51,6 +61,8 @@ Script arguments (after the script name):
     --dry-run   load and report what would be made, save nothing
     --remove    delete the copies (switch back: the host logs that they are not cooked and draws
                 the glass and the water as the executable)
+    --only=<name>  only the copies whose asset name contains <name> (e.g. --only=Fresnel: add the
+                glass's Fresnel copy without remaking the others)
 It is idempotent: an existing copy is deleted and made again from the current parent.
 """
 import sys
@@ -62,10 +74,11 @@ WATER = "/Game/SaMaterials/Water"
 COLLECTION = "/Game/SaMaterials/MPC_GtaSun"
 REFLECTIONS = "Reflections"
 SURFACE = "ReflectionSurface"
-# (parent, copy, the parent has the car pixel stage whose env map is gated)
+# (parent, copy, the parent has the car pixel stage whose env map is gated, premultiplied blend)
 COPIES = [
-    (f"{PEDS}/M_GtaCarVertex_Alpha", f"{PEDS}/M_GtaCarVertex_Alpha_Lit", True),
-    (f"{WATER}/M_GtaWater", f"{WATER}/M_GtaWater_Lit", False),
+    (f"{PEDS}/M_GtaCarVertex_Alpha", f"{PEDS}/M_GtaCarVertex_Alpha_Fresnel_Lit", True, True),
+    (f"{PEDS}/M_GtaCarVertex_Alpha", f"{PEDS}/M_GtaCarVertex_Alpha_Lit", True, False),
+    (f"{WATER}/M_GtaWater", f"{WATER}/M_GtaWater_Lit", False, False),
 ]
 # The engine's weight of the reflection it adds (ForwardLightingCommon.ush,
 # GetImageBasedReflectionLighting: EnvBRDFApprox of BRDF.ush with F0 = 0.08 x Specular for a
@@ -81,6 +94,8 @@ FRESNEL_SHADER = ("float n = saturate(abs(NoV)); float f0 = 0.08 * Spec; float f
 # behind): opacity A' = A + (1 - A) F, colour C (1 - F) A / A'.
 OPACITY_SHADER = "return A + (1.0 - A) * F;"
 COLOUR_SHADER = "return C * ((1.0 - F) * A / max(A + (1.0 - A) * F, 0.0001));"
+# The same colour premultiplied by A' for BLEND_AlphaComposite (ADR 0198).
+COLOUR_PREMULTIPLIED_SHADER = "return C * ((1.0 - F) * A);"
 ENV_GATE_SHADER =("return float4(Params.x * (1.0 - Replace * On), Params.y * (1.0 - Replace * On), "
                    "Params.z, Params.w);")
 MP = unreal.MaterialProperty
@@ -176,7 +191,7 @@ def property_source(material, prop):
     return node, str(lib().get_material_property_input_node_output_name(material, prop))
 
 
-def conserve(material, surface, on, x, y):
+def conserve(material, surface, on, x, y, premultiplied):
     """The colour and opacity reweighted by the reflection's share F (FRESNEL_SHADER, COLOUR_SHADER)."""
     emissive, emissive_output = property_source(material, MP.MP_EMISSIVE_COLOR)
     opacity, opacity_output = property_source(material, MP.MP_OPACITY)
@@ -194,7 +209,8 @@ def conserve(material, surface, on, x, y):
     connect(mask(material, surface, "RGBA", "r", x + 200, y + 550), "", fresnel, "Spec")
     connect(mask(material, surface, "RGBA", "g", x + 200, y + 650), "", fresnel, "Rough")
     connect(on, "", fresnel, "On")
-    colour = custom(material, COLOUR_SHADER, unreal.CustomMaterialOutputType.CMOT_FLOAT3, ("C", "A", "F"), x + 650, y + 400)
+    colour = custom(material, COLOUR_PREMULTIPLIED_SHADER if premultiplied else COLOUR_SHADER,
+                    unreal.CustomMaterialOutputType.CMOT_FLOAT3, ("C", "A", "F"), x + 650, y + 400)
     connect(emissive, emissive_output, colour, "C")
     connect(opacity, opacity_output, colour, "A")
     connect(fresnel, "", colour, "F")
@@ -205,7 +221,7 @@ def conserve(material, surface, on, x, y):
     lib().connect_material_property(blended, "", MP.MP_OPACITY)
 
 
-def light(material, car):
+def light(material, car, premultiplied):
     emissive = lib().get_material_property_input_node(material, MP.MP_EMISSIVE_COLOR)
     if emissive is None:
         raise RuntimeError(f"{material.get_path_name()} has nothing on Emissive")
@@ -228,7 +244,7 @@ def light(material, car):
     zero.set_editor_property("r", 0.0)
     if car:
         gate_env_map(material, surface, on)
-    conserve(material, surface, on, x, y)
+    conserve(material, surface, on, x, y, premultiplied)
     lib().connect_material_property(zero, "", MP.MP_BASE_COLOR)
     lib().connect_material_property(zero, "", MP.MP_METALLIC)
     lib().connect_material_property(specular, "", MP.MP_SPECULAR)
@@ -236,6 +252,8 @@ def light(material, car):
     material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
     material.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     material.set_editor_property("allow_front_layer_translucency", True)
+    if premultiplied:
+        material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
 
 
 def check_collection():
@@ -247,7 +265,7 @@ def check_collection():
         raise RuntimeError(f"{COLLECTION} has no {REFLECTIONS}: run tools/ue_lit_materials.py first (ADR 0184)")
 
 
-def make(parent, target, car, dry):
+def make(parent, target, car, premultiplied, dry):
     if not unreal.EditorAssetLibrary.does_asset_exist(parent):
         raise RuntimeError(f"{parent} is missing (tools/ue_car_vertex_material.py, tools/ue_water_materials.py)")
     source = unreal.EditorAssetLibrary.load_asset(parent)
@@ -259,14 +277,15 @@ def make(parent, target, car, dry):
         if car:
             pixel_stage(source)  # fails now rather than in the real run
         unreal.log(f"RT translucent materials: would {'replace' if exists else 'create'} {target} from {parent} "
-                   f"(two-sided {source.get_editor_property('two_sided')}, env map gated {car})")
+                   f"(two-sided {source.get_editor_property('two_sided')}, env map gated {car}, "
+                   f"premultiplied {premultiplied})")
         return 0
     if exists and not unreal.EditorAssetLibrary.delete_asset(target):
         raise RuntimeError(f"could not delete {target}")
     copy = unreal.EditorAssetLibrary.duplicate_asset(parent, target)
     if copy is None:
         raise RuntimeError(f"could not duplicate {parent}")
-    light(copy, car)
+    light(copy, car, premultiplied)
     errors = lib().recompile_material(copy)
     if errors:
         raise RuntimeError(f"{target}: {errors}")
@@ -277,15 +296,19 @@ def make(parent, target, car, dry):
 
 def main():
     arguments = sys.argv[1:]
+    only = next((a.split("=", 1)[1] for a in arguments if a.startswith("--only=")), "")
+    copies = [c for c in COPIES if only in c[1].rsplit("/", 1)[-1]]
+    if not copies:
+        raise RuntimeError(f"--only={only} matches no copy")
     if "--remove" in arguments:
-        for _, target, _ in COPIES:
+        for _, target, _, _ in copies:
             if unreal.EditorAssetLibrary.does_asset_exist(target):
                 unreal.EditorAssetLibrary.delete_asset(target)
                 unreal.log(f"RT translucent materials: {target} deleted")
         return
     dry = "--dry-run" in arguments
     check_collection()
-    made = sum(make(parent, target, car, dry) for parent, target, car in COPIES)
+    made = sum(make(parent, target, car, premultiplied, dry) for parent, target, car, premultiplied in copies)
     unreal.log(f"RT translucent materials: {'dry run, nothing saved' if dry else f'{made} copies saved'}")
 
 
