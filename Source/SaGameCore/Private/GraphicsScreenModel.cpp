@@ -89,10 +89,11 @@ void ScreenModel::Step(const ScreenRow& row, std::int32_t direction) {
         const Setting& setting = *row.setting;
         const std::int32_t count = static_cast<std::int32_t>(setting.values.size());
         std::int32_t value = edited_.Value(setting.id);
-        // Values that are not available are skipped; there is always the current one.
+        // Values that are not available, or Original's alone, are skipped; there is always the current one.
         for (std::int32_t tries = 0; tries < count; ++tries) {
             value = (value + direction + count) % count;
-            if ((!available_ || available_(setting, value)) && ValueNeedsMet(edited_, setting, value)) {
+            if (!setting.values[static_cast<std::size_t>(value)].originalOnly && (!available_ || available_(setting, value)) &&
+                ValueNeedsMet(edited_, setting, value)) {
                 break;
             }
         }

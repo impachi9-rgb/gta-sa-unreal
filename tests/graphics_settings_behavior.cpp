@@ -265,8 +265,8 @@ void AntiAliasingIsDeferredOnly() {
     if (!aa || aa->values.size() != 6) {
         return;
     }
-    const std::pair<std::int32_t, const char*> names[] = {{kAaTsr, "TSR"}, {kAaTaa, "TAA"}, {kAaSmaa, "SMAA"},
-                                                          {kAaFxaa, "FXAA"}, {kAaDlaa, "DLAA"}, {kAaGameMenu, "Game menu"}};
+    const std::pair<std::int32_t, const char*> names[] = {{kAaDlaa, "DLAA"}, {kAaTsr, "TSR"}, {kAaTaa, "TAA"},
+                                                          {kAaSmaa, "SMAA"}, {kAaOff, "Off"}, {kAaGameMenu, "Game menu"}};
     for (const auto& [index, name] : names) {
         Check(aa->values[index].name == name, std::string("value ") + std::to_string(index) + " is " + name);
         Check(Registry::FindValue(*aa, name) == index, std::string("-SaGfx=aa:") + name + " finds it");
@@ -274,11 +274,13 @@ void AntiAliasingIsDeferredOnly() {
     for (const Value& value : aa->values) {
         Check(value.name.find("MSAA") == std::string::npos, "no value names MSAA: " + value.name);
         Check(value.switches.empty(), "a live option: no start switch on " + value.name);
+        // ADR 0209: the owner wants no price next to an anti-aliasing value.
+        Check(value.note.empty(), "no cost shown next to " + value.name);
     }
     Check(aa->original == kAaGameMenu, "Original follows the original Display menu");
     Check(aa->modern == kModernAa, "the modern default is the header's one line");
-    Check(aa->presets[0] == kAaTaa && aa->presets[1] == kModernAa && aa->presets[2] == kModernAa && aa->presets[3] == kAaTsr,
-          "Low TAA (its own cheaper upscale at Low's scale), Medium and High the default, Ultra TSR");
+    Check(aa->presets[0] == kAaTaa && aa->presets[1] == kModernAa && aa->presets[2] == kModernAa && aa->presets[3] == kModernAa,
+          "Low TAA (its own cheaper upscale at Low's scale), Medium, High and Ultra the default");
     // An ini of the forward era keeps its other choices; its MSAA value is reported and dropped.
     Profile old(registry);
     const auto warnings = old.Read("mode=modern\n[modern]\naa=Game menu (MSAA)\nbloom=Soft\n");
@@ -287,6 +289,96 @@ void AntiAliasingIsDeferredOnly() {
     Profile original(registry);
     original.SetMode(Mode::Original);
     Check(original.Value("aa") == kAaGameMenu, "the Original mode draws as the game menu says");
+}
+
+void ModernAntiAliasingMenu() {
+    // ADR 0209: the modern menu offers DLAA, TSR, TAA, SMAA and Off; Game menu is Original's alone.
+    const Registry registry = Builtin();
+    const Setting* aa = registry.Find("aa");
+    if (!aa) {
+        Check(false, "aa is registered");
+        return;
+    }
+    Check(aa->values[kAaGameMenu].originalOnly, "Game menu is Original's alone");
+    for (const std::int32_t value : {kAaDlaa, kAaTsr, kAaTaa, kAaSmaa, kAaOff}) {
+        Check(!aa->values[value].originalOnly, "a modern choice: " + aa->values[value].name);
+    }
+    Check(Registry::FindValue(*aa, "FXAA") < 0, "FXAA is gone");
+
+    // The modern menu steps through the five, skipping Game menu, from Off back to DLAA.
+    ScreenModel screen(registry);
+    Profile live(registry);
+    screen.Open(live);
+    std::int32_t row = -1;
+    for (std::int32_t tab = 0; tab < kCategoryCount && row < 0; ++tab) {
+        while (screen.Tab() != tab) {
+            screen.Press(ScreenKey::NextTab, live);
+        }
+        const auto rows = screen.Rows();
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (rows[i].kind == RowKind::Setting && rows[i].setting == aa) {
+                row = static_cast<std::int32_t>(i);
+            }
+        }
+    }
+    Check(row >= 0, "the screen has the anti-aliasing row");
+    if (row >= 0) {
+        screen.SelectRow(row);
+        std::vector<std::int32_t> seen;
+        for (int i = 0; i < 6; ++i) {
+            screen.Press(ScreenKey::Right, live);
+            seen.push_back(screen.Edited().Value("aa"));
+        }
+        const std::vector<std::int32_t> expected = {kAaTaa, kAaSmaa, kAaOff, kAaDlaa, kAaTsr, kAaTaa};
+        Check(seen == expected, "right from TSR: TAA, SMAA, Off, DLAA, TSR, never Game menu");
+        // Without NVIDIA's plugin (the host's availability), DLAA is skipped too.
+        screen.SetAvailability([](const Setting& setting, std::int32_t value) { return !(setting.id == "aa" && value == kAaDlaa); });
+        screen.Press(ScreenKey::Left, live);  // TAA -> TSR
+        screen.Press(ScreenKey::Left, live);  // past DLAA (and Game menu) to Off
+        Check(screen.Edited().Value("aa") == kAaOff, "without the plugin left from TSR skips DLAA to Off");
+    }
+
+    Profile profile(registry);
+    Check(!profile.SetModernValue("aa", kAaGameMenu) && profile.Value("aa") == kModernAa, "Game menu is no modern value");
+    Check(profile.SetModernValue("aa", kAaOff) && profile.Value("aa") == kAaOff && Contains(profile.Write(), "aa=Off"), "Off is saved by name");
+
+    // Older files: FXAA loads as SMAA, Game menu in [modern] as the default, each with one warning;
+    // the next write names the new value.
+    Profile fxaa(registry);
+    auto warnings = fxaa.Read("mode=modern\n[modern]\naa=FXAA\n");
+    Check(warnings.size() == 1 && fxaa.Value("aa") == kAaSmaa && Contains(fxaa.Write(), "aa=SMAA"), "aa=FXAA loads as SMAA with a warning");
+    Check(!warnings.empty() && Contains(warnings[0], "FXAA") && Contains(warnings[0], "SMAA"), "the warning names both");
+    Profile gameMenu(registry);
+    warnings = gameMenu.Read("mode=modern\n[modern]\naa=Game menu\nbloom=Soft\n");
+    Check(warnings.size() == 1 && gameMenu.Value("aa") == kModernAa && gameMenu.Value("bloom") == 1,
+          "aa=Game menu in [modern] loads as the default with a warning, the rest stays");
+    gameMenu.SetMode(Mode::Original);
+    Check(gameMenu.Value("aa") == kAaGameMenu, "Original still follows the game menu");
+    // A run may still ask for it (ADR 0159's -SaGfx=aa:gamemenu).
+    Profile run(registry);
+    Check(run.ApplyOverrides("aa:gamemenu").empty() && run.Value("aa") == kAaGameMenu, "-SaGfx=aa:gamemenu still works");
+}
+
+void ModernAntiAliasingFollowsTheMachine() {
+    // ADR 0209: DLAA by default where the plugin and the card run it, else TSR.
+    Check(ChooseModernAa(true) == kAaDlaa && ChooseModernAa(false) == kAaTsr, "DLAA where available, else TSR");
+    Registry registry = Builtin();
+    Profile fresh(registry);
+    Check(registry.SetModernDefault("aa", ChooseModernAa(true)), "the host sets the default");
+    Check(fresh.Value("aa") == kAaDlaa, "a profile that never chose follows the new default");
+    Check(fresh.CurrentPreset() == Preset::High, "and is still the High preset");
+    Profile low(registry);
+    low.ApplyPreset(Preset::Low);
+    Check(low.Value("aa") == kAaTaa, "Low keeps TAA");
+    low.ApplyPreset(Preset::Ultra);
+    Check(low.Value("aa") == kAaDlaa, "Ultra takes the machine's default");
+    Profile chosen(registry);
+    chosen.Read("mode=modern\n[modern]\naa=TSR\n");
+    Check(chosen.Value("aa") == kAaTsr, "a saved choice is kept");
+    Check(!registry.SetModernDefault("aa", kAaGameMenu) && !registry.SetModernDefault("aa", 99) &&
+              !registry.SetModernDefault("nothing", 0),
+          "no original-only, out-of-range or unknown default");
+    Check(fresh.Value("aa") == kAaDlaa, "a refused default changes nothing");
 }
 
 void ModernDefaultsAreThePortsDefaults() {
@@ -300,7 +392,7 @@ void ModernDefaultsAreThePortsDefaults() {
         Check(profile.Value(id) == 0, std::string("the modern default of ") + id + " is as the game is");
     }
     // The anti-aliasing has no "as the game is" in deferred (ADR 0159): its default is kModernAa.
-    Check(profile.Value("aa") == kModernAa && kModernAa == kAaTsr, "the modern anti-aliasing is TSR");
+    Check(profile.Value("aa") == kModernAa && kModernAa == kAaTsr, "the registered modern anti-aliasing is TSR");
     Check(profile.CurrentPreset() == Preset::High, "the defaults are the High preset");
 }
 
@@ -452,8 +544,8 @@ void CommandLineOverrides() {
     profile.SetMode(Mode::Modern);
     Check(profile.GetMode() == Mode::Modern, "the menu's mode replaces the run's");
     Check(profile.Value("aa") == kAaSmaa, "the run's override stays until the option is changed");
-    profile.SetModernValue("aa", kAaFxaa);
-    Check(profile.Value("aa") == kAaFxaa, "the menu's choice replaces the run's override");
+    profile.SetModernValue("aa", kAaOff);
+    Check(profile.Value("aa") == kAaOff, "the menu's choice replaces the run's override");
 }
 
 void RestartOptions() {
@@ -568,6 +660,8 @@ int main() {
     ValueNames();
     CatalogIsComplete();
     AntiAliasingIsDeferredOnly();
+    ModernAntiAliasingMenu();
+    ModernAntiAliasingFollowsTheMachine();
     SunRayTracedShadows();
     RayTracedReflections();
     RayTracedLocalShadows();
