@@ -707,7 +707,10 @@ fog, wet-road corona reflections) and the procedural grass run with the weather 
 plants.ru.md); `-SaNoWeatherFx` and `-SaNoPlants` switch them off, `-SaWeatherFxLog` logs (`LogSaWeatherFx`)
 `Weather FX: <n> streak lines, <n> fog quads, grain <a>, heat haze <n> quads …`, `Weather FX: AddRain added
 <n> particles` and `Plants: <n> triangles, <n> plants near …`. The grain and heat haze need `M_GtaWeatherPost`
-(`tools/ue_weather_materials.py`). The last `-SaWeather=N` on the command line counts (a scenario's overrides
+(`tools/ue_weather_materials.py`). Rain streaks are height / 480 pixels wide (ADR 0194;
+`-SaRainStreaksExeWidth`: one pixel as the executable, `-SaRainStreakPixels=<n>`: a fixed width) and drawn
+over the finished frame after the upscaler (`-SaRainStreaksInScene`: in the scene under TSR, as before); with
+`-SaWeatherFxLog` a line `Weather FX: rain … (frame …), streak strength …` every 60 frames of 30 FPS. The last `-SaWeather=N` on the command line counts (a scenario's overrides
 the common one). Scenarios `weather-rain`, `weather-fog-sf`, `weather-sandstorm`, `weather-heat-haze`, `plants-grass`.
 The grass is drawn further than in the executable by default (a deviation, docs/notes/plants.ru.md, the
 graphics option `grass` "Far": full to 150 m, gone at 170 m, triangles within 190 m, a pool of 2048, each new
