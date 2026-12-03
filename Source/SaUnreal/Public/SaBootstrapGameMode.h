@@ -30,6 +30,7 @@
 #include "PedWeapons.h"
 #include "JetPack.h"
 #include "IkChain.h"
+#include "IkLookAt.h"
 #include "UseGun.h"
 #include "ThrowProjectile.h"
 #include "Fight.h"
@@ -119,6 +120,8 @@ class ASaVehicle;
 class UPoseableMeshComponent;
 class UProceduralMeshComponent;
 class FSaFxHost;
+class FSaPedLookAt;      // SaIkLookAt.h
+class FSaIkLookAtWorld;
 class UTexture2D;
 class UMaterialInterface;
 class FSaScriptShops;
@@ -727,6 +730,8 @@ private:
             TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FadeMaterials;
             TWeakObjectPtr<ASaVehicle> InCarVehicle;
             FTransform InCarLocal{FTransform::Identity};
+            // CTaskSimpleIKManager's LOOK_AT slot and its chain (SaBootstrapIkLookAt.cpp).
+            std::shared_ptr<FSaPedLookAt> LookAt;
         };
         TMap<int32, TUniquePtr<FAmbientPed>> AmbientPeds;
         TMap<int32, int32> AmbientPedWorldIds; // PedPhysicsState::worldId -> population id
@@ -1524,6 +1529,21 @@ private:
     void ProcessPedArmTasks();             // CTaskSimpleIKManager::ProcessPed
     void UpdatePedArmChains();             // IKChainManager_c::Update for the ped's chains
     sa::AnimRwMatrix PedClumpBoneMatrix(int32 BoneId) const; // the bone's world matrix of the clump's frames now
+    // The look-at IK (CTaskSimpleIKLookAt, SaBootstrapIkLookAt.cpp): g_ikChainMan's look-at
+    // chains and g_boneNodeMan, the player's LOOK_AT slot, and the ambient peds' (FAmbientPed).
+    std::shared_ptr<FSaIkLookAtWorld> IkLookAtWorld;
+    std::shared_ptr<FSaPedLookAt> PedLookAt;
+    FSaPedLookAt& PlayerLookAt();
+    // IKChainManager_c::CanAcceptLookAt (0x6188B0) for a ped at Position.
+    bool CanAcceptLookAt(const sa::Vector3& Position, bool bOnScreen, bool bAlive) const;
+    void PlayerLookAtRequest(const TCHAR* IdString, const sa::IkLookAtInfo& Info, int32 Priority);
+    void ProcessPlayerLookAt();            // CTaskSimpleIKManager::ProcessPed, the LOOK_AT slot
+    void UpdatePlayerLookAtChain();        // IKChainManager_c::Update, slot 0
+    void AmbientPedLookAtRequest(const sa::PopulationPed& Ped, const TCHAR* IdString, const sa::IkLookAtInfo& Info,
+        int32 Priority);
+    bool AmbientPedIkBusy(int32 PedId) const;
+    void ProcessAmbientPedLookAt(FStreamedState::FAmbientPed& Ambient);
+    void UpdateAmbientPedLookAtChain(FStreamedState::FAmbientPed& Ambient, const sa::PopulationPed& Ped);
     // NpcFirer: DoBulletImpact's firer when a script ped shot (FireNpcShot), else the player.
     void BulletImpactOfShot(std::int32_t Type, const sa::WeaponInfo& Info, const sa::InstantHitResult& Shot,
                             const FNpcShot* NpcFirer = nullptr);

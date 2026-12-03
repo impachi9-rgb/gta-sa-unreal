@@ -107,3 +107,9 @@ Update проверен на обычных конечных шагах врем
 (`Source/SaUnreal/Private/SaBootstrapSimpleCarGear.cpp`, как ветка STATUS_SIMPLE
 `CAutomobile::ProcessAI`, 0x6B521F). `CUpsideDownCarCheck` (команды 0x018F/0x0190/0x0191) пока
 не подключён: см. `core-host-usage.ru.md`.
+
+## В игре
+
+`CTheScripts::UpsideDownCars` в `ScriptVm`: команды 0x018F/0x0190/0x0191 и `UpdateTimers` в
+начале `CTheScripts::Process`; ответ хоста — `SaBootstrapUpsideDownCars.cpp` (ADR 0213,
+`docs/notes/core-host-usage.ru.md`).

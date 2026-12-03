@@ -160,6 +160,24 @@ CMD(AddStuckCarCheck) {
     return R::Continue;
 }
 
+// 0x018F IS_CAR_STUCK_ON_ROOF car (C1, ProcessCommands300To399):
+// CTheScripts::UpsideDownCars.HasCarBeenUpsideDownForAWhile (0x463940), more than 2000 ms.
+// 0x0190 ADD_UPSIDEDOWN_CAR_CHECK and 0x0191 REMOVE_UPSIDEDOWN_CAR_CHECK car (C1,
+// ProcessCommands400To499): AddCarToCheck (0x4638D0) and RemoveCarFromCheck (0x463910). None of
+// them checks the handle; UpdateTimers drops a car that is gone.
+CMD(UpsideDownCarCheck) {
+    vm.CollectParameters(s, 1);
+    const std::int32_t car = I(vm, 0);
+    if (command == 0x018F) {
+        vm.UpdateCompareFlag(s, HasCarBeenUpsideDown(vm.upsideDownCars, car));
+    } else if (command == 0x0190) {
+        AddUpsideDownCar(vm.upsideDownCars, car);
+    } else {
+        RemoveUpsideDownCar(vm.upsideDownCars, car);
+    }
+    return R::Continue;
+}
+
 // 0x04F9 SET_EXTRA_COLOURS colour fade (C2).
 CMD(SetExtraColours) {
     vm.CollectParameters(s, 2);
@@ -330,6 +348,7 @@ void RegisterMapCommands() {
     const std::pair<int, CommandHandler> table[] = {
         {0x0165, ChangeBlipColour}, {0x0168, ChangeBlipScale}, {0x0188, AddBlipForObjectOrPickup},
         {0x03DC, AddBlipForObjectOrPickup}, {0x016E, OverrideNextRestart}, {0x03AD, OneValue}, {0x03CC, AddStuckCarCheck},
+        {0x018F, UpsideDownCarCheck}, {0x0190, UpsideDownCarCheck}, {0x0191, UpsideDownCarCheck},
         {0x04F9, SetExtraColours}, {0x0507, SwitchLiftCamera}, {0x0512, PrintHelpForever}, {0x0513, PrintHelpForeverWithNumber},
         {0x08FE, HelpQuery}, {0x0989, HelpQuery}, {0x09C1, HelpQuery}, {0x0A2A, HelpQuery}, {0x0A44, HelpQuery},
         {0x0623, ChangeIntStat}, {0x0625, ChangeIntStat},

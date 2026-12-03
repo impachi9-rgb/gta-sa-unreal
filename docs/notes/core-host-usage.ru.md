@@ -144,16 +144,74 @@ handling модели, в порту — копия машины). `-SaSimpleCar
 `-SaNoSimpleCarGear` оставляет передачу как раньше. Ветки `CBike::ProcessAI` (0x6BCCB6) и
 `CBmx::ProcessAI` (0x6C1BC4) не подключены: мотоциклов на рельсах в трафике порта нет.
 
+### Перевёрнутые машины скриптов (`CUpsideDownCarCheck`, ADR 0213)
+
+Ядро: `ScriptVm::upsideDownCars` — `CTheScripts::UpsideDownCars` (шесть слотов).
+0x0190 `ADD_UPSIDEDOWN_CAR_CHECK` (`AddCarToCheck` 0x4638D0) и 0x0191 `REMOVE_UPSIDEDOWN_CAR_CHECK`
+(`RemoveCarFromCheck` 0x463910) в `ScriptCommandsMap.cpp`, 0x018F `IS_CAR_STUCK_ON_ROOF`
+(`HasCarBeenUpsideDownForAWhile` 0x463940, больше 2000 мс). `ScriptVm::Process` первым делом
+вызывает `UpdateTimers` (0x4655E0) с `ms_fTimeStep` (0xB7CB5C, не unclipped-шаг скриптовых
+таймеров); `ProcessMissionCleanup` очищает слоты, как `CMissionCleanup::Process`. Раньше все три
+команды были не перенесены: скрипт на них останавливался.
+
+Хост: `SaBootstrapUpsideDownCars.cpp`. `ScriptVehicles::IsCarUpsideDown` отвечает для машины
+скрипта `sa::IsCarUpsideDown` (0x463830): базовый тип (`CBike`/BMX 9, лодка 5, остальное 0 —
+квадроцикл, вертолёт, самолёт наследуют `CAutomobile`), `up.z`, колёса на земле,
+`CanPedStepOutCar(false)` по скорости и вращению машины. Handle, которого нет у хоста, — «нет
+машины», слот освобождается. Лог: каждое изменение ответа `IS_CAR_STUCK_ON_ROOF` и слотов
+(`LogSaUpsideDownCars`). `-SaNoUpsideDownCarCheck` — все машины «на колёсах».
+`-SaUpsideDownCarAt=ms:x,y,heading` — проверка: миссионный GREENWOO на крыше в проверке.
+
+Отклонения (ADR 0213): отрицательный handle у хоста не спрашивается (exe прочитал бы байт перед
+флагами пула; такие слоты пустые); машина скрипта без своего актёра (класс, которого хост не
+рисует, или поезд) — «на колёсах», лог один раз. Сохранение слоты не пишет, как и exe.
+
+### IK взгляда (`IkLookAt`, `BoneNodeManager`, ADR 0213)
+
+Ядро: `IkLookAtTask::ProcessPed` и `BlendOut` — планировщик `CTaskSimpleIKChain::ProcessPed`
+(0x633C80) и `BlendOut` (0x633C40), который взгляд наследует (те же выражения, что у
+`IkPointArmTask::ProcessPed`, доказанного оракулом рук); `IkLookAtRequest` —
+`IKChainManager_c::LookAt` (0x618970) после `CanAcceptLookAt`: приоритет, торс, обновление или
+новая задача; `AvoidOtherPedWhileWandering::SetUpIk` — 0x66A850 (взгляд на 2 м дальше цели на
+высоте головы, если путь уходит от направления педа больше чем на 22,5°, `g_PedIkDiffDot`
+0x3F6C835E в 0xC18D48).
+
+Хост: `SaBootstrapIkLookAt.cpp`, `SaIkLookAt.h`. `FSaPedLookAt` — слот LOOK_AT одного педа и
+`IkLookAtServices`: цепь `IkChain::Init` по клампу педа (голова 5 под шеей 4, один узел),
+узлы из `BoneNodeManager` (128, `g_boneNodeMan`), не больше 32 цепей (`g_ikChainMan`),
+`ClampLimits` (0x618520), `UpdateEntity/Offset/Target`. Каждый шаг: задача (до анимации), затем
+`IkChain::Update` (0x6186D0) поворачивает голову к цели и вмешивает поворот в кадры клампа до
+снимка позы — для игрока перед цепями рук, для пешехода толпы в `StepAmbientPed`. Матрица шеи —
+кадры клампа вверх по родителям и матрица педа. Кто просит:
+
+- игрок: `CCam::Process_FollowPed_SA` (0x523DD4, «FollowPedSA», 1500 мс) — CJ смотрит туда,
+  куда стик камеры поворачивает вид, пока он стоит; `CTaskSimpleUseGun` (0x61ED10,
+  «TaskUseGun», с торсом) — на точку прицела или вперёд от своей руки; `AbortPedGun` удаляет
+  задачу, как `CTaskSimpleIKManager::MakeAbortable`;
+- пешеход толпы: `CTaskComplexAvoidOtherPedWhileWandering::SetUpIK` («TaskAvoidOthPed», 5000 мс).
+
+`CanAcceptLookAt` (0x6188B0): жив, на экране (у пешехода — сфера 1 м в пирамиде камеры
+последнего кадра; игрок всегда), не дальше 20 м от камеры, кроме снайперской. Не читаются
+`bDontAcceptIKLookAts`, флаг `CPedIK` 0x10 и анимации «пьёт/курит» банды — этих состояний в
+хосте нет (лог один раз). `-SaNoIkLookAt` отклоняет все запросы, `-SaIkLookAtLog` пишет первые
+40 запросов и цепей; в конце прогона — число запросов, цепей и наибольший поворот головы
+(`LogSaIkLookAt`).
+
+Отклонения (ADR 0213): пустой пул узлов — отказ в цепи с предупреждением (exe упал бы); цепи рук
+держат свои узлы и в пуле не считаются. Не подключены остальные просящие (события
+`CEventEditableResponse::TriggerLookAt`, столкновения с игроком, `CTaskSimpleGoTo::SetUpIK`,
+`CPedIntelligence::LookAtInterestingEntities` и др.) и взгляд на сущность (кроме самого игрока):
+реестра ссылок на сущности у хоста нет. `CTaskComplexAvoidOtherPedWhileWandering::QuitIK` при
+прерывании задачи не перенесён: взгляд доживает свои 5 с.
+
 ## Следующие кандидаты
 
-- `CUpsideDownCarCheck` (`VehicleCheckTransmission`): команды 0x018F `IS_CAR_STUCK_ON_ROOF`,
-  0x0190/0x0191 `ADD/REMOVE_UPSIDEDOWN_CAR_CHECK` и `UpdateTimers` в начале
-  `CTheScripts::Process` (0x46A000). Нужен запрос к хосту «перевёрнута ли машина скрипта» —
-  `IsCarUpsideDown` (0x463830) с числом колёс на земле и `CanPedStepOutCar`.
+- Остальные источники взгляда: `CEventEditableResponse::TriggerLookAt` (0x4AC5A0),
+  `CEventHandler::ComputePedCollisionWithPlayerResponse` (0x4B8CE0) и др. — нужен реестр ссылок
+  на сущности для взгляда на игрока и машины.
 - `RoadBlocks` и `PoliceHelis`: выбор места заслона и решение о вертолёте готовы; не хватает
   `CRoadBlocks::CreateRoadBlockBetween2Points` (0x4619C0) и `CHeli::GenerateHeli` (0x6C6520) с
   ИИ вертолёта — это перенос, не только подключение.
-- `IkLookAt` + `BoneNodeManager`: поворот головы педов к игроку; нужен IK-хост скелета.
 - `PedSitDown`/`PedStandUp`, `ShelterAttractor`, `WaitPedOutCar`, `EntitySeekPositions`: задачи
   педов, которым нужны `CTaskComplexUseAttractor` и система событий педов.
 

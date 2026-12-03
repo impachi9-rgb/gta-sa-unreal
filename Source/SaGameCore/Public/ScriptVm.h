@@ -4,6 +4,7 @@
 #include "ScriptBrains.h"
 #include "ScriptDrawing.h"
 #include "ScriptWorld.h"
+#include "VehicleCheckTransmission.h"
 
 #include <array>
 #include <bit>
@@ -288,6 +289,11 @@ public:
     std::vector<std::vector<std::uint8_t>> streamedScripts;
     std::vector<std::uint8_t> streamedScriptUsers;                     // CStreamedScriptInfo::m_NumberOfUsers
     ScriptBrains brains;                                               // ScriptsForBrains 0xA90CF0 and the waiting array
+    // CTheScripts::UpsideDownCars (CUpsideDownCarCheck, six cars): ADD/REMOVE_UPSIDEDOWN_CAR_CHECK
+    // (0x0190/0x0191) fill it, IS_CAR_STUCK_ON_ROOF (0x018F) reads it, Process counts the time
+    // each car spends on its roof through world.vehicles->IsCarUpsideDown. Init (CTheScripts::Init
+    // and CMissionCleanup::Process) empties it. Not in the save, as in the executable.
+    UpsideDownCarTimers upsideDownCars{};
     // IntroTextLines, IntroRectangles and ScriptSprites (ScriptDrawing.h). The commands turn
     // 640x448 units into pixels of `screen` (RsGlobal.maximumWidth/Height), which the host keeps
     // current.
