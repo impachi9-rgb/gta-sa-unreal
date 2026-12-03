@@ -201,6 +201,17 @@ std::optional<StoredShadow> StoreRealTimeShadow(const RealTimeShadowInputs& in, 
     return s;
 }
 
+bool PedVehicleAllowsShadow(const PedPreRenderInputs& in) {
+    bool shadow = true;
+    if (in.inVehicle) {
+        shadow = in.vehicle && RealTimeBike(in.vehicleSubType);
+    }
+    if (in.enteringCarAsDriver) {
+        shadow = in.enterTargetCar && RealTimeBike(in.enterTargetSubType);
+    }
+    return shadow;
+}
+
 PedPreRenderShadow PedPreRenderShadowRequest(const PedPreRenderInputs& in) {
     PedPreRenderShadow out;
     if (!in.visible || in.shadowStrength == 0) {
@@ -219,13 +230,7 @@ PedPreRenderShadow PedPreRenderShadowRequest(const PedPreRenderInputs& in) {
     if (in.submerged) {
         return out;
     }
-    bool shadow = true;
-    if (in.inVehicle) {
-        shadow = in.vehicle && RealTimeBike(in.vehicleSubType);
-    }
-    if (in.enteringCarAsDriver) {
-        shadow = in.enterTargetCar && RealTimeBike(in.enterTargetSubType);
-    }
+    bool shadow = PedVehicleAllowsShadow(in);
     // 0x5E6864: a dead ped, or one whose spine is more than 0.2 below its position, has a
     // shadow only while ducking. gta-reversed tests IsAlive() together with the height; the
     // executable sends a dead ped to the ducking test.
