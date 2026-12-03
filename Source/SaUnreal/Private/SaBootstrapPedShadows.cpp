@@ -97,7 +97,7 @@ struct ASaBootstrapGameMode::FPedShadowHost
     // Diagnostics for the frame cost (bug 254): -SaPedShadowDiag=noblur,nocapture,nomark leave out
     // the blur, the capture or the cars' stencil mark (the picture is wrong; measurement only).
     bool bDiagNoBlur{}, bDiagNoCapture{}, bDiagNoMark{};
-    // ADR 0185: the blur as the executable's passes on the render thread (SaPedShadowBlur), not
+    // ADR 0195: the blur as the executable's passes on the render thread (SaPedShadowBlur), not
     // M_GtaPedShadow_Blur through DrawMaterialToRenderTarget; -SaPedShadowMaterialBlur keeps the
     // material (A/B runs). Either needs the materials that have M_GtaPedShadow_Blur.
     bool bMaterialBlur{};
@@ -120,7 +120,7 @@ struct ASaBootstrapGameMode::FPedShadowHost
         // materials of tools/ue_ped_shadow_materials.py that have M_GtaPedShadow_Blur).
         TStrongObjectPtr<UTextureRenderTarget2D> Blurred;
         TStrongObjectPtr<UMaterialInstanceDynamic> Blur;
-        // The render thread blur's targets (ADR 0185): the 128 px coverage and two 64 px rasters.
+        // The render thread blur's targets (ADR 0195): the 128 px coverage and two 64 px rasters.
         TStrongObjectPtr<UTextureRenderTarget2D> Binary, PingA, PingB;
         FProjector Projector;
     };
@@ -218,7 +218,7 @@ struct ASaBootstrapGameMode::FPedShadowHost
             PedTexture.IsValid() ? TEXT("loaded") : TEXT("missing"),
             !BlurParent.IsValid() ? TEXT("blurred 5 x 5 at 128 px (old materials)")
                 : bMaterialBlur ? TEXT("resampled to 64 px and blurred four times by M_GtaPedShadow_Blur")
-                                : TEXT("resampled to 64 px and blurred four times on the render thread (ADR 0185)"),
+                                : TEXT("resampled to 64 px and blurred four times on the render thread (ADR 0195)"),
             bSeparateCaptures ? TEXT("each with its own renderer") : TEXT("in the main renderer"));
         return true;
     }

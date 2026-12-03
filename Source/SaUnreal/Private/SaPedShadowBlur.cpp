@@ -1,4 +1,4 @@
-// The real-time ped shadow's blur on the render thread (bug 254, ADR 0185; SaPedShadowBlur.h).
+// The real-time ped shadow's blur on the render thread (bug 254, ADR 0195; SaPedShadowBlur.h).
 #include "SaPedShadowBlur.h"
 
 #include "BatchedElements.h"

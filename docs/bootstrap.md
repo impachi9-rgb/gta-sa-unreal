@@ -1393,6 +1393,16 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   turns them off for an A/B frame. Scenarios: `stencil-shadows-car`, `stencil-shadows-pole`.
   The volumes' vertices and screen bounds are made in the passes' lambdas, off the render thread (ADR 0165);
   `-SaStencilShadowsSetupOnRenderThread` makes them on the render thread as before (A/B runs).
+  The mask and reach passes draw straight into the soft-shadow material's targets when the view
+  starts at the corner and the targets have the scene's size, and the reach pass draws only where
+  the stencil counts a volume (bug 254, ADR 0195); `-SaStencilShadowScreensCopied` draws into
+  scene-sized screens and copies them as before, `-SaStencilReachEverywhere` draws the reach on
+  every pixel the volumes cover (A/B runs).
+- The real-time ped shadow's resample, blur and gradient (bug 254, ADR 0195) run on the render
+  thread (`SaPedShadowBlur.cpp`); `-SaPedShadowMaterialBlur` draws them with `M_GtaPedShadow_Blur`
+  through DrawMaterialToRenderTarget as before. Diagnostics: `-SaPedShadowBlurDump` logs the
+  rasters' ranges and sums of one capture (`LogSaPedShadowBlur`),
+  `-SaPedShadowDiag=noblur,nocapture,nomark` skips parts of the chain to measure their cost.
 - Overlapping shadows (bug 248, ADR 0168; graphics option `shadowstack`): by default a ped's shadow
   inside a stencil shadow darkens only beyond it (the volumes' screen is copied into a mask the ped
   shadow materials read); `-SaShadowsStack` darkens twice, as the executable does. Ped shadows never

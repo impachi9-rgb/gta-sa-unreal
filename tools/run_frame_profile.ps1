@@ -29,8 +29,6 @@
 # holds a game binary of its own; -UseBuild first copies this checkout's Binaries\Win64
 # SaUnreal.exe (tools\build-game.ps1) there. Without that folder the main package is run.
 # Off-screen frame times differ from a fullscreen window: compare runs of this tool only.
-# -ForceRes: without it the engine shrinks a window larger than the desktop's work area (2560x1440
-# on a 2560x1440 desktop with a taskbar came out far smaller), and the GPU side is not the user's.
 param(
     [string]$Name = 'profile',
     [ValidateSet('fly', 'trace', 'play')][string]$Path = 'fly',
@@ -77,7 +75,7 @@ $saved = if ((Split-Path -Leaf $gameDir) -eq 'Win64') { Join-Path (Split-Path (S
 $csvDir = Join-Path $saved 'Profiling\CSV'
 $started = Get-Date
 
-$common = "/Game/Maps/WorldStream -$Rhi -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$ResX -ResY=$ResY -ForceRes " +
+$common = "/Game/Maps/WorldStream -$Rhi -SaClock=$Clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$ResX -ResY=$ResY " +
     "-nosound -unattended `"-SaContentRoot=$Content`" " +
     "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
     "-csvCaptureFrames=10000000 -csvGpuStats `"-abslog=$log`""

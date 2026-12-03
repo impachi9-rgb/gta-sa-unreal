@@ -106,7 +106,7 @@ public:
     // -SaStencilShadowsSetupOnRenderThread: the volume's vertices and screen bounds made on the
     // render thread while the passes are set up, as before ADR 0165 (diagnostic, A/B runs).
     bool bSetupOnRenderThread{};
-    // Bug 254 (ADR 0185), A/B switches of the old passes: -SaStencilShadowScreensCopied (the mask
+    // Bug 254 (ADR 0195), A/B switches of the old passes: -SaStencilShadowScreensCopied (the mask
     // and reach drawn into scene-sized targets and copied) and -SaStencilReachEverywhere.
     bool bCopyShadowScreens{};
     bool bReachEverywhereSwitch{};
@@ -279,7 +279,7 @@ public:
             // Not in the executable (ADR 0168, "Overlapping shadows: Single"): white where the
             // stencil counts a volume, before the shade pass puts it back to 0, into a target of
             // the scene's size; then the view's rectangle is copied into the materials' target.
-            // Bug 254 (ADR 0185): when the materials' targets have the scene's size and the view starts at
+            // Bug 254 (ADR 0195): when the materials' targets have the scene's size and the view starts at
             // its corner, the passes draw into them directly; otherwise into targets of the scene's size
             // (the depth stencil's), copied.
             const bool bDirect = Rect.Min == FIntPoint::ZeroValue && MaskTarget->Desc.Extent == SceneDepth->Desc.Extent &&
@@ -331,7 +331,7 @@ public:
                     ERenderTargetLoadAction::ELoad, FExclusiveDepthStencil::DepthRead_StencilRead);
                 // The material reads the reach only where the mask is 1 (M_GtaStencilShadow_Soft: the
                 // centre and the ring taps count a reach only with mask > 0.5), so the pass writes only
-                // where the stencil counts a volume (bug 254, ADR 0185): the same texels read, the rest
+                // where the stencil counts a volume (bug 254, ADR 0195): the same texels read, the rest
                 // stays cleared. -SaStencilReachEverywhere: every texel, as before (A/B).
                 const bool bReachEverywhere = bReachEverywhereSwitch;
                 GraphBuilder.AddPass(RDG_EVENT_NAME("SaStencilShadowReach"), ReachParameters, ERDGPassFlags::Raster,

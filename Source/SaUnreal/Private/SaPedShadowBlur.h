@@ -4,7 +4,7 @@
 
 class FTextureRenderTargetResource;
 
-// The real-time ped shadow's picture (bug 254, ADR 0185): CRealTimeShadow::Update's
+// The real-time ped shadow's picture (bug 254, ADR 0195): CRealTimeShadow::Update's
 // CShadowCamera::RasterResample (0x706070), four RasterBlur passes (0x706170) and
 // DrawBlurryRaster2's gradient (0x706330) as the executable draws them, ten small draws of the
 // engine's simple element shaders on the render thread, instead of M_GtaPedShadow_Blur through
