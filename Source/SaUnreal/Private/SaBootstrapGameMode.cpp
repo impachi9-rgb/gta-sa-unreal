@@ -4810,11 +4810,11 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
                         return FVector((G.X - GtaOrigin.x) * 100.0, -(G.Y - GtaOrigin.y) * 100.0, (G.Z - GtaOrigin.z) * 100.0);
                     };
                     FString StepText;
-                    FVector3f Step(0.f);
-                    if (FParse::Value(SaCommandLine(), TEXT("SaCaptureEyeStep="), StepText, false) && Parse(StepText, Step))
+                    FVector3f EyeStep(0.f);
+                    if (FParse::Value(SaCommandLine(), TEXT("SaCaptureEyeStep="), StepText, false) && Parse(StepText, EyeStep))
                     {
-                        Eye += Step * static_cast<float>(CaptureBurstShot);
-                        Look += Step * static_cast<float>(CaptureBurstShot);
+                        Eye += EyeStep * static_cast<float>(CaptureBurstShot);
+                        Look += EyeStep * static_cast<float>(CaptureBurstShot);
                     }
                     const FVector EyeAt = ToUnreal(Eye);
                     ApplyCameraView(EyeAt, (ToUnreal(Look) - EyeAt).Rotation(), 70.f);
