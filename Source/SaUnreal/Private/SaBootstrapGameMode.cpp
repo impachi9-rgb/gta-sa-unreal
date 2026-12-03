@@ -4502,6 +4502,7 @@ void ASaBootstrapGameMode::DrawFrame(float Alpha, float DeltaSeconds)
         DrawStencilShadows();
         DrawSunLight();
         DrawReflections();
+        DrawGlobalIllumination();
     }
     FollowSky();
     {
