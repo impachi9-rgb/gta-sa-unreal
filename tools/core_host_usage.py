@@ -48,40 +48,9 @@ GENERIC = {"Services", "Queries", "Request", "Records", "Settings", "Callbacks",
 SKIP = {"SA_CORE_API", "if", "for", "while", "switch", "return", "sizeof", "decltype", "static_assert",
         "alignas", "alignof", "operator", "noexcept", "requires"}
 
-# What each system would bring to the game once the host calls it (Russian, for the note).
-# Only systems the host misses need an entry; others fall back to the header's first comment.
-GAMEPLAY = {
-    "AccidentManager": "Аварии: раненые пешеходы попадают в список, к ним едут медики (скорая) и лечат.",
-    "Bridge": "Мост на PC: функции в exe пустые (Init/Update ничего не делают, огни не мигают) — видимого эффекта нет.",
-    "BuildingLifecycle": "Служебные методы CBuilding (PreRender, пустой ProcessControl) — видимого эффекта сами не дают.",
-    "ColourOctree": "COctTree — квантование цветов в палитру (в exe им пользуется сборка текстур одежды); отдельно эффекта нет.",
-    "DummyLifecycle": "Конструкторы CDummy/CDummyObject (dummy из объекта и обратно) — основа смены dummy на объект у игрока.",
-    "EntitySeekPositions": "Точки, к которым идёт пешеход за целью (позади/сбоку сущности) — следование, сопровождение.",
-    "FurnitureSubgroups": "Мебель процедурных интерьеров (подгруппы furnitur.dat) — наполнение домов при входе (кражи).",
-    "InputDeviceState": "CControllerState и состояния мыши/клавиатуры в форме exe — служебные, для точного ввода.",
-    "PedGroups": "Группы пешеходов: лидер и до 7 последователей (банды Гроува, напарники миссий) — следование за лидером.",
-    "PedList": "Списки пешеходов: члены группы не в машине, с оружием, слушающиеся игрока — команды группе.",
-    "ScriptedTaskRecords": "Записи задач скриптов (кто выполняет какую задачу) — GET_SCRIPT_TASK_STATUS в миссиях.",
-    "Scripted2dEffects": "2D-эффекты, заданные скриптом (точки притяжения пешеходов, места сидения) — миссии и магазины.",
-    "ShelterAttractor": "Укрытия от дождя: под дождём пешеходы бегут под навесы и ждут, пока дождь кончится.",
-    "VehicleAnimGroupData": "Анимационные группы машин (как садиться/выходить в разные типы машин) — посадка в машину.",
-    "VehicleCheckTransmission": "Перевёрнутые машины: таймер перевёрнутой машины (горит/взрывается), простая коробка передач.",
-    "IkLookAt": "Пешеходы поворачивают голову к игроку и к событиям (CTaskSimpleIKLookAt) — живость толпы.",
-    "VehicleUpgrades": "Тюнинг: TransFender, Loco Low Co, Wheel Arch Angels — детали, колёса, нитро на машинах.",
-    "RoadBlocks": "Полицейские заслоны на дорогах при розыске в машине (выбор места; сами машины строит хост).",
-    "PoliceHelis": "Полицейский (и новостной) вертолёт при розыске: когда появляется, улетает, пропадает.",
-    "HeliPhysics": "Управление вертолётом (FlyingControl, FLIGHTMODEL_HELI) в форме, общей с AI-вертолётами.",
-    "PedSitDown": "Пешеход садится (на лавку, на ступеньку) — CTaskSimpleSitDown.",
-    "PedStandUp": "Пешеход встаёт с места — CTaskSimpleStandUp.",
-    "CoreGeometry": "Геометрия ядра (CVector/CMatrix-операции в форме exe) — служебная, видимого эффекта нет.",
-    "MatrixLinkLists": "Пул матриц CMatrixLink (used1/used2/free) — служебный, видимого эффекта нет.",
-    "BoneNodeManager": "Пул узлов костей IK (BoneNodeManager_c) — основа для IK взгляда/рук.",
-    "PadSupport": "Опрос геймпада/руля в форме exe (CPad support) — точность управления с геймпада.",
-    "TypedPools": "Пулы сущностей по типам (CPool) — служебные, видимого эффекта нет.",
-    "ModelIndices": "Имена индексов моделей — служебные.",
-    "PoolSlots": "Флаги слотов пула (свободен/поколение) — служебные.",
-    "WaitPedOutCar": "Задача «ждать, пока пешеход выйдет из машины» — пешеход стоит у машины, пока водитель выходит.",
-}
+# What each system would bring to the game once the host calls it (Russian, for the note):
+# tools/core_host_usage.json. Systems without an entry fall back to the header's first comment.
+GAMEPLAY = json.loads((Path(__file__).with_suffix(".json")).read_text(encoding="utf-8"))
 
 
 def strip(text):
