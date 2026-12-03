@@ -250,6 +250,27 @@ void HoleClosing() {
     std::vector<Vector3> volume;
     BuildVolume({&box.vertices, &box.triangles}, identity, LightDirection(0.3f, 0.2f), 5.0f, volume);
     Check(volume.size() % 3 == 0 && volume.size() >= 36, "the closed box gives a volume");
+
+    // ADR 0179: the reach of each vertex leaves the volume as it was and, stepped back along the
+    // light, lands on the box (the shadow mesh): 0 on the near cap, the extrusion on the far one.
+    const Vector3 light = LightDirection(0.3f, 0.2f);
+    std::vector<Vector3> withReach;
+    std::vector<float> reach;
+    BuildVolume({&box.vertices, &box.triangles}, identity, light, 5.0f, withReach, &reach);
+    Check(withReach.size() == volume.size() && reach.size() == volume.size(), "one reach per vertex");
+    bool same = withReach.size() == volume.size();
+    bool onMesh = true, bothEnds = false, nearEnd = false;
+    for (std::size_t i = 0; same && i < volume.size(); ++i) {
+        same = volume[i].x == withReach[i].x && volume[i].y == withReach[i].y && volume[i].z == withReach[i].z;
+        const float r = reach[i];
+        const Vector3 p{withReach[i].x - light.x * r, withReach[i].y - light.y * r, withReach[i].z - light.z * r};
+        const auto in = [](float v) { return v > -1e-4f && v < 1.0f + 1e-4f; };
+        onMesh = onMesh && (r == 0.0f || r == 5.0f) && in(p.x) && in(p.y) && in(p.z);
+        bothEnds = bothEnds || r == 5.0f;
+        nearEnd = nearEnd || r == 0.0f;
+    }
+    Check(same, "the reach does not change the volume");
+    Check(onMesh && bothEnds && nearEnd, "each vertex steps back along the light onto the shadow mesh");
 }
 
 int main(int argc, char** argv) {

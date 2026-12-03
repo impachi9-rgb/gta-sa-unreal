@@ -130,6 +130,9 @@ struct ASaBootstrapGameMode::FPedShadowHost
     // set on every projector; none and 1 keep the executable's stacking.
     TWeakObjectPtr<UTexture> StackMask;
     float StackShade = 1.0f;
+    // "Shadow darkness: Even" (bug 322, ADR 0179); -SaPedShadowExeDarkness keeps the executable's.
+    bool bEvenDarkness = true;
+    bool bLoggedEven{};
     // The cars marked in the custom stencil last frame (bug 248).
     TSet<TWeakObjectPtr<ASaVehicle>> MarkedCars;
     // Once every 5 s of frames: what the requests of PreRenderAfterTest came to (frame profiles).
@@ -144,6 +147,7 @@ struct ASaBootstrapGameMode::FPedShadowHost
         }
         bTried = true;
         bSeparateCaptures = FParse::Param(SaCommandLine(), TEXT("SaShadowCaptureSeparate"));
+        bEvenDarkness = !FParse::Param(SaCommandLine(), TEXT("SaPedShadowExeDarkness"));
         FString ContentRoot;
         if (!FParse::Value(SaCommandLine(), TEXT("SaContentRoot="), ContentRoot))
         {
@@ -631,6 +635,32 @@ void ASaBootstrapGameMode::DrawPedShadows()
             Picture = Capture.Blurred.Get();
         }
         Host.Place(Capture.Projector, *Stored, GtaOrigin, Picture);
+        // Not in the executable ("Shadow darkness: Even", bug 322, ADR 0179). At the same timecycle
+        // strength s the executable darkens the real-time shadow by up to I / 255 * 128 / 255 (I =
+        // trunc(fade * 0.01 * s), the gradient row 0 of DrawBlurryRaster2) and the stencil shadows
+        // by ((s * 50) >> 8) / 255 (RenderStencilShadows 0x7113B0): CJ's about 2.6 times darker.
+        // The intensity is scaled so its darkest point darkens like a stencil shadow; the fade
+        // stays. Without stencil shadows (FX quality Low, the Modern sun) nothing changes.
+        const uint8 StencilAlpha = Host.bEvenDarkness ? StencilShadowAlpha() : 0;
+        if (StencilAlpha > 0 && Colours.shadowStrength > 0)
+        {
+            const float Peak = Capture.Blurred.IsValid() ? 128.0f / 255.0f : 1.0f;
+            const float Scale = (StencilAlpha / 255.0f) / (Peak * static_cast<float>(Colours.shadowStrength) / 255.0f);
+            if (Scale < 1.0f)
+            {
+                if (UMaterialInstanceDynamic* Material = Capture.Projector.Material.Get())
+                {
+                    Material->SetScalarParameterValue(TEXT("ShadowIntensity"), static_cast<float>(Stored->red) / 255.0f * Scale);
+                }
+            }
+            if (!Host.bLoggedEven)
+            {
+                Host.bLoggedEven = true;
+                UE_LOG(LogSaPedShadows, Display, TEXT("Ped shadows: real-time shadows darken like the stencil shadows "
+                    "(intensity x %.3f at strength %d; -SaPedShadowExeDarkness keeps the executable's, ADR 0179)."),
+                    FMath::Min(Scale, 1.0f), static_cast<int32>(Colours.shadowStrength));
+            }
+        }
     }
     {
         TArray<TWeakObjectPtr<UStaticMeshComponent>> Meshes;
