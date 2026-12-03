@@ -25,7 +25,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogSaAudio, Log, All);
 
 namespace
 {
-// The player's audio files, with the bank loader's reads on a worker thread (bug 335, ADR 0185).
+// The player's audio files, with the bank loader's reads on a worker thread (bug 335, ADR 0190).
 // CAEMP3BankLoader reads through a CdStream channel, which the executable serves on its own
 // thread while the frame goes on; the port read on the game thread, and a bank read behind the
 // stream thread's read of a whole radio track (one lock for all files) held a frame for 312 ms.

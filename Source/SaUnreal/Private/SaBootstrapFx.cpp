@@ -100,7 +100,7 @@ bool FSaFxHost::Load(const FString& ContentRoot)
         TextureFiles.Add(FPaths::GetBaseFilename(File).ToLower(), File);
     }
     bLoaded = true;
-    // Bug 335 (ADR 0185): every effect texture is read and debanded here, behind the loading
+    // Bug 335 (ADR 0190): every effect texture is read and debanded here, behind the loading
     // screen, instead of on the first particle of each (a 20 ms frame for a skid in SF).
     // -SaFxLazyTextures loads each on first use, as before.
     const double PreloadStart = FPlatformTime::Seconds();

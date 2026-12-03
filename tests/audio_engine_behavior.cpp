@@ -317,7 +317,7 @@ void SyntheticEngineChecks() {
 
 // Bug 294: CAEFrontendAudioEntity's garage events (0x4DD4A0 cases 0xE..0x11) and the respray stop
 // in UpdateParameters (0x4DEDA0).
-// Bug 335 (ADR 0185): the bank loader's reads run as CdStream reads do, on another thread. A file
+// Bug 335 (ADR 0190): the bank loader's reads run as CdStream reads do, on another thread. A file
 // system that holds each read until the test lets it finish: the channel stays busy, no request
 // moves on, and the read lands on the first Service after it ended, with the same bytes.
 class DeferredFiles final : public sa::AudioFileSystem {

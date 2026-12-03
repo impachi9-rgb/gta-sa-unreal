@@ -258,7 +258,7 @@ sa::Vector3 Apply(const sa::AnimRwMatrix& M, const sa::Vector3& V)
 
 namespace
 {
-// Bug 335 (ADR 0185): the lower-case model name -> glb path map of objects/, scanned on a worker
+// Bug 335 (ADR 0190): the lower-case model name -> glb path map of objects/, scanned on a worker
 // from the start (SaStartBreakModelScan) instead of on the game thread at the first break, where
 // walking thousands of files held a frame for ~30 ms.
 TFuture<TMap<FString, FString>> GBreakModelScan;
