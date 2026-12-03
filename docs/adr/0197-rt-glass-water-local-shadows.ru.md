@@ -115,10 +115,11 @@ unlit, со своим env-map exe) и вода остались без отра
 -Content <копия>` — 333 пакета, материалов без карты шейдеров 0, ошибок компиляции 0 (обе копии
 скомпилированы для SM6 и SM5 с RT).
 
-Игровой таргет `SaUnreal Win64 Development` собран `toolsuild_branch.ps1` (a46f7c5c, 493 действия,
-3,5 мин, новых предупреждений нет); пакет ветки — `toolsranch_package.ps1` (`build\package-branch3`,
+Игровой таргет `SaUnreal Win64 Development` собран `tools\build_branch.ps1` (a46f7c5c, 493 действия,
+3,5 мин, новых предупреждений нет); пакет ветки — `tools\branch_package.ps1` (`build\package-branch3`,
 контент main). Кадры (D3D12, 2560×1440, `port_ab_frames -Spectator -Rhi d3d12`) — в главном checkout
-`build\original-framest-local\`; там `-on` — **без** опции, `-off` — с ней (ключ идёт в «off»):
+`build\original-frames
+t-local\`; там `-on` — **без** опции, `-off` — с ней (ключ идёт в «off»):
 
 * `street-23` (Грув 23:00, Admiral с фарами `-SaVehicleLightsOn`, `localshadows`): в логе
   `1 point and 1 spot lights drawn of 2 candidates`, прожектор фары на 2483,0 (машина 2480, сдвиг
