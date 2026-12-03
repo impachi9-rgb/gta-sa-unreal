@@ -11,7 +11,8 @@
 # -Burst N (N >= 3) takes a burst of N frames per side instead of one, copies them to
 # <Out>\<name>-on\ and <name>-off\ and measures their flicker with tools/frame_flicker.py
 # (-Region x0,y0,x1,y1 for the region line): the A/B check of a flicker fix (bug 312).
-# -Res WxH sets the window size (default 1280x720).
+# -Res WxH sets the window size (default 1280x720); -ForceRes keeps it when the engine finds it
+# bigger than the desktop (UGameEngine::DetermineGameWindowResolution would pick a smaller one).
 # Runs at Normal priority with -RenderOffscreen, never a visible window.
 param(
     [Parameter(Mandatory)][string]$Package,
@@ -43,7 +44,7 @@ foreach ($shot in $Shots) {
         $capture = "ab-$name-$mode"
         $switch = if ($mode -eq 'off') { $Off } else { '' }
         $log = Join-Path $outDir "$name-$mode.log"
-        $arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$resX -ResY=$resY " +
+        $arguments = "/Game/Maps/WorldStream -d3d11 -SaClock=$clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$resX -ResY=$resY -ForceRes " +
             "-nosound -unattended $Extra $(if ($Spectator) { "-SaCamera=$eye -SaLookAt=$look" } else { "-SaCaptureEye=$eye -SaCaptureLookAt=$look -SaCaptureBurst=$Burst" }) -SaBootstrapCapture " +
             "-SaCaptureName=$capture $switch `"-SaContentRoot=$Content`" $gameDirArg " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
