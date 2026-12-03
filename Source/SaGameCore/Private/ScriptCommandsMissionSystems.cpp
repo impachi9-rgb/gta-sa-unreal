@@ -4,7 +4,9 @@
 // docs/notes/ped-groups.ru.md.
 #include "ScriptCommandHelpers.h"
 
+#include <algorithm>
 #include <utility>
+#include <vector>
 
 namespace sa::scm {
 namespace {
@@ -195,6 +197,21 @@ CMD(SetScriptLimitToGangSize) {
     return R::Continue;
 }
 
+// 0x087F SET_CHAR_NEVER_LEAVES_GROUP ped flag (C2; gtasa-pc-matching script11.cpp, CRunningScript::ProcessCommands2100To2199): the
+// ped's bNeverLeavesGroup. The exe writes the flag through CPedPool::GetAt without a check; the
+// port keeps it by handle.
+CMD(SetCharNeverLeavesGroup) {
+    vm.CollectParameters(s, 2);
+    std::vector<std::int32_t>& flagged = Missions(vm).neverLeavesGroup;
+    const std::int32_t ped = I(vm, 0);
+    flagged.erase(std::remove(flagged.begin(), flagged.end(), ped), flagged.end());
+    if (I(vm, 1) != 0)
+    {
+        flagged.push_back(ped);
+    }
+    return R::Continue;
+}
+
 // 0x09DD MAKE_ROOM_IN_PLAYER_GANG_FOR_MISSION_PEDS count (C1, 0x47AD5A): followers - script
 // limit - count, when positive, are dropped (RemoveNFollowers keeps mission peds).
 CMD(MakeRoomInPlayerGang) {
@@ -223,7 +240,7 @@ void RegisterMissionSystemCommands()
         {0x00BB, Print}, {0x010D, AlterWantedLevel}, {0x010E, AlterWantedLevel}, {0x0110, ClearWantedLevel},
         {0x03C7, SetWantedMultiplier}, {0x050F, GetMaxWantedLevel}, {0x062F, CreateGroup}, {0x0630, SetGroupLeader},
         {0x0631, SetGroupMember}, {0x0632, RemoveGroup}, {0x06C9, RemoveCharFromGroup}, {0x06EE, IsGroupMember},
-        {0x07AF, GetPlayerGroup}, {0x08F4, SetScriptLimitToGangSize}, {0x09DD, MakeRoomInPlayerGang},
+        {0x07AF, GetPlayerGroup}, {0x087F, SetCharNeverLeavesGroup}, {0x08F4, SetScriptLimitToGangSize}, {0x09DD, MakeRoomInPlayerGang},
     };
     for (const auto& [command, handler] : table)
     {

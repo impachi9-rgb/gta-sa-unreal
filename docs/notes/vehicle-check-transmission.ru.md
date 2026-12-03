@@ -100,3 +100,10 @@ Update проверен на обычных конечных шагах врем
 неразрешимая ссылка, остальные ссылки указывают на 0–31 с проверкой поколения.
 Физическая классификация машины делегирована существующему хосту/порту
 `IsCarUpsideDown`. Unreal, лог в игре и сценарии реальных машин не проверены.
+
+## Подключение к хосту
+
+`CalculateSimpleCarGear` ставит передачу машинам трафика на рельсах
+(`Source/SaUnreal/Private/SaBootstrapSimpleCarGear.cpp`, как ветка STATUS_SIMPLE
+`CAutomobile::ProcessAI`, 0x6B521F). `CUpsideDownCarCheck` (команды 0x018F/0x0190/0x0191) пока
+не подключён: см. `core-host-usage.ru.md`.
