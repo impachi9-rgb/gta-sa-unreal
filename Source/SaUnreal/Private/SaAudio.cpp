@@ -13,6 +13,7 @@
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
+#include "Tasks/Task.h"
 
 #include "AnimManager.h"
 #include "MenuSettings.h"
@@ -21,6 +22,61 @@
 #include <cmath>
 
 DEFINE_LOG_CATEGORY_STATIC(LogSaAudio, Log, All);
+
+namespace
+{
+// The player's audio files, with the bank loader's reads on a worker thread (bug 335, ADR 0185).
+// CAEMP3BankLoader reads through a CdStream channel, which the executable serves on its own
+// thread while the frame goes on; the port read on the game thread, and a bank read behind the
+// stream thread's read of a whole radio track (one lock for all files) held a frame for 312 ms.
+// ReadAt and FileSize (configuration, stream tracks on the stream thread) stay as they were.
+// -SaAudioSyncReads reads the banks on the game thread again.
+class FSaAudioFiles final : public sa::AudioFileSystem
+{
+public:
+    FSaAudioFiles(std::string GameDir, bool bInAsync) : Std(std::move(GameDir)), bAsync(bInAsync) {}
+    ~FSaAudioFiles() override
+    {
+        Last.Wait(); // the read in flight writes into its own buffer, but reads Std
+        if (Reads > 0)
+        {
+            UE_LOG(LogSaAudio, Display, TEXT("Audio bank reads: %d %s, the longest %.1f ms."), Reads,
+                bAsync ? TEXT("on a worker thread") : TEXT("on the game thread (-SaAudioSyncReads)"), WorstMs.load());
+        }
+    }
+    std::int64_t ReadAt(const std::string& Path, std::uint64_t Offset, void* Destination, std::size_t Size) override
+    {
+        return Std.ReadAt(Path, Offset, Destination, Size);
+    }
+    std::int64_t FileSize(const std::string& Path) override { return Std.FileSize(Path); }
+    void ReadAsync(const std::string& Path, std::uint64_t Offset, std::shared_ptr<sa::AudioAsyncRead> Read) override
+    {
+        ++Reads;
+        auto Job = [this, Path, Offset, Read]
+        {
+            const double Start = FPlatformTime::Seconds();
+            const std::int64_t Got = Std.ReadAt(Path, Offset, Read->data.data(), Read->data.size());
+            const float Ms = static_cast<float>((FPlatformTime::Seconds() - Start) * 1000.0);
+            for (float Seen = WorstMs.load(); Ms > Seen && !WorstMs.compare_exchange_weak(Seen, Ms);) {}
+            Read->Finish(Got);
+        };
+        if (!bAsync)
+        {
+            Job();
+            return;
+        }
+        // One channel: the loader starts a read only once the last one has ended.
+        Last = UE::Tasks::Launch(UE_SOURCE_LOCATION, MoveTemp(Job), UE::Tasks::ETaskPriority::BackgroundHigh);
+    }
+
+private:
+    sa::StdAudioFileSystem Std;
+    bool bAsync;
+    UE::Tasks::FTask Last;
+    int32 Reads{};
+    std::atomic<float> WorstMs{0.f};
+};
+}
 
 USaAudioOutput::USaAudioOutput(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
@@ -64,7 +120,8 @@ int32 USaAudioOutput::OnGenerateAudio(float* OutAudio, int32 NumSamples)
 
 bool FSaAudio::Initialise(AActor* Owner, const FString& GameDir, const FString& ContentRoot, sa::CrtRandom& Random)
 {
-    Files = std::make_unique<sa::StdAudioFileSystem>(std::string(TCHAR_TO_UTF8(*GameDir)));
+    Files = std::make_unique<FSaAudioFiles>(std::string(TCHAR_TO_UTF8(*GameDir)),
+        !FParse::Param(SaCommandLine(), TEXT("SaAudioSyncReads")));
     std::string Error;
     if (!Engine.Initialise(*Files, Random, &Error))
     {
@@ -87,6 +144,7 @@ bool FSaAudio::Initialise(AActor* Owner, const FString& GameDir, const FString& 
     // (InitialisePostLoading below, WinMain's state 8).
     for (int32 I = 0; I < 20; ++I)
     {
+        Engine.Hardware().WaitForBankReads();
         Engine.Hardware().Service();
     }
     PlayerAudio.Initialise(Engine, this);
@@ -145,6 +203,7 @@ void FSaAudio::StartLoadingTune()
     // frames have serviced the bank loader since.
     for (int32 I = 0; I < 200 && Engine.Hardware().BankLoader().PendingRequests() > 0; ++I)
     {
+        Engine.Hardware().WaitForBankReads();
         Engine.Hardware().Service();
     }
     Engine.StartLoadingTune();

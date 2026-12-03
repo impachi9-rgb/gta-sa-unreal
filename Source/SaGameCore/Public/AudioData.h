@@ -3,6 +3,7 @@
 #include "SaCoreExport.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -78,6 +79,24 @@ SA_CORE_API bool ParseBankHeader(std::span<const std::uint8_t> header, std::int1
 // indexed by the low four bits of the byte's position in the file.
 SA_CORE_API void TransformStreamBuffer(std::span<std::uint8_t> buffer, std::uint64_t filePosition);
 
+// One read on the bank loader's CdStream channel (CdStreamRead 0x406A20, CdStreamGetStatus
+// 0x406460): the buffer and the result belong to the read, so a request that is reused while its
+// read runs cannot free the memory being written. `done` turns true once data and got are final.
+struct AudioAsyncRead {
+    std::vector<std::uint8_t> data;
+    std::int64_t got{-1};
+    std::atomic<bool> done{false};
+
+    void Finish(std::int64_t bytes) {
+        got = bytes;
+        done.store(true, std::memory_order_release);
+        done.notify_all();
+    }
+    bool Done() const { return done.load(std::memory_order_acquire); }
+    // CdStreamSync (0x406460's blocking twin): waits until the read has finished.
+    void Wait() const { done.wait(false, std::memory_order_acquire); }
+};
+
 // Read-only access to the player's installation. Paths are relative to the game folder and use
 // the executable's spelling (e.g. "AUDIO\\SFX\\GENRL"); the implementation maps them.
 class SA_CORE_API AudioFileSystem {
@@ -87,6 +106,10 @@ public:
     virtual std::int64_t ReadAt(const std::string& path, std::uint64_t offset, void* destination,
                                 std::size_t size) = 0;
     virtual std::int64_t FileSize(const std::string& path) = 0;
+    // Fills read->data (already sized) from offset and calls read->Finish. The default reads at
+    // once on the calling thread; a host may read on another thread, as CdStream does (bug 335:
+    // a bank read on the game thread held a frame for 312 ms).
+    virtual void ReadAsync(const std::string& path, std::uint64_t offset, std::shared_ptr<AudioAsyncRead> read);
     bool ReadWhole(const std::string& path, std::vector<std::uint8_t>& out);
 };
 

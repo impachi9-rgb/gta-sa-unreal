@@ -273,8 +273,10 @@ struct AudioBankSlot {
 };
 
 // CAEMP3BankLoader (0x4DFE30..0x4E08F0): bank and single-sound requests into the 45 slots of one
-// buffer, read through one CdStream channel. Reads complete on the next Service, as an idle
-// CdStream channel would report them.
+// buffer, read through one CdStream channel. A read is started with AudioFileSystem::ReadAsync;
+// while it runs the channel is busy (CdStreamGetStatus != 0) and Service leaves the requests that
+// need the channel for a later pass. With the default file system a read ends at once and is
+// taken on the next Service, as an idle channel reports it.
 class SA_CORE_API AudioBankLoader {
 public:
     bool Initialise(const AudioConfig& config, AudioFileSystem& files);
@@ -289,6 +291,11 @@ public:
     void UpdateVirtualChannels(const std::int16_t* slots, const std::int16_t* sounds, std::int16_t* lengths,
                                std::int16_t* loopStartTimes) const;
     void Service();
+    // CdStreamSync on the channel: for the waits the executable spins without a frame
+    // (CAudioEngine::InitialisePostLoading), so that a bounded wait cannot run out while a read
+    // is still on another thread.
+    void WaitForChannel() const;
+    bool ChannelBusy() const { return channelRead_ && !channelRead_->Done(); }
     std::int32_t PendingRequests() const { return requestCount_; }
     const AudioBankSlot& Slot(std::int16_t slot) const { return slots_.at(static_cast<std::size_t>(slot)); }
     std::size_t SlotCount() const { return slots_.size(); }
@@ -298,7 +305,7 @@ private:
     struct Request {
         std::uint32_t offsetBytes{};
         std::uint32_t numBytes{};
-        std::vector<std::uint8_t> data; // the read sectors' useful bytes
+        std::shared_ptr<AudioAsyncRead> read; // the read sectors' useful bytes
         Status status{Status::Inactive};
         std::int16_t bank{-1}, slot{-1}, sound{-1};
         std::uint8_t pak{};
@@ -317,6 +324,7 @@ private:
     std::int16_t requestCount_{};
     std::int16_t nextRequest_{};
     bool channelBusy_{};
+    std::shared_ptr<AudioAsyncRead> channelRead_; // the channel's last read
 };
 
 // CAEAudioUtility::ConvertFromBytesToMS (0x4D9EF0) and ConvertFromMSToBytes (0x4D9F40): bytes of
@@ -458,6 +466,8 @@ public:
     void Mix(float* out, std::uint32_t frames, std::uint32_t outputRate);
 
     const AudioBankLoader& BankLoader() const { return bankLoader_; }
+    // AudioBankLoader::WaitForChannel, for the waits without frames.
+    void WaitForBankReads() const { bankLoader_.WaitForChannel(); }
     const AudioConfig* Config() const { return config_; }
     AudioFileSystem* Files() const { return files_; }
     std::uint16_t NumChannels() const { return table_.numChannels; }

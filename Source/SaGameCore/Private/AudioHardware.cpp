@@ -1018,18 +1018,27 @@ void AudioBankLoader::LoadSound(std::int16_t bank, std::int16_t sound, std::int1
 }
 
 bool AudioBankLoader::Read(Request& r, std::uint32_t size) {
-    r.data.assign(size, 0);
+    r.read = std::make_shared<AudioAsyncRead>();
+    r.read->data.assign(size, 0);
     if (r.pak >= config_->sfxPaks.size()) {
+        r.read->Finish(-1);
         return false;
     }
-    const std::int64_t got = files_->ReadAt("AUDIO\\SFX\\" + config_->sfxPaks[r.pak], r.offsetBytes, r.data.data(), size);
+    channelRead_ = r.read;
+    files_->ReadAsync("AUDIO\\SFX\\" + config_->sfxPaks[r.pak], r.offsetBytes, r.read);
     channelBusy_ = true;
-    return got >= 0;
+    return true;
+}
+
+void AudioBankLoader::WaitForChannel() const {
+    if (channelRead_) {
+        channelRead_->Wait();
+    }
 }
 
 void AudioBankLoader::Service() {
-    // 0x4DFE30
-    channelBusy_ = false;
+    // 0x4DFE30. The channel's status is read once per pass and is busy after a read starts in it.
+    channelBusy_ = ChannelBusy();
     for (std::size_t i = 0; i < requests_.size(); ++i) {
         Request& r = requests_[i];
         switch (r.status) {
@@ -1046,11 +1055,12 @@ void AudioBankLoader::Service() {
             }
             AudioBankSlot& slot = slots_[static_cast<std::size_t>(r.slot)];
             std::int16_t numSounds = 0;
-            ParseBankHeader(r.data, numSounds, slot.sounds);
+            const std::vector<std::uint8_t>& data = r.read->data;
+            ParseBankHeader(data, numSounds, slot.sounds);
             if (r.sound == -1) {
                 const std::uint32_t bytes = std::min(r.numBytes, slot.numBytes);
-                std::memcpy(&buffer_[slot.offsetBytes], r.data.data() + kAudioBankHeaderSize,
-                            std::min<std::size_t>(bytes, r.data.size() - kAudioBankHeaderSize));
+                std::memcpy(&buffer_[slot.offsetBytes], data.data() + kAudioBankHeaderSize,
+                            std::min<std::size_t>(bytes, data.size() - kAudioBankHeaderSize));
                 slot.bank = r.bank;
                 slot.numSounds = numSounds;
                 slotSound_[static_cast<std::size_t>(r.slot)] = -1;
@@ -1076,7 +1086,8 @@ void AudioBankLoader::Service() {
                 continue;
             }
             AudioBankSlot& slot = slots_[static_cast<std::size_t>(r.slot)];
-            std::memcpy(&buffer_[slot.offsetBytes], r.data.data(), std::min<std::size_t>(r.numBytes, slot.numBytes));
+            std::memcpy(&buffer_[slot.offsetBytes], r.read->data.data(),
+                        std::min<std::size_t>({r.numBytes, slot.numBytes, r.read->data.size()}));
             slot.bank = r.bank;
             slot.sounds[static_cast<std::size_t>(r.sound)].offset = 0;
             slot.sounds[static_cast<std::size_t>((r.sound + 1) % kAudioBankMaxSounds)].offset = r.numBytes;

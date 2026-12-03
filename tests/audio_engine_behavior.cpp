@@ -5,7 +5,9 @@
 #include <cstring>
 #include <iostream>
 #include <map>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 // The audio engine on a synthetic installation (two banks of generated tones), and, with the
@@ -315,6 +317,82 @@ void SyntheticEngineChecks() {
 
 // Bug 294: CAEFrontendAudioEntity's garage events (0x4DD4A0 cases 0xE..0x11) and the respray stop
 // in UpdateParameters (0x4DEDA0).
+// Bug 335 (ADR 0185): the bank loader's reads run as CdStream reads do, on another thread. A file
+// system that holds each read until the test lets it finish: the channel stays busy, no request
+// moves on, and the read lands on the first Service after it ended, with the same bytes.
+class DeferredFiles final : public sa::AudioFileSystem {
+public:
+    explicit DeferredFiles(MemoryFiles& inner) : inner_(inner) {}
+    std::int64_t ReadAt(const std::string& path, std::uint64_t offset, void* destination, std::size_t size) override {
+        return inner_.ReadAt(path, offset, destination, size);
+    }
+    std::int64_t FileSize(const std::string& path) override { return inner_.FileSize(path); }
+    void ReadAsync(const std::string& path, std::uint64_t offset, std::shared_ptr<sa::AudioAsyncRead> read) override {
+        std::lock_guard lock(mutex);
+        pending.push_back({path, offset, std::move(read)});
+    }
+    std::size_t PendingReads() {
+        std::lock_guard lock(mutex);
+        return pending.size();
+    }
+    void FinishAll() {
+        std::lock_guard lock(mutex);
+        for (Pending& p : pending) {
+            p.read->Finish(inner_.ReadAt(p.path, p.offset, p.read->data.data(), p.read->data.size()));
+        }
+        pending.clear();
+    }
+    struct Pending {
+        std::string path;
+        std::uint64_t offset;
+        std::shared_ptr<sa::AudioAsyncRead> read;
+    };
+    std::mutex mutex;
+    std::vector<Pending> pending;
+
+private:
+    MemoryFiles& inner_;
+};
+
+void AsyncBankReadChecks() {
+    MemoryFiles memory = SyntheticInstall();
+    DeferredFiles fs(memory);
+    sa::CrtRandom random(1);
+    sa::AudioEngine engine;
+    std::string error;
+    Check(engine.Initialise(fs, random, &error, false), error.c_str());
+    sa::AudioHardware& hw = engine.Hardware();
+    const auto menuLoaded = [&] { return hw.IsSoundBankLoaded(sa::audio_bank::kFrontendMenu, sa::audio_slot::kFrontendMenu); };
+    hw.Service(); // the first request's read starts
+    Check(fs.PendingReads() == 1 && hw.BankLoader().ChannelBusy(), "async: one read on the channel");
+    for (int i = 0; i < 5; ++i) {
+        hw.Service();
+    }
+    Check(fs.PendingReads() == 1, "async: no second read while the channel is busy");
+    Check(!menuLoaded(), "async: the bank waits for its read");
+    fs.FinishAll();
+    Check(!hw.BankLoader().ChannelBusy(), "async: the channel is idle once the read ends");
+    hw.Service(); // the bank is taken, the next request's read starts
+    Check(menuLoaded(), "async: the bank lands on the first service after its read");
+    Check(fs.PendingReads() == 1, "async: the next read starts in the same pass");
+    Check(std::fabs(hw.GetSoundHeadroom(3, sa::audio_slot::kFrontendMenu) + 3.f) < 1e-6f, "async: the header is read");
+
+    // A wait without frames (InitialisePostLoading, the loading tune) blocks on the channel instead
+    // of running out of passes: here another thread ends every read 2 ms after it starts.
+    std::thread finisher([&] {
+        for (int i = 0; i < 400; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            fs.FinishAll();
+        }
+    });
+    for (int i = 0; i < 200 && hw.BankLoader().PendingRequests() > 0; ++i) {
+        hw.WaitForBankReads();
+        hw.Service();
+    }
+    Check(hw.BankLoader().PendingRequests() == 0, "async: a bounded wait loads every requested bank");
+    finisher.join();
+}
+
 void GarageFrontendChecks() {
     MemoryFiles fs = SyntheticInstall();
     sa::CrtRandom random(1);
@@ -754,6 +832,7 @@ int main(int argc, char** argv) {
     }
     UtilityChecks();
     SyntheticEngineChecks();
+    AsyncBankReadChecks();
     GarageFrontendChecks();
     {
         MemoryFiles synthetic = SyntheticInstall();
