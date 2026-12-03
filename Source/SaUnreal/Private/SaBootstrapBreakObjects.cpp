@@ -27,6 +27,7 @@
 #include "SaWorldStreamer.h"
 #include "UObject/StrongObjectPtr.h"
 #include "SaRenderOnly.h"
+#include "Async/Async.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSaBreak, Log, All);
 
@@ -255,6 +256,35 @@ sa::Vector3 Apply(const sa::AnimRwMatrix& M, const sa::Vector3& V)
 }
 }
 
+namespace
+{
+// Bug 335 (ADR 0190): the lower-case model name -> glb path map of objects/, scanned on a worker
+// from the start (SaStartBreakModelScan) instead of on the game thread at the first break, where
+// walking thousands of files held a frame for ~30 ms.
+TFuture<TMap<FString, FString>> GBreakModelScan;
+FString GBreakModelScanRoot;
+}
+
+void SaStartBreakModelScan(const FString& ContentRoot)
+{
+    if (GBreakModelScan.IsValid() && GBreakModelScanRoot == ContentRoot)
+    {
+        return;
+    }
+    GBreakModelScanRoot = ContentRoot;
+    GBreakModelScan = Async(EAsyncExecution::ThreadPool, [Root = ContentRoot]
+    {
+        TArray<FString> Files;
+        IFileManager::Get().FindFilesRecursive(Files, *FPaths::Combine(Root, TEXT("objects")), TEXT("*.glb"), true, false);
+        TMap<FString, FString> ByName;
+        for (const FString& File : Files)
+        {
+            ByName.Add(FPaths::GetBaseFilename(File).ToLower(), File);
+        }
+        return ByName;
+    });
+}
+
 void ASaBootstrapGameMode::BreakObject(std::int32_t Entity, const sa::ObjectDamageResult& Result)
 {
     if (!PedPhysicsWorld)
@@ -296,13 +326,8 @@ void ASaBootstrapGameMode::BreakObject(std::int32_t Entity, const sa::ObjectDama
         if (!Host.bScanned)
         {
             Host.bScanned = true;
-            TArray<FString> Files;
-            IFileManager::Get().FindFilesRecursive(Files, *FPaths::Combine(BreakContentRoot, TEXT("objects")), TEXT("*.glb"),
-                true, false);
-            for (const FString& File : Files)
-            {
-                Host.GlbByName.Add(FPaths::GetBaseFilename(File).ToLower(), File);
-            }
+            SaStartBreakModelScan(BreakContentRoot); // no-op when BeginPlay started it
+            Host.GlbByName = GBreakModelScan.Get(); // waits only if a break comes before the scan ends
         }
         const FString Name = FString(UTF8_TO_TCHAR(Ide->name.c_str())).ToLower();
         FString Problem;

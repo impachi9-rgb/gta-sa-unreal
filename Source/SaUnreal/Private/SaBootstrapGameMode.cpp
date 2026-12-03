@@ -85,6 +85,8 @@
 #include <cmath>
 #include <string_view>
 
+void SaStartBreakModelScan(const FString& ContentRoot); // SaBootstrapBreakObjects.cpp
+
 DEFINE_LOG_CATEGORY_STATIC(LogSaBootstrap, Log, All);
 
 namespace {
@@ -890,6 +892,7 @@ void ASaBootstrapGameMode::SpawnPed()
     LoadWeapons(ContentRoot);
     LoadPickups(ContentRoot);
     BreakContentRoot = ContentRoot;
+    SaStartBreakModelScan(ContentRoot); // SaBootstrapBreakObjects.cpp: the glb list, on a worker
     bLogBreakObjects = FParse::Param(SaCommandLine(), TEXT("SaLogBreakObjects"));
     for (const std::string& Problem : Problems)
     {

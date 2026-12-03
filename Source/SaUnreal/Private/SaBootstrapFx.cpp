@@ -16,6 +16,9 @@
 #include "SaImmediateMeshComponent.h"
 #include "UObject/Package.h"
 #include "SaRenderOnly.h"
+#include "SaScenarioSequence.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/Parse.h"
 
 #include <bit>
 #include <cmath>
@@ -67,6 +70,11 @@ FSaFxHost::~FSaFxHost() = default;
 
 sa::fx::FxWorld& FSaFxHost::World() { return *WorldImpl; }
 
+namespace
+{
+UTexture2D* LoadPngTexture(const FString& Path); // below
+}
+
 bool FSaFxHost::Load(const FString& ContentRoot)
 {
     const FString Path = FPaths::Combine(ContentRoot, TEXT("data"), TEXT("effects.fxp"));
@@ -92,8 +100,31 @@ bool FSaFxHost::Load(const FString& ContentRoot)
         TextureFiles.Add(FPaths::GetBaseFilename(File).ToLower(), File);
     }
     bLoaded = true;
-    UE_LOG(LogSaFx, Display, TEXT("FX: %d systems from %s (version %d), %d textures in %s."), static_cast<int32>(Project.systems.size()),
-        *Path, Project.version, Files.Num(), *TextureFolder);
+    // Bug 335 (ADR 0190): every effect texture is read and debanded here, behind the loading
+    // screen, instead of on the first particle of each (a 20 ms frame for a skid in SF).
+    // -SaFxLazyTextures loads each on first use, as before.
+    const double PreloadStart = FPlatformTime::Seconds();
+    int32 Preloaded = 0;
+    if (!FParse::Param(SaCommandLine(), TEXT("SaFxLazyTextures")))
+    {
+        for (const TPair<FString, FString>& Entry : TextureFiles)
+        {
+            Preloaded += Texture(TCHAR_TO_UTF8(*FPaths::GetBaseFilename(Entry.Value))) ? 1 : 0;
+        }
+        // The particle txd's skid marks and blood pools (AlphaMaterialForFile, SaBootstrapExplosions.cpp).
+        for (const TCHAR* Name : {TEXT("particleskid.png"), TEXT("bloodpool_64.png")})
+        {
+            const FString File = FPaths::Combine(ContentRoot, TEXT("textures"), TEXT("particle"), Name);
+            if (UTexture2D* Tex = LoadPngTexture(File))
+            {
+                Textures.Add(File, TStrongObjectPtr<UTexture2D>(Tex));
+                ++Preloaded;
+            }
+        }
+    }
+    UE_LOG(LogSaFx, Display, TEXT("FX: %d systems from %s (version %d), %d textures in %s, %d preloaded in %.0f ms."),
+        static_cast<int32>(Project.systems.size()), *Path, Project.version, Files.Num(), *TextureFolder, Preloaded,
+        (FPlatformTime::Seconds() - PreloadStart) * 1000.0);
     return true;
 }
 

@@ -123,6 +123,7 @@ bool AudioEngine::InitialisePostLoading() {
         if (allResident()) {
             return true;
         }
+        hardware_.WaitForBankReads(); // the executable spins until the reads end
         hardware_.Service();
     }
     return allResident();

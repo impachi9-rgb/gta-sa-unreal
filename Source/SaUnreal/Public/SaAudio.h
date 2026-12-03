@@ -197,7 +197,7 @@ public:
 
 private:
     sa::AudioEngine Engine;
-    std::unique_ptr<sa::StdAudioFileSystem> Files;
+    std::unique_ptr<sa::AudioFileSystem> Files; // FSaAudioFiles (SaAudio.cpp)
     sa::AudioPedEntity PlayerAudio;
     int32 JetPackUpdates{};
     struct FMeleeSound
