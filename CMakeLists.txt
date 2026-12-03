@@ -2327,8 +2327,8 @@ if(SA_JETPACK_EXE)
     add_test(NAME jetpack_executable_comparison COMMAND jetpack_comparison "${jetpack_fixture}")
 endif()
 
-include(cmake/OddJobs.cmake)
 include(cmake/PedSitDown.cmake)
+include(cmake/OddJobs.cmake)
 
 # The data tables the core reads from the player's gta_sa.exe when the game starts (ExeTables.h,
 # docs/adr/0134-exe-tables-at-runtime.ru.md). The tests that need them list themselves there;
