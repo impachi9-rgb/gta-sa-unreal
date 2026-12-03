@@ -37,9 +37,10 @@ struct FQuad
 // One draw of Source into the whole of Target (Size pixels square), texture coordinates shifted
 // by Shift texels of the source (SourceSize pixels), each quad's colour interpolated from its top
 // edge to its bottom edge and multiplied with the sample (FSimpleElementPS). Scissor: the
-// rectangle drawn after the target was cleared to 0 (the other pixels stay 0).
+// rectangle drawn after the target was cleared to 0 (the other pixels stay 0). bAdd: the quads
+// are added (each output saturated by an 8-bit target first).
 void Draw(FRHICommandListImmediate& RHICmdList, FRHITexture* Source, FRHISamplerState* Sampler, int32 SourceSize,
-    FRHITexture* Target, int32 Size, float Shift, TConstArrayView<FQuad> Quads, const FIntRect* Scissor)
+    FRHITexture* Target, int32 Size, float Shift, TConstArrayView<FQuad> Quads, const FIntRect* Scissor, bool bAdd = false)
 {
     RHICmdList.Transition({FRHITransitionInfo(Source, ERHIAccess::Unknown, ERHIAccess::SRVGraphics),
         FRHITransitionInfo(Target, ERHIAccess::Unknown, ERHIAccess::RTV)});
@@ -60,7 +61,8 @@ void Draw(FRHICommandListImmediate& RHICmdList, FRHITexture* Source, FRHISampler
     Pso.BoundShaderState.PixelShaderRHI = PixelShader.GetPixelShader();
     Pso.PrimitiveType = PT_TriangleList;
     Pso.RasterizerState = TStaticRasterizerState<FM_Solid, CM_None>::GetRHI();
-    Pso.BlendState = TStaticBlendState<>::GetRHI();
+    Pso.BlendState = bAdd ? TStaticBlendState<CW_RGBA, BO_Add, BF_One, BF_One, BO_Add, BF_One, BF_One>::GetRHI()
+                          : TStaticBlendState<>::GetRHI();
     Pso.DepthStencilState = TStaticDepthStencilState<false, CF_Always>::GetRHI();
     SetGraphicsPipelineState(RHICmdList, Pso, 0);
     SetShaderParametersLegacyVS(RHICmdList, VertexShader, FMatrix::Identity);
@@ -105,13 +107,14 @@ void Blur(FRHICommandListImmediate& RHICmdList, FRHITexture* Capture, FRHITextur
     const FLinearColor White(1.0f, 1.0f, 1.0f, 1.0f);
     const FQuad Whole[] = {{0.0f, static_cast<float>(kBlurred), White, White}};
 
-    // The ped's texels: its device depth (> 0; the cleared far plane is 0) times 10^6, saturated by
-    // the 8-bit target. The border texels stay 0 (DrawBorderAroundTexture: the scissor leaves them
-    // as cleared).
-    const FLinearColor Huge(1.0e6f, 1.0e6f, 1.0e6f, 1.0e6f);
-    const FQuad Mask[] = {{0.0f, static_cast<float>(kRaster), Huge, Huge}};
+    // The ped's texels: the cleared far plane is exactly 0, the ped's device depth is not (with the
+    // capture's orthographic planes about -3e-11): the depth times +10^30 and times -10^30, each
+    // saturated by the 8-bit target, added. The border texels stay 0 (DrawBorderAroundTexture:
+    // the scissor leaves them as cleared).
+    const FLinearColor Up(1.0e30f, 1.0e30f, 1.0e30f, 1.0e30f), Down(-1.0e30f, -1.0e30f, -1.0e30f, -1.0e30f);
+    const FQuad Mask[] = {{0.0f, static_cast<float>(kRaster), Up, Up}, {0.0f, static_cast<float>(kRaster), Down, Down}};
     const FIntRect Inside(1, 1, kRaster - 1, kRaster - 1);
-    Draw(RHICmdList, Capture, Point, kRaster, Binary, kRaster, 0.0f, Mask, &Inside);
+    Draw(RHICmdList, Capture, Point, kRaster, Binary, kRaster, 0.0f, Mask, &Inside, true);
     // RasterResample: each 64 px texel samples the 128 px raster linearly at the corner its 2 x 2
     // block shares, their mean.
     Draw(RHICmdList, Binary, Linear, kRaster, A, kBlurred, 0.0f, Whole, nullptr);

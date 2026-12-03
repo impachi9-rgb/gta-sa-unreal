@@ -13,7 +13,7 @@ namespace SaPedShadowBlur
 {
 struct FTargets
 {
-    FTextureRenderTargetResource* Capture = nullptr;  // 128 px, the ped's device depth (0 = empty)
+    FTextureRenderTargetResource* Capture = nullptr;  // 128 px, the ped's device depth (exactly 0 = empty)
     FTextureRenderTargetResource* Binary = nullptr;   // 128 px R8: 1 where the ped is, borders 0
     FTextureRenderTargetResource* PingA = nullptr;    // 64 px float
     FTextureRenderTargetResource* PingB = nullptr;    // 64 px float
