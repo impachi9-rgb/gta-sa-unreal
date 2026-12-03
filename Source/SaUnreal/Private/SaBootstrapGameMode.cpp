@@ -4784,6 +4784,9 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
             }
             // -SaCaptureEye=x,y,z -SaCaptureLookAt=x,y,z (GTA metres): the burst frames from a fixed
             // place, whatever camera the game runs (the follow camera of a car included).
+            // -SaCaptureEyeStep=dx,dy,dz moves the eye and the point looked at by that much more for
+            // each burst frame: a slow pan at a known speed, for the shimmer of minified textures
+            // (tools/frame_flicker.py, docs/notes/texture-mips.ru.md).
             {
                 FString EyeText, LookText;
                 const auto Parse = [](const FString& Text, FVector3f& Out)
@@ -4806,6 +4809,13 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
                     {
                         return FVector((G.X - GtaOrigin.x) * 100.0, -(G.Y - GtaOrigin.y) * 100.0, (G.Z - GtaOrigin.z) * 100.0);
                     };
+                    FString StepText;
+                    FVector3f Step(0.f);
+                    if (FParse::Value(SaCommandLine(), TEXT("SaCaptureEyeStep="), StepText, false) && Parse(StepText, Step))
+                    {
+                        Eye += Step * static_cast<float>(CaptureBurstShot);
+                        Look += Step * static_cast<float>(CaptureBurstShot);
+                    }
                     const FVector EyeAt = ToUnreal(Eye);
                     ApplyCameraView(EyeAt, (ToUnreal(Look) - EyeAt).Rotation(), 70.f);
                 }
