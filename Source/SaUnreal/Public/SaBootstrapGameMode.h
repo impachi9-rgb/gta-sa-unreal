@@ -195,6 +195,7 @@ class SAUNREAL_API ASaBootstrapGameMode : public AGameModeBase
     friend class FSaScriptPedHost;
     friend class FSaCheats;
     friend class FSaScriptAirborne;
+    friend class FSaVehicleUpgrades;
 
     friend class FSaGarageWorld;
     friend class FSaPedGunHost;
@@ -1311,6 +1312,11 @@ private:
     TArray<int16> TagDrawnAlpha;
     // Shops, script menus and save points (SaBootstrapShops.cpp, docs/notes/shops.ru.md).
     FSaShopsHolder Shops;
+    // The vehicle upgrades (SaVehicleUpgrades.cpp, docs/notes/garages.ru.md), made at first use.
+    TSharedPtr<class FSaVehicleUpgrades> VehicleUpgrades;
+public:
+    class FSaVehicleUpgrades& VehicleUpgradesService();
+private:
     void InitShops(const FString& ContentRoot);
     void StepShops();
     sa::scm::ScriptShops* ScriptShops();

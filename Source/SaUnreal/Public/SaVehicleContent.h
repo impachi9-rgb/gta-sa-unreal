@@ -101,6 +101,10 @@ struct FSaVehicleModel
     bool bMiddleWheels{};
     sa::Vector3 WheelLeftMiddle{}, WheelRightMiddle{};
     TMap<FString, sa::Vector3> Dummies; // every dummy position by its "dummy" name
+    // The upgrade mounts (role "upgradeMount", the frames "ug_*" CVehicleModelInfo::PreprocessHierarchy
+    // turns into UpgradePosnDesc): frame name -> parentCompId, the car node of the moving frame it
+    // hangs from (16 the bonnet, 17 the boot, ...), 1 (CAR_CHASSIS) on the chassis.
+    TMap<FString, int32> UpgradeMounts;
     int32 AnimGroup{};          // handling animGroup (vehicle anim group)
     FString AnimationBlock;
     bool Heli{};

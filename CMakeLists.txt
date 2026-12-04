@@ -1275,6 +1275,7 @@ target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/ScriptVm.cpp
     Source/SaGameCore/Private/ScriptCommandsMap.cpp Source/SaGameCore/Private/ScriptCommandsStory.cpp
     Source/SaGameCore/Private/ScriptCommandsStorySweet.cpp
     Source/SaGameCore/Private/ScriptCommandsAirborne.cpp
+    Source/SaGameCore/Private/ScriptCommandsVehicleMods.cpp
 
     Source/SaGameCore/Private/ScriptCommandsStoryLs.cpp Source/SaGameCore/Private/ScriptWorldStory.cpp
     Source/SaGameCore/Private/ScriptCommandsRange.cpp)

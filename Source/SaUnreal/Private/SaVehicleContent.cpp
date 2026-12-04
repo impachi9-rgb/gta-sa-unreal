@@ -739,6 +739,11 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
         {
             Out.Dummies.Add(DummyName, GtaMatrix(Model).position);
         }
+        if (Role == TEXT("upgradeMount"))
+        {
+            const int32 ParentNode = Out.Frames.IsValidIndex(Visit.Frame) ? Out.Frames[Visit.Frame].CarNode : INDEX_NONE;
+            Out.UpgradeMounts.Add(Name.ToLower(), ParentNode == INDEX_NONE ? 1 : ParentNode);
+        }
         int32 MeshIndex;
         // A damaged atomic is kept only on a frame the damage manager shows it on.
         const bool Damaged = State == TEXT("damaged");

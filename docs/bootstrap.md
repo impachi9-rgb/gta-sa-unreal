@@ -2170,6 +2170,14 @@ found (`door object N belongs to garage M (name)`), the respray colours and the 
 are no garage options. Scenario `payspray-idlewood`: the cheats give money and two stars, then the
 car drives into the Idlewood Pay'n'Spray along `tools/routes/payspray.route`.
 
+Vehicle upgrades (the mod shops, `SaVehicleUpgrades.cpp`): read at first use from
+`maps/veh_mods/veh_mods.IDE`, `maps/VEHICLES.IDE` and `data/carmods.dat`, which the converter does
+not write: the host reads `<content>/data/carmods.dat`, else `<-SaGameDir>/data/carmods.dat`, and
+without it no model is an upgrade (a warning). The log category `LogSaVehicleUpgrades` writes each
+upgrade added or removed (`Vehicle upgrades: <car> + <model> (replaced N), handling flags, nitro`)
+and each part not ported, once. There are no options. Scenario `vehicle-upgrades-funhouse`: the
+Funhouse cheat gives the new traffic cars hydraulics.
+
 Motion evenness of the HUD and markers (bugs 307, 308): `-SaMarkerLog` logs every drawn frame's
 blip cone (world position, its entity's, both projected to the screen, the alpha and the steps
 since the markers' update), `-SaRadarLog` the radar's inputs (drawn player position, heading,

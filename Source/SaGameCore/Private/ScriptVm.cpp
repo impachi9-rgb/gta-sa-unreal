@@ -147,6 +147,7 @@ struct ScriptVm::Defaults {
     ScriptAirborne airborne;
 
     ScriptStory story;
+    ScriptVehicleMods vehicleMods;
 };
 
 ScriptVm::~ScriptVm() = default;
@@ -175,6 +176,7 @@ void ScriptVm::SetWorld(const ScriptWorld& w) {
     world.airborne = world.airborne ? world.airborne : &d.airborne;
 
     world.story = world.story ? world.story : &d.story;
+    world.vehicleMods = world.vehicleMods ? world.vehicleMods : &d.vehicleMods;
 }
 
 ScriptVm::ScriptVm(ScriptHost host) : host_(std::move(host)), defaults_(std::make_unique<Defaults>()) {
@@ -182,7 +184,7 @@ ScriptVm::ScriptVm(ScriptHost host) : host_(std::move(host)), defaults_(std::mak
     for (ScriptWorldBase* base : std::initializer_list<ScriptWorldBase*>{&defaults_->game, &defaults_->players,
              &defaults_->peds, &defaults_->vehicles, &defaults_->camera, &defaults_->text, &defaults_->cutscenes,
              &defaults_->audio, &defaults_->objects, &defaults_->tasks, &defaults_->effects, &defaults_->shops,
-             &defaults_->oddJobs, &defaults_->airborne, &defaults_->story}) {
+             &defaults_->oddJobs, &defaults_->airborne, &defaults_->story, &defaults_->vehicleMods}) {
         base->sink = [this](std::string_view text) { host_.log(text); };
     }
     SetWorld({});
@@ -228,6 +230,7 @@ CommandHandler ScriptVm::HandlerOf(int command) {
 
         RegisterOddJobCommands(); // after the shop scripts: it takes over the onscreen counters
         RegisterAirborneCommands();
+        RegisterVehicleModCommands();
 
         // Last: takes over the text style commands of ScriptCommandsCharacters.cpp.
         RegisterScriptDrawingCommands();

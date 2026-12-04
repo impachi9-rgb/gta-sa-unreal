@@ -378,6 +378,7 @@ void RegisterMapCommands();
 void RegisterStoryCommands();
 void RegisterStorySweetCommands(); // ScriptCommandsStorySweet.cpp (story pilot runs)
 void RegisterAirborneCommands();   // ScriptCommandsAirborne.cpp (the parachute scripts)
+void RegisterVehicleModCommands(); // ScriptCommandsVehicleMods.cpp (the mod garages)
 
 void RegisterStoryLsCommands(); // ScriptCommandsStoryLs.cpp (story missions after SWEET4)
 void RegisterRangeCommands(); // ScriptCommandsRange.cpp (bug 205: SHRANGE)

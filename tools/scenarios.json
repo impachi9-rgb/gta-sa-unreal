@@ -4625,6 +4625,26 @@
         "Source/*HeliPhysics*",
         "Source/*Wanted*"
       ]
+    },
+    {
+      "name": "vehicle-upgrades-funhouse",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 90,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCheat=CRAZYTOWN -SaCheatAt=5",
+      "expect": [
+        "Vehicle upgrades: .*carmods\\.dat read: \\d+ links",
+        "Vehicle upgrades: \\w+ \\+ 1087 \\(replaced -1\\)"
+      ],
+      "forbid": [
+        "memory fault",
+        "Vehicle upgrades: no data/carmods\\.dat"
+      ],
+      "covers": [
+        "Source/*VehicleUpgrades*",
+        "Source/*ScriptCommandsVehicleMods*",
+        "Source/*ScriptWorldVehicleMods*"
+      ]
     }
   ]
 }

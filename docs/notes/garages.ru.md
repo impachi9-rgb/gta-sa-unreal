@@ -78,6 +78,69 @@ MODE_FIXED (15): камера стоит в этой точке и смотри�
   (`Garages: not ported, the garage camera of a player on foot`).
 - Вход-выход двери CAEDoorAudioEntity::AddAudioEvent(event, CPhysical*) (0x4DC9F0) не перенесён.
 
+## Мод-шопы: апгрейды машин (VehicleUpgrades) в игре
+
+Ядро — `sa::upgrades` (`VehicleUpgrades.h`): флаги моделей (0x4C4570), carmods.dat (0x5B65A0),
+CVehicle::AddVehicleUpgrade (0x6E3290) и RemoveVehicleUpgrade (0x6DF930) доказаны
+`garages_behavior`. Для хоста добавлены (gtasa-pc-matching, адреса 1.0 US): GetUpgrade (0x6D3650,
+без атома гидравлика/стерео/нитро отвечают флагами), GetReplacementUpgrade (0x6D3A50),
+SetupUpgradesAfterLoad (0x6E3400), NitrousControl(count ≠ 0) (0x6A3EA0), CShopping::
+StoreVehicleMods / RestoreVehicleMods (0x49B280 / 0x49B3C0, часть с апгрейдами), узел ремонта
+BuyCarMod (0x49B0E0) и слот GET_CURRENT_CAR_MOD.
+
+Где exe зовёт AddVehicleUpgrade/RemoveVehicleUpgrade и что из этого подключено
+(`Source/SaUnreal/Private/SaVehicleUpgrades.cpp`, лог `LogSaVehicleUpgrades`):
+
+- Скрипты (`ScriptCommandsVehicleMods.cpp`, мир `ScriptWorldVehicleMods.h`): 06E5–06ED
+  (доступные моды, тип мода, добавить/убрать, стриминг, покраски), 07FF SET_CAR_HYDRAULICS,
+  0803 DOES_CAR_HAVE_HYDRAULICS, 096B/096C STORE/RESTORE_CAR_MOD_STATE, 096D GET_CURRENT_CAR_MOD,
+  0988, 09E9 GIVE_NON_PLAYER_CAR_NITRO, 09FE. 0720–0722 (классы колёс) в 1.0 — пустые case без
+  чтения параметров, не регистрируются. Подключено.
+- BuyCarMod (магазин, `carModBought`): апгрейд на машину игрока и FixTyre четырёх колёс для колёс.
+  Подключено; FixPanel/FixDoor бамперов, капота и багажника не перенесены (лог один раз).
+- Конструктор CAutomobile (0x6B0BD7): HF_HYDRAULICS_GEOMETRY и `(rand() & 3) == 0` → гидравлика.
+  Подключено для машин трафика (после rand семени CEntity, как идут конструкторы) и CREATE_CAR;
+  машины генераторов, блокпостов и проверочные машины его пока не вызывают.
+- Чит Funhouse в GenerateOneRandomCar (0x431998): гидравлика каждой новой машине трафика.
+  Подключено.
+- CStoredCar::RestoreCar → SetupUpgradesAfterLoad: в хосте нет StoreCar/RestoreCar (см. ниже),
+  `FSaVehicleUpgrades::SetupAfterLoad` готов для них. Сохранение машин с апгрейдами — там же.
+
+Как хост держит состояние: `VehicleUpgradeState` на каждую ASaVehicle; m_nHandlingFlags, число
+нитро и m_fTyreTemp — у физики машины: читаются перед вызовом и пишутся обратно после. Когда шаг
+физики сжёг последний заряд нитро (NitrousControl снимает NOS_INST и RemoveUpgrade(15)), атом
+бутылки снимается в состоянии при следующем обращении. Точки крепления `ug_*` берутся из glb
+(роль `upgradeMount`): есть ли `ug_nitro` (без него нитро ставится без атома: SetVehicleUpgradeFlags, parentCompId < 0) и parentCompId для
+ремонта BuyCarMod — узел подвижного кадра, на котором висит точка, 1 (шасси) иначе.
+
+Не перенесено (каждое — строка в логе один раз):
+
+- **Атомы апгрейдов не рисуются**: CVehicle::AddUpgrade / AddReplacementUpgrade (модели
+  `vehicles/upgrades/*.glb` на точках `ug_*`, замена колёс/выхлопа/бамперов, повреждённые копии,
+  m_wheelScale колёс) требуют, чтобы ASaVehicle брала дополнительные атомы на свои кадры со своим
+  освещением и затуханием. Состояние, флаги управляемости, нитро и масштаб колёс ведутся.
+- **data/carmods.dat**: конвертер не кладёт его в content. Хост ищет `content/data/carmods.dat`,
+  затем `<SaGameDir>/data/carmods.dat`; без него ни одна модель не апгрейд (флаги ставит только
+  LoadVehicleUpgrades), моды и гидравлика лоурайдеров ничего не делают — предупреждение в логе.
+  На машине владельца сейчас файла нет ни там, ни там: нужен шаг копирования в
+  `tools/setup_content.ps1`.
+- Меню мод-гаража — скриптовое (carmod1.scm); у машины игрока, созданной не скриптом, нет
+  скриптового хэндла (GET_CAR_CHAR_IS_IN даёт −1), поэтому команды модов на ней пока не
+  работают — лог `a car handle without a host vehicle`.
+- Покраски (ремапы, 06EC/06ED/0988): GetNumRemaps 0, как и раньше (ремапов в порте нет).
+- Басы стерео (CAudioEngine::SetRadioBassSetting), сброс гидравлики в ClearVehicleUpgradeFlags
+  (m_aSpecialColVehicle, SetupSuspensionLines), 09FE m_nSuspensionHydraulics, компоненты
+  повреждений в Store/RestoreVehicleMods, StopNitroEffect.
+- Стриминг апгрейдов: модели читаются с контентом машины, REQUEST/HAS_VEHICLE_MOD_LOADED сразу
+  «загружено».
+
+Проверено: `vehicle_mods_behavior` (ядро и команды VM на одной машине); нарочные поломки пойманы
+все 6: модель нитро в GetUpgrade, очистка слота в SetupUpgradesAfterLoad, снятие апгрейдов в
+RestoreVehicleMods, освобождение парного апгрейда в 06EB, вкл/выкл 07FF, узел выхлопа в 096D.
+Сценарий `vehicle-upgrades-funhouse` (чит CRAZYTOWN в трафике у Гроув-стрит, ждёт `+ 1087`)
+добавлен, не запускался; без carmods.dat он упадёт — это и есть проверка данных.
+Сборка Unreal — одна, `tools\build_branch.ps1`. Игра не запускалась.
+
 ## Отличия и что не перенесено (каждое пишется в лог один раз: `Garages: not ported, …`)
 
 - Пул машин: в хосте нет CVehiclePool; порядок — машина игрока, трафик, машины скриптов. Слот 0
