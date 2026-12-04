@@ -129,7 +129,7 @@ delta 256.0, скорость `rand * (1/32767) * 0.6 + 0.9`).
   до уничтожения подзадач. `0x631730 ControlSubTask` получает её только один раз.
   PedSitServices.retainAttractorsBlock возвращает сохраняемую release closure;
   per-frame Services целиком не сохраняется. Контракт и permanent-resident fallback
-  описаны в ADR `new-sit-sequence-animation-lease.ru.md`.
+  описаны в ADR `0221-sit-sequence-animation-lease.ru.md`.
 
 `tools/prepare_sit_sequence_lifecycle_oracle.py`,
 `tests/sit_sequence_lifecycle_comparison.cpp`: 128 случаев, 0 расхождений.
