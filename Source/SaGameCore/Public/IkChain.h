@@ -5,6 +5,7 @@
 #include "StepRate.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -102,6 +103,24 @@ public:
     void Update(AnimBlendClump& clump, const AnimRwMatrix& pivotMatrix, const IkChainTarget& target);
     bool IsFacingTarget() const; // 0x617E60
 
+    // Return borrowed host bone resources in chain order, then release owned vector storage.
+    // Callback must not throw or resize/reorder bones. After Exit only reinitialization is valid;
+    // the native stale node count has no meaning once its array pointer is null.
+    void Exit(const std::function<void(std::int32_t index, IkBoneNode&)>& returnBone); // 0x617870
+    void SetBlend(float value); // 0x617C10
+    void SetOffsetBoneTag(std::int32_t tag); // 0x617C20
+    void SetOffsetPos(Vector3 position); // 0x617C30
+    std::int32_t GetPriority() const; // 0x617C50, signed byte
+    IkBoneNode* GetBoneNodeFromTag(std::int32_t tag); // 0x617C60, first match or null
+    const IkBoneNode* GetBoneNodeFromTag(std::int32_t tag) const;
+    // Requires an effector node. Distance is RenderWare's approximate table-based length.
+    bool IsAtTarget(float range, float* distance = nullptr) const; // 0x617F30
+    // Limit/speed wrappers require an existing tag. Invalid axes preserve outputs/state.
+    void GetLimits(std::int32_t tag, std::int32_t axis, float& minimum, float& maximum) const; // 0x618590
+    void SetLimits(std::int32_t tag, std::int32_t axis, float minimum, float maximum); // 0x6185E0
+    float GetBoneSpeed(std::int32_t tag) const; // 0x618630
+    void SetBoneSpeed(std::int32_t tag, float value); // 0x618680
+
     std::vector<IkBoneNode> bones;   // +0x10: effector first
     float blend{};                   // +0x18
     std::int32_t effectorBone{-1};   // +0x1C
@@ -112,6 +131,7 @@ public:
     float speed{};                   // +0x44
     Vector3 offsetWorld;             // +0x48 m_OffsetPosWS
     bool updateTarget{true};         // +0x54
+    std::int8_t priority{};          // +0x56; supplied by the caller's chain request
 
 private:
     void MoveBonesToTarget(const AnimRwMatrix& pivotMatrix, const IkChainTarget& target);
