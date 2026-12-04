@@ -2059,9 +2059,20 @@ private:
     TArray<sa::LoadingScreenFrame> LoadingFrames;
     double LoadingFrameAccumulator{};
     int32 LoadingSplashChanges{};
-    // The loading screen after the front end waits for FSaWorldStreamer's preload.
+    // -SaNoLoadingWarmup (the former way): every chunk at once, a fully shown splash held while
+    // FSaWorldStreamer's preload runs.
     bool bLoadingHoldsForPreload{};
     int32 LoadingPreloadHeldFrames{};
+    // The default (docs/notes/loading-warmup.ru.md): the screen's chunks follow the warm-up's
+    // progress (the preload, then the PSO compiles) as the exe's follow its loading, and the last
+    // drawn frame stays up between them, at most -SaLoadingWarmupMax= seconds (120).
+    bool bLoadingWarmupPaced{};
+    bool bLoadingPreloadDone{};
+    bool bLoadingWarmupDone{};
+    double LoadingAfterFrontendStart{};
+    double LoadingWarmupMax{120.0};
+    int32 LoadingWarmupHeldFrames{};
+    void PaceLoadingChunks();
     void StartLoadingScreen();
     void LoadingScreenAfterFrontend();
     bool TickLoadingScreen(float DeltaSeconds);
