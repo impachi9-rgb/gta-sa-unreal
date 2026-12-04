@@ -41,3 +41,29 @@ allocator пока не создаётся этим host: следующий ш�
 ProcessGroup/AllocateTasks этим PR не переписаны. Unreal, сценарии и gameplay
 не запускались; полный алгоритм CEntity reference registry не доказывается.
 Отклонений от измеренного поведения конструктора/типа/cleanup нет.
+
+## Подключение к игре (2026-12-04)
+
+`SaBootstrapPlayerGroup.cpp` создаёт `sa::PlayerCommandAttackAllocator`
+там, где exe делает это в `CGroupEventHandler::ComputeResponsePlayerCommand`
+(0x5FB470) на `CEventPlayerCommandToGroupAttack` из `PlayerWantsToAttack`:
+target — атакуемый эмбиент-пед, group ID — его собственная группа
+(`CPedGroups::GetPedsGroup`, -1 без группы), pedType — его тип, originator —
+игрок. Как в `CPedGroupIntelligence::Process` (0x5FC4A0), прежний аллокатор
+удаляется до создания нового. Аллокатор хранится в
+`FStreamedState::PlayerAttack` (m_pEventResponseTaskAllocator группы игрока);
+цели последователей (`FPlayerGroupFollower::AttackTarget`) берутся из его
+`target()`, в лог идут `GetType()` (6), group ID и pedType.
+
+Удаление (`StepPlayerGroupAttack`, деструктор 0x69C2D0 очищает обе ссылки):
+когда цель исчезла из мира или мертва (`IsCurrentEventValid`) или ни один
+последователь её больше не атакует (`IsGroupResponding`; приказы follow/wait
+и роспуск группы снимают атаку). Ссылки держит `FSaEntityReferences`
+(Public/SaEntityReferences.h, ADR 0202): поле с хэндлом педа, покинувшего мир,
+обнуляется в начале `StepPlayerGroup` (`ForgetGoneAmbientPeds`) — в exe это
+происходит сразу в `CWorld::Remove`, здесь на следующем шаге группы.
+
+Не перенесено: сам `ProcessGroup`/`AllocateTasks` аллокатора (хост по-прежнему
+строит списки `PedList` и раздаёт цели), таймер повторной раздачи, бой против
+педа (`CTaskComplexKillPedOnFoot`). Опция проверки `-SaPlayerGroupAttackAt=<s>`
+и сценарий `player-group-attack` добавлены, сценарий не запускался.
