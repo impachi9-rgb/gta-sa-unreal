@@ -71,9 +71,11 @@ Task/entity handles не содержат адресов исходного пр
 
 ## Подключение к игре
 
-Не подключено в этой волне (2026-12-04): единственные вызывающие —
-`CTaskComplexUseAttractor::CreateFirstSubTask` (QT_BUS_STOP → `CTaskComplexWaitForBus`,
-QT_SHELTER → `CTaskComplexWaitForDryWeather`), то есть задача использования attractor. Её
-переносит параллельная сессия (сидение/стояние/укрытие у attractor); чтобы не править одни
-файлы, модуль остаётся ей. Для неё: `FirstDryWeatherWait`/`NextDryWeatherWait` (дождь —
-`CWeather::IsRaining`), `FirstBusWait`/`NextBusWait` с `BusFares` игрока.
+Состояние на 2026-12-04: ожидание сухой погоды (QT_SHELTER, `CTaskComplexWaitForDryWeather`)
+подключает ветка задачи использования attractor (сидение/стояние/укрытие):
+`FirstDryWeatherWait`/`NextDryWeatherWait`/`ControlDryWeatherWait` через ядро
+`PedAttractorUse.cpp` и хост `SaBootstrapPedAttractorUse.cpp`. Ожидание автобуса (QT_BUS_STOP,
+`CTaskComplexWaitForBus`: `FirstBusWait`/`NextBusWait`, плата `BusFares` игрока) остаётся
+открытым: нужны поиск подходящего автобуса (`CTaskSimpleWaitForBus`) и
+`CTaskComplexEnterCarAsPassenger` для педа у остановки; в ветке wire-script-tasks не
+подключалось, чтобы не править файлы attractor.
