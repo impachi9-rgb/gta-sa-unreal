@@ -1085,6 +1085,19 @@ void ASaVehicle::BuildMeshes()
                 UE_LOG(LogSaVehicle, Warning, TEXT("Vehicle: cannot decode texture %s."), *Source.TextureName);
             }
         }
+        else if (!Source.TextureName.IsEmpty())
+        {
+            // A material that names a texture whose pixels are gone (its file was not read, or a
+            // car that held the model alone released them) draws the parameter's default, white.
+            static TSaPerRun<TSet<FString>> Logged;
+            const FString Key = VehicleModel->Name + TEXT("/") + Source.TextureName;
+            if (!Logged->Contains(Key))
+            {
+                Logged->Add(Key);
+                UE_LOG(LogSaVehicle, Warning, TEXT("Vehicle %s: material %d has no pixels of its texture %s; it is drawn "
+                    "untextured."), *VehicleModel->Name, MaterialIndex, *Source.TextureName);
+            }
+        }
         Materials.Add(Material);
     }
     LampMaterials.Reset();
