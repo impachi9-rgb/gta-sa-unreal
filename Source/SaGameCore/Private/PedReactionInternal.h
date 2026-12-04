@@ -75,6 +75,7 @@ struct StandStill : Simple {
 // CTaskSimplePause (0x18 bytes).
 struct Pause : Simple {
     explicit Pause(std::int32_t time) : time(time) {} // 0x48E750
+    std::unique_ptr<Pause> Clone() const; // 0x48E780: fresh parent/timer, same signed duration.
     std::int32_t Type() const override { return ped_task::Pause; }
     bool MakeAbortable(Context& c, int priority, const Event* event) override; // 0x48E810
     bool ProcessPed(Context& c) override;                                      // 0x48E830
