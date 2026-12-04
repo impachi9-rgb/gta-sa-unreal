@@ -74,6 +74,9 @@ struct FSaVehicleSession
     // The rider left this bike (STATUS_ABANDONED, bug 128): the time, and whether its fall was logged.
     double BikeLeftSeconds{-1.0};
     bool BikeFallLogged{};
+    // The player's helicopter: its height when the rotor first flew, and the next 10 m climb to log.
+    float HeliTakeOffZ = -1.0e9f;
+    int32 HeliClimbLogged = 0;
     // Bug 317: one second after getting off a bike, how far CJ stands above the bike's centre at
     // the exit (scenario bike-off-at-wall); -1 when nothing is to be logged.
     double BikeExitCheckSeconds{-1.0};

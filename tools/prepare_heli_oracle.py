@@ -46,6 +46,8 @@ def main():
         flight_scenes(a.exe, f)
         from heli_controls_oracle import control_and_angle_scenes
         control_and_angle_scenes(a.exe, f)
+        from heli_controls_oracle import player_control_scenes
+        player_control_scenes(a.exe, f)
     sources = {'Entity/Vehicle/Heli.cpp': '98b87443a388ffd5304ad7a43fc26d9f33f350fd337da32b8960e6a1b6937eaa', 'Entity/Vehicle/Heli.h': 'fa65cd1d588f214a1b17f220cde51719e51db688021c9f89ac3e43d4b9a99a34', 'Entity/Vehicle/Vehicle.cpp': '9253b75e3709bd13fa245ff3f249d837f2b9faa15cdc808d06dc00cbd0fbd042', 'Entity/Vehicle/Automobile.cpp': '0c3283afecf3cb20d9ba62c0c16b2da0869a5e5820d5087146441fbe6aa1d8db', 'Pad.cpp': 'd8e5c02e9c9b787cbdb96a15aadc8a200495385887e56635f07adbfb2901a1d9'}
     identity(a.exe, [], a.output, sources, a.upstream)
 

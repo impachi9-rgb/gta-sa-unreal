@@ -1,22 +1,26 @@
+// CHeli stages of the vehicle physics pass (CHeli::ProcessControl 0x6C7050 calls
+// CAutomobile::ProcessControl 0x6B1880 first): docs/notes/heli.ru.md.
 #include "HeliPhysics.h"
 #include "VehiclePhysicsInternal.h"
 
 namespace sa::vehphys {
 void HeliProcessControlInputs(Context& c, const VehicleFrameInput& input) {
     auto& v = c.car;
-    const auto controls = HeliKeyboardControls(input.pad);
-    v.heli.lateral = controls.lateral;
-    v.heli.pitch = controls.pitch;
-    v.heli.roll = controls.roll;
-    v.heli.throttle = controls.throttle;
+    HeliPlayerInputs in;
+    in.timeStep = input.timeStep;
+    in.mouseX = input.mouseX;
+    in.mouseY = input.mouseY;
+    in.useMouse3rdPerson = input.useMouse3rdPerson;
+    in.enableMouseFlying = input.enableMouseFlying;
+    // FindPlayerPed()->KeepAreaAroundPlayerClear() (0x60C1E0) under DisablePlayerControls: the
+    // ped world's clearing is not ported; counted as an unported path.
+    if (HeliPlayerControlInputs(v, v.heli.lastControlInput, input.pad, in))
+        ++c.world.unportedPaths;
     // 0x6C4D75: ground-wheel steering is zero, brake on, gas zero, handbrake off.
     v.steerAngle = 0.f;
     v.brakePedal = 1.f;
     v.gasPedal = 0.f;
     v.vehicleFlags &= ~VehicleFlag::kIsHandbrakeOn;
-    // Mouse/altitude-hold/disabled-player velocity correction need their own host inputs.
-    if ((input.pad.lookLeft && input.pad.lookRight) || input.pad.disablePlayerControls)
-        ++c.world.unportedPaths;
 }
 
 void HeliProcessFlyingCarStuff(Context& c, const VehicleFrameInput& input) {
@@ -25,7 +29,8 @@ void HeliProcessFlyingCarStuff(Context& c, const VehicleFrameInput& input) {
     rotor.speed = v.heli.rotorSpeed;
     rotor.vehicleFlags = v.vehicleFlags;
     rotor.collisionRecords = v.numEntitiesCollided;
-    StepHeliRotor(rotor, {input.timeStep, v.handling.modelFlags, v.physicalFlags, v.modelId, v.status});
+    const HeliRotorInputs rotorInputs{input.timeStep, v.handling.modelFlags, v.physicalFlags, v.modelId, v.status};
+    StepHeliRotor(rotor, rotorInputs);
     v.heli.rotorSpeed = rotor.speed;
     v.vehicleFlags = rotor.vehicleFlags;
     v.numEntitiesCollided = rotor.collisionRecords;

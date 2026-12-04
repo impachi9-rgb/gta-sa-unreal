@@ -153,6 +153,8 @@ VehiclePadInput DriverPadInput(const PadInput& pad) {
     in.sprint = GetAccelerateJustDown(pad);
     in.disablePlayerControls = pad.disablePlayerControls != 0;
     in.hornJustDown = pad.HornJustDown();
+    in.horn = GetHorn(pad);
+    in.vehicleMouseLook = pad.newState.vehicleMouseLook != 0;
     in.carGunFired = pad.GetCarGunFired();
     in.lookBehind = GetLookBehindForCar(pad);
     in.carGunUpDown = pad.GetCarGunUpDown();

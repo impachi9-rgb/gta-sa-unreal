@@ -575,6 +575,24 @@ void ASaBootstrapGameMode::UpdateVehicle()
         // CAutomobile::ProcessControl reads the pad while the driver's ped state is not
         // PEDSTATE_EXIT_CAR: through CTaskSimpleCarWaitToSlowDown too.
         In.pad = sa::DriverPadInput(Session.Pad);
+        if (Vehicle->Model().Heli)
+        {
+            // CHeli::ProcessControlInputs (0x6C4830) flies by mouse with CCamera::m_bUseMouse3rdPerson
+            // and the menu's "Mouse flying controls" (CVehicle::m_bEnableMouseFlying): the step's
+            // mouse, y as CPad::UpdateMouse gives it (the cameras take the same). Other vehicles get
+            // no mouse yet (the quad bike's mouse steering in the air stays off).
+            In.mouseX = StepMouseX;
+            In.mouseY = -StepMouseY * (MenuSettings.invertMouseY ? -1.f : 1.f);
+            In.useMouse3rdPerson = MenuSettings.controlMethod == 0;
+            In.enableMouseFlying = MenuSettings.mouseFlying;
+            static bool bLoggedHeliKeepClear = false;
+            if (In.pad.disablePlayerControls && !bLoggedHeliKeepClear)
+            {
+                bLoggedHeliKeepClear = true;
+                UE_LOG(LogSaVehicleGame, Display, TEXT("Heli: player controls off, the speed is capped at 0.28; "
+                    "CPlayerPed::KeepAreaAroundPlayerClear (0x60C1E0) is not ported (docs/notes/heli.ru.md)."));
+            }
+        }
     }
     sa::CarAIControls ScriptAi;
     if (!Replayed && PlayerInVehicle && Session.CarTask == ESaCarTask::Driving && ScriptWorld &&
@@ -667,6 +685,28 @@ void ASaBootstrapGameMode::FinishVehicleStep()
             Session.BikeFallLogged = true;
             UE_LOG(LogSaVehicleGame, Display, TEXT("Bike: the abandoned bike fell over %.1f s after the rider left (up.z %.2f)."),
                 ElapsedMilliseconds / 1000.0 - Session.BikeLeftSeconds, Bike.matrix.up.z);
+        }
+    }
+    if (Vehicle->Model().Heli && PlayerInVehicle)
+    {
+        // CHeli::ProcessFlyingCarStuff flies (CVehicle::FlyingControl, FLIGHTMODEL_HELI) once the
+        // rotor passes 0.15: each 10 m of climb above that point is logged with the controls
+        // CHeli::ProcessControlInputs gave (scenario heli-flight).
+        const sa::VehiclePhysicsState& Heli = Vehicle->Physics();
+        if (Session.HeliTakeOffZ < -1.0e8f && Heli.heli.rotorSpeed > 0.15f)
+        {
+            Session.HeliTakeOffZ = Heli.matrix.position.z;
+            UE_LOG(LogSaVehicleGame, Display, TEXT("Heli: rotor %.3f flies at %.1f m (mouse flying %s)."),
+                Heli.heli.rotorSpeed, Heli.matrix.position.z, In.enableMouseFlying && In.useMouse3rdPerson ? TEXT("on") : TEXT("off"));
+        }
+        const int32 Climb = Session.HeliTakeOffZ < -1.0e8f ? 0
+            : static_cast<int32>((Heli.matrix.position.z - Session.HeliTakeOffZ) / 10.f);
+        if (Climb > Session.HeliClimbLogged && Session.HeliClimbLogged < 20)
+        {
+            Session.HeliClimbLogged = Climb;
+            UE_LOG(LogSaVehicleGame, Display, TEXT("Heli: %d m above take-off, climbing %.3f, controls throttle %.2f "
+                "pitch %.2f roll %.2f yaw %.2f, rotor %.3f."), Climb * 10, Heli.moveSpeed.z, Heli.heli.throttle,
+                Heli.heli.pitch, Heli.heli.roll, Heli.heli.lateral, Heli.heli.rotorSpeed);
         }
     }
     if (Session.BikeExitCheckSeconds >= 0.0 && ElapsedMilliseconds / 1000.0 >= Session.BikeExitCheckSeconds)
@@ -765,8 +805,11 @@ bool ASaBootstrapGameMode::StepVehicleCamera(const FCameraTick& Tick, const sa::
     In.mouseY = -Tick.MouseY * (MenuSettings.invertMouseY ? -1.f : 1.f);
     In.mouseAccelHorizontal = MenuSettings.mouseAccelHorizontal;
     In.useMouse3rdPerson = MenuSettings.controlMethod == 0;
-    // enableMouseSteering / enableMouseFlying stay off: steering and flying by mouse are not
-    // ported, and the menu options would only take the mouse look away from the camera.
+    // enableMouseSteering stays off: steering by mouse is not ported, and the option would only
+    // take the mouse look away from the camera. The helicopter flies by mouse (CHeli::
+    // ProcessControlInputs), so its camera reads m_bEnableMouseFlying as in the exe (0x525639);
+    // planes do not fly by mouse yet and keep the mouse look.
+    In.enableMouseFlying = Model.Heli && MenuSettings.mouseFlying;
     In.followRateFix = bCameraFollowRateFix;
     // CCamera::CamControl gives a train MODE_BEHINDCAR (3, 0x528148): Process_FollowCar_SA as
     // for a car, and LookBehind / LookRight as for a car from 15.5 and 9 m, each with its cast.
