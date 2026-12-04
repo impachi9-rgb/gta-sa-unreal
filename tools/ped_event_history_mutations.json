@@ -1,0 +1,10 @@
+{
+  "file": "Source/SaGameCore/Private/PedEventHistory.cpp",
+  "mutations": [
+    {"name":"temporary incorrectly counts for wildcard response", "old":"return history.nonTemporary || history.stored;", "new":"return history.temporary || history.nonTemporary || history.stored;"},
+    {"name":"current priority chooses non-temporary before temporary", "old":"const auto* current = CurrentEvent(history);", "new":"const auto* current = history.nonTemporary ? &*history.nonTemporary : CurrentEvent(history);"},
+    {"name":"clear-all destroys stored ownership", "old":"    ClearNonTemporaryEvent(history);\n}", "new":"    ClearNonTemporaryEvent(history);\n    history.stored.reset();\n}"},
+    {"name":"water ignores active fall-and-get-up task", "old":"*activeTask != task_type::FallAndGetUp", "new":"*activeTask == task_type::FallAndGetUp"},
+    {"name":"clone copies dirty source timer and editable fields", "old":"CloneHealthReallyLowEvent(const HealthReallyLowEvent&, bool allocationSucceeded) {\n    if (!allocationSucceeded) return std::nullopt;\n    return HealthReallyLowEvent{};", "new":"CloneHealthReallyLowEvent(const HealthReallyLowEvent& source, bool allocationSucceeded) {\n    if (!allocationSucceeded) return std::nullopt;\n    return source;"}
+  ]
+}

@@ -2207,3 +2207,10 @@ texture each, one canvas item (one batch, one draw call) per run. CSV counters `
 `-SaHudBatchLog` logs every 600 frames `HUD batches: <n> canvas batches (draw calls) a frame, <n> textures among
 them, <n> triangles; most <n> batches in a frame`.
 
+
+Event history (`docs/notes/ped_event_history.ru.md`): `IS_CHAR_RESPONDING_TO_EVENT`
+(0x074F) queries the existing player or materialized ambient ped's core history.
+Temporary events do not satisfy this query. A valid script ped without materialized
+physics logs the unsupported history once in `LogSaScriptPeds` and returns false.
+The quick-path check is `ctest --test-dir build/headless -C Release -R ped_event_history
+--output-on-failure`; it does not compile or exercise the Unreal host forwarding.

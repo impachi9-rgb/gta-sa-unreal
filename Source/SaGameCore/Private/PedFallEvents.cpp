@@ -71,9 +71,9 @@ PedInAirEventState PedIntelligence::Events() const {
             s.inWater.push_back(e.kind == Kind::InWater);
         }
     }
-    s.currentTempEvent = historyTemp_.has_value();
-    if (historyNonTemp_) {
-        s.currentNonTempEvent = historyNonTemp_->type;
+    s.currentTempEvent = history_.temporary.has_value();
+    if (history_.nonTemporary) {
+        s.currentNonTempEvent = history_.nonTemporary->type;
     }
     if (aborted_ != 0) {
         if (physical_ && aborted_ == physicalId_) {
@@ -154,12 +154,14 @@ void PedIntelligence::ScanInAir(PedJumpContext& c, Frame& f) {
     if (!standing && (inTheAir || IsInAir(c))) {
         // CEventGroup::Add (0x4AB420) of a CEventInAir: AffectsPed, then a clone if there is room.
         if (AffectsPed(c, f) && group_.size() < kEventsPerGroup) {
-            group_.push_back({});
+            GroupEvent event;
+            event.timeActive = MakeInAirEvent().timeActive;
+            group_.push_back(event);
         }
         return;
     }
     // A standing ped is no longer in the air unless it is handling an in-air event.
-    if (inTheAir && !(historyTemp_ && historyTemp_->kind == Kind::InAir)) {
+    if (inTheAir && !(history_.temporary && history_.temporary->kind == Kind::InAir)) {
         ped.pedFlags[0] &= ~PedFlag::kIsInTheAir;
     }
 }
@@ -390,7 +392,7 @@ void PedIntelligence::RespondToDamage(PedJumpContext& c, PedDamageEvent& e, PedT
 // TASK_PRIMARY_EVENT_RESPONSE_NONTEMP and the event is recorded (HandleEvents 0x4C4149).
 void PedIntelligence::RespondToDamageByPersonality(PedJumpContext& c, const PedDamageEvent& e, PedThreat source,
                                                    std::int32_t task) {
-    const std::optional<HistoryEvent>& current = historyTemp_ ? historyTemp_ : historyNonTemp_;
+    const HistoryEvent* current = CurrentEvent(history_);
     const bool sameDamage = current && current->type == kEventDamage && current->source == source &&
                             current->weapon == e.weapon;
     const auto active = [this](std::int32_t type) {
@@ -456,7 +458,12 @@ std::int32_t PedIntelligence::PriorityOf(const GroupEvent& e) {
 }
 
 std::int32_t PedIntelligence::CurrentEventType() const {
-    return historyTemp_ ? historyTemp_->type : historyNonTemp_ ? historyNonTemp_->type : -1;
+    const HistoryEvent* current = CurrentEvent(history_);
+    return current ? current->type : -1;
+}
+
+bool PedIntelligence::IsRespondingToEvent(std::int32_t type) const {
+    return sa::IsRespondingToEvent(history_, type);
 }
 
 PedIntelligence::HistoryEvent PedIntelligence::History(PedJumpContext& c, const GroupEvent& e) const {
@@ -475,15 +482,15 @@ PedIntelligence::HistoryEvent PedIntelligence::History(PedJumpContext& c, const 
 // non-temporary one aside (StoreActiveEvent 0x4B8BF0); a non-temporary one replaces all.
 void PedIntelligence::RecordCurrentEvent(const HistoryEvent& e) {
     if (IsTemporaryPedEvent(e.type)) {
-        if (historyNonTemp_) {
-            historyStored_ = historyNonTemp_;
-            historyNonTemp_.reset();
+        if (history_.nonTemporary) {
+            history_.stored = history_.nonTemporary;
+            ClearNonTemporaryEvent(history_);
         }
-        historyTemp_ = e;
+        history_.temporary = e;
     } else {
-        historyNonTemp_ = e;
-        historyStored_.reset();
-        historyTemp_.reset();
+        history_.nonTemporary = e;
+        history_.stored.reset();
+        ClearTemporaryEvent(history_);
     }
 }
 
@@ -517,9 +524,9 @@ bool PedIntelligence::TakesPriorityOver(PedJumpContext& c, const GroupEvent& e, 
 // CEventHandler::HandleEvents (0x4C3F10).
 void PedIntelligence::HandleEvents(PedJumpContext& c, Frame& f) {
     // CEventHandlerHistory::TickStoredEvent (0x4B8C20).
-    if (historyStored_ && !historyTemp_) {
-        historyNonTemp_ = historyStored_;
-        historyStored_.reset();
+    if (history_.stored && !history_.temporary) {
+        history_.nonTemporary = history_.stored;
+        history_.stored.reset();
     }
     const std::uint32_t lastAborted = aborted_;
     // GetActivePrimaryTask (0x4B85B0) reads slots 0..2 only (gta-reversed: slot 0 three times).
@@ -568,10 +575,10 @@ void PedIntelligence::HandleEvents(PedJumpContext& c, Frame& f) {
         if (!persistentResponse) {
             aborted_ = 0;
         }
-        historyTemp_.reset();
+        ClearTemporaryEvent(history_);
     }
     if (!persistentResponse) {
-        historyNonTemp_.reset();
+        ClearNonTemporaryEvent(history_);
     }
     const auto removeInvalidAndReorganise = [this] {
         // RemoveInvalidEvents (0x4AB760): CEvent::IsValid is m_bValid || m_nTimeActive <= 0.
@@ -580,8 +587,7 @@ void PedIntelligence::HandleEvents(PedJumpContext& c, Frame& f) {
     if (!highest) {
         if (!primary) {
             aborted_ = 0;
-            historyTemp_.reset();
-            historyNonTemp_.reset();
+            ClearCurrentEvents(history_);
         }
         return;
     }
@@ -597,19 +603,18 @@ void PedIntelligence::HandleEvents(PedJumpContext& c, Frame& f) {
         removeInvalidAndReorganise();
         if (!primary) {
             aborted_ = 0;
-            historyTemp_.reset();
-            historyNonTemp_.reset();
+            ClearCurrentEvents(history_);
         }
         return;
     }
     // CEventHandlerHistory::TakesPriorityOverCurrentEvent (0x4BC580).
     bool takes = true;
-    if (historyNonTemp_) {
-        takes = TakesPriorityOver(c, chosen, *historyNonTemp_);
-    } else if (historyTemp_) {
-        takes = TakesPriorityOver(c, chosen, *historyTemp_);
-        if (takes && !IsTemporaryPedEvent(TypeOf(chosen)) && historyStored_) {
-            takes = TakesPriorityOver(c, chosen, *historyStored_);
+    if (history_.nonTemporary) {
+        takes = TakesPriorityOver(c, chosen, *history_.nonTemporary);
+    } else if (history_.temporary) {
+        takes = TakesPriorityOver(c, chosen, *history_.temporary);
+        if (takes && !IsTemporaryPedEvent(TypeOf(chosen)) && history_.stored) {
+            takes = TakesPriorityOver(c, chosen, *history_.stored);
         }
     }
     if (!takes) {

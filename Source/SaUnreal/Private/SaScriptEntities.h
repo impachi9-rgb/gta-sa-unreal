@@ -156,6 +156,7 @@ public:
     // outside Give (PERFORM_SEQUENCE_TASK) gets its record here; GET_SCRIPT_TASK_STATUS.
     void RecordGiven(std::int32_t Handle, std::int32_t Command);
     std::int32_t TaskStatus(std::int32_t Handle, std::int32_t Command) const;
+    bool IsRespondingToEvent(std::int32_t Handle, std::int32_t Event);
     bool IsPlayingAnim(std::int32_t Handle, std::string_view Anim);
     float AnimCurrentTime(std::int32_t Handle, std::string_view Anim);
     // One 30 Hz step of every script ped: its task, animation and drawn pose.
