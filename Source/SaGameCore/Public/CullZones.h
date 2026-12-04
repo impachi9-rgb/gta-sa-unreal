@@ -3,6 +3,7 @@
 #include "SaCoreExport.h"
 #include "TimeCycle.h"
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -10,6 +11,9 @@
 #include <vector>
 
 namespace sa {
+
+// 0x72DDE0: four ordered half-plane tests; edges are included. Corners are not reordered.
+SA_CORE_API bool IsPointWithinArbitraryArea(float x, float y, const std::array<std::array<float,2>,4>& corners);
 
 enum CullZoneAttribute : std::uint16_t {
     kCullNone = 0,
@@ -96,16 +100,16 @@ public:
     std::span<const CullMirrorZone> MirrorZones() const { return mirrors_; }
 
     bool CamCloseInForPlayer() const { return (state_.currentFlagsPlayer & kCullCamCloseIn) != 0; }
-    bool CamStairsForPlayer() const { return (state_.currentFlagsPlayer & kCullStairs) != 0; }
-    bool Cam1stPersonForPlayer() const { return (state_.currentFlagsPlayer & kCullFirstPerson) != 0; }
-    bool NoPolice() const { return (state_.currentFlagsPlayer & kCullNoPolice) != 0; }
-    bool PoliceAbandonCars() const { return (state_.currentFlagsPlayer & kCullPoliceAbandonCars) != 0; }
-    bool InRoomForAudio() const { return (state_.currentFlagsCamera & kCullInRoomForAudio) != 0; }
-    bool FewerCars() const { return (state_.currentFlagsPlayer & kCullFewerCars) != 0; }
+    bool CamStairsForPlayer() const { return (state_.currentFlagsPlayer & kCullStairs) != 0; } // 0x72DD30
+    bool Cam1stPersonForPlayer() const { return (state_.currentFlagsPlayer & kCullFirstPerson) != 0; } // 0x72DD40
+    bool NoPolice() const { return (state_.currentFlagsPlayer & kCullNoPolice) != 0; } // 0x72DD50
+    bool PoliceAbandonCars() const { return (state_.currentFlagsPlayer & kCullPoliceAbandonCars) != 0; } // 0x72DD60
+    bool InRoomForAudio() const { return (state_.currentFlagsCamera & kCullInRoomForAudio) != 0; } // 0x72DD70
+    bool FewerCars() const { return (state_.currentFlagsPlayer & kCullFewerCars) != 0; } // 0x72DD80
     bool FewerPeds() const { return (state_.currentFlagsPlayer & kCullFewerPeds) != 0; }
-    bool CamNoRain() const { return (state_.currentFlagsCamera & kCullNoRain) != 0; }
-    bool PlayerNoRain() const { return (state_.currentFlagsPlayer & kCullNoRain) != 0; }
-    bool DoINeedToLoadCollision() const { return (state_.currentFlagsPlayer & kCullLoadCollision) != 0; }
+    bool CamNoRain() const { return (state_.currentFlagsCamera & kCullNoRain) != 0; } // 0x72DDB0
+    bool PlayerNoRain() const { return (state_.currentFlagsPlayer & kCullNoRain) != 0; } // 0x72DDC0
+    bool DoINeedToLoadCollision() const { return (state_.currentFlagsPlayer & kCullLoadCollision) != 0; } // 0x72DDA0
     bool DoExtraAirResistanceForPlayer() const { return (state_.currentFlagsPlayer & kCullExtraAirResistance) != 0; }
     bool CameraTunnelZone() const { return (state_.currentFlagsCamera & kCullCameraTunnel) != 0; }
 

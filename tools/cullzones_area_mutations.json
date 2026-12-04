@@ -1,0 +1,8 @@
+{
+  "file": "Source/SaGameCore/Private/CullZones.cpp",
+  "mutations": [
+    {"name": "area excludes boundary", "old": "if (side < 0.0)", "new": "if (side <= 0.0)"},
+    {"name": "area omits closing edge", "old": "i < corners.size(); ++i", "new": "i+1 < corners.size(); ++i"},
+    {"name": "area loses wide x87 exponent", "old": "using pedphys::Round24;", "new": "const auto Round24 = [](double value) { return static_cast<double>(static_cast<float>(value)); };"}
+  ]
+}
