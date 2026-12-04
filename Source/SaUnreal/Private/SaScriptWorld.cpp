@@ -974,6 +974,10 @@ public:
         const FScriptEntities::FCar* Car = Found ? Entities.Cars.Find(Found->Car) : nullptr;
         return Car && Car->Model == Model;
     }
+    bool IsRespondingToEvent(std::int32_t Ped, std::int32_t Event) override
+    {
+        return Host.IsRespondingToEvent(Ped, Event);
+    }
     // IS_CHAR_SWIMMING (0x0965): CPedIntelligence::GetTaskSwim. Only the player swims here.
     bool IsSwimming(std::int32_t Ped) override
     {

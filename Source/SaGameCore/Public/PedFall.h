@@ -4,6 +4,7 @@
 #include "PedDamage.h"
 #include "PedJump.h"
 #include "PedReactions.h"
+#include "PedEventHistory.h"
 #include "SaCoreExport.h"
 
 #include <cstdint>
@@ -107,6 +108,7 @@ public:
     bool AddReactionEvent(PedJumpContext& context, PedReactionEvent event);
     // CEventHandler::GetCurrentEventType (0x4B8CC0): the temporary event first, -1 for none.
     std::int32_t CurrentEventType() const;
+    bool IsRespondingToEvent(std::int32_t type) const;
     // The tail of CEventHandler::HandleEvents for an event whose response the caller computed
     // itself (CEventDraggedOutCar, CarJack.h): RecordCurrentEvent and SetEventResponseTask
     // (0x4BC600) with the response's task. False when the response has no ported task.
@@ -154,7 +156,7 @@ private:
 
     // One event of the ped's CEventGroup: CEventInAir (0x21), CEventDamage (9), CEventInWater (0x42)
     // or a reaction event (CEventGunShot, CEventGunAimedAt, CEventPotentialGetRunOver).
-    enum class Kind : std::uint8_t { InAir, Damage, InWater, Reaction };
+    using Kind = PedHistoryKind;
     struct GroupEvent {
         std::int32_t timeActive{};      // m_nTimeActive; kRemoved marks a deleted slot
         Kind kind{Kind::InAir};
@@ -166,13 +168,7 @@ private:
         std::int32_t damageTask{200};   // CEventEditableResponse::m_TaskId of the CEventDamage
     };
     // An event CEventHandlerHistory keeps a clone of.
-    struct HistoryEvent {
-        Kind kind{Kind::InAir};
-        std::int32_t type{}, priority{};
-        PedThreat source;               // GetSourceEntity of a reaction event or a CEventDamage
-        bool sourceIsPlayer{};
-        std::int32_t weapon{-1};        // CEventDamage::m_weaponType (FUN_004ADBF0 compares it)
-    };
+    using HistoryEvent = PedHistoryEvent;
     static std::int32_t TypeOf(const GroupEvent& e);
     static std::int32_t PriorityOf(const GroupEvent& e);
     bool TakesPriorityOver(PedJumpContext& c, const GroupEvent& e, const HistoryEvent& other) const;
@@ -186,7 +182,7 @@ private:
     // CEventHandlerHistory: the current temporary event (a CEventInAir or a
     // CEventPotentialGetRunOver), the current non-temporary one, and the non-temporary one a
     // temporary event put aside (m_StoredEventActive).
-    std::optional<HistoryEvent> historyTemp_, historyNonTemp_, historyStored_;
+    PedEventHistory history_;
     std::uint32_t aborted_{};           // the id of the recorded aborted tree, 0 for none
 };
 

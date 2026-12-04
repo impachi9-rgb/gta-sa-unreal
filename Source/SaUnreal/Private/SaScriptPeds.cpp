@@ -552,6 +552,27 @@ bool FSaScriptPedHost::IsPlayingAnim(std::int32_t Handle, std::string_view Anim)
     return AnimCurrentTime(Handle, Anim) >= 0.f;
 }
 
+// IS_CHAR_RESPONDING_TO_EVENT (0x074F): query the existing materialized ped's history.
+bool FSaScriptPedHost::IsRespondingToEvent(std::int32_t Handle, std::int32_t Event)
+{
+    if (Handle == FSaScriptWorld::kPlayerPed)
+    {
+        return Mode.PedIntelligence && Mode.PedIntelligence->IsRespondingToEvent(Event);
+    }
+    const FScriptEntities::FPed* Ped = Entities.Peds.Find(Handle);
+    if (!Ped)
+    {
+        return false;
+    }
+    const auto* Ambient = Ped->Spawned && Mode.Streamed ? Mode.Streamed->AmbientPeds.Find(Ped->DrawId) : nullptr;
+    if (!Ambient || !(*Ambient)->Physics)
+    {
+        LogOnce(TEXT("IS_CHAR_RESPONDING_TO_EVENT for a script ped without materialized physics: its event history is not ported; returning false."));
+        return false;
+    }
+    return (*Ambient)->Physics->Intelligence.IsRespondingToEvent(Event);
+}
+
 float FSaScriptPedHost::AnimCurrentTime(std::int32_t Handle, std::string_view Anim)
 {
     if (Handle == FSaScriptWorld::kPlayerPed)
