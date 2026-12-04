@@ -20,6 +20,10 @@ set(SA_FEATURE_MARKER "^# sa-feature( after( [A-Za-z0-9_]+)+)?[ \t]*$")
 
 # The registered modules of <directory> in include order, as names (file stems), into <out_var>.
 # <explicit> lists modules included before this file; they may be named in "after".
+# Script-mode callers may not have set a project policy version. Capture IN_LIST support
+# in the function definition without changing the caller's policies (CMake 3.x as well as 4.x).
+cmake_policy(PUSH)
+cmake_policy(SET CMP0057 NEW)
 function(sa_feature_order out_var directory explicit)
     file(GLOB candidates LIST_DIRECTORIES false "${directory}/*.cmake")
     list(SORT candidates)
@@ -72,6 +76,7 @@ function(sa_feature_order out_var directory explicit)
     endwhile()
     set(${out_var} "${order}" PARENT_SCOPE)
 endfunction()
+cmake_policy(POP)
 
 # Script mode (tests/cmake/feature_order_check.cmake) only needs the function above.
 if(CMAKE_SCRIPT_MODE_FILE)
