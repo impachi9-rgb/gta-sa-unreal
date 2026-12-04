@@ -2340,6 +2340,7 @@ include(cmake/PedSitDown.cmake)
 include(cmake/OddJobs.cmake)
 include(cmake/TextureMips.cmake)
 include(cmake/PedStandUp.cmake)
+include(cmake/Placeable.cmake)
 
 # The data tables the core reads from the player's gta_sa.exe when the game starts (ExeTables.h,
 # docs/adr/0134-exe-tables-at-runtime.ru.md). The tests that need them list themselves there;
