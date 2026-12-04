@@ -13,7 +13,8 @@ at once. Only generated numbers are written.
 
 Usage: python tools/prepare_vehicle_recording_oracle.py <gta_sa.exe> <content dir> <fixture.txt>
        python tools/prepare_vehicle_recording_oracle.py --query-only <gta_sa.exe> <fixture.txt>
-The query fixture calls IsPlaybackGoingOnForCar (0x4594C0) on synthetic playback slots.
+The query fixture uses generated recordings only: status queries, skip/stop, initialization,
+shutdown/unused cleanup and line rendering; no converted content is required.
 """
 import argparse
 import hashlib
@@ -166,7 +167,133 @@ def write_query_fixture(oracle, output):
     oracle.write(SLOT_VEHICLE, '<I', 0)
     oracle.write(VEHICLE + record_id_offset, '<B', 0xFF)
     record('stopped-first')
+    append_lifecycle_fixture(oracle, rows)
     output.write_text('\n'.join(rows) + '\n', encoding='ascii')
+
+
+def append_lifecycle_fixture(o, rows):
+    """Generated recordings only: no game content or copied executable tables."""
+    collision_states, render_events = [], []
+    capture_collision = False
+    transform_result = 0
+
+    def boundary(uc, address, size, user):
+        if address == STUB:
+            if capture_collision:
+                collision_states.extend(o.slot_state(0) + o.vehicle_state())
+                # A world call can change flags: cleanup must not overwrite this afterwards.
+                o.write(VEHICLE + 0x40, '<I', o.read(VEHICLE + 0x40, '<I')[0] | 4)
+            return  # the existing ret 4 stub handles thiscall
+        sp = uc.reg_read(UC_X86_REG_ESP)
+        arg = lambda i: o.read(sp + 4 + 4*i, '<I')[0]
+        if address == 0x7EF450:
+            render_events.extend([1, arg(1), arg(2), arg(3)])
+            count = max(0, arg(1)-1)*2
+            render_events.extend(o.read(0xC4B958, '<' + 'H'*count))
+        elif address == 0x7EF550:
+            render_events.extend([2, arg(0), arg(2)])
+        else:
+            render_events.append(3)
+        ret, = o.read(sp, '<I')
+        uc.reg_write(UC_X86_REG_EAX, transform_result if address == 0x7EF450 else 0)
+        uc.reg_write(UC_X86_REG_ESP, sp + 4)
+        uc.reg_write(UC_X86_REG_EIP, ret)
+
+    for address in [STUB, 0x7EF450, 0x7EF550, 0x7EF520]:
+        o.uc.hook_add(UC_HOOK_CODE, boundary, begin=address, end=address)
+
+    def state():
+        values = []
+        for slot in range(16):
+            values.extend(o.slot_state(slot))
+            values.append(bool(o.read(SLOT_BUFFER + 4*slot, '<I')[0]))
+        values.extend(o.vehicle_state())
+        values.append(o.read(NUM_FILES, '<I')[0])
+        for path in range(475):
+            values.extend([bool(o.read(STREAMING_ARRAY + 16*path + 4, '<I')[0]),
+                           o.read(STREAMING_ARRAY + 16*path + 12, '<B')[0]])
+        values.extend([len(o.removed), *o.removed, len(collision_states), *collision_states])
+        rows.append('life_state ' + ' '.join('%x' % int(v) for v in values))
+        o.removed.clear()
+        collision_states.clear()
+
+    rng = random.Random(36)
+    for scenario in range(48):
+        rows.append('life_reset')
+        o.heap = HEAP
+        o.removed.clear()
+        o.uc.mem_write(STREAMING_ARRAY, bytes(475*16))
+        o.write(NUM_FILES, '<I', 0)
+        for address in [SLOT_VEHICLE, SLOT_BUFFER, SLOT_INDEX, SLOT_SIZE, SLOT_TIME, SLOT_STREAMING]:
+            o.uc.mem_write(address, bytes(16*4))
+        for address in [SLOT_GOING, SLOT_PAUSED, SLOT_AI, SLOT_LOOPED]:
+            o.uc.mem_write(address, bytes(16))
+        for slot in range(16):
+            o.write(SLOT_SPEED+4*slot, '<f', 1)
+        o.reset_vehicle((0, 0, 0))
+        # Duplicate XY and large Z distinguish the native 2D metric from 3D distance.
+        frames = b''
+        for i in range(9):
+            x, y = ((0, 0) if i < 2 else (i*3.125, (i%3)*1.75))
+            frames += struct.pack('<I3h3b3b3bB3f', i*101 if scenario < 24 else 0x80000000+i*101,
+                                  100, -200, 300, 127, 0, 0, 0, 127, 0,
+                                  -10, 70, 20, i%2, x, y, i*1000.0)
+        for path in [0, 7, 474]:
+            o.load(path, frames)
+            rows.append(f'life_load {path} {frames.hex()}')
+        o.call(START, VEHICLE, 0, scenario%2, (scenario//2)%2)
+        rows.append(f'life_start {scenario%2} {(scenario//2)%2}')
+        # Two simultaneous references: Stop must retain the shared recording.
+        if scenario%8 == 0:
+            o.call(START, VEHICLE, 0, scenario%2, 0)
+            rows.append(f'life_start {scenario%2} 0')
+        state()
+        distances = [0.0, 0.125, 3.125, 9.0, 1e6, -0.0, -0.125, -10.0, -1e6]
+        rng.shuffle(distances)
+        for distance in distances:
+            capture_collision = True
+            o.call(0x459D10, VEHICLE, bits(distance))
+            capture_collision = False
+            rows.append('life_skip %x' % bits(distance))
+            state()
+        operation = (scenario//4)%4
+        if operation == 0:
+            o.call(0x45A160)
+            rows.append('life_unused')
+            state()
+            capture_collision = True
+            o.call(0x45A4A0, VEHICLE)
+            capture_collision = False
+            rows.append('life_end')
+            state()
+            o.call(0x459400)
+            rows.append('life_shutdown')
+        elif operation == 1:
+            o.call(0x459400)
+            rows.append('life_shutdown')
+        elif operation == 2:
+            o.call(0x459390)
+            rows.append('life_init')
+        else:
+            o.call(0x45A1B0)
+            rows.append('life_cold')
+        state()
+        # Repeated cleanup must not remove already empty entries.
+        o.call(0x45A160)
+        rows.append('life_unused')
+        state()
+        o.call(0x459F70)
+        rows.append('life_render')
+        state()
+
+    for points in [-1, 0, 1, 2, 3, 17, 256, 257]:
+        for transform_result in [0, 1]:
+            render_events.clear()
+            o.write(VEHICLE+0x9000, '<i', points)
+            o.call(0x459F00, VEHICLE+0x9000)
+            values = [o.read(VEHICLE+0x9000, '<I')[0], *render_events]
+            rows.append(f'life_line {points} {transform_result} ' + ' '.join('%x' % v for v in values))
+    print('vehicle recording: 48 lifecycle scenarios, 16 render batches', file=sys.stderr)
 
 
 def main():

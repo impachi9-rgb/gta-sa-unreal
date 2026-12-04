@@ -6,10 +6,19 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
 namespace sa {
+
+struct SA_CORE_API VehicleRecordingLineRenderer {
+    virtual ~VehicleRecordingLineRenderer() = default;
+    // The host owns the vertex buffer; indices are already prepared when Transform is called.
+    virtual bool Transform(std::int32_t points, std::span<const std::uint16_t> indices) = 0;
+    virtual void Draw(std::span<const std::uint16_t> indices) = 0;
+    virtual void End() = 0;
+};
 
 // CVehicleStateEachFrame (0x20 bytes), the record of carrecNNN.rrr as the executable reads it:
 // the byte fields are signed (movsx at 0x459A91..0x459AC1).
@@ -55,6 +64,11 @@ public:
 
     // Init (0x459390).
     void Init();
+    void InitAtStartOfGame(); // 0x45A1B0; clears recording data then performs Init
+    void ShutDown(); // 0x459400; unloads all present buffers, not active playback metadata
+    void RemoveAllRecordingsThatArentUsed(); // 0x45A160
+    static void RenderLineSegment(std::int32_t& points, VehicleRecordingLineRenderer& renderer); // 0x459F00
+    static void Render(); // 0x459F70; PC no-op
     // RegisterRecordingFile (0x459F80): "carrec%d" / "CARREC%d", 850 when neither matches.
     std::int32_t RegisterRecordingFile(const std::string& name);
     // Load (0x45A8F0): the streamed bytes, cut at the first later frame of time 0, then smoothed.
@@ -83,6 +97,11 @@ public:
     // IsPlaybackPausedForCar (0x4595A0) answers false whatever the state.
     bool IsPlaybackPausedForCar(const VehicleRecordingCar*) const { return false; }
     void SetRecordingToPointClosestToCoors(int playback, const Vector3& position);
+    // Host collision work occurs at the native call boundary, before stop/unload bookkeeping.
+    void SkipForwardInRecording(VehicleRecordingCar* car, float distance,
+        const std::function<void(VehicleRecordingCar&)>& collisionCheck); // 0x459D10
+    void SkipToEndAndStopPlaybackRecordedCar(VehicleRecordingCar* car,
+        const std::function<void(VehicleRecordingCar&)>& collisionCheck); // 0x45A4A0
 
     // SaveOrRetrieveDataForThisFrame (0x45A610), once per game frame: timeMs is
     // CTimer::m_snTimeInMilliseconds, pppPreviousMs m_snPPPPreviousTimeInMilliseconds (four
