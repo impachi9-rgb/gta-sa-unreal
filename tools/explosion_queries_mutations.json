@@ -1,0 +1,30 @@
+{
+  "file": "Source/SaGameCore/Private/Explosion.cpp",
+  "mutations": [
+    {
+      "name": "reads_lifetime_instead_of_sound_counter",
+      "old": "return slots[index].triggered;",
+      "new": "return slots[index].activeCounter;"
+    },
+    {
+      "name": "excludes_box_lower_face",
+      "old": "e.position.x >= minimum.x",
+      "new": "e.position.x > minimum.x"
+    },
+    {
+      "name": "removes_sphere_boundary",
+      "old": "if (squaredDistance < squaredRadius)",
+      "new": "if (squaredDistance <= squaredRadius)"
+    },
+    {
+      "name": "returns_another_slots_position",
+      "old": "return slots[index].position;",
+      "new": "return slots[index * 0u].position;"
+    },
+    {
+      "name": "clears_all_fuel_jets_instead_of_native_diagonal",
+      "old": "for (std::size_t jet = 0; jet < 3; ++jet) {\n            slots[jet].fuelDirection[jet] = {};\n            slots[jet].fuelOffsetDistance[jet] = 0.f;\n            slots[jet].fuelSpeed[jet] = 0.f;\n        }",
+      "new": "e.fuelDirection = {};\n        e.fuelOffsetDistance = {};\n        e.fuelSpeed = {};"
+    }
+  ]
+}

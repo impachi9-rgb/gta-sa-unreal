@@ -437,6 +437,62 @@ void RunFixture(const std::string& path) {
     std::cout << "explosion oracle: " << cases << " cases, " << bad << " differences\n";
 }
 
+void QueryFixture(const std::string& path) {
+    std::ifstream in(path);
+    Check(static_cast<bool>(in), "query fixture opens");
+    std::string line;
+    int cases = 0, bad = 0;
+    while (std::getline(in, line)) {
+        std::vector<std::uint32_t> parts[3];
+        std::istringstream text(line);
+        std::string token;
+        int part = 0;
+        while (text >> token) {
+            if (token == "|") { ++part; if (part > 2) { break; } }
+            else { parts[part].push_back(static_cast<std::uint32_t>(std::stoul(token, nullptr, 16))); }
+        }
+        if (part != 2 || parts[0].size() != 15 || parts[1].size() != 16*33) {
+            Check(false, "malformed explosion query fixture"); return;
+        }
+        Reader p{parts[0]}, state{parts[1]};
+        const auto index = static_cast<std::uint8_t>(p.U());
+        const auto kind = static_cast<std::int32_t>(p.U());
+        const auto minimum = p.V(), maximum = p.V(), centre = p.V();
+        const float radius = p.F();
+        const auto replacement = p.V();
+        sa::Explosions explosions;
+        SlotsIn(state, explosions);
+        std::vector<std::uint32_t> actual{explosions.GetExplosionActiveCounter(index),
+            explosions.DoesExplosionMakeSound(index), static_cast<std::uint32_t>(explosions.GetExplosionType(index))};
+        auto& position = explosions.GetExplosionPosition(index);
+        Check(&position == &explosions.slots[index].position, "position aliases its live slot");
+        position = replacement;
+        actual.insert(actual.end(), {Bits(position.x), Bits(position.y), Bits(position.z)});
+        explosions.ResetExplosionActiveCounter(index);
+        SlotsOut(explosions, actual);
+        actual.push_back(explosions.TestForExplosionInArea(kind, minimum, maximum));
+        explosions.RemoveAllExplosionsInArea(centre, radius);
+        SlotsOut(explosions, actual);
+        explosions.Shutdown();
+        SlotsOut(explosions, actual);
+        explosions.Initialise();
+        SlotsOut(explosions, actual);
+        if (actual != parts[2]) {
+            if (bad++ < 10) {
+                std::cerr << "query case " << cases << " size " << actual.size() << "/" << parts[2].size();
+                for (std::size_t i = 0; i < actual.size() && i < parts[2].size(); ++i) {
+                    if (actual[i] != parts[2][i]) { std::cerr << " field " << i << " core=" << std::hex << actual[i] << " exe=" << parts[2][i] << std::dec; break; }
+                }
+                std::cerr << '\n';
+            }
+        }
+        ++cases;
+    }
+    Check(cases == 512, "complete explosion query fixture");
+    Check(bad == 0, "explosion query states match");
+    std::cout << "explosion queries: " << cases << " scenarios, " << bad << " differences\n";
+}
+
 // A car explosion beside a standing ped and a parked car, without data.
 void Behaviour() {
     Scene scene;
@@ -516,9 +572,8 @@ void Behaviour() {
 
 int main(int argc, char** argv) {
     Behaviour();
-    if (argc > 1) {
-        RunFixture(argv[1]);
-    }
+    if (argc == 3 && std::string(argv[1]) == "--queries") { QueryFixture(argv[2]); }
+    else if (argc > 1) { RunFixture(argv[1]); }
     if (failures == 0) {
         std::cout << "explosion_behavior: ok\n";
     }
