@@ -1,0 +1,25 @@
+{
+  "file": "Source/SaGameCore/Private/CommonHelpers.cpp",
+  "mutations": [
+    {
+      "name": "copy_skips_ascii_folding",
+      "old": "*destination++ = UppercaseAscii(*source++);",
+      "new": "*destination++ = *source++;"
+    },
+    {
+      "name": "copy_does_not_write_nul",
+      "old": "*destination = 0;",
+      "new": "*destination = 1;"
+    },
+    {
+      "name": "rejects_unordered_line_comparison",
+      "old": "return !(side < radius);",
+      "new": "return side >= radius;"
+    },
+    {
+      "name": "raster_uses_allocate_return_as_image",
+      "old": "writer.AllocatePixels(image);\n    writer.SetFromRaster(image, raster.handle);\n    writer.WritePng(image, filename);\n    writer.DestroyImage(image);",
+      "new": "const auto allocated = writer.AllocatePixels(image);\n    writer.SetFromRaster(allocated, raster.handle);\n    writer.WritePng(allocated, filename);\n    writer.DestroyImage(allocated);"
+    }
+  ]
+}
