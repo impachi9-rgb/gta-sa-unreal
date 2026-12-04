@@ -4,6 +4,7 @@
 // float). tests/ped_avoidance_comparison.cpp compares it with the executable's own code.
 
 #include "PedGeometry.h"
+#include "PedPhysicsInternal.h"
 
 #include <cfloat>
 #include <cmath>
@@ -215,8 +216,67 @@ std::int32_t HitSide(const Vector3& p, const Planes& planes) {
 
 // 0x5F3AC0.
 std::int32_t HitSide(const Vector3& point, const Entity& entity, float radius) {
-    const Corners corners = BoundingBoxCorners(point.z, entity, radius);
-    return HitSide(point, BoundingBoxSegmentPlanes(corners, BoundingBoxCentre(point.z, corners)));
+    return HitSide(point, BoundingBoxSegmentPlanes(point.z, entity, radius));
+}
+
+// Adapted from Almamu/gtasa-pc-matching@56dc8a66628fdc55817d1a0b57ecf75c76db7af8,
+// src/Game/Peds/PedGeometryAnalyser.cpp (GPL-3.0). x87 operation order confirmed in 1.0 US.
+Planes BoundingBoxSegmentPlanes(float z, const Entity& entity, float radius) { // 0x5F36A0
+    const auto corners = BoundingBoxCorners(z, entity, radius);
+    return BoundingBoxSegmentPlanes(corners, BoundingBoxCentre(z, corners));
+}
+Vector3 BoundingBoxCentre(float z, const Entity& entity, float radius) { // 0x5F3B40
+    return BoundingBoxCentre(z, BoundingBoxCorners(z, entity, radius));
+}
+std::int32_t PedHitSide(const Matrix& ped, const Vector3& velocity) { // 0x5F3640 -> 0x5F1E70
+    Vector3 direction{-velocity.x, -velocity.y, -velocity.z};
+    Normalise(direction);
+    const std::array<Vector3, 4> dirs{ped.forward, {-ped.right.x, -ped.right.y, -ped.right.z},
+        {-ped.forward.x, -ped.forward.y, -ped.forward.z}, ped.right};
+    float best = -1.0f;
+    std::int32_t side = 0;
+    for (std::int32_t i = 0; i < 4; ++i) {
+        const auto& d = dirs[static_cast<std::size_t>(i)];
+        const float dot = direction.z * d.z + direction.y * d.y + direction.x * d.x;
+        if (dot >= best) { best = dot; side = i; }
+    }
+    return side;
+}
+bool LiesInsideBoundingBox(const Vector3& pedPosition, const Vector3& point, const Entity& entity, float radius) { // 0x5F3880
+    using pedphys::Round24;
+    const double x = Round24(static_cast<double>(point.x) - entity.matrix.position.x);
+    const double y = Round24(static_cast<double>(point.y) - entity.matrix.position.y);
+    const double z = Round24(static_cast<double>(point.z) - entity.matrix.position.z);
+    const double distance = Round24(Round24(Round24(z*z) + Round24(y*y)) + Round24(x*x));
+    const double bound = entity.model->sphereRadius;
+    if (!(distance < Round24(bound * bound))) { return false; }
+    const auto planes = BoundingBoxPlanes(BoundingBoxCorners(pedPosition.z, entity, radius));
+    for (std::size_t i = 0; i < 4; ++i) {
+        const auto& n = planes.normals[i];
+        const double dot = Round24(Round24(Round24(static_cast<double>(n.x)*point.x) +
+            Round24(static_cast<double>(n.z)*point.z)) + Round24(static_cast<double>(n.y)*point.y));
+        if (Round24(dot + planes.d[i]) < 0.0) { return true; } // any negative plane, as in the executable
+    }
+    return false;
+}
+bool IsEntityBlockingTarget(const Entity& entity, const Vector3& point, float targetRadius, float radius) { // 0x5F3970
+    using pedphys::Round24;
+    const float x = entity.matrix.position.x - point.x;
+    const float y = entity.matrix.position.y - point.y;
+    if (std::abs(Round24(static_cast<double>(entity.matrix.position.z) - point.z)) > 3.0) { return false; }
+    const double distance = Round24(std::sqrt(Round24(Round24(static_cast<double>(y)*y) + Round24(static_cast<double>(x)*x))));
+    const double bound = entity.model->sphereRadius;
+    const double limit = Round24(Round24(bound*bound) + Round24(static_cast<double>(targetRadius)*targetRadius));
+    if (distance > limit) { return false; } // original compares distance with a sum of squared radii
+    const float obscuration = targetRadius * 0.5f;
+    const auto planes = BoundingBoxPlanes(BoundingBoxCorners(entity.matrix.position.z, entity, radius));
+    for (std::size_t i = 0; i < 4; ++i) {
+        const auto& n = planes.normals[i];
+        const double dot = Round24(Round24(Round24(static_cast<double>(n.x)*point.x) +
+            Round24(static_cast<double>(n.z)*point.z)) + Round24(static_cast<double>(n.y)*point.y));
+        if (Round24(Round24(dot + planes.d[i]) + obscuration) > 0.0) { return false; }
+    }
+    return true;
 }
 
 // 0x5F2C10.
@@ -583,6 +643,12 @@ std::int32_t RouteRoundEntityBoundingBox(const Vector3& pedPosition, const Vecto
     }
     --route.count;
     return side;
+}
+
+// 0x5F6110: the ped-position overload delegates to the existing full route calculation.
+std::int32_t RouteRoundEntityBoundingBox(const Vector3& pedPosition, const Entity& entity,
+    const Vector3& to, PointRoute& route, std::int32_t forceDirection, const LineOfSight& lineOfSight, float radius) {
+    return RouteRoundEntityBoundingBox(pedPosition, pedPosition, entity, to, route, forceDirection, lineOfSight, radius);
 }
 
 } // namespace sa::pedgeometry
