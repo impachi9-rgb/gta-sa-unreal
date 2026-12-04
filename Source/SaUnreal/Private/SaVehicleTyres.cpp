@@ -3,6 +3,7 @@
 #include "SaVehicle.h"
 #include "SaScenarioSequence.h"
 
+#include "BmxLifecycle.h"
 #include "CarTyres.h"
 #include "Weather.h"
 
@@ -10,6 +11,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogSaVehicleTyres, Log, All);
 
 bool ASaVehicle::WheelColModel(sa::ColModel& Out) const
 {
+    if (State.kind == sa::VehicleKind::Bmx)
+    {
+        return sa::SetUpBmxWheelColModel();
+    }
     // CVehicle::SetUpWheelColModel answers false for every class but CAutomobile, CBike and
     // CMonsterTruck; the bike's (0x6B67E0) and the monster truck's (0x6C7D20) are not ported.
     if (State.kind != sa::VehicleKind::Automobile || VehicleModel->Boat || VehicleModel->Train)
@@ -39,9 +44,15 @@ bool ASaVehicle::WheelColModel(sa::ColModel& Out) const
 
 sa::TyreBurst ASaVehicle::BurstTyre(uint8 Piece, bool bPhysicalEffect, sa::CrtRandom& Random)
 {
+    if (State.kind == sa::VehicleKind::Bmx)
+    {
+        sa::TyreBurst Result;
+        Result.burst = sa::BurstBmxTyre(Piece, bPhysicalEffect);
+        return Result;
+    }
     if (State.kind != sa::VehicleKind::Automobile)
     {
-        // CBike::BurstTyre (0x6BEB20), CBmx's, CHeli's and CPlane's are not ported.
+        // CBike::BurstTyre (0x6BEB20), CHeli's and CPlane's are not ported.
         static TSaPerRun<bool> bLogged;
         if (!bLogged)
         {
