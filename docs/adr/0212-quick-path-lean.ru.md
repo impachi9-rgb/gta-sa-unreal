@@ -54,7 +54,7 @@
 - Генератор каркаса oracle.
 - Поле «потребитель» в issue бэклога из `core_host_usage.py`.
 
-Сделано в ADR new-quick-path-tooling (`docs/notes/quick-path-tooling.ru.md`):
+Сделано в ADR 0213 (`docs/notes/quick-path-tooling.ru.md`):
 `tools/adr_numbering.py` через `tools/merge_adr_index.py`, `cmake/Features.cmake` (маркер
 `# sa-feature`), `tools/new_oracle.py` с `tools/exe_oracle.py` и `tests/OracleFixture.h`, строка
 Consumer в `tools/sync_backlog.py`.

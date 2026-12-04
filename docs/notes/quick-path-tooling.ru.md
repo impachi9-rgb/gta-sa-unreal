@@ -1,7 +1,7 @@
 # Инструменты quick path: номера ADR, регистрация cmake-модулей, каркас oracle, потребитель
 
 Четыре инструмента из раздела «Ещё не сделано» ADR 0212. Решение и отвергнутые варианты —
-в `docs/adr/new-quick-path-tooling.ru.md` (номер даст `tools/adr_numbering.py` при merge).
+в `docs/adr/0213-quick-path-tooling.ru.md` (номер даст `tools/adr_numbering.py` при merge).
 
 ## Номера ADR при merge
 
