@@ -32,6 +32,42 @@ void ColourOctree::InitPool(std::size_t capacity) { // 0x5A7460
     initialized.assign(capacity,0);
     cursor = -1;
 }
+void ColourOctree::InitColours(std::int32_t colours) { // 0x5A7260
+    level=0; coloursLeft=colours; includeAlpha=false; Empty();
+}
+void ColourOctree::FillBasePalette(std::span<OctreeColour> palette) { // 0x5A7280
+    level=0;
+    if (includeAlpha) { palette[0]={0,0,0,0}; level=1; }
+    FillPalette(palette);
+}
+bool ColourOctree::InsertBaseTree(std::uint8_t r,std::uint8_t g,std::uint8_t b) { // 0x5A7710
+    level=0;
+    if (InsertTree(r,g,b)) { coloursLeft=Add(coloursLeft,-1); return true; }
+    return false;
+}
+bool ColourOctree::InsertColour(std::uint8_t r,std::uint8_t g,std::uint8_t b) { // 0x5A7750
+    do {
+        failed=false;
+        const bool inserted=InsertBaseTree(r,g,b);
+        if (inserted) {
+            if (coloursLeft>0) { return true; }
+        } else if (!failed) { return false; }
+        reducible=-2;
+        ReduceTree();
+        coloursLeft=Add(coloursLeft,NoOfChildren(reducible)-1);
+        Node(reducible).leaf=true; RemoveChildren(reducible);
+        if (inserted) { return true; }
+    } while (failed);
+    return false;
+}
+void ColourOctree::ReduceBranches(std::int32_t target) { // 0x5A7840
+    if (includeAlpha) { target=Add(target,1); }
+    while (coloursLeft<target) {
+        reducible=-2; ReduceTree();
+        coloursLeft=Add(coloursLeft,NoOfChildren(reducible)-1);
+        Node(reducible).leaf=true; RemoveChildren(reducible);
+    }
+}
 void ColourOctree::ShutdownPool() { // 0x5A6F70: an empty pool retains its cursor
     if (!nodes.empty()) {
         nodes.clear(); flags.clear(); initialized.clear(); cursor = 0;
