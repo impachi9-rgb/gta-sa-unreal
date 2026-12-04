@@ -1322,6 +1322,12 @@ bool ASaBootstrapGameMode::PedGoToCarDoor(const sa::PlayerControlInputs& In, sa:
 
 bool ASaBootstrapGameMode::PedCarRollOut(const sa::PlayerControlInputs& In, sa::PlayerControlOutputs& Out)
 {
+    if (VehicleSession && VehicleSession->CarTask == ESaCarTask::WaitPedOutCar)
+    {
+        // CTaskSimpleWaitUntilPedIsOutCar is CTaskComplexEnterCar's subtask on foot: the player's
+        // controls do nothing until the pulled-out ped is out (SaBootstrapCarJack.cpp).
+        return StepWaitPedOutCar();
+    }
     if (!VehicleSession || (VehicleSession->CarTask != ESaCarTask::RollOut && VehicleSession->CarTask != ESaCarTask::GetUp))
     {
         return false;
@@ -1497,8 +1503,10 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
     Session.EnterRequested = false;
     sa::VehiclePhysicsState& Car = Vehicle->Physics();
     const FSaVehicleModel& Model = Vehicle->Model();
-    const sa::VehicleAnimationGroup& Group =
-        Vehicle->HandlingManager().AnimationGroups()[static_cast<std::size_t>(FMath::Clamp(Model.AnimGroup, 0, 29))];
+    // CVehicleAnimGroupData::m_vehicleAnimGroups[pHandling->AnimGroup] (SaBootstrapCarJack.cpp).
+    const std::span<sa::VehicleAnimationGroup> AnimGroups = VehicleAnimGroupData(*Vehicle);
+    const int32 AnimGroupIndex = VehicleAnimGroupIndex(*Vehicle);
+    const sa::VehicleAnimationGroup& Group = AnimGroups[static_cast<std::size_t>(AnimGroupIndex)];
     // CVehicleAnimGroup::GetGroup: the anim group's first assoc group (stdcaramims).
     const std::int32_t CarGroup = Model.IsBike ? sa::BikeDoorAnimationGroup(Group, true) : Group.firstGroup;
     if (Model.IsBike && !LoadBikeRiderAnimations()) return false;
@@ -1570,7 +1578,7 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
                 PedAnims.BlendAnimation(PedClump,
                 Model.IsBike && Next != ESaCarTask::JumpOut ? sa::BikeDoorAnimationGroup(Group, Next != ESaCarTask::GetOut)
                 : Next == ESaCarTask::GetOut && Session.bGetOutUpsideDown ? 0
-                             : sa::VehicleAnimGroupForAnim(Group, AnimId),
+                             : sa::VehicleDataGroupForAnim(AnimGroups, AnimGroupIndex, AnimId),
                 AnimId, EnterExitBlendDelta(Next));
             }
         }
@@ -1592,7 +1600,7 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
                 Begin(ESaCarTask::PickUpBike, -1);
                 Session.PickUpAnim = Side == 0 ? (RightZ <= 0.f ? 353 : sa::car_anim::AlignLhs)
                                                : (RightZ >= 0.f ? 354 : sa::car_anim::AlignRhs);
-                PedAnims.BlendAnimation(PedClump, sa::VehicleAnimGroupForAnim(Group, Session.PickUpAnim),
+                PedAnims.BlendAnimation(PedClump, sa::VehicleDataGroupForAnim(AnimGroups, AnimGroupIndex, Session.PickUpAnim),
                     Session.PickUpAnim, 8.f);
                 UE_LOG(LogSaVehicleGame, Display, TEXT("Bike pick-up: right.z %.3f up.z %.3f, anim %d."), RightZ,
                     Car.matrix.up.z, Session.PickUpAnim);
@@ -1620,13 +1628,17 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
                 Audio->VehicleAudioEvent(Vehicle.Get(), DoorEvent);
             }
         };
-        Apply(sa::ProcessOpenDoorRatio(Group, Kind, AnimTime(PedClump, AnimId), Session.DoorRatio));
+        // CVehicle::ProcessOpenDoor (0x6D56C0): CVehicleAnimGroupData::GetInOutTimings (0x645630)
+        // of the car's anim group for the anim's DOOR_TIME_* pair.
+        const sa::VehicleInOutTiming Timing =
+            sa::VehicleDataInOutTiming(AnimGroups, AnimGroupIndex, sa::CarDoorAnimTimingIndex(Kind));
+        Apply(sa::ProcessOpenDoorRatio(Timing, Kind, AnimTime(PedClump, AnimId), Session.DoorRatio));
         if (AnimDone(PedClump, AnimId))
         {
             // Bug 68: the anim's finish callback in the same anim update (0x646020, 0x646490)
             // runs ProcessOpenDoor once more at time 1.0 for the open and close-from-inside
             // anims; CAR_closedoor_RHS (0.4 s) otherwise leaves the passenger door a third open.
-            Apply(sa::FinishedDoorAnimRatio(Group, Kind, Session.DoorRatio));
+            Apply(sa::FinishedDoorAnimRatio(Timing, Kind, Session.DoorRatio));
         }
         Vehicle->DoorOpenAngle[bRightDoor ? 2 : 0] = sa::CarDoorAngle(Session.DoorRatio, bRightDoor);
     };
@@ -1828,6 +1840,7 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
         case ESaCarTask::CloseDoor: return sa::enter_car_task::CarCloseDoorFromInside;
         case ESaCarTask::Shuffle: return sa::enter_car_task::CarShuffle;
         case ESaCarTask::PickUpBike: return sa::enter_car_task::BikePickUp;
+        case ESaCarTask::WaitPedOutCar: return sa::WaitPedOutCarTaskType(); // 0x33D
         default: return -1;
         }
     }();
@@ -1883,7 +1896,9 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
     {
     case ESaCarTask::RollOut:
     case ESaCarTask::GetUp:
-        // CTaskSimpleCarJumpOut's roll and the get-up run on foot (PedCarRollOut in UpdatePed).
+    case ESaCarTask::WaitPedOutCar:
+        // CTaskSimpleCarJumpOut's roll, the get-up and CTaskSimpleWaitUntilPedIsOutCar run on foot
+        // (PedCarRollOut in UpdatePed).
         return false;
     case ESaCarTask::None:
     {
@@ -2096,11 +2111,14 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
         LineUpPed(sa::SlowDragPedOutAnim(Session.Door)); // 0x6480E0
         if (AnimDone(PedClump, sa::SlowDragPedOutAnim(Session.Door)))
         {
-            // 0x63F2ED: with a quit the player stays outside (CTaskSimpleWaitUntilPedIsOutCar is
-            // not ported: the task ends with the anim, the pulled-out ped gets up on its own).
+            // 0x63F2ED: with a quit the player stays outside. CreateNextSubTask clears
+            // m_bQuitAfterDraggingPedOut and, with m_pDraggedPed, waits until that ped is out of
+            // the car (CTaskSimpleWaitUntilPedIsOutCar), else the enter task ends.
             if (Session.QuitAfterDraggingPedOut)
             {
-                QuitEnterCar(TEXT("after pulling the ped out"));
+                Session.QuitAfterDraggingPedOut = false;
+                if (Session.JackVictimId != INDEX_NONE) StartWaitPedOutCar();
+                else QuitEnterCar(TEXT("after pulling the ped out"));
             }
             else
             {
@@ -2207,6 +2225,19 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
             // again after the car's step (SetPedPositionInCarAfterStep).
             PlacePed(sa::TransformPoint(Car.matrix, Seat), CarHeading);
             PedPhysics.matrix = sa::PedPositionInCar(Car.matrix, Model.FrontSeat, Model.BackSeat, -1, Model.AnimGroup);
+            if (!bDrivingAnimsWarned)
+            {
+                // CTaskSimpleCarDrive::ProcessPed -> CVehicle::ProcessDrivingAnims (0x6DF4A0) picks the
+                // drive set: low car, boat, then CVehicleAnimGroupData::UsesKartDrivingAnims (0x6D09E0)
+                // and UsesTruckDrivingAnims (0x639FE0), else by DRIVING_SKILL. The set's steering
+                // blend is not ported: the driver keeps CAR_sit (docs/notes/vehicle-animation-group-data.ru.md).
+                bDrivingAnimsWarned = true;
+                const bool bKart = sa::VehicleDataUsesKartAnims(AnimGroups, AnimGroupIndex);
+                const bool bTruck = sa::VehicleDataUsesTruckAnims(AnimGroups, AnimGroupIndex);
+                UE_LOG(LogSaVehicleGame, Display,
+                    TEXT("Car task: CVehicle::ProcessDrivingAnims is not ported; anim group %d would drive with the %s set, the driver keeps CAR_sit."),
+                    AnimGroupIndex, (Car.handling.modelFlags & 4) != 0 ? TEXT("low") : bKart ? TEXT("kart") : bTruck ? TEXT("truck") : TEXT("skill"));
+            }
         }
         if (!Model.IsBike && Car.kind != sa::VehicleKind::Automobile)
         {
@@ -2584,7 +2615,7 @@ void ASaBootstrapGameMode::LogDrawnLeaveCar(float Alpha)
     const ESaCarTask Task = VehicleSession->CarTask;
     const bool bEntering = Task == ESaCarTask::Align || Task == ESaCarTask::OpenDoor || Task == ESaCarTask::PickUpBike ||
         Task == ESaCarTask::PullOut || Task == ESaCarTask::GetIn || Task == ESaCarTask::CloseDoor ||
-        Task == ESaCarTask::Shuffle;
+        Task == ESaCarTask::Shuffle || Task == ESaCarTask::WaitPedOutCar;
     const bool bLeaving = bEnterLog ? bEntering : Task == ESaCarTask::WaitToSlowDown || Task == ESaCarTask::GetOut ||
         Task == ESaCarTask::JumpOut || Task == ESaCarTask::RollOut || Task == ESaCarTask::GetUp ||
         Task == ESaCarTask::CloseOutside || (Task == ESaCarTask::Driving && VehicleSession->TryingToExit);

@@ -3,6 +3,7 @@
 #include "Collision.h"
 #include "HandlingData.h"
 #include "SaCoreExport.h"
+#include "VehicleAnimGroupData.h"
 
 // The parts of getting into and out of a car that are data and geometry, from the gta_sa.exe
 // 1.0 US disassembly (gta-reversed afbc26d7 as the map of names). docs/notes/vehicle-ingame.ru.md.
@@ -37,6 +38,14 @@ SA_CORE_API float ProcessOpenDoorRatio(const VehicleAnimationGroup& group, CarDo
 // shut. CTaskSimpleCarGetOut's and CTaskSimpleCarCloseDoorFromOutside's callbacks (0x647480,
 // 0x646680) leave the door alone: negative, as ProcessOpenDoorRatio's "keep".
 SA_CORE_API float FinishedDoorAnimRatio(const VehicleAnimationGroup& group, CarDoorAnim anim, float currentRatio);
+
+// The timing pair a door anim reads: CVehicleAnimGroupData::GetInOutTimings' (0x645630) index,
+// CVehicleAnimGroup::DOOR_TIME_OPEN_OUTSIDE, _CLOSE_INSIDE, _OPEN_INSIDE, _CLOSE_OUTSIDE.
+SA_CORE_API std::int32_t CarDoorAnimTimingIndex(CarDoorAnim anim);
+// The two above from the start/end pair GetInOutTimings returned for the anim (the host reads
+// it from CVehicleAnimGroupData, VehicleDataInOutTiming); the group forms read the group's own.
+SA_CORE_API float ProcessOpenDoorRatio(VehicleInOutTiming timing, CarDoorAnim anim, float time, float currentRatio);
+SA_CORE_API float FinishedDoorAnimRatio(VehicleInOutTiming timing, CarDoorAnim anim, float currentRatio);
 
 // CTaskUtilityLineUpPedWithCar::ProcessPed (0x6513A0, the switch at 0x65173F): the share of the
 // handling's seat offset (m_fSeatOffsetDistance) at which the ped stands while an enter or exit

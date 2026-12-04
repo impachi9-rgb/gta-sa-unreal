@@ -73,3 +73,38 @@ Clone; неверный знак X при вычислении угла. Пос�
 объекта и нечисловые X/Y не сравнивались. Освобождение памяти остаётся у владельца,
 как и вне отдельного деструктора оригинала. Преднамеренных изменений поведения
 и нового решения для ADR нет.
+
+## Подключение к игре
+
+Хост: `Source/SaUnreal/Private/SaBootstrapCarJack.cpp` (`StartWaitPedOutCar`,
+`StepWaitPedOutCar`, `PlayerWaitPedOutCarServices`), вызов из
+`SaBootstrapVehicle.cpp`. Как в exe, задачу создаёт только
+`CTaskComplexEnterCar::CreateNextSubTask` после `TASK_SIMPLE_CAR_SLOW_DRAG_PED_OUT`
+(0x63F2ED): игрок отменил посадку во время вытаскивания (`m_bQuitAfterDraggingPedOut`),
+флаг сбрасывается, и при наличии `m_pDraggedPed` игрок ждёт, пока вытащенный пед
+не выйдет из машины. Раньше в этом месте посадка просто заканчивалась.
+
+- Направление — правая ось машины, для левых дверей (10, 11) умноженная на −1
+  (`CreateSubTask(TASK_SIMPLE_WAIT_UNTIL_PED_OUT_CAR)`).
+- Цель — ambient id вытаскиваемого педа (`JackVictimId`) как явный handle.
+  `pedFlags` отдаёт бит `0x100` (bInVehicle), пока этот пед в `CarJackPeds` на стадии
+  0–1 (ещё сидит или играет CAR_jacked*); после `CTaskSimpleCarSetPedSlowDraggedOut`
+  бит снят. Пропавший пед считается вышедшим — так же, как обнулённая ссылка
+  завершает задачу в exe. Регистрация ссылок у хоста пустая: handle не висит.
+- Стояние (`CTaskSimpleStandStill::ProcessPed` 0x62F370, первая обработка, длительность 0):
+  PEDMOVE_STILL, ANIM_STD_IDLE с дельтой 8, `m_moveBlendRatio` 0. Ветвь приседа не
+  берётся: при посадке задача приседа уже прервана.
+- `aimingRotation` из задачи записывается игроку; поворачивает его обычный
+  `CalculateNewHeading` пешего шага (задача идёт как пешая, через `PedCarRollOut`).
+- Во время ожидания работает проверка отмены посадки (`IsPlayerToQuitCarEnter` с
+  подзадачей 0x33D, `WaitPedOutCarTaskType`).
+- Конец: `TASK_FINISHED` — коллизия педа включается (0x63E67A), флаги отмены
+  сбрасываются, `DestroyWaitPedOutCar`.
+
+Не подключено: `CloneWaitPedOutCar` (хост держит одну задачу, клонирования задач нет),
+`MakeWaitPedOutCarAbortable` (у хоста нет прерывания задачи посадки событиями —
+урон, `CEventHandler`; в exe задача всегда соглашается прерваться),
+вызов из `CTaskComplexArrestPed` (TaskPolice, 0x33D для ареста из машины) — арест из
+машины в порте не перенесён. Сценарии `carjack-wait-ped-out` и `carjack-quit-fire`
+(`tools/scenarios.json`) добавлены/обновлены, но не запускались; в игре поведение не
+проверено.
