@@ -316,3 +316,4 @@ flowchart LR
 | [0219](0219-debug-run-exit-crash.ru.md) | код выхода 777003 — future скана glb отпускается до выхода движка; `tools/debug_run.py` | принято | `SaStartBreakModelScan` |
 | [0220](0220-matrix-primitives-state.ru.md) | ADR: Portable state и сервис освобождения для CMatrix | предложено | `SA_MATRIX_PRIMITIVES_EXE`, `sa::Matrix` |
 | [0221](0221-sit-sequence-animation-lease.ru.md) | ADR: освобождение ссылки на animation block сидячей последовательности | предложено | — |
+| [0222](0222-loading-warmup.ru.md) | загрузочный экран ждёт прогрева (предзагрузка мира, PSO) | принято | `-SaNoLoadingWarmup`, `-SaLoadingWarmupMax=0` |
