@@ -29,6 +29,7 @@
 #include "UObject/StrongObjectPtr.h"
 #include "SaRenderOnly.h"
 #include "Async/Async.h"
+#include "Misc/CoreDelegates.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSaBreak, Log, All);
 
@@ -261,6 +262,26 @@ void SaStartBreakModelScan(const FString& ContentRoot)
     if (GBreakModelScan.IsValid() && GBreakModelScanRoot == ContentRoot)
     {
         return;
+    }
+    // Bug 346: the future must not outlive the engine. Left to the C++ static destructors, its
+    // state returns its sync event to FPlatformProcess's event pool after that pool is gone; the
+    // null read in FLockFreePointerListLIFORoot::Push then reaches UE's crash handler, which no
+    // longer works either and ends the process with ECrashExitCodes::CrashReporterCrashed
+    // (777003) after "LogExit: Exiting.". It is released before the core modules shut down; the
+    // scan is kept across levels until then.
+    static bool bReleaseRegistered = false;
+    if (!bReleaseRegistered)
+    {
+        bReleaseRegistered = true;
+        FCoreDelegates::OnEnginePreExit.AddLambda([]
+        {
+            if (GBreakModelScan.IsValid())
+            {
+                GBreakModelScan.Wait();
+                GBreakModelScan.Reset();
+            }
+            GBreakModelScanRoot.Reset();
+        });
     }
     GBreakModelScanRoot = ContentRoot;
     GBreakModelScan = Async(EAsyncExecution::ThreadPool, [Root = ContentRoot]
