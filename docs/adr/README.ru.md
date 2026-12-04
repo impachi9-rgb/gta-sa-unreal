@@ -312,3 +312,4 @@ flowchart LR
 | [0215](0215-traffic-mips-off-game-thread.ru.md) | mip-цепочки машин трафика на потоке чтения; F9 показывает, куда ушло время кадра | предложено | `SaDecodeVehicleTextures(*Read)`, `bMips`, `RequestTrafficCarModel`, `-SaNoHitchMark` |
 | [0212](0212-recording-lifecycle-boundaries.ru.md) | VehicleRecording: lifecycle, XY-перемотка, обязательные collision/renderer boundaries с порядком EXE | предложено | Реализация callback/renderer хостом |
 | [0213](0213-stuck-car-world-services.ru.md) | StuckCarCheck: 16 записей, native таймер/порог, обязательные world/path/camera services и EXE-only oracle | предложено | `SA_STUCK_CAR_EXE` |
+| [0214](0214-ci-dependencies-and-metadata-listener.ru.md) | Core устанавливает NumPy, Pages на форках требует opt-in, Backlog — metadata-only workflow_run и ручное восстановление | предложено | ENABLE_PROGRESS_PAGES / workflow_dispatch |

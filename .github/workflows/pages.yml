@@ -35,6 +35,8 @@ concurrency:
 
 jobs:
   count:
+    # Forks do not have a Pages site by default. Opt in only after configuring Pages.
+    if: github.repository == 'sonochiwa/gta-sa-unreal' || vars.ENABLE_PROGRESS_PAGES == 'true'
     # Windows, as the core build (core.yml): the tests are counted from its CMake configure.
     runs-on: windows-2022
     timeout-minutes: 20

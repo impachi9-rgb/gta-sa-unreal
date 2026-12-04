@@ -5,3 +5,6 @@
 # you move them.
 unicorn==2.1.4
 capstone==5.0.7
+
+# Dependencies shared with the game-free headless tests (also installed by Core CI).
+-r requirements-ci.txt
