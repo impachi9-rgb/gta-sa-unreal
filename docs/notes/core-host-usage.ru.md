@@ -211,9 +211,7 @@ handling модели, в порту — копия машины). `-SaSimpleCar
   `CTheScripts::Process` (0x46A000). Нужен запрос к хосту «перевёрнута ли машина скрипта» —
   `IsCarUpsideDown` (0x463830) с числом колёс на земле и `CanPedStepOutCar`.
 - `RoadBlocks` подключены (`SaBootstrapRoadBlocks.cpp`, police.ru.md, «Блокпосты в игре»).
-  `PoliceHelis`: решение о вертолёте, `CHeli::GenerateHeli` (0x6C6520) и ИИ вертолёта
-  (`PoliceHeliAI`, 0x429A70/0x42AAD0/0x42ACB0) перенесены с оракулом; не хватает хоста — шага
-  ИИ-вертолёта с входом yaw/pitch/roll/throttle в `HeliFlyingControl` (police.ru.md).
+  `PoliceHelis` подключены (`SaBootstrapPoliceHelis.cpp`, police.ru.md, «ИИ полицейского вертолёта»).
 - `IkLookAt` + `BoneNodeManager`: поворот головы педов к игроку; нужен IK-хост скелета.
 - Остальные источники взгляда: `CEventEditableResponse::TriggerLookAt` (0x4AC5A0),
   `CEventHandler::ComputePedCollisionWithPlayerResponse` (0x4B8CE0) и др. — нужен реестр ссылок

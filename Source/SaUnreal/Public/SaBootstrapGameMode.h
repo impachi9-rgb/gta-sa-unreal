@@ -40,6 +40,7 @@
 #include "SaWaterState.h"
 #include "SaWanted.h"
 #include "SaRoadBlocks.h"
+#include "SaPoliceHelis.h"
 #include "CopPed.h"
 #include "SaMissionSystems.h"
 #include "SaPlayerDeath.h"
@@ -963,6 +964,9 @@ private:
     void BuildRoadBlock(const sa::RoadBlockSpan& Span);
     void MakeRoadBlockCops(FSaRoadBlockState::FCar& Car);
     TUniquePtr<FSaRoadBlockState> RoadBlockState;
+    // CHeli::UpdateHelis and the police heli's AI (SaBootstrapPoliceHelis.cpp).
+    void StepPoliceHelis();
+    TUniquePtr<FSaPoliceHeliState> PoliceHeliState;
     // The 3D markers and the scripts' big messages (SaBootstrapMarkers.cpp, docs/notes/markers.ru.md).
     FSaMissionSystems& Missions();
     sa::markers3d::MarkerWorld MarkerWorldNow();

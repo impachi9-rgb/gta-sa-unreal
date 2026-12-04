@@ -103,12 +103,34 @@ Normalise, SetTranslate — родной код; rand, ProcessLineOfSight, FindG
 вместо x87 (16), `>=` вместо `>` в выборе крена (41); не поймана сумма квадратов в другом порядке
 в расстоянии до препятствия (влияет только на равенство сторон).
 
-Хост **не подключён** (не сделано в этой ветке): нет шага, который вызывает `PoliceHelis::Update` с
-`generateHeli`, создаёт polmav/vcnmav как `ASaVehicle`, каждый шаг 30 Гц переносит матрицу и скорость
-в `HeliAi`, вызывает Steer… и отдаёт yaw/pitch/roll/throttle в `HeliFlyingControl` (в
-`VehicleFrameInput` нет входа ИИ-вертолёта: `HeliProcessControlInputs` берёт только клавиатуру),
-и удаляет/отпускает вертолёт по `PoliceHeliActions`. Также не перенесены: прожектор
-(SearchLightCone 0x6C58E0), стрельба, SendDownSwat, миссия новостного вертолёта (41) после появления.
+Хост (`SaBootstrapPoliceHelis.cpp`, категория `LogSaPoliceHelis`, выключатель `-SaNoPoliceHeli`):
+- раз в кадр (после шага скриптовых машин) — `PoliceHelis::Update` (CHeli::UpdateHelis) с
+  NumOfHelisRequired уровня розыска, PlayerNoRain, currArea и погодой; модель polmav (497)
+  запрашивается, когда вертолёт нужен (в таблице машин трафика только строки `car` VEHICLES.IDE,
+  поэтому хост добавляет имя polmav и держит модель вне списка зоны — трафик её не берёт);
+- `generateHeli` — `PoliceHeliAI::GenerateHeli` (земля — CWorld::FindGroundZForCoord), `ASaVehicle`
+  со STATUS_PHYSICS и ротором 0.165; m_nRandomSeed — бросок rand при создании;
+- каждый шаг 30 Гц — миссия 40: SteerAIHeliAsPoliceHeli по игроку, 42: SteerAIHeliFlyingAwayFromPlayer;
+  лучи — CollisionWorld::ProcessLineOfSight (здания, shoot-through); четыре управления идут в
+  `VehicleFrameInput::aiHeliYaw/Pitch/Roll/Throttle`, которые ветка STATUS_PHYSICS
+  `ProcessAI` кладёт в `heli.lateral/pitch/roll/throttle` (как SteerAICarWithPhysics в exe, а не
+  клавиатурный `HeliProcessControlInputs`), дальше `HeliFlyingControl` как у игрока;
+- удаление по `remove` (улетел дальше 170 м) и сброс слота по `drop` (разбит). Сброшенный вертолёт
+  в exe — обычная машина, которую убирает CCarCtrl::RemoveDistantCars; хост вместо этого удаляет его
+  дальше тех же 170 м (подмена, пишется в лог);
+- в WorkOutPolicePresence вертолёт не считается, пилота-педа нет (SetUpDriver не перенесён).
+
+Не перенесено (лог один раз): новостной вертолёт (флаг новостей CWanted::UpdateEachFrame хосту не
+подаётся, SteerAIHeliAsNewsHeli нет), прожектор (SearchLightCone 0x6C58E0), стрельба, SendDownSwat,
+столкновения лопастей.
+
+Прогон off-screen `police-heli` (logic, 100 с; exe слота поверх пака main, junction `Plugins\Vendor`
+на время сборки): розыск 4 читом, polmav загрузился, «heli 1 (model 497, mission 40) made at …, 250.0 m
+from the player», дальше вертолёт снижается к высоте 25 м и подлетает: 209.8 → 169.4 → 129.2 → 89.0 →
+48.7 → 8.4 м, затем кружит над игроком (8–48 м, желаемая высота 14.1 м по лучу вниз). Второй
+вертолёт не появился: розыск сам упал до 3 (нужен один). Код выхода 777003 после остановки движка —
+известный. Не проверено глазами: как вертолёт выглядит и крутится ли ротор; разбитый вертолёт и отлёт
+(миссия 42) в прогоне не случились.
 
 ## Модели полиции (баг 233)
 
