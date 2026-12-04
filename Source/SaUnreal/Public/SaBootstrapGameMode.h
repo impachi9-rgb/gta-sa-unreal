@@ -66,6 +66,7 @@
 #include "VehicleAnimGroupData.h"
 #include "WaitPedOutCar.h"
 #include "PlayerGroup.h"
+#include "SaEntityReferences.h"
 #include "SpeedFx.h"
 #include "CameraZoom.h"
 #include "CullZones.h"
@@ -755,7 +756,15 @@ private:
             // CTaskComplexUseAttractor of a seat, step or shelter attractor (SaBootstrapPedAttractorUse.cpp);
             // declared after the clump, so it goes first and its tasks still reach their associations.
             std::shared_ptr<FSaPedAttractorUse> AttractorUse;
+            // The CEventGunAimedAt the ped's event group stored (CEventGroup::Add's clone), kept while
+            // it is the ped's current event (SaBootstrapPedReactions.cpp).
+            std::unique_ptr<sa::GunAimedAtEvent> GunAimedEvent;
         };
+        // Declared before the peds and the allocators that register fields in it, so it outlives them.
+        FSaEntityReferences EntityReferences;
+        // CPedGroupIntelligence::m_pEventResponseTaskAllocator of the player's group while it answers
+        // CEventPlayerCommandToGroupAttack (SaBootstrapPlayerGroup.cpp).
+        std::unique_ptr<sa::PlayerCommandAttackAllocator> PlayerAttack;
         TMap<int32, TUniquePtr<FAmbientPed>> AmbientPeds;
         TMap<int32, int32> AmbientPedWorldIds; // PedPhysicsState::worldId -> population id
         bool bTestPedSpawned{};                // -SaTestPedAt
@@ -1668,6 +1677,7 @@ private:
     bool bPlayerGroupMembersFollow{true};  // CPedGroup::m_bMembersEnterLeadersVehicle (+4) of the player's group
     bool StepSeatedFollower(FAmbientPedPhysics& Physics, sa::PopulationPed& Ped); // in the player's car
     void StepPlayerGroup();                // CPlayerPed::ProcessGroupBehaviour and the group's events
+    void StepPlayerGroupAttack();          // the life of CTaskAllocatorPlayerCommandAttack
     // The follower's step inside StepAmbientPedPhysics: true when it moved the ped (the walk
     // vector is then the move clip's root shift).
     bool StepPlayerGroupFollower(FAmbientPedPhysics& Physics, sa::PopulationPed& Ped, bool& bMoving);

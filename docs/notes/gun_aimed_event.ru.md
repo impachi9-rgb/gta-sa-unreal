@@ -86,3 +86,35 @@ SaBootstrapPedReactions.cpp (вызов из SaBootstrapMouseTarget.cpp). Affect
 Включено то же исправление CMP0057 для общего cmake_feature_order, что
 в PR #649/#650: определение функции с локальным IN_LIST=NEW и проверка
 причин ожидаемых ошибок. Оно требуется CMake 3.x в CI; код события не меняет.
+
+## Подключение к игре (2026-12-04)
+
+`ASaBootstrapGameMode::PedGunAimedEvent` (SaBootstrapPedReactions.cpp) теперь
+повторяет путь `CPlayerPed::Compute3rdPersonMouseTarget` (0x60B650) →
+`CPedIntelligence::AddEvent` → `CEventGroup::Add` (0x4AB420):
+
+- событие создаётся на стеке как `sa::GunAimedAtEvent` с источником-игроком
+  (конструктор 0x4B0700 регистрирует ссылку); тип события (31), исходная
+  сущность и TASK_NONE (200) editable response берутся из него и передаются
+  в существующий `PedIntelligence::AddReactionEvent`;
+- если событие принято, сохраняется его `CloneEditable` (0x4B7630) в
+  `FAmbientPed::GunAimedEvent` и вызывается `ReportCriminalEvent(0, pedType
+  жертвы)` (0x4B09E0), как `CEventGroup::Add` делает с клоном; стековое событие
+  уничтожается (0x4B07B0, ссылка очищается);
+- клон живёт, пока это текущее событие педа: после `Intelligence.Process`
+  (`StepAmbientPedReaction`) событие, которое не стало или перестало быть
+  текущим, удаляется; при удалении педа из мира (`RemoveAmbientPedPhysics`,
+  удаление `FAmbientPed`) тоже.
+
+Владелец ссылок — `FSaEntityReferences` (Public/SaEntityReferences.h): поля
+регистрируются по стабильному адресу (контракт ADR 0202), хэндлы хоста —
+игрок (1) и эмбиент-пед по population id. Новых решений нет.
+
+Не подключено: `CloneAllocator` (хост использует обычное выделение; отказ
+пула событий хост не моделирует), ветка группового события
+(`CEventGroupEvent` в `CPedGroupIntelligence` педа из чужой группы:
+`MouseTargetWorld::HasGroup` хоста знает только группу игрока, поэтому
+`aimEventToGroup` не возникает), прицел AI по педам. Хост держит один
+последний клон на педа, а exe держит в группе событий до 16 клонов до
+обработки — разница только во времени жизни объекта, не в ответе.
+Сценарий `gun-aimed-reaction` (tools/scenarios.json) добавлен, не запускался.

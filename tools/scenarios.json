@@ -4069,6 +4069,45 @@
       ]
     },
     {
+      "name": "player-group-attack",
+      "kind": "logic",
+      "seconds": 90,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaCheat=SJMAHPE -SaCheatAt=20 -SaPlayerGroupRecruit -SaTestPedAt=2241.4,-1262.0,270 -SaTestPedAfter=20000 -SaPlayerGroupKey=forward@40 -SaPlayerGroupAttackAt=55",
+      "expect": [
+        "Player group: ambient ped -?[0-9]+ joins in slot [0-6]",
+        "Player group: -SaPlayerGroupAttackAt: the fire button at the nearest ped outside the group",
+        "Player group: attack ambient ped -?[0-9]+ \\(CTaskAllocatorPlayerCommandAttack type 6, target group -1, ped type \\d+\\)"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*PlayerGroup*",
+        "Source/*PlayerCommandAttack*",
+        "Source/*EntityReferences*"
+      ]
+    },
+    {
+      "name": "gun-aimed-reaction",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaNoScripts -SaPed -SaPedAt=1480,-1700,0 -SaWeapons=22:2000 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtPed",
+      "expect": [
+        "Mouse target: ped -?\\d+ \\(was -1\\)",
+        "Ped reactions: ambient ped -?\\d+ \\(model \\d+\\) at .* gets CEventGunAimedAt \\(criminal 1, lifetime 0\\)",
+        "Ped reactions: ambient ped -?\\d+ \\(model \\d+\\) answers CEventGunAimedAt with"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*GunAimedEvent*",
+        "Source/*PedReactions*",
+        "Source/*EntityReferences*"
+      ]
+    },
+    {
       "name": "player-group-rocket-mayhem",
       "kind": "logic",
       "seconds": 75,

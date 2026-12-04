@@ -96,6 +96,8 @@ void ASaBootstrapGameMode::RemoveAmbientPedPhysics(int32 PopulationId)
     {
         PedPhysicsWorld->RemovePed(Physics.State);
     }
+    // Its stored CEventGunAimedAt goes with its event group (0x4B07B0).
+    (*Found)->GunAimedEvent.reset();
     (*Found)->Physics.Reset();
 }
 
