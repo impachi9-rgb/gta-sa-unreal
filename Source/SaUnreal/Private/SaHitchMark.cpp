@@ -335,7 +335,9 @@ void Frame(float DeltaSeconds, const double* SystemMs, int32 Count, int32 Steps,
     GMark.Head = (GMark.Head + 1) % kFrameRing;
     GMark.Count = FMath::Min(GMark.Count + 1, kFrameRing);
     Row.EndSeconds = Now;
-    Row.FrameNumber = GFrameCounter;
+    // Called at the start of a frame's tick: the row is the frame before, the one whose log lines
+    // carry GFrameCounter - 1 (the report printed GFrameCounter before bug 345, a frame late).
+    Row.FrameNumber = GFrameCounter - 1;
     Row.FrameMs = DeltaSeconds * 1000.f;
     Row.GameMs = static_cast<float>(FPlatformTime::ToMilliseconds(GGameThreadTime));
     Row.RenderMs = static_cast<float>(FPlatformTime::ToMilliseconds(GRenderThreadTime));
