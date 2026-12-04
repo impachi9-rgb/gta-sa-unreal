@@ -258,6 +258,36 @@ flags, 1 stub group). Сравниваются итоговые поля, все
 counts 0/1/2/6 из настоящего GetPlaneNumGuns, оба light slots и metadata после Init.
 `tools/heli_presentation_mutations.json` воспроизводит пять смысловых поломок.
 
+### Подключение к хосту (вертолёт)
+
+- Content (`SaVehicleContent.cpp`) больше не выбрасывает moving rotors: каждый
+  rotor frame получает `HeliRotor` (0 static_rotor, 1 static_rotor2, 2 moving,
+  3 moving2 — порядок CHeli::Render). `ASaVehicle::RenderHeliRotors` в
+  `DrawVisual` вызывает `sa::heli::Render` каждый нарисованный кадр; alpha 0
+  скрывает компоненты кадра в `ApplyHiddenMeshes` (Render даёт только 0 и 255).
+  SetVehicleColours — no-op: цвета уже в материалах со спавна. Deadline
+  (`DontUseSmallerRemovalRange`) сохраняется, но удаление машин хоста его не читает.
+- Реестр прожекторов: `ASaBootstrapGameMode::HeliLights`. `InitHelis` — перед
+  первым шагом (CGame::Init2) и при загрузке (ReInitGameObjectVariables).
+  `UpdateHeliSearchLights` перед шагом машин обнуляет count (начало
+  CHeli::UpdateHelis 0x6C79A0); перед этим «рендер» (RenderAllHeliSearchLights)
+  только логирует содержимое: SearchLightCone 0x6C58E0 не портирован.
+  `FinishStep` вертолёта → `HeliSearchLightPreRender` (часы 19..6) →
+  `AddSearchLight` (радиус 20, ID = UObject unique id + 11 вместо указателя,
+  флаги 1/1). Третий свет за кадр EXE пишет за массив; хост его отбрасывает и
+  логирует.
+- Полицейский вертолёт теперь передаёт прожектору свой mission (40 —
+  gunner), игрока (позиция/скорость FindPlayerEntity, subtype его машины),
+  wanted level и флаги +0x1E, NoPolice/PlayerNoRain, line of sight по зданиям и
+  rand игры: свет следует за игроком. Выстрел gunner и SayPedless не портированы
+  (лог один раз).
+- `SetUpWheelColModel`/`BurstTyre` CHeli отвечают false в хосте; `ReleaseResources`
+  — в `EndPlay` (gun flashes хост не создаёт).
+- Не подключены: `SetupDamageAfterLoad` (нет загрузки vehicle pool),
+  `PreRenderAlways` (пустой PC stub без подтверждённого вызова).
+
+Сценарий `air-sea-parts-heli` (не запускался) ждёт `rotor alpha 255 255 0 0`.
+
 Oracle выполняет полный Render с заменой presentation-сервисов; cleanup выполняет
 настоящий пролог и тело до базового деструктора, **не подменяет** CAutomobile stub.
 Реальный обход RenderWare, материалы, FX/audio destruction, allocator и базовый
@@ -319,10 +349,35 @@ RenderWare first-object lookup, FX/audio и allocator. Реальные ресу
 Явные state/handles и внешние сервисы следуют подходу ADR 0202.
 
 Consumer: PlaneKeyboardControls → StepPlaneGear → SetPlaneGearUp/Down, уже
-достижимый из vehicle host. Остальные новые lifecycle API пока не подключены:
-`SaVehicle.cpp` должен передать состояние после automobile setup, модельные
-wheel positions и ownership FX. Новый API не заменяет весь factory/деструктор.
-Unreal не собирался/не запускался; нет новой проверенной игровой механики.
+достижимый из vehicle host.
+
+### Подключение к хосту (`SaVehicleAirSea.cpp`)
+
+- `Initialise` вызывается в `ASaVehicle::Spawn` после `BuildMeshes` (как CPlane
+  после конструктора CAutomobile). Flyer flag и `bNeverUseSmallerRemovalRange`
+  самолёт теперь получает отсюда, а не из общего с вертолётом кода (у Vortex 539
+  flyer flag не ставится, как в EXE). Controls, propeller, gear и stall counter
+  копируются в `State.plane`. HideFirstObject скрывает колесо хоста (узлы
+  2/4/5/7 → rf/rr/lf/lr) через `ApplyHiddenMeshes`.
+- `WheelPositionZ`: false — z колеса в пространстве модели, true — z в кадре
+  родителя (`Invert(ParentRest) * Rest`, восстановлено из GLB, не исходная
+  RwFrame-матрица). Пересчитанные высоты остаются в `PlaneLife.wheelHeights`:
+  хост рисует колёса самолёта в пространстве модели (`VehicleWheelMatrix`), не
+  под кадром шасси, поэтому `State.wheelPosition` не перезаписывается. Это
+  отличие представления, а не формулы; оно логируется один раз со значениями.
+- `ReleaseResources` — в `EndPlay` до `VehicleEndPlay`. Хост не создаёт gun
+  flashes/nozzle/fire FX (все handles 0), аудио-сущность завершает
+  `VehicleEndPlay`; вызов FX-сервиса логируется как непортированный.
+- `SetUpWheelColModel`/`BurstTyre` CPlane отвечают false в
+  `ASaVehicle::WheelColModel`/`BurstTyre` (раньше — предупреждение «не портировано»).
+- Не подключены: `IsAlreadyFlying` (единственный вызов — обработчик script
+  command `0x46E42F`, не портирован), `SetupDamageAfterLoad` (хост не загружает
+  vehicle pool), дверь/panel, AI-высоты, sizeFlags и extended removal range:
+  их читатели не портированы. Hydra nozzle limit не передаётся: спавнятся
+  только Rustler и Dodo.
+
+Сценарий `air-sea-parts-plane` (не запускался) ждёт строку Initialise.
+Unreal собран в `tools\build_branch.ps1`; игра не запускалась.
 Новые constructor/wheel cases используют конечные модельные координаты;
 полная content-dependent plane comparison остаётся вне quick path.
 Результаты общей сборки/CTest/audit — в PR.

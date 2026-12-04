@@ -4144,6 +4144,7 @@ void ASaBootstrapGameMode::SimulationStep()
         // traffic), then the collision passes over all of them (docs/notes/car-ram.ru.md).
         CSV_SCOPED_TIMING_STAT(SaUnreal, StepVehicle);
         JointVehicles.Reset();
+        UpdateHeliSearchLights();
         UpdateVehicle();
         StepTrafficControl();
         StepParkedScriptBikes();

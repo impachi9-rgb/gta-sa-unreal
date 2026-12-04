@@ -58,8 +58,23 @@ double-биты format-аргументов. Само форматировани
 handling и потеря округления x87. Результаты полного CTest и аудита — в PR.
 
 Production host физики — `Source/SaUnreal/Private/SaVehicle.cpp` (MakeBoat и
-шаг VehiclePhysics). **Новые BoatComponents этим host пока не вызываются**:
-для подключения нужны backend RenderWare-представления через UE model nodes,
-FX/audio lifetime и debug-ввод владельца машины. Это готовые core helpers,
-а не завершённое изменение игрового поведения. Unreal не собирался/не запускался;
-converted content и исходные файлы игры не изменялись.
+шаг VehiclePhysics).
+
+## Подключение к хосту (`SaVehicleAirSea.cpp`)
+
+- `SetupModelNodes` — при спавне лодки (CBoat::SetModelIndex). FillFrameArray
+  ищет имена таблицы boatIds (`boat_moving_hi`, `boat_rudder_hi`, flaps,
+  `static_prop`/`moving_prop`(2), `windscreen_hi_ok`) в `FSaVehicleModel::NodeRest`
+  — model-space матрицах всех именованных узлов GLB (первый по имени в порядке
+  обхода). FrameWorldPosition — позиция узла через матрицу лодки.
+- `ReleaseResources` — в `EndPlay` (FX хост не создаёт, handles 0).
+- `ProcessOpenDoor` — в `SetDoor` посадки (`SaBootstrapVehicle.cpp`): у лодки
+  дверь не открывается и звука двери нет, как у пустого override EXE.
+- Не подключены: `GetComponentWorldPosition`/`IsComponentPresent` — их
+  потребители (FX `boat_prop` у static_prop, вращения узлов CBoat::PreRender)
+  не портированы; `GetAtomicObject` — callback RenderWare; `DebugCode`,
+  `DisplayHandlingData`, `ModifyHandlingValue` — отладочный путь handling,
+  которого в хосте нет. Лог один раз при первом спавне лодки.
+
+Unreal собран в `tools\build_branch.ps1`; игра не запускалась, сценарий
+для лодки не добавлен. Converted content и исходные файлы игры не изменялись.

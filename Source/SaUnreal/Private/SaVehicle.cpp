@@ -527,8 +527,13 @@ bool ASaVehicle::Spawn(const FSaVehicleData& Data, TSharedPtr<FSaVehicleModel> M
             Damage.subType = VehicleModel->Plane ? 4 : 3;
             if (VehicleModel->Plane) State.plane.handling = *Flying;
             else State.heli.handling = *Flying;
-            State.physicalFlags |= sa::VehiclePhysicalFlag::kDontCollideWithFlyers;
-            State.vehicleLowerFlags |= 0x40u; // bNeverUseSmallerRemovalRange, ctor 0x6C42BD
+            // CHeli's constructor (0x6C42BD); a plane takes both from CPlane::CPlane
+            // (sa::plane::Initialise in InitAirSeaParts, not the Vortex's flyer flag).
+            if (!VehicleModel->Plane)
+            {
+                State.physicalFlags |= sa::VehiclePhysicalFlag::kDontCollideWithFlyers;
+                State.vehicleLowerFlags |= 0x40u; // bNeverUseSmallerRemovalRange
+            }
         }
         else if (const sa::FlyingHandling* Flying = Handlings.GetFlyingPointer(static_cast<std::uint8_t>(HandlingId)))
         {
@@ -604,6 +609,7 @@ bool ASaVehicle::Spawn(const FSaVehicleData& Data, TSharedPtr<FSaVehicleModel> M
     }
     CSV_SCOPED_TIMING_STAT(SaUnreal, CarVisualSetup);
     BuildMeshes();
+    InitAirSeaParts();
     // The pixels now live in the textures; a model shared with other vehicles keeps them for
     // the next one whose textures are gone.
     if (VehicleModel.IsUnique())
@@ -662,6 +668,8 @@ void ASaVehicle::FinishStep()
     if (bStepPasses && State.kind == sa::VehicleKind::Heli)
     {
         StepSearchLight(LastFrameInput);
+        // CHeli::PreRender's AddHeliSearchLight into the game's registry (CHeli::HeliSearchLights).
+        HeliSearchLightToGame();
     }
     if (bStepPasses && bDamage)
     {
@@ -676,7 +684,9 @@ void ASaVehicle::StepSearchLight(const sa::VehicleFrameInput& Input)
 {
     // CHeli::ProcessControl 0x6C705E..0x6C77EC after CAutomobile::ProcessControl. The player's
     // helicopter is no police helicopter (heli type 0x28) and follows no entity: its light only
-    // switches with the horn on model 497 and looks ahead of it.
+    // switches with the horn on model 497 and looks ahead of it. A police helicopter's step feeds
+    // its type and the player (SetHeliSearchLightFeed): its light follows the player.
+    const FHeliSearchLightFeed& Feed = SearchLightFeed;
     sa::HeliSearchLightInputs In;
     In.timeInMilliseconds = Input.timeInMilliseconds;
     In.previousTimeInMilliseconds = LastSearchLightTime;
@@ -687,11 +697,30 @@ void ASaVehicle::StepSearchLight(const sa::VehicleFrameInput& Input)
     In.status = State.status;
     In.matrix = State.matrix;
     In.moveSpeed = State.moveSpeed;
-    In.random = [] { return static_cast<std::int32_t>(FMath::Rand() & 0x7FFF); };
+    In.heliType = Feed.HeliType;
+    In.playerVehicleSubType = Feed.PlayerVehicleSubType;
+    In.playerEntityPosition = Feed.PlayerEntityPosition;
+    In.playerEntitySpeed = Feed.PlayerEntitySpeed;
+    In.wantedLevel = Feed.WantedLevel;
+    In.wantedFlags = Feed.WantedFlags;
+    In.noPolice = Feed.bNoPolice;
+    In.playerNoRain = Feed.bPlayerNoRain;
+    In.random = Feed.Random ? Feed.Random : [] { return static_cast<std::int32_t>(FMath::Rand() & 0x7FFF); };
     In.randomUnit = [] { return FMath::FRand(); };
     // Only the police gunner (heli type 0x28) checks the line of sight and draws the shot random.
-    In.lineOfSightClear = [](const sa::Vector3&, const sa::Vector3&) { return true; };
-    sa::ProcessHeliSearchLight(SearchLight, In);
+    In.lineOfSightClear = Feed.LineOfSightClear ? Feed.LineOfSightClear
+        : [](const sa::Vector3&, const sa::Vector3&) { return true; };
+    const sa::HeliSearchLightOutputs Out = sa::ProcessHeliSearchLight(SearchLight, In);
+    if (Out.fired || Out.sayPedless)
+    {
+        static TSaPerRun<bool> bLoggedGunner;
+        if (!bLoggedGunner)
+        {
+            bLoggedGunner = true;
+            UE_LOG(LogSaVehicle, Warning, TEXT("Heli searchlight: the police gunner's round (CWeapon::FireOneInstantHitRound, "
+                "ReportWeaponEvent) and SayPedless are not ported; the light follows the player."));
+        }
+    }
     const bool bOn = SearchLight.enabled;
     if (bOn != bSearchLightWasOn)
     {
@@ -1329,7 +1358,13 @@ void ASaVehicle::ApplyHiddenMeshes()
         {
             const bool bCheatHides = InvisibleCarsDraw == 2 ||
                 (InvisibleCarsDraw == 1 && !(WheelOfMesh.IsValidIndex(I) && WheelOfMesh[I] >= 0));
-            Component->SetHiddenInGame(DrawnClumpAlpha == 0 || bCheatHides);
+            // CHeli::Render's rotor alpha (only 0 and 255 are given) and CPlane's hidden wheels.
+            const int32 Rotor = FrameOfMesh.IsValidIndex(I) ? VehicleModel->Frames[FrameOfMesh[I]].HeliRotor : INDEX_NONE;
+            const bool bRotorHidden = Rotor != INDEX_NONE && HeliRotorAlpha[static_cast<std::size_t>(Rotor)] == 0;
+            const int32 Wheel = WheelOfMesh.IsValidIndex(I) ? WheelOfMesh[I] : INDEX_NONE;
+            const bool bWheelHidden = Wheel >= 0 && Wheel < 4 && State.kind == sa::VehicleKind::Plane &&
+                (PlaneHiddenWheels & (1u << Wheel)) != 0;
+            Component->SetHiddenInGame(DrawnClumpAlpha == 0 || bCheatHides || bRotorHidden || bWheelHidden);
         }
     }
 }
@@ -1452,6 +1487,10 @@ void ASaVehicle::DrawVisual(float Alpha)
             InvisibleCarsDraw = Draw;
             ApplyHiddenMeshes();
         }
+    }
+    if (State.kind == sa::VehicleKind::Heli)
+    {
+        RenderHeliRotors();
     }
     // -SaVehicleExtrasLog (diagnostic): the extras this car draws, every drawn frame.
     const bool bExtrasLog = SaRunParam(TEXT("SaVehicleExtrasLog"));

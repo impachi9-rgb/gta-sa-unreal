@@ -4561,6 +4561,38 @@
         "Source/*HeliPhysics*",
         "Source/*Wanted*"
       ]
+    },
+    {
+      "name": "air-sea-parts-heli",
+      "kind": "logic",
+      "nogpu": false,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaVehicle=maverick -SaDrive",
+      "expect": [
+        "CHeli::Render rotor alpha 255 255 0 0"
+      ],
+      "forbid": [
+        "BurstTyre of a vehicle that is no automobile"
+      ],
+      "covers": [
+        "Source/*SaVehicleAirSea.cpp",
+        "Source/*HeliPresentation*",
+        "Source/*SaVehicleContent.cpp"
+      ]
+    },
+    {
+      "name": "air-sea-parts-plane",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaVehicle=rustler -SaDrive",
+      "expect": [
+        "Plane \\w+: CPlane::CPlane \\(sa::plane::Initialise\\): flags"
+      ],
+      "covers": [
+        "Source/*SaVehicleAirSea.cpp",
+        "Source/*PlaneLifecycle*"
+      ]
     }
   ]
 }

@@ -12,6 +12,15 @@ bool ASaVehicle::WheelColModel(sa::ColModel& Out) const
 {
     // CVehicle::SetUpWheelColModel answers false for every class but CAutomobile, CBike and
     // CMonsterTruck; the bike's (0x6B67E0) and the monster truck's (0x6C7D20) are not ported.
+    // CPlane's (0x6C9140) and CHeli's (0x6C4320) overrides answer false.
+    if (State.kind == sa::VehicleKind::Plane)
+    {
+        return sa::plane::SetUpWheelColModel();
+    }
+    if (State.kind == sa::VehicleKind::Heli)
+    {
+        return sa::heli::SetUpWheelColModel();
+    }
     if (State.kind != sa::VehicleKind::Automobile || VehicleModel->Boat || VehicleModel->Train)
     {
         return false;
@@ -39,9 +48,22 @@ bool ASaVehicle::WheelColModel(sa::ColModel& Out) const
 
 sa::TyreBurst ASaVehicle::BurstTyre(uint8 Piece, bool bPhysicalEffect, sa::CrtRandom& Random)
 {
+    // CPlane::BurstTyre (0x6C9150) and CHeli::BurstTyre (0x6C4330): no tyre bursts.
+    if (State.kind == sa::VehicleKind::Plane)
+    {
+        sa::TyreBurst None;
+        None.burst = sa::plane::BurstTyre();
+        return None;
+    }
+    if (State.kind == sa::VehicleKind::Heli)
+    {
+        sa::TyreBurst None;
+        None.burst = sa::heli::BurstTyre();
+        return None;
+    }
     if (State.kind != sa::VehicleKind::Automobile)
     {
-        // CBike::BurstTyre (0x6BEB20), CBmx's, CHeli's and CPlane's are not ported.
+        // CBike::BurstTyre (0x6BEB20) and CBmx's are not ported.
         static TSaPerRun<bool> bLogged;
         if (!bLogged)
         {
