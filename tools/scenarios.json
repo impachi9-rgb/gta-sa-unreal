@@ -2945,6 +2945,25 @@
       ]
     },
     {
+      "name": "cutscene-cars-348",
+      "kind": "visual",
+      "seconds": 110,
+      "args": "-SaNoScripts -SaCutscene=prolog3 -SaCutsceneShots=20000,30000,45000,60000 -SaCutsceneSkipAt=61000 -SaCaptureName=cutscene-cars-348",
+      "expect": [
+        "Cutscene prolog3 shot at 600[0-9][0-9] ms",
+        "Cutscene model cscopcarla92: the vehicle pipeline of FixCutsceneVehiclePipe"
+      ],
+      "forbid": [
+        "Vehicle: cannot read the texture file",
+        "Cutscene model .*: cannot decode texture",
+        "Cutscene model .*: no glb"
+      ],
+      "covers": [
+        "Source/*Cutscene*",
+        "Source/*SaVehicleContent*"
+      ]
+    },
+    {
       "name": "cutscene-scene-instant",
       "kind": "visual",
       "seconds": 80,

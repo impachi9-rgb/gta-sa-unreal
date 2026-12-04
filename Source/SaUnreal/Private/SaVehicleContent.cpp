@@ -23,42 +23,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogSaVehicleContent, Log, All);
 
 namespace {
 
-// The image of a glb's uri: the shared vehicle textures under textures/shared/vehicle (the
-// converted MODELS\GENERIC\VEHICLE.TXD). CVehicleModelInfo::SetupCommonData (0x5B8F00) loads
-// vehicle.txd once at start and keeps a reference to it for the whole game, so each car model
-// finds the same textures; here each file is read once per process (any thread) and kept, instead
-// of again for every model the traffic streams in (bug 348: tyres, grille and paint of traffic
-// cars drawn white, no env map). A read that fails is not kept: it says so, and the next model
-// reads the file again.
-bool ReadUriImage(const FString& File, TArray<uint8>& Out)
-{
-    static FCriticalSection Lock; // per-process: guards Kept
-    static TMap<FString, TArray<uint8>> Kept; // per-process: files of the read-only content
-    const FString Key = FPaths::ConvertRelativePathToFull(File);
-    {
-        FScopeLock Guard(&Lock);
-        if (const TArray<uint8>* Found = Kept.Find(Key))
-        {
-            Out = *Found;
-            return true;
-        }
-    }
-    TArray<uint8> Bytes;
-    if (!FFileHelper::LoadFileToArray(Bytes, *Key, FILEREAD_Silent) || Bytes.IsEmpty())
-    {
-        UE_LOG(LogSaVehicleContent, Warning, TEXT("Vehicle: cannot read the texture file %s (error %u); its materials are "
-            "drawn without it."), *Key, FPlatformMisc::GetLastError());
-        Out.Reset();
-        return false;
-    }
-    {
-        FScopeLock Guard(&Lock);
-        Kept.FindOrAdd(Key) = Bytes;
-    }
-    Out = MoveTemp(Bytes);
-    return true;
-}
-
 // GTA (x, y, z) = glTF (x, -z, y).
 sa::Vector3 Gta(const FVector& V)
 {
@@ -162,6 +126,41 @@ bool Triangles(const FSaGlb& Glb, const TSharedPtr<FJsonObject>& Primitive, int3
     return true;
 }
 
+}
+
+// SaReadSharedImage (SaVehicleContent.h): the shared vehicle textures under textures/shared/vehicle
+// (the converted MODELS/GENERIC/VEHICLE.TXD), read by the car models and the cutscene's car models.
+// CVehicleModelInfo::SetupCommonData (0x5B8F00) loads vehicle.txd once at start and keeps a
+// reference to it for the whole game, so every model finds the same textures; here each file is
+// read once per process (any thread) and kept, instead of again for every model. A read that fails
+// is not kept: it says so, and the next model reads the file again (bug 348).
+bool SaReadSharedImage(const FString& File, TArray<uint8>& Out)
+{
+    static FCriticalSection Lock; // per-process: guards Kept
+    static TMap<FString, TArray<uint8>> Kept; // per-process: files of the read-only content
+    const FString Key = FPaths::ConvertRelativePathToFull(File);
+    {
+        FScopeLock Guard(&Lock);
+        if (const TArray<uint8>* Found = Kept.Find(Key))
+        {
+            Out = *Found;
+            return true;
+        }
+    }
+    TArray<uint8> Bytes;
+    if (!FFileHelper::LoadFileToArray(Bytes, *Key, FILEREAD_Silent) || Bytes.IsEmpty())
+    {
+        UE_LOG(LogSaVehicleContent, Warning, TEXT("Vehicle: cannot read the texture file %s (error %u); its materials are "
+            "drawn without it."), *Key, FPlatformMisc::GetLastError());
+        Out.Reset();
+        return false;
+    }
+    {
+        FScopeLock Guard(&Lock);
+        Kept.FindOrAdd(Key) = Bytes;
+    }
+    Out = MoveTemp(Bytes);
+    return true;
 }
 
 bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Error)
@@ -307,7 +306,7 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
                 int32 View;
                 if (Image->TryGetStringField(TEXT("uri"), Uri))
                 {
-                    ReadUriImage(FPaths::Combine(FPaths::GetPath(Path), Uri), M.Png);
+                    SaReadSharedImage(FPaths::Combine(FPaths::GetPath(Path), Uri), M.Png);
                 }
                 else if (Image->TryGetNumberField(TEXT("bufferView"), View))
                 {
