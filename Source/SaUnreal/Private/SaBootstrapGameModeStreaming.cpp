@@ -640,6 +640,11 @@ void ASaBootstrapGameMode::UpdatePopulation(const sa::RendererInputs& Inputs)
         }
         AfterPedAttractorPopulation(In.playerCentre, Timer.State().timeInMilliseconds / 1000.0, AtAttractors);
     }
+    TSet<int32> SpawnedNow;
+    for (const sa::PopulationSpawn& Spawn : Spawns)
+    {
+        SpawnedNow.Add(Spawn.id);
+    }
     for (const int32 Removed : Streamed->PedPopulation.TakeRemoved())
     {
         RemoveAmbientPedPhysics(Removed); // CWorld::Remove
@@ -683,7 +688,13 @@ void ASaBootstrapGameMode::UpdatePopulation(const sa::RendererInputs& Inputs)
         {
             continue;
         }
-        // A ped at a seat, step or shelter attractor uses it (SaBootstrapPedAttractorUse.cpp).
+        // A ped at a seat, step or shelter attractor uses it (SaBootstrapPedAttractorUse.cpp). One
+        // made at an attractor in this update gets its clump with the other new peds below; it
+        // waits for it there rather than reading as a ped without one.
+        if (Ped.usingAttractor && SpawnedNow.Contains(Ped.id))
+        {
+            continue;
+        }
         if (StepAmbientPedAttractorUse(Ped, false))
         {
             StepAmbientPed(Ped, false, StepSeconds);

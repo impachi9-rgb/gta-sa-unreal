@@ -2100,6 +2100,8 @@ private:
     double LoadingAfterFrontendStart{};
     double LoadingWarmupMax{120.0};
     int32 LoadingWarmupHeldFrames{};
+    // CLoadingScreen's chunk count as the front end closed: the paced chunks are logged against it.
+    int32 LoadingChunksAtFrontend{};
     void PaceLoadingChunks();
     void StartLoadingScreen();
     void LoadingScreenAfterFrontend();

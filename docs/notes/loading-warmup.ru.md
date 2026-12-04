@@ -62,6 +62,10 @@ Lumen (`r.DynamicGlobalIlluminationMethod=0`) и виртуальные тени
 
 `-SaNoLoadingWarmup` возвращает прежний путь целиком.
 
+Когда 140-й кусок exe закрывает экран, прогрев пишет число кусков после меню, как прежний путь:
+`Loading screen: after the front end, 141 chunks, paced by the warm-up over N s` (141 вызов
+`LoadingScreen` от −1 до 140). Сценарий `loading-screen` по-прежнему ждёт «141 chunks».
+
 ## Числа (до / после, один и тот же exe, подряд, вне экрана, 2560x1440)
 
 | окно игры | до: FPS (кадр, мс) | после: FPS (кадр, мс) |

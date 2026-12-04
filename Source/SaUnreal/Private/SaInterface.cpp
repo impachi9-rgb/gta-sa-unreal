@@ -1325,6 +1325,9 @@ void FSaInterface::GameMenuFrame(APlayerController* Controller, const FPlayer& P
         bOpenMainMenu = false;
         Context.gameRunning = false;
         GameMenu->Open(Context);
+        // -SaFrontend= steps wait for the main menu's first drawn frame, as a player's click
+        // does (the classic menu's bScriptKeyGap in ScriptMenu).
+        bScriptKeyGap = true;
         UE_LOG(LogSaInterface, Display, TEXT("Menu: the game menu opens as the main menu."));
     }
     if (Menu.TakeSaveMenuRequest())
