@@ -1,0 +1,9 @@
+{
+ "file":"Source/SaGameCore/Private/PlaneLifecycle.cpp",
+ "mutations":[
+  {"name":"sets_vortex_flyer_flag","old":"if (model != 539)","new":"if (true)"},
+  {"name":"hides_wrong_stunt_node","old":"services.HideFirstObject(7); services.HideFirstObject(4);","new":"services.HideFirstObject(7); services.HideFirstObject(5);"},
+  {"name":"reverses_wheel_height_adjustment","old":"- first + second","new":"+ first - second"},
+  {"name":"retains_released_fire_handle","old":"services.KillEffect(s.fire); s.fire = 0;","new":"services.KillEffect(s.fire);"}
+ ]
+}
