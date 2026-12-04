@@ -166,7 +166,9 @@ SetupPedAttractorWorld/AfterPedAttractorPopulation. Семантика пров�
 не подключено. Визуальное изменение игры этим PR не утверждается.
 
 `prepare_attractor_queries_oracle.py` повторно использует surfaces_handling_oracle.Oracle;
-прежние SA_POPULATION_EXE и executable ped_attractors_comparison, отдельный build fixture.
+прежний executable ped_attractors_comparison, отдельный build fixture. Новый
+SA_ATTRACTOR_QUERIES_EXE нужен потому, что старый SA_POPULATION_EXE отключается без
+сконвертированного контента. Новый oracle требует только EXE, зарегистрирован отдельно.
 512 сценариев: все 10 функций, PC24, 0 расхождений результатов, RNG state и callback trace.
 Проверены пустые списки, дубликаты и NULL-элементы, отсутствие эффекта, slot=0/отрицательные/
 int32-границы/16777217, совпадение output с position и queueDirection, task=0 и мутация

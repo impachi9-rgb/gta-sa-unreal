@@ -1049,11 +1049,18 @@ if(SA_POPULATION_EXE)
         ARGS "${SA_POPULATION_EXE}" "${ped_attractors_fixture}"
         DEPENDS "${SA_POPULATION_EXE}" FOR ped_attractors_comparison)
     add_test(NAME ped_attractors_executable_comparison COMMAND ped_attractors_comparison "${ped_attractors_fixture}")
+endif()
+# Queue/placement queries need only the executable, unlike the population content oracle.
+set(SA_ATTRACTOR_QUERIES_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for attractor queue and placement queries")
+if(SA_ATTRACTOR_QUERIES_EXE)
     set(attractor_queries_fixture "${CMAKE_CURRENT_BINARY_DIR}/attractor_queries.txt")
     sa_add_oracle(attractor_queries SCRIPT tools/prepare_attractor_queries_oracle.py
-        OUTPUT "${attractor_queries_fixture}" ARGS "${SA_POPULATION_EXE}" "${attractor_queries_fixture}"
-        DEPENDS "${SA_POPULATION_EXE}" FOR ped_attractors_comparison)
+        OUTPUT "${attractor_queries_fixture}" ARGS "${SA_ATTRACTOR_QUERIES_EXE}" "${attractor_queries_fixture}"
+        DEPENDS "${SA_ATTRACTOR_QUERIES_EXE}" FOR ped_attractors_comparison)
     add_test(NAME attractor_queries_executable_comparison COMMAND ped_attractors_comparison --queries "${attractor_queries_fixture}")
+else()
+    add_test(NAME attractor_queries_executable_comparison COMMAND "${CMAKE_COMMAND}" -E echo "SKIP: SA_ATTRACTOR_QUERIES_EXE is empty")
+    set_tests_properties(attractor_queries_executable_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
 endif()
 # Number plates (CCustomCarPlateMgr, bug 292): CarPlates.h; checked against the executable with
 # SA_POPULATION_EXE (the same reviewed gta_sa.exe).
