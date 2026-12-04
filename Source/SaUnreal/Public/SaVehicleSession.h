@@ -14,6 +14,7 @@
 #include "VehiclePad.h"
 #include "VehiclePhysics.h"
 #include "VehicleRecording.h"
+#include "WaitPedOutCar.h"
 
 // A fixed driving input: from Time (game milliseconds after the route starts) on, these keys
 // are held until the next step. tools/vehicle_route.py drives the original game from the same
@@ -62,7 +63,10 @@ enum class ESaCarTask : uint8
     JumpOut,     // CTaskSimpleCarJumpOut in the seat: CAR_rollout_LHS until it leaves the car
     RollOut,     // CTaskSimpleCarJumpOut out of the car: the rest of CAR_rollout, on foot
     GetUp,       // CTaskComplexGetUpAndStandStill: CTaskSimpleGetUp's GETUP / GETUP_front
-    PickUpBike   // CTaskSimplePickUpBike: CAR_align[HI]_LHS / _RHS lifts a fallen bike (bug 240)
+    PickUpBike,  // CTaskSimplePickUpBike: CAR_align[HI]_LHS / _RHS lifts a fallen bike (bug 240)
+    // CTaskSimpleWaitUntilPedIsOutCar (WaitPedOutCar.h): after a pull-out the player quit, CJ stands
+    // facing away from the car until the pulled-out ped has left it
+    WaitPedOutCar
 };
 
 // The driving state the game mode keeps for the player's vehicle.
@@ -161,4 +165,7 @@ struct FSaVehicleSession
     bool TryingToExit{};              // CPlayerInfo::m_bTryingToExitCar (+0xD5)
     float JumpOutSpeed{};             // CTaskSimpleCarJumpOut +0x14: the car's speed, decaying
     std::int32_t JackTask{200};       // the decision the pulled-out ped's CEventDraggedOutCar took
+    // CTaskComplexEnterCar's TASK_SIMPLE_WAIT_UNTIL_PED_OUT_CAR subtask (0x63F2ED): its state, the
+    // pulled-out ped as m_pDraggedPed (JackVictimId) is its target.
+    sa::WaitPedOutCarTask WaitPedOutCar;
 };

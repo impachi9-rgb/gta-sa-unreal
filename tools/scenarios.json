@@ -493,12 +493,59 @@
       "expect": [
         "Car task: the player quits entering during subtask (802|820)",
         "Car jack: pulling out the driver",
-        "Car task quit \\(after pulling the ped out\\)"
+        "Car jack: the player quit after the pull-out; CTaskSimpleWaitUntilPedIsOutCar \\(829\\) waits for ped -[0-9]+",
+        "Car jack: ped -[0-9]+ is out of the car; the enter task ends at"
       ],
       "forbid": [
         "Car task 4 at"
       ],
       "covers": [
+        "Source/*CarJack*",
+        "Source/*CarEnterExit*",
+        "Source/*WaitPedOutCar*"
+      ]
+    },
+    {
+      "name": "carjack-wait-ped-out",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 55,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1662,90 -SaKeyPress=35:F,38:LMB",
+      "expect": [
+        "CVehicleAnimGroupData: [1-9][0-9]* anim groups set from handling\\.cfg\\.",
+        "Car jack: pulling out the driver \\(model [0-9]+\\) through door (8|10)",
+        "Car jack: the player quit after the pull-out; CTaskSimpleWaitUntilPedIsOutCar \\(829\\) waits for ped -[0-9]+",
+        "Car jack: model [0-9]+ is out of the car at",
+        "Car jack: ped -[0-9]+ is out of the car; the enter task ends at .+ facing"
+      ],
+      "forbid": [
+        "Car task 4 at",
+        "Car task quit \\(after pulling the ped out\\)"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*WaitPedOutCar*",
+        "Source/SaUnreal/Private/SaBootstrapVehicle.cpp"
+      ]
+    },
+    {
+      "name": "car-anim-group-data",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 75,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1662,90 -SaKeyPress=35:F,55:F",
+      "expect": [
+        "CVehicleAnimGroupData: [1-9][0-9]* anim groups set from handling\\.cfg\\.",
+        "Car jack: pulling out the (driver|passenger) \\(model [0-9]+\\) through door (8|10)",
+        "Car jack: model [0-9]+ is out of the car at",
+        "Car task 6 at",
+        "Car task: CVehicle::ProcessDrivingAnims is not ported; anim group [0-9]+ would drive with the (low|kart|truck|skill) set"
+      ],
+      "forbid": [
+        "Car jack: no door of"
+      ],
+      "covers": [
+        "Source/*VehicleAnimGroupData*",
         "Source/*CarJack*",
         "Source/*CarEnterExit*"
       ]
