@@ -1,0 +1,20 @@
+{
+  "file": "Source/SaGameCore/Private/BmxLifecycle.cpp",
+  "mutations": [
+    {
+      "name": "accepts_wheel_collision_model",
+      "old": "bool SetUpBmxWheelColModel() {\n    return false;\n}",
+      "new": "bool SetUpBmxWheelColModel() {\n    return true;\n}"
+    },
+    {
+      "name": "destroys_base_before_audio",
+      "old": "    services.terminateVehicleAudio();\n    services.destroyBike();",
+      "new": "    services.destroyBike();\n    services.terminateVehicleAudio();"
+    },
+    {
+      "name": "destroys_base_twice",
+      "old": "    services.destroyBike();",
+      "new": "    services.destroyBike();\n    services.destroyBike();"
+    }
+  ]
+}
