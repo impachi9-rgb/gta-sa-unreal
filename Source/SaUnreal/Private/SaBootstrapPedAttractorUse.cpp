@@ -7,7 +7,15 @@
 // (0x632730) broadcasts the departure (Population::LeaveAttractor) and the wander takes the ped on.
 // -SaNoAttractorUse leaves such peds standing at the attractor until the wander moves them (the
 // port before). Peds of the other attractor types keep that behaviour (Population logs it once).
+// The sequence's reference on the "attractors" animation block (ControlSubTask 0x631730 takes it,
+// the destructor 0x6314A0 drops it; ADR 0221) is counted here: the host keeps every block
+// resident, so a released reference never unloads it (logged once).
+//
+// CTaskComplexWaitForBus (QT_BUS_STOP, PedWaitingTasks) is not run: the stop attractor's queue
+// placement, CTaskSimpleWaitForBus (0x632AA0) and an ambient ped's CTaskComplexEnterCarAsPassenger
+// are not ported (docs/notes/ped-attractor-use.ru.md); Population logs the stop's peds once.
 #include "SaBootstrapGameMode.h"
+#include "SaScenarioSequence.h"
 
 #include "Misc/Parse.h"
 
@@ -160,6 +168,21 @@ bool ASaBootstrapGameMode::StepAmbientPedAttractorUse(sa::PopulationPed& Ped, bo
             return *PedAnims.BlendAnimation(Ambient.Clump, Group, Anim, Delta);
         };
         Services.blendIdle = BlendIdle;
+        // CAnimManager::AddAnimBlockRef as animsReferenced turns true; the release runs from the
+        // sequence's destructor (CAnimManager::RemoveAnimBlockRef).
+        Services.retainAttractorsBlock = [Refs = Stats.AttractorsBlock]() -> std::function<void()>
+        {
+            ++Refs->Leases;
+            Refs->MaxHeld = FMath::Max(Refs->MaxHeld, ++Refs->Held);
+            static TSaPerRun<bool> Logged(false);
+            if (!Logged.Get())
+            {
+                Logged.Get() = true;
+                UE_LOG(LogSaPedAttractorUse, Display, TEXT("Attractor use: the sitting sequence references the attractors "
+                    "block; the host keeps blocks resident, so dropping the last reference does not unload it (logged once)."));
+            }
+            return [Refs]() { --Refs->Held; };
+        };
         Services.attractorsBlockLoaded = [this, &Stats]()
         {
             const sa::AnimBlock* Block = PedAnims.GetAnimationBlock("attractors");
@@ -187,8 +210,9 @@ bool ASaBootstrapGameMode::StepAmbientPedAttractorUse(sa::PopulationPed& Ped, bo
             Use.LoggedStage = Use.Sit->stage();
             static const TCHAR* const Names[] = {TEXT("stand still"), TEXT("sit down"), TEXT("sit idle"), TEXT("stand up"),
                 TEXT("finished")};
-            UE_LOG(LogSaPedAttractorUse, Display, TEXT("Attractor use: ped %d %s."), Ped.id,
-                Names[static_cast<int32>(Use.LoggedStage)]);
+            // GetTaskType (0x631490): TASK_COMPLEX_SIT_DOWN_THEN_IDLE_THEN_STAND_UP.
+            UE_LOG(LogSaPedAttractorUse, Display, TEXT("Attractor use: ped %d %s (task %d)."), Ped.id,
+                Names[static_cast<int32>(Use.LoggedStage)], Use.Sit->GetTaskType());
         }
     }
     if (bDone)

@@ -79,3 +79,10 @@ Task/entity handles не содержат адресов исходного пр
 открытым: нужны поиск подходящего автобуса (`CTaskSimpleWaitForBus`) и
 `CTaskComplexEnterCarAsPassenger` для педа у остановки; в ветке wire-script-tasks не
 подключалось, чтобы не править файлы attractor.
+
+Повторная проверка 2026-12-04 (ветка wire-ik-sit-bus): ожидание автобуса не подключено и сейчас.
+Кроме `CTaskSimpleWaitForBus` (0x632AA0) и посадки пассажиром, у остановки нет постановки педа:
+`InstantAttractorArrival` знает только лавку, ступеньку и навес, а очередь остановки требует
+`ComputeAttractPos` (0x5EA110) со слотами > 0 и смещением `ComputeDeltaPos`. Перечень и адреса —
+`ped-attractor-use.ru.md`, раздел «Ожидание автобуса». Причина также записана в
+`tools/core_host_usage.json` (строка PedWaitingTasks списка wiring).

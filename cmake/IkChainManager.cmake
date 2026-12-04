@@ -17,3 +17,8 @@ else()
     add_test(NAME ik_chain_manager_executable_comparison COMMAND "${CMAKE_COMMAND}" -E echo "SKIP: SA_IK_CHAIN_MANAGER_EXE is empty")
     set_tests_properties(ik_chain_manager_executable_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
 endif()
+
+# AddIKChain/RemoveIKChain's list moves (0x618750, 0x618170) as the look-at host uses them.
+add_executable(ik_chain_pool_behavior tests/ik_chain_pool_behavior.cpp)
+target_link_libraries(ik_chain_pool_behavior PRIVATE SaGameCore)
+add_test(NAME ik_chain_pool_behavior COMMAND ik_chain_pool_behavior)

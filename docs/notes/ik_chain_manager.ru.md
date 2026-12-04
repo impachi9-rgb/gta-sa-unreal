@@ -41,11 +41,36 @@ GetLookAtOffset возвращает offset задачи либо три пол�
 
 ## Потребитель и границы
 
-Система IK уже вызывается production-хостом в `SaBootstrapIkLookAt.cpp`.
-Новые пять API пока оттуда не вызываются: следующие точки подключения —
-конструктор/деструктор FSaIkLookAtWorld, ASaBootstrapGameMode::CanAcceptLookAt
-и запрос offset из FSaPedLookAt. Перенос ядра не означает завершённую
-механику в игре. Unreal не собирался, сцены и изображение не проверялись.
+Подключено в `SaBootstrapIkLookAt.cpp` (сессия wire-ik-sit-bus, 2026-12-04):
+
+- `FSaIkLookAtWorld` держит `IkChainManagerState`: Init (0x6180A0) в конструкторе, как
+  `CGame::InitialiseCoreDataAfterRW` (0x5BFA90); Exit (0x6180D0) в деструкторе, как
+  `CGame::Shutdown`; цепи, ещё активные к этому моменту, попадают в журнал. Reset (0x618140)
+  вызывает только `CGame::ShutDownForRestart`; у хоста это пересоздание уровня (новый мир, новый
+  Init), отдельного вызова нет.
+- Цепи взгляда (`FSaPedLookAt::AddChain`/`RemoveChain`) идут через пул менеджера:
+  `TakeIkChain` → `IkChain::Init` → `ActivateIkChain` или `ReturnIkChainToPool`
+  (AddIKChain 0x618750), `RemoveIkChain` (0x618170). Добавлены в ядро вместе с
+  `CountActiveIkChains`: List_c AddItem/RemoveItem/RemoveHead (0x4A8DF0/0x4A8E30/0x4A8E70) по
+  gtasa-pc-matching `fxList.cpp`; `tests/ik_chain_pool_behavior.cpp` — поведенческий тест
+  (порядок пула, возврат при отказе Init, исчерпание 32, возврат узлов, обход Exit). Отдельного
+  исполнения AddIKChain/RemoveIKChain в Unicorn нет: те же операции списка Init/Exit уже
+  сравниваются с EXE этим oracle; AddIKChain целиком требует IKChain_c::Init и педа.
+  Заимствованные узлы BoneNode_c — payload записи пула; прежний счётчик `ChainsInUse` удалён.
+  Намеренные ошибки, пойманные тестом: возврат отказанной цепи в хвост пула (37 проверок),
+  не сброшенный previous новой головы в RemoveHead (2), release после очистки payload (1),
+  не уменьшенный count в RemoveItem (3).
+- `ASaBootstrapGameMode::CanAcceptLookAt` зовёт `CanAcceptIk(…, 20)` (0x618800 из 0x6188B0):
+  x87-округление вместо прежней float-формулы. Режим камеры — `PedCameraMode` хоста (EXE читает
+  `TheCamera.PlayerWeaponMode.Mode`, у хоста отдельного поля нет; снайперский режим 7 — тот же).
+  До первых входных данных камеры дистанция считается нулевой.
+- `GetIkLookAtOffset` (0x618210) не подключён: в EXE на него нет ни одной ссылки.
+- Цепи рук (`IkPointArmTask`, PointArm 0x618B60) по-прежнему держат свои цепи и узлы вне пула
+  менеджера: их `CanAccept(ped, cullDist)` и место в пуле — отдельная правка `SaBootstrapWeapons.cpp`.
+- Порядок `IKChainManager_c::Update` (0x6186D0: слоты 0..3 по всему активному списку) хост
+  не воспроизводит: цепь обновляется по педу (игрок, затем пешеходы), как раньше.
+
+Unreal собран (SaUnreal Win64 Development); игра и сценарий `ik-chain-pool` не запускались.
 
 ## Oracle
 
