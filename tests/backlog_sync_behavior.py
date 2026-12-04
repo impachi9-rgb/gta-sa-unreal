@@ -113,16 +113,18 @@ class Planning(unittest.TestCase):
                          ["area:audio", "backlog", "full", "help", "in review", "size:M"])
 
 
-def usage(system, host=(), core=()):
+def usage(system, host=(), core=(), status=None):
     """One system of tools/core_host_usage.py's report."""
-    return {"system": system, "symbols": [{"symbol": "F", "host": list(host), "core": list(core)}]}
+    status = status or ("wired" if host or core else "not wired")
+    return {"system": system, "status": status,
+            "symbols": [{"symbol": "F", "host": list(host), "core": list(core)}]}
 
 
 class Consumers(unittest.TestCase):
     REPORT = [usage("Camera", host=["SaBootstrapCamera.cpp"]),
               usage("PedGroups", core=["Population"]),
               usage("Garages"),
-              usage("Weather", host=["SaBootstrapWeather.cpp"]),
+              usage("Weather", host=["SaBootstrapWeather.cpp"], status="partly"),
               usage("Wanted", host=["SaBootstrapWanted.cpp"])]
 
     def consumers(self):
@@ -140,6 +142,11 @@ class Consumers(unittest.TestCase):
         self.assertIn("reaches `PedGroups` through the core (`Population`", bodies["file:PedGroup.cpp#1"])
         self.assertIn("none yet: the core has `Garages`, but only tests call it", bodies["file:Garages.cpp#1"])
         self.assertIn("none yet: no core system ports this file", bodies["file:Rope.cpp#1"])
+        self.assertIn("**In game:** the code is wired into the game (the host calls it from "
+                      "`SaBootstrapCamera.cpp`)", bodies["file:Camera.cpp#1"])
+        self.assertIn("**In game:** wired through the core", bodies["file:PedGroup.cpp#1"])
+        self.assertIn("**In game:** not wired yet: only tests call `Garages`", bodies["file:Garages.cpp#1"])
+        self.assertIn("**In game:** nothing of this file is ported yet", bodies["file:Rope.cpp#1"])
         ranks = {a.key: a.consumer for a in actions if a.kind == "create"}
         self.assertEqual(ranks["file:Camera.cpp#1"], sb.HOST_CALLS)
         self.assertEqual(ranks["file:Rope.cpp#1"], sb.NO_SYSTEM)
@@ -156,6 +163,25 @@ class Consumers(unittest.TestCase):
         part = sb.plan(funcs, {}, "o/r", {}, None, consumers=consumers)[0].part
         c = consumers.of(part)
         self.assertEqual((c.rank, c.systems, c.host), (sb.HOST_CALLS, ["Weather"], ["SaBootstrapWeather.cpp"]))
+
+    def test_partly_wired_system_says_so(self):
+        funcs = [func(0x700000 + i * 0x10, f"CWeather::F{i}", "Weather.cpp") for i in range(9)]
+        body = sb.plan(funcs, {}, "o/r", {}, None, consumers=self.consumers())[0].body
+        self.assertIn("**In game:** partly wired: the host calls `Weather` from `SaBootstrapWeather.cpp`", body)
+
+    def test_closed_issue_body_refreshed_never_reopened(self):
+        funcs = [sb.Func(0x610000 + i * 0x10, f"CGarages::F{i}", "source/game_sa/Garages.cpp", 100, True,
+                         ["Source/SaGameCore/Private/Garages.cpp:1"]) for i in range(9)]
+        old = {"number": 7, "state": "closed", "title": "t", "labels": [{"name": "backlog"}],
+               "body": "<!-- sa-backlog:file:Garages.cpp#1 -->\n" + "".join(
+                   f"- [x] `0x{0x610000 + i * 0x10:X}` CGarages::F{i}\n" for i in range(9))}
+        action = sb.plan(funcs, {"file:Garages.cpp#1": old}, "o/r", {}, None, consumers=self.consumers())[0]
+        self.assertEqual((action.kind, action.number), ("refresh", 7))
+        self.assertIn("**In game:** not wired yet", action.body)
+        self.assertEqual(action.labels, [])          # labels and state are left alone
+        old["body"] = action.body
+        again = sb.plan(funcs, {"file:Garages.cpp#1": old}, "o/r", {}, None, consumers=self.consumers())[0]
+        self.assertEqual(again.kind, "keep")
 
     def test_host_calls_first_inside_a_tier_only(self):
         funcs = ([func(0x610000 + i * 0x10, f"CGarages::F{i}", "Garages.cpp") for i in range(9)]
