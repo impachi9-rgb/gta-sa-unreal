@@ -98,17 +98,24 @@ if ((Test-Path $settings) -and -not (Test-Path (Join-Path $userFiles 'sa_unreal.
 . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
 # Other work on the machine during a run (another session's compile, a cook) starves the engine's
 # worker threads and shows as render-thread waits (bug 335): each run reports the CPU time other
-# processes used during it, in cores, and the three largest users.
+# processes used during it, in cores, and the three largest users. The total comes from the
+# machine's busy time (GetSystemTimes) less the game's own CPU time: a sum over Get-Process
+# snapshots misses processes that start and end within the run, such as each cl.exe of a compile
+# (bug 345: a run with MSVC at 7-11 cores reported 1.3).
+Add-Type -Namespace SaPerf -Name SystemTimes -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);'
 function Get-SaCpuTimes {
     $times = @{}
+    $idle = 0; $kernel = 0; $user = 0
+    if ([SaPerf.SystemTimes]::GetSystemTimes([ref]$idle, [ref]$kernel, [ref]$user)) { $times['busy'] = ($kernel + $user - $idle) / 1e7 }
     foreach ($p in Get-Process -ErrorAction SilentlyContinue) {
         try { $times[$p.Id] = @($p.ProcessName, $p.TotalProcessorTime.TotalSeconds) } catch {}
     }
     $times
 }
-function Format-SaOtherLoad($Before, $After, [double]$Seconds, [int[]]$Exclude) {
+function Format-SaOtherLoad($Before, $After, [double]$Seconds, [int[]]$Exclude, [double]$GameCpu) {
     $use = @{}
     foreach ($id in $After.Keys) {
+        if ($id -is [string]) { continue }
         if ($Exclude -contains $id -or $id -eq $PID -or $id -eq 0) { continue }
         $name = $After[$id][0]
         if ($name -eq 'Idle' -or $name -like 'SaUnreal*') { continue }
@@ -116,6 +123,7 @@ function Format-SaOtherLoad($Before, $After, [double]$Seconds, [int[]]$Exclude) 
         $use[$name] = [double]$use[$name] + ($After[$id][1] - $start)
     }
     $total = ($use.Values | Measure-Object -Sum).Sum
+    if ($Before.ContainsKey('busy') -and $After.ContainsKey('busy')) { $total = [Math]::Max(0, $After['busy'] - $Before['busy'] - $GameCpu) }
     $top = ($use.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 3 |
         ForEach-Object { '{0} {1:N1}' -f $_.Key, ($_.Value / $Seconds) }) -join ', '
     'other processes {0:N1} cores ({1})' -f ($total / $Seconds), $top
@@ -148,7 +156,8 @@ for ($i = 1; $i -le $Runs; $i++) {
             continue
         }
         $took = ((Get-Date) - $started).TotalSeconds
-        $otherLoad = Format-SaOtherLoad $cpuBefore (Get-SaCpuTimes) $took @($process.Id)
+        $gameCpu = try { $process.TotalProcessorTime.TotalSeconds } catch { 0 }
+        $otherLoad = Format-SaOtherLoad $cpuBefore (Get-SaCpuTimes) $took @($process.Id) $gameCpu
         # The run's game log beside its report (the evidence logs -Extra asks for: -SaPlantsPopLog, -SaHitchLog).
         $log = @($packageSaved, $userSaved) | ForEach-Object { Join-Path $_ 'Logs\SaUnreal.log' } | Where-Object { Test-Path $_ } |
             Sort-Object { (Get-Item $_).LastWriteTime } | Select-Object -Last 1

@@ -62,7 +62,10 @@ bool SaRuntimeTextureMips()
     return bOn;
 }
 
-UTexture2D* SaMakeRuntimeTexture(const uint8* Bgra, int32 Width, int32 Height, const FSaRuntimeTextureOptions& Options)
+namespace {
+
+UTexture2D* MakeTexture(const uint8* Bgra, int32 Width, int32 Height, const FSaRuntimeTextureOptions& Options,
+    const std::vector<sa::texmips::Level>* Prebuilt)
 {
     if (!Bgra || Width <= 0 || Height <= 0 || Width > 0xFFFF || Height > 0xFFFF)
     {
@@ -84,8 +87,13 @@ UTexture2D* SaMakeRuntimeTexture(const uint8* Bgra, int32 Width, int32 Height, c
     FSourceCount& Count = Counts().FindOrAdd(Options.Source);
     if (Options.bMips && SaRuntimeTextureMips() && (Width > 1 || Height > 1))
     {
-        const std::vector<sa::texmips::Level> Chain = sa::texmips::BuildChain(
-            std::span<const std::uint8_t>(Bgra, static_cast<std::size_t>(Bytes)), Width, Height, Options.bSrgb, Options.AlphaReference);
+        std::vector<sa::texmips::Level> Built;
+        if (!Prebuilt || Prebuilt->empty())
+        {
+            Built = sa::texmips::BuildChain(
+                std::span<const std::uint8_t>(Bgra, static_cast<std::size_t>(Bytes)), Width, Height, Options.bSrgb, Options.AlphaReference);
+        }
+        const std::vector<sa::texmips::Level>& Chain = Prebuilt && !Prebuilt->empty() ? *Prebuilt : Built;
         for (const sa::texmips::Level& Level : Chain)
         {
             FTexture2DMipMap* Mip = new FTexture2DMipMap(Level.width, Level.height, 1);
@@ -108,6 +116,23 @@ UTexture2D* SaMakeRuntimeTexture(const uint8* Bgra, int32 Width, int32 Height, c
     }
     Texture->UpdateResource();
     return Texture;
+}
+
+} // namespace
+
+UTexture2D* SaMakeRuntimeTexture(const uint8* Bgra, int32 Width, int32 Height, const FSaRuntimeTextureOptions& Options)
+{
+    return MakeTexture(Bgra, Width, Height, Options, nullptr);
+}
+
+UTexture2D* SaMakeRuntimeTexture(const TArray<uint8>& Bgra, int32 Width, int32 Height, const FSaRuntimeTextureOptions& Options,
+    const std::vector<sa::texmips::Level>& Chain)
+{
+    if (int64{Bgra.Num()} != int64{Width} * Height * 4)
+    {
+        return nullptr;
+    }
+    return MakeTexture(Bgra.GetData(), Width, Height, Options, &Chain);
 }
 
 UTexture2D* SaMakeRuntimeTexture(const TArray<uint8>& Bgra, int32 Width, int32 Height, const FSaRuntimeTextureOptions& Options)
