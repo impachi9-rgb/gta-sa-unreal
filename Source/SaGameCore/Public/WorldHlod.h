@@ -79,6 +79,22 @@ public:
     // How many entities the last Hide gave an extended reach (diagnostics).
     std::int32_t Extended() const { return extended_; }
 
+    // The LOD chain (docs/notes/world-slod.ru.md; on by default, -SaOriginalLods for off). SA's LOD
+    // models are not drawn: an SA LOD whose children are all in LOD cells is hidden at any
+    // distance, and every HD instance of a cell, also one with an SA LOD, gets the extended reach
+    // above, so that the HD model is drawn until the LOD cell replaces it. Off: the SA LOD is
+    // hidden only where all its children's cells are opaque, and only instances without an SA LOD
+    // are extended (bug 291), as before. Takes effect for an entity at its next match (Forget).
+    void SetChain(bool on) { chain_ = on; }
+    bool Chain() const { return chain_; }
+    // A cell an opaque SLOD cell covers (sa::WorldSlod::LodCovered): its entities are hidden as if
+    // it were opaque, and the host does not draw it. Reset by UpdateFades.
+    void SetCovered(std::size_t cell, bool covered) { covered_[cell] = covered ? 1 : 0; }
+    bool Covered(std::size_t cell) const { return covered_[cell] != 0; }
+    // How many SA LODs the last Hide hid in chain mode where not all their cells were opaque: the
+    // places where SA drew an LOD and the chain draws the HD models (or nothing while they stream).
+    std::int32_t ChainHiddenLods() const { return chainHiddenLods_; }
+
     // How many entities of the last Hide matched a proxy instance / a covered LOD (diagnostics).
     std::int32_t MatchedInstances() const { return matchedInstances_; }
     std::int32_t MatchedLods() const { return matchedLods_; }
@@ -92,6 +108,7 @@ private:
 
     std::vector<HlodCell> cells_;
     std::vector<float> fades_;
+    std::vector<std::uint8_t> covered_;
     std::map<Key, std::int32_t> instanceCell_;        // proxy instance -> cell
     std::map<Key, std::int32_t> lodGroup_;            // covered SA LOD -> its cells (lodCells_)
     std::vector<std::vector<std::int32_t>> lodCells_;
@@ -102,6 +119,8 @@ private:
     std::vector<float> corner_;
     std::vector<float> reaches_;
     bool extendReach_{true};
+    bool chain_{};
+    std::int32_t chainHiddenLods_{};
     std::int32_t extended_{};
     float reach_{800.f};
     float band_{50.f};

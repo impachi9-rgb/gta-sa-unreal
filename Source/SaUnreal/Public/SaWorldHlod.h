@@ -5,6 +5,7 @@
 #include "UObject/GCObject.h"
 
 #include "WorldHlod.h"
+#include "WorldSlod.h"
 
 class AActor;
 class UInstancedStaticMeshComponent;
@@ -15,6 +16,12 @@ class UStaticMesh;
 // host loads the merged meshes of Content/World/Hlod (tools/ue_world_hlod.py) asynchronously
 // within -SaHlodLoad metres (3000) of the camera and draws each as a one-instance component with
 // the world materials, whose opaque variant dithers the fade (per-instance custom data 0).
+//
+// The LOD chain (docs/notes/world-slod.ru.md, a deviation; on by default, -SaOriginalLods for SA's
+// LOD models as before): the proxies are the chain's LOD level from -SaHlodDistance (300 m), SA's
+// LOD models are not drawn, and the SLOD cells of Content/World/Slod (tools/ue_world_slod.py,
+// sa::WorldSlod) are drawn the same way, a shell and a cutout mesh per cell, each covering the
+// finer cells under it once opaque.
 class SAUNREAL_API FSaWorldHlod
 {
 public:
@@ -46,6 +53,12 @@ public:
             ? TConstArrayView<float>(Core.Reaches(), static_cast<int32>(Core.ReachCount())) : TConstArrayView<float>();
     }
     int32 ExtendedEntities() const { return Core.Extended(); }
+    bool IsChain() const { return bActive && Core.Chain(); }
+    int32 SlodCells() const { return bSlod ? static_cast<int32>(Slod.Cells().size()) : 0; }
+    int32 DrawnSlods() const { return DrawnSlod; }
+    int32 LoadedSlods() const { return LoadedSlod; }
+    int32 CoveredLodCells() const { return bSlod ? Slod.CoveredLodCells() : 0; }
+    int32 ChainHiddenLods() const { return Core.ChainHiddenLods(); }
     // The proxies' meshes, for FSaWorldStreamer::StartPreload.
     void CollectMeshPaths(TArray<FSoftObjectPath>& Paths) const;
 
@@ -59,9 +72,20 @@ private:
         bool bFailed{};
     };
     void Release(FProxy& Proxy);
+    // Loads and creates the proxy of one mesh in load range; true once it can be drawn (or when the
+    // cell has no such mesh). Releases it out of range.
+    bool Prepare(FProxy& Proxy, const std::string& Mesh, const sa::Vector3& Pivot, float Distance, float Fade, int32& Created);
+    void Show(FProxy& Proxy, float Value);
+    void InitialiseSlod();
 
     sa::WorldHlod Core;
     TArray<FProxy> Proxies; // per sa::WorldHlod cell
+    sa::WorldSlod Slod;
+    TArray<FProxy> SlodShells; // per sa::WorldSlod cell
+    TArray<FProxy> SlodCutouts;
+    bool bSlod{};
+    int32 DrawnSlod{};
+    int32 LoadedSlod{};
     TWeakObjectPtr<AActor> Root;
     FStreamableManager Loader;
     float LoadRadius{3000.f};

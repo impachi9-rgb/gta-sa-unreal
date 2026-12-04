@@ -164,8 +164,10 @@ struct RendererInputs {
     const Occlusion* occlusion{};
 
     // Not in the executable (bug 291, WorldHlod::Reaches, a deviation of the far proxies): per
-    // entity slot, a draw radius an entity without an SA LOD keeps at least (capped by the far
-    // clip radius, as its own); 0 or a slot past entityReachCount keeps its own. nullptr: the exe.
+    // entity slot, a draw radius an entity keeps at least (capped by the far clip radius, as its
+    // own); 0 or a slot past entityReachCount keeps its own. nullptr: the exe. WorldHlod gives it
+    // to entities without an SA LOD, and in the LOD chain (WorldHlod::SetChain) also to those
+    // with one, whose distance is then still measured from their LOD's position, as in the exe.
     const float* entityReach{};
     std::size_t entityReachCount{};
 };
@@ -276,7 +278,7 @@ private:
     std::uint8_t Alpha(std::int32_t entity) const;
     // CalculateFadingAtomicAlpha's distance factor (drawRadius + 20 - distance) / fading, unclamped.
     float DistanceFade(std::int32_t entity, float distance) const;
-    // RendererInputs::entityReach applied to an entity without an SA LOD (bug 291).
+    // RendererInputs::entityReach applied to an entity (bug 291; with an SA LOD: the LOD chain).
     float ExtendedRadius(std::int32_t entity, float drawRadius, float farClipRadius) const;
     // entityFade bookkeeping: the entity is drawn by this list, or kept (off screen, or a LOD its
     // opaque children replace) with its alpha as it is.

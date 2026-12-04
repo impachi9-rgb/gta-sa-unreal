@@ -5066,6 +5066,11 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
                 Streamer->Hlod().IsActive() ? TEXT("on") : TEXT("off"), Streamer->Hlod().DrawnProxies(),
                 Streamer->Hlod().LoadedProxies(), Streamer->Hlod().HiddenEntities(), Streamer->Hlod().MatchedInstances(),
                 Streamer->Hlod().MatchedLods(), Streamer->Hlod().DrawnBeyond(), Streamer->Hlod().ExtendedEntities());
+            // The LOD chain (docs/notes/world-slod.ru.md): SLOD cells drawn and loaded, LOD cells
+            // they cover, SA LODs hidden where SA would draw them (last frame).
+            UE_LOG(LogSaBootstrap, Display, TEXT("LOD chain: %s, %d of %d SLOD cells drawn, %d loaded, %d LOD cells covered, %d SA LODs hidden by the chain."),
+                Streamer->Hlod().IsChain() ? TEXT("on") : TEXT("off"), Streamer->Hlod().DrawnSlods(), Streamer->Hlod().SlodCells(),
+                Streamer->Hlod().LoadedSlods(), Streamer->Hlod().CoveredLodCells(), Streamer->Hlod().ChainHiddenLods());
             // LOD <-> HD swaps between drawn frames (sa::LodSwapMeter), per second: instant ones
             // (the HD or the LOD drawn at once at full alpha) within 100 m / 300 m / any distance.
             const sa::LodSwapCounts& Swaps = Streamer->LodSwaps();

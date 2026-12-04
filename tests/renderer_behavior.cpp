@@ -363,6 +363,37 @@ void EntityReach() {
     Check(!Drawn(r.ConstructRenderList(in), index), "reach: a slot past the count keeps its own");
 }
 
+// The LOD chain (not in the exe, docs/notes/world-slod.ru.md): an entity with an SA LOD keeps
+// the reach RendererInputs::entityReach gives it, so the HD children are drawn and the LOD is
+// hidden by the exe's own rules (numLodChildrenRendered); without a reach the exe's swap stays.
+void EntityReachWithLod() {
+    Block block;
+    MakeBlock(block, 2);
+    auto& r = block.renderer;
+    std::vector<float> reach(r.Entities().size(), 0.0f);
+    auto in = CameraAt(-300.0f);
+    auto lists = r.ConstructRenderList(in);
+    Check(Drawn(lists, block.lod) && !Drawn(lists, block.first), "chain: without a reach the LOD is drawn at 300 m");
+    reach[static_cast<std::size_t>(block.first)] = 400.0f;
+    reach[static_cast<std::size_t>(block.second)] = 400.0f;
+    in.entityReach = reach.data();
+    in.entityReachCount = reach.size();
+    lists = r.ConstructRenderList(in);
+    Check(Contains(lists.visibleEntities, block.first) && Contains(lists.visibleEntities, block.second),
+          "chain: children inside their 400 m reach are drawn opaque");
+    Check(!Drawn(lists, block.lod), "chain: their LOD is hidden by the exe's rule");
+    // Measured from the LOD's position (the exe's distance for a child), 410 m is in the 20 m fade.
+    in = CameraAt(-410.0f);
+    in.entityReach = reach.data();
+    in.entityReachCount = reach.size();
+    lists = r.ConstructRenderList(in);
+    Check(ContainsEntry(lists.alphaEntities, block.first), "chain: a child fades past its reach");
+    const float distance = std::sqrt(5.0f * 5.0f + 410.0f * 410.0f);
+    Check(r.FadingAlpha(block.first, 410.0f) == static_cast<std::int32_t>(255.0f * ((400.0f + 20.0f - 410.0f) / 20.0f)),
+          "chain: the fade of a child uses its reach");
+    (void)distance;
+}
+
 // COcclusion (docs/notes/occlusion.ru.md): a 60 m wide, 40 m high wall 50 m ahead hides an entity
 // behind it from the lists (CEntity::IsEntityOccluded makes it count as off the screen), not one
 // in front of it; without RendererInputs::occlusion both are drawn.
@@ -430,6 +461,7 @@ int main() {
     CulledChildKeepsLod();
     Rules();
     EntityReach();
+    EntityReachWithLod();
     if (failures) {
         std::cerr << failures << " renderer checks failed\n";
         return 1;

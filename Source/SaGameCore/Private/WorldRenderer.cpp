@@ -316,6 +316,11 @@ RendererVisibility WorldRenderer::SetupMapEntityVisibility(std::int32_t index, f
             drawRadius = inputs_.lowLodDistScale * drawRadius;
         }
         drawRadius = ExtendedRadius(index, drawRadius, farClipRadius);
+    } else {
+        // The LOD chain (sa::WorldHlod::SetChain, not in the exe): an HD model with an SA LOD is
+        // drawn until its LOD cell replaces it. Without RendererInputs::entityReach (the exe's
+        // behaviour) or with a reach of 0 the radius is the exe's.
+        drawRadius = ExtendedRadius(index, drawRadius, farClipRadius);
     }
     const bool inFullRange = fading + distance - kMaxFadingDistance < drawRadius;
     if (!model.loaded) {
@@ -863,6 +868,8 @@ float WorldRenderer::DistanceFade(std::int32_t index, float distance) const {
             drawRadius = drawRadius * inputs_.lowLodDistScale;
         }
         drawRadius = ExtendedRadius(index, drawRadius, farClipRadius);
+    } else {
+        drawRadius = ExtendedRadius(index, drawRadius, farClipRadius); // the LOD chain, as above
     }
     return (drawRadius + kMaxFadingDistance - distance) / fading;
 }
@@ -902,6 +909,8 @@ std::int32_t WorldRenderer::FadingAlpha(std::int32_t index, float distance) cons
             drawRadius = drawRadius * inputs_.lowLodDistScale;
         }
         drawRadius = ExtendedRadius(index, drawRadius, farClipRadius);
+    } else {
+        drawRadius = ExtendedRadius(index, drawRadius, farClipRadius); // the LOD chain, as above
     }
     float fade = (drawRadius + kMaxFadingDistance - distance) / fading;
     if (fade > 1.0f) {

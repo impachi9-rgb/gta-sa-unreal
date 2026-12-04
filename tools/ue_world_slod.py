@@ -1,0 +1,593 @@
+"""SLOD levels of the world's LOD chain: remeshed, baked shells of whole blocks (docs/notes/world-slod.ru.md).
+
+The owner's decision (2026-12-05): SA's hand-made LOD models are not drawn any more. The world is
+drawn by a chain generated from the HD models, as in GTA V:
+
+    HD     the instances themselves (the streamer), original textures
+    LOD    one merged mesh per 250 m cell from the instances' LOD 0 and their own materials
+           (tools/ue_world_hlod.py, Content/World/Hlod; bug 188 stage B)
+    SLOD1  one remeshed shell per 500 m cell with baked textures       (this script)
+    SLOD2  one remeshed shell per 1000 m cell with baked textures      (this script)
+
+The SLOD levels do not simplify SA's meshes: those have split vertices, tristrips and non-manifold
+pieces, and an earlier simplification in Unreal broke geometry everywhere (ADR 0042, 0085). A
+cell's instances are merged into one triangle soup (Geometry Script, from each mesh's LOD 0), the
+soup is voxel-wrapped (ApplyMeshSolidify: fast winding number on a grid, open shells such as
+terrain and single walls thickened first) into a closed surface, and only that clean surface is
+simplified to a geometric tolerance and given an xatlas UV layout. The look is then baked from
+the soup onto the shell, as the inputs of the world shader (tools/ue_world_import.py WORLD_SHADER)
+and not as its result, so that the shell is lit, fogged and clipped like the HD world at every
+hour:
+
+    albedo  the source texture of each material (MultiTexture by material id), linear colour in an
+            sRGB texture, as the HD material samples BaseColorTexture
+    day     the day prelight (vertex colour; a DynamicMesh holds it sRGB-encoded, the byte value
+            the HD shader reads from VertexColor)
+    night   the night prelight (UV1 = RG, UV2 = BA of the HD meshes, byte values)
+    param   rgb: the material colour sRGB-encoded (BaseColorFactor, as ColS in the shader),
+            a: SaLit (1 where the timecycle ambient is added, tools/ue_world_unlit.py)
+
+Vertex colour bakes are written to sRGB textures with the values converted to sRGB
+(MeshBakeFunctions.cpp, FTexture2DBuilder::ETextureType::Color), so sampling returns the values
+put in. M_GtaSlod (made here) evaluates the world shader from them: the albedo is sRGB-encoded as
+TexS, the other maps are used as they are.
+
+Alpha-tested parts (tree crowns, palm leaves, fences, grilles: triangles of an M_GtaWorld_AlphaTest*
+material) are not remeshed: a voxel wrap turns a card into a slab, and the bake would take the
+colour of transparent texels. They are cut out of the soup and kept per SLOD cell as their
+original masked geometry with their own materials, UVs and prelight (one section per material, as
+an LOD cell) in a second mesh SM_SlodCut_<level>_<x>_<y>, but only parts at least the level's
+min_cutout large (4 m at SLOD1, 8 m at SLOD2: trees and palms stay, a grille ends at the LOD
+cells). Models smaller than the level's min_radius (lamp posts, bins: 2 m at SLOD1, 4 m at SLOD2)
+are left out of the shells: below a pixel at those distances, and the wrap would make blobs.
+
+The instances are those of the LOD cells (ue_world_hlod.eligible_rows: HD, not interiors, not
+object.dat objects, not blended), so a SLOD cell holds exactly what the LOD cells it covers hold
+and the streamer can hide those cells when it draws the SLOD (sa::WorldSlod).
+
+Writes /Game/World/Slod/SM_Slod_<level>_<x>_<y> (shell), SM_SlodCut_<level>_<x>_<y> (cutouts),
+T_Slod_<level>_<x>_<y>_{Albedo,Day,Night,Param}, MI_Slod_<level>_<x>_<y>, and
+Content/World/Slod/SlodRegistry.txt (one row per cell, read by the host).
+
+Needs the Geometry Scripting plugin (enabled for the editor in SaUnreal.uproject; with an older
+checkout pass -EnablePlugins=GeometryScripting). No renderer: the bake runs on the CPU.
+
+    UnrealEditor-Cmd SaUnreal.uproject -run=pythonscript "-script=tools/ue_world_slod.py -SaSlodRegion=1500,-2000,3000,-1000" -unattended -nosplash -nullrhi
+    UnrealEditor-Cmd SaUnreal.uproject -run=pythonscript "-script=tools/ue_world_slod.py -SaWorldSlod=restore" -unattended -nosplash -nullrhi
+
+Options (inside the -script string):
+    -SaWorldSlod=generate|restore     build the SLOD cells (default) or delete /Game/World/Slod
+    -SaSlodRegion=<x0,y0,x1,y1>       only cells that overlap this GTA box (metres); default the
+                                      Grove Street - Ganton - Idlewood prototype 1500,-2000,3000,-1000
+    -SaSlodLevels=1,2                 which levels
+    -SaSlodCell=<x,y>                 one cell (with one level)
+    -SaContent=<dir>                  the converted content (the IPLs)
+"""
+from collections import defaultdict
+import math
+from pathlib import Path
+import sys
+import time
+
+import unreal
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sa_paths import lookup as sa_lookup  # noqa: E402
+import ue_world_hlod  # noqa: E402
+import ue_world_lods  # noqa: E402
+from world_coordinates import gta_position_to_unreal  # noqa: E402
+
+NEEDS_RENDERER = False
+ROOT = "/Game/World/Slod"
+MATERIAL = "/Game/SaMaterials/World/M_GtaSlod"
+TAG = "SaWorldSlod"
+DISTRICT = "1500,-2000,3000,-1000"
+CUTOUT_PARENTS = ("M_GtaWorld_AlphaTest", "M_GtaWorld_AlphaTestOpaque")
+WHITE = "/Engine/EngineResources/WhiteSquareTexture"
+
+# Per level: cell size (m), voxel (m), simplification tolerance (m), albedo and light map sizes,
+# the smallest model radius (m) in the shell and the smallest alpha-tested part (m) kept as a cutout.
+LEVELS = {
+    1: dict(cell=500.0, voxel=1.0, tolerance=0.5, albedo=2048, light=512, min_radius=2.0, min_cutout=4.0),
+    2: dict(cell=1000.0, voxel=2.5, tolerance=1.25, albedo=2048, light=256, min_radius=4.0, min_cutout=8.0),
+}
+RESOLUTION = {256: "RESOLUTION256", 512: "RESOLUTION512", 1024: "RESOLUTION1024", 2048: "RESOLUTION2048",
+              4096: "RESOLUTION4096"}
+
+# The world shader (tools/ue_world_import.py WORLD_SHADER) from baked inputs.
+SLOD_SHADER = """
+float3 TexS = saturate(Albedo.rgb);
+TexS = select(TexS <= 0.0031308, TexS * 12.92, 1.055 * pow(TexS, 1.0 / 2.4) - 0.055);
+float3 ColS = saturate(Param.rgb);
+float3 Prelit = lerp(Day.rgb, Night.rgb, saturate(Balance));
+Prelit = saturate(Prelit + Ambient.rgb * Param.a);
+float3 Result = saturate(TexS * ColS * Prelit);
+float FogFactor = saturate((FarClip - Depth) / max(FarClip - FogStart, 1e-4));
+return lerp(saturate(FogColour.rgb), Result, FogFactor);
+"""
+
+GS = None  # filled in main(): the Geometry Script libraries
+
+
+def argument(name, default):
+    return ue_world_lods.argument(name, default)
+
+
+def geometry_script():
+    names = dict(asset="GeometryScript_AssetUtils", edit="GeometryScript_MeshEdits", voxel="GeometryScript_MeshVoxelProcessing",
+                 simplify="GeometryScript_MeshSimplification", uvs="GeometryScript_UVs", bake="GeometryScript_Bake",
+                 colours="GeometryScript_VertexColors", lists="GeometryScript_List", new="GeometryScript_NewAssetUtils",
+                 normals="GeometryScript_Normals", repair="GeometryScript_MeshRepair", query="GeometryScript_MeshQueries",
+                 materials="GeometryScript_Materials")
+    missing = [n for n in names.values() if not hasattr(unreal, n)]
+    if missing:
+        raise RuntimeError(f"Geometry Script is not loaded ({', '.join(missing)}): enable the GeometryScripting plugin "
+                           "(SaUnreal.uproject) or pass -EnablePlugins=GeometryScripting to the editor")
+    return type("GS", (), {k: getattr(unreal, v) for k, v in names.items()})
+
+
+def parent_name(material):
+    while isinstance(material, unreal.MaterialInstance):
+        material = material.get_editor_property("parent")
+    return material.get_name() if material is not None else ""
+
+
+def is_cutout(mesh):
+    return any(parent_name(slot.get_editor_property("material_interface")) in CUTOUT_PARENTS
+               for slot in mesh.get_editor_property("static_materials"))
+
+
+def radius(mesh):
+    return mesh.get_bounds().sphere_radius / 100.0
+
+
+# ---------------------------------------------------------------------------------------------
+# Material
+
+
+def slod_material():
+    """M_GtaSlod: the world material's unlit shader, far clip, fog and dithered fade (per-instance
+    custom data 0) from the four baked maps."""
+    library = unreal.MaterialEditingLibrary
+    if unreal.EditorAssetLibrary.does_asset_exist(MATERIAL) and argument("SaSlodMaterial", "") != "rebuild":
+        return unreal.load_asset(MATERIAL)
+    if unreal.EditorAssetLibrary.does_asset_exist(MATERIAL):
+        unreal.EditorAssetLibrary.delete_asset(MATERIAL)
+    folder, name = MATERIAL.rsplit("/", 1)
+    material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
+    material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    material.set_editor_property("used_with_instanced_static_meshes", True)
+    collection = unreal.load_asset("/Game/SaMaterials/World/MPC_GtaWorld")
+    connect = ue_world_import_connect()
+    textures = {}
+    for row, map_name in enumerate(("Albedo", "Day", "Night", "Param")):
+        sample = library.create_material_expression(material, unreal.MaterialExpressionTextureSampleParameter2D, -900, -300 + 220 * row)
+        sample.set_editor_property("parameter_name", f"Slod{map_name}")
+        sample.set_editor_property("texture", unreal.load_asset(WHITE))
+        sample.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        textures[map_name] = sample
+    params = {}
+    for row, param in enumerate(("DNBalance", "Ambient", "FogStart", "FarClip", "FogColour")):
+        node = library.create_material_expression(material, unreal.MaterialExpressionCollectionParameter, -900, 600 + 100 * row)
+        node.set_editor_property("collection", collection)
+        node.set_editor_property("parameter_name", param)
+        params[param] = node
+    pixel_depth = library.create_material_expression(material, unreal.MaterialExpressionPixelDepth, -900, 1150)
+    metres = library.create_material_expression(material, unreal.MaterialExpressionDivide, -700, 1150)
+    metres.set_editor_property("const_b", 100.0)
+    connect(pixel_depth, "", metres, "A")
+    shader = library.create_material_expression(material, unreal.MaterialExpressionCustom, -400, 100)
+    shader.set_editor_property("code", SLOD_SHADER)
+    shader.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    inputs = []
+    for input_name in ("Albedo", "Day", "Night", "Param", "Balance", "Ambient", "Depth", "FogStart", "FarClip", "FogColour"):
+        item = unreal.CustomInput()
+        item.set_editor_property("input_name", input_name)
+        inputs.append(item)
+    shader.set_editor_property("inputs", inputs)
+    for source, output, target in ((textures["Albedo"], "RGBA", "Albedo"), (textures["Day"], "RGBA", "Day"),
+                                   (textures["Night"], "RGBA", "Night"), (textures["Param"], "RGBA", "Param"),
+                                   (params["DNBalance"], "", "Balance"), (params["Ambient"], "", "Ambient"),
+                                   (metres, "", "Depth"), (params["FogStart"], "", "FogStart"),
+                                   (params["FarClip"], "", "FarClip"), (params["FogColour"], "", "FogColour")):
+        connect(source, output, shader, target)
+    clip = library.create_material_expression(material, unreal.MaterialExpressionCustom, -400, 400)
+    clip.set_editor_property("code", ue_world_import_dither())
+    clip.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    clip_inputs = []
+    for input_name in ("Depth", "FarClip", "Fade"):
+        item = unreal.CustomInput()
+        item.set_editor_property("input_name", input_name)
+        clip_inputs.append(item)
+    clip.set_editor_property("inputs", clip_inputs)
+    fade = library.create_material_expression(material, unreal.MaterialExpressionPerInstanceCustomData, -700, 1250)
+    fade.set_editor_property("data_index", 0)
+    fade.set_editor_property("const_default_value", 1.0)
+    connect(metres, "", clip, "Depth")
+    connect(params["FarClip"], "", clip, "FarClip")
+    connect(fade, "", clip, "Fade")
+    library.connect_material_property(shader, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    library.connect_material_property(clip, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    library.recompile_material(material)
+    unreal.EditorAssetLibrary.save_loaded_asset(material, False)
+    return material
+
+
+def ue_world_import_connect():
+    def connect(source, output, target, target_input):
+        if not unreal.MaterialEditingLibrary.connect_material_expressions(source, output, target, target_input):
+            raise RuntimeError(f"Could not connect {output} to {target_input}")
+    return connect
+
+
+def ue_world_import_dither():
+    # The opaque world materials' far clip and dithered fade (ue_world_import.FAR_CLIP_DITHER_SHADER);
+    # read from the file so that the two never drift apart (the module needs the importer's environment).
+    text = (Path(__file__).resolve().parent / "ue_world_import.py").read_text(encoding="utf-8")
+    start = text.index('FAR_CLIP_DITHER_SHADER = """') + len('FAR_CLIP_DITHER_SHADER = """')
+    return text[start:text.index('"""', start)]
+
+
+# ---------------------------------------------------------------------------------------------
+# Source meshes
+
+
+class Source:
+    """One HD model for the SLOD bake: its LOD 0 as DynamicMeshes with the same topology and three
+    vertex colourings (day, night, param) without its alpha-tested triangles (the shell's soup),
+    and its alpha-tested parts (the cutouts) with their own attributes, per material."""
+
+    def __init__(self, mesh):
+        self.mesh = mesh
+        self.radius = radius(mesh)
+        lod = unreal.GeometryScriptMeshReadLOD()
+        lod.set_editor_property("lod_index", 0)
+        self.full = copy_from(mesh)
+        self.materials = list(GS.asset.get_section_material_list_from_static_mesh(mesh, lod)[0])
+        self.cut_ids = [i for i, m in enumerate(self.materials) if parent_name(m) in CUTOUT_PARENTS]
+        # The largest extent (m) of each alpha-tested part: a fence, a tree crown, a sign.
+        self.extent = {}
+        for material_id in self.cut_ids:
+            part = only_materials(self.full, [material_id])
+            box = GS.query.get_mesh_bounding_box(part)
+            self.extent[material_id] = max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) / 100.0
+        opaque = [i for i in range(len(self.materials)) if i not in self.cut_ids]
+        self.day = only_materials(self.full, opaque)
+        self.night = only_materials(self.full, opaque)
+        self.param = only_materials(self.full, opaque)
+        self.has_opaque = self.day.get_triangle_count() > 0
+        if self.has_opaque:
+            self._night_colours()
+            self._param_colours()
+        self._cutouts = {}
+
+    def cutouts(self, min_extent):
+        """The alpha-tested parts at least min_extent metres large, or None."""
+        kept = tuple(i for i in self.cut_ids if self.extent[i] >= min_extent)
+        if not kept:
+            return None
+        if kept not in self._cutouts:
+            self._cutouts[kept] = only_materials(self.full, list(kept))
+        return self._cutouts[kept]
+
+    def _night_colours(self):
+        # The night prelight is UV1 (r, g) and UV2 (b, a) as byte values / 255 (ue_world_import.py).
+        # Python returns (mesh, out parameters...) for these functions.
+        rg, valid1 = GS.uvs.get_mesh_per_vertex_u_vs(self.night, 1)[1:3]
+        ba, valid2 = GS.uvs.get_mesh_per_vertex_u_vs(self.night, 2)[1:3]
+        rg = GS.lists.convert_uv_list_to_array(rg)
+        ba = GS.lists.convert_uv_list_to_array(ba)
+        if not valid1 or not valid2 or len(rg) != len(ba):
+            raise RuntimeError(f"{self.mesh.get_name()}: no night colours in UV1/UV2")
+        colours = [unreal.LinearColor(a.x, a.y, b.x, b.y) for a, b in zip(rg, ba)]
+        GS.colours.set_mesh_per_vertex_colors(self.night, GS.lists.convert_array_to_color_list(colours))
+
+    def _param_colours(self):
+        # Material colour (sRGB-encoded, as ColS) and SaLit per vertex. Every vertex of an imported
+        # SA mesh belongs to one primitive, so to one material.
+        per_material = []
+        for material in self.materials:
+            colour = unreal.LinearColor(1, 1, 1, 1)
+            lit = 1.0
+            if isinstance(material, unreal.MaterialInstance):
+                colour = unreal.MaterialEditingLibrary.get_material_instance_vector_parameter_value(material, "BaseColorFactor")
+                lit = unreal.MaterialEditingLibrary.get_material_instance_scalar_parameter_value(material, "SaLit")
+            per_material.append(unreal.LinearColor(srgb(colour.r), srgb(colour.g), srgb(colour.b), lit))
+        count = GS.lists.get_color_list_length(GS.colours.get_mesh_per_vertex_colors(self.param)[1])
+        colours = [unreal.LinearColor(1, 1, 1, 1)] * count
+        triangles = GS.query.get_all_triangle_indices(self.param, False)[1]
+        ids = GS.query.get_all_triangle_i_ds(self.param)[1]
+        materials = GS.lists.convert_index_list_to_array(GS.materials.get_material_i_ds_of_triangles(self.param, ids)[1])
+        for triangle, material in zip(GS.lists.convert_triangle_list_to_array(triangles), materials):
+            if not 0 <= material < len(per_material):
+                raise RuntimeError(f"{self.mesh.get_name()}: triangle material id {material} outside its {len(per_material)} sections")
+            value = per_material[material]
+            colours[triangle.x] = colours[triangle.y] = colours[triangle.z] = value
+        GS.colours.set_mesh_per_vertex_colors(self.param, GS.lists.convert_array_to_color_list(colours))
+
+
+def copy_from(mesh):
+    options = unreal.GeometryScriptCopyMeshFromAssetOptions()
+    options.set_editor_property("apply_build_settings", False)
+    options.set_editor_property("request_tangents", False)
+    lod = unreal.GeometryScriptMeshReadLOD()
+    lod.set_editor_property("lod_index", 0)
+    out = unreal.DynamicMesh()
+    GS.asset.copy_mesh_from_static_mesh_v2(mesh, out, options, lod, True)
+    return out
+
+
+def only_materials(mesh, keep):
+    """A copy of the mesh with only the triangles of these material ids (ids unchanged)."""
+    out = unreal.DynamicMesh()
+    GS.edit.append_mesh(out, mesh, unreal.Transform())
+    ids = GS.lists.convert_index_list_to_array(
+        GS.materials.get_material_i_ds_of_triangles(out, GS.query.get_all_triangle_i_ds(out)[1])[1])
+    for material_id in sorted(set(ids) - set(keep)):
+        GS.materials.delete_triangles_by_material_id(out, material_id)
+    return out
+
+
+def srgb(value):
+    value = min(max(value, 0.0), 1.0)
+    return value * 12.92 if value <= 0.0031308 else 1.055 * value ** (1.0 / 2.4) - 0.055
+
+
+def relative_transform(row, pivot):
+    transform = ue_world_hlod.transform(row)
+    px, py, pz = gta_position_to_unreal(pivot)
+    location = transform.translation
+    transform.translation = unreal.Vector(location.x - px, location.y - py, location.z - pz)
+    return transform
+
+
+# ---------------------------------------------------------------------------------------------
+# One cell
+
+
+def bake_options(size, samples, projection):
+    options = unreal.GeometryScriptBakeTextureOptions()
+    options.set_editor_property("resolution", getattr(unreal.GeometryScriptBakeResolution, RESOLUTION[size]))
+    options.set_editor_property("bit_depth", unreal.GeometryScriptBakeBitDepth.CHANNEL_BITS8)
+    options.set_editor_property("samples_per_pixel", samples)
+    options.set_editor_property("projection_distance", projection)
+    options.set_editor_property("gutter_size", 4)
+    return options
+
+
+def save_texture(texture, path):
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    options = unreal.GeometryScriptCreateNewTexture2DAssetOptions()
+    options.set_editor_property("overwrite_if_exists", True)
+    asset, outcome = GS.new.create_new_texture2d_asset(texture, path, options)
+    if asset is None:
+        raise RuntimeError(f"{path}: texture not created ({outcome})")
+    # The bake writes colour maps as sRGB (FTexture2DBuilder Color): sampling gives back the value baked.
+    if not asset.get_editor_property("srgb"):
+        raise RuntimeError(f"{path}: the bake made a linear texture; M_GtaSlod samples its maps as sRGB colour")
+    asset.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD)
+    asset.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)
+    unreal.EditorAssetLibrary.save_loaded_asset(asset, False)
+    return asset
+
+
+def save_mesh(dynamic, path, materials, level, recompute_normals):
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    # The asset gets one slot per material id up to the highest one used; append_mesh_with_materials
+    # may list materials after it whose triangles were all deleted (only_materials). Those carry no
+    # triangles, so dropping them loses nothing; an unused id inside the range would still be an error.
+    used = GS.lists.convert_index_list_to_array(
+        GS.materials.get_material_i_ds_of_triangles(dynamic, GS.query.get_all_triangle_i_ds(dynamic)[1])[1])
+    materials = list(materials[:max(used) + 1]) if used else list(materials)
+    create = unreal.GeometryScriptCreateNewStaticMeshAssetOptions()
+    create.set_editor_property("enable_recompute_normals", recompute_normals)
+    create.set_editor_property("enable_recompute_tangents", False)
+    create.set_editor_property("enable_collision", False)
+    create.set_editor_property("enable_nanite", False)
+    mesh, outcome = GS.new.create_new_static_mesh_asset_from_mesh(dynamic, path, create)
+    if mesh is None:
+        raise RuntimeError(f"{path}: not created ({outcome})")
+    slots = mesh.get_editor_property("static_materials")
+    if len(slots) != len(materials):
+        raise RuntimeError(f"{path}: {len(slots)} material slots for {len(materials)} materials")
+    for slot, material in zip(slots, materials):
+        slot.set_editor_property("material_interface", material)
+    mesh.set_editor_property("static_materials", slots)
+    unreal.EditorAssetLibrary.set_metadata_tag(mesh, TAG, f"level={level}")
+    unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
+    return mesh.get_path_name()
+
+
+def build_cell(level, cx, cy, rows, sources, config, material):
+    started = time.time()
+    cell = config["cell"]
+    name = f"{level}_{cx}_{cy}".replace("-", "m")
+    pivot = ((cx + 0.5) * cell, (cy + 0.5) * cell, 0.0)
+    shell_rows = [r for r in rows if sources[int(r["model_id"])].has_opaque and sources[int(r["model_id"])].radius >= config["min_radius"]]
+    cut_rows = [r for r in rows if sources[int(r["model_id"])].cutouts(config["min_cutout"]) is not None]
+    stats = dict(instances=len(rows), shell_instances=len(shell_rows), cut_instances=len(cut_rows))
+    shell_path = "-"
+    shell_triangles = 0
+    texture_kb = 0
+    if shell_rows:
+        # The soup, three times (day, night and param colours) with the same topology.
+        soups = [unreal.DynamicMesh(), unreal.DynamicMesh(), unreal.DynamicMesh()]
+        material_list = [[], [], []]
+        for row in shell_rows:
+            source = sources[int(row["model_id"])]
+            transform = relative_transform(row, pivot)
+            for index, mesh in enumerate((source.day, source.night, source.param)):
+                material_list[index] = list(GS.edit.append_mesh_with_materials(
+                    soups[index], material_list[index], mesh, source.materials, transform, True)[1])
+        textures = []
+        for material_item in material_list[0]:
+            texture = None
+            if isinstance(material_item, unreal.MaterialInstance):
+                texture = unreal.MaterialEditingLibrary.get_material_instance_texture_parameter_value(material_item, "BaseColorTexture")
+            textures.append(texture if isinstance(texture, unreal.Texture2D) else unreal.load_asset(WHITE))
+        stats["soup_triangles"] = soups[0].get_triangle_count()
+        t = time.time()
+        shell = unreal.DynamicMesh()
+        GS.edit.append_mesh(shell, soups[0], unreal.Transform())
+        solidify = unreal.GeometryScriptSolidifyOptions()
+        grid = unreal.GeometryScript3DGridParameters()
+        grid.set_editor_property("size_method", unreal.GeometryScriptGridSizingMethod.GRID_CELL_SIZE)
+        grid.set_editor_property("grid_cell_size", config["voxel"] * 100.0)
+        solidify.set_editor_property("grid_parameters", grid)
+        solidify.set_editor_property("winding_threshold", 0.5)
+        solidify.set_editor_property("solid_at_boundaries", True)
+        solidify.set_editor_property("extend_bounds", config["voxel"] * 200.0)
+        solidify.set_editor_property("thicken_shells", True)
+        solidify.set_editor_property("shell_thickness", config["voxel"] * 60.0)
+        GS.voxel.apply_mesh_solidify(shell, solidify)
+        stats["voxel_triangles"] = shell.get_triangle_count()
+        stats["voxel_s"] = round(time.time() - t, 1)
+        t = time.time()
+        simplify = unreal.GeometryScriptSimplifyMeshOptions()
+        GS.simplify.apply_simplify_to_tolerance(shell, config["tolerance"] * 100.0, simplify)
+        shell_triangles = shell.get_triangle_count()
+        stats["simplify_s"] = round(time.time() - t, 1)
+        t = time.time()
+        xatlas = unreal.GeometryScriptXAtlasOptions()
+        GS.uvs.auto_generate_x_atlas_mesh_u_vs(shell, 0, xatlas)
+        stats["uv_s"] = round(time.time() - t, 1)
+        t = time.time()
+        target = unreal.GeometryScriptBakeTargetMeshOptions()
+        target.set_editor_property("target_uv_layer", 0)
+        source_options = unreal.GeometryScriptBakeSourceMeshOptions()
+        projection = config["voxel"] * 300.0
+        identity = unreal.Transform()
+        maps = {}
+        albedo = GS.bake.bake_texture(shell, identity, target, soups[0], identity, source_options,
+                                      [GS.bake.make_bake_type_multi_texture(textures, 0)],
+                                      bake_options(config["albedo"], unreal.GeometryScriptBakeSamplesPerPixel.SAMPLE4, projection))
+        maps["Albedo"] = albedo[0]
+        for map_name, soup in (("Day", soups[0]), ("Night", soups[1]), ("Param", soups[2])):
+            baked = GS.bake.bake_texture(shell, identity, target, soup, identity, source_options,
+                                         [GS.bake.make_bake_type_vertex_color()],
+                                         bake_options(config["light"], unreal.GeometryScriptBakeSamplesPerPixel.SAMPLE1, projection))
+            maps[map_name] = baked[0]
+        stats["bake_s"] = round(time.time() - t, 1)
+        instance_path = f"{ROOT}/MI_Slod_{name}"
+        if unreal.EditorAssetLibrary.does_asset_exist(instance_path):
+            unreal.EditorAssetLibrary.delete_asset(instance_path)
+        instance = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            f"MI_Slod_{name}", ROOT, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        instance.set_editor_property("parent", material)
+        for map_name, texture in maps.items():
+            asset = save_texture(texture, f"{ROOT}/T_Slod_{name}_{map_name}")
+            texture_kb += asset.blueprint_get_size_x() * asset.blueprint_get_size_y() // 1024
+            unreal.MaterialEditingLibrary.set_material_instance_texture_parameter_value(instance, f"Slod{map_name}", asset)
+        unreal.EditorAssetLibrary.save_loaded_asset(instance, False)
+        shell_path = save_mesh(shell, f"{ROOT}/SM_Slod_{name}", [instance], level, recompute_normals=True)
+    cut_path = "-"
+    cut_triangles = 0
+    cut_sections = 0
+    if cut_rows:
+        # The alpha-tested parts keep their geometry, UVs, prelight (vertex colour, UV1/UV2) and
+        # materials: one section per material, as an LOD cell.
+        cut = unreal.DynamicMesh()
+        cut_materials = []
+        for row in cut_rows:
+            source = sources[int(row["model_id"])]
+            cut_materials = list(GS.edit.append_mesh_with_materials(
+                cut, cut_materials, source.cutouts(config["min_cutout"]), source.materials,
+                relative_transform(row, pivot), True)[1])
+        cut_path = save_mesh(cut, f"{ROOT}/SM_SlodCut_{name}", cut_materials, level, recompute_normals=False)
+        cut_triangles = cut.get_triangle_count()
+        cut_sections = len(cut_materials)
+    seconds = round(time.time() - started, 1)
+    stats.update(shell_triangles=shell_triangles, cut_triangles=cut_triangles, cut_sections=cut_sections,
+                 texture_kb=texture_kb, seconds=seconds)
+    unreal.log(f"World SLOD: level {level} cell {cx},{cy}: {stats}")
+    line = "\t".join(map(str, [level, cx, cy, shell_path, cut_path, f"{cx * cell:g},{cy * cell:g},{(cx + 1) * cell:g},{(cy + 1) * cell:g}",
+                               f"{pivot[0]:g},{pivot[1]:g},0", len(rows), shell_triangles, cut_triangles, cut_sections,
+                               texture_kb, seconds]))
+    return line, stats
+
+
+def main():
+    global GS
+    mode = argument("SaWorldSlod", "generate")
+    library = unreal.EditorAssetLibrary
+    project = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
+    registry_path = project / "World" / "Slod" / "SlodRegistry.txt"
+    if mode == "restore":
+        removed = library.delete_directory(ROOT) if library.does_directory_exist(ROOT) else False
+        if registry_path.exists():
+            registry_path.unlink()
+        unreal.log(f"World SLOD (restore): {ROOT} {'deleted' if removed else 'absent'}.")
+        return
+    GS = geometry_script()
+    # ApplyMeshSolidify clamps a grid to 256 cells a side unless this is set (a 500 m cell at 1 m is ~600).
+    unreal.SystemLibrary.execute_console_command(None, "geometry.GeometryScript.AllowUnclampedGridDimensions 1")
+    material = slod_material()
+    region = [float(v) for v in argument("SaSlodRegion", DISTRICT).split(",")]
+    levels = [int(v) for v in argument("SaSlodLevels", "1,2").split(",")]
+    only = argument("SaSlodCell", "")
+    only = tuple(int(v) for v in only.split(",")) if only else None
+    content = argument("SaContent", ue_world_hlod.CONTENT)
+
+    registry = ue_world_lods.registry()
+    objects = ue_world_hlod.object_dat_models(content)
+    rows_all, lod_targets = ue_world_hlod.all_rows(content)
+    eligible = [row for row in ue_world_hlod.eligible_rows(rows_all, lod_targets) if int(row["model_id"]) in registry]
+    sources = {}
+    skipped = defaultdict(int)
+    lines = []
+    totals = defaultdict(float)
+    started = time.time()
+    for level in levels:
+        config = LEVELS[level]
+        cell = config["cell"]
+        cells = defaultdict(list)
+        for row in eligible:
+            x, y = row["position"][0], row["position"][1]
+            key = (math.floor(x / cell), math.floor(y / cell))
+            # A cell is built when it overlaps the region; it holds all its instances.
+            if key[0] * cell < region[2] and (key[0] + 1) * cell > region[0] and key[1] * cell < region[3] and (key[1] + 1) * cell > region[1]:
+                cells[key].append(row)
+        for (cx, cy), rows in sorted(cells.items()):
+            if only and (cx, cy) != only:
+                continue
+            kept = []
+            for row in rows:
+                model = int(row["model_id"])
+                if model not in sources:
+                    mesh = unreal.load_asset(registry[model])
+                    if not isinstance(mesh, unreal.StaticMesh):
+                        sources[model] = None
+                    elif mesh.get_name().upper() in objects or ue_world_hlod.blends(mesh):
+                        sources[model] = None
+                    else:
+                        sources[model] = Source(mesh)
+                if sources[model] is None:
+                    skipped["not in LOD cells"] += 1
+                else:
+                    kept.append(row)
+            if not kept:
+                continue
+            line, stats = build_cell(level, cx, cy, kept, sources, config, material)
+            lines.append(line)
+            for key, value in stats.items():
+                totals[f"L{level}_{key}"] += value
+            totals[f"L{level}_cells"] += 1
+            unreal.SystemLibrary.collect_garbage()
+    registry_path.parent.mkdir(parents=True, exist_ok=True)
+    header = ("# level\tx\ty\tshell mesh\tcutout mesh\tgta box\tgta pivot\tinstances\tshell triangles\t"
+              "cutout triangles\tcutout sections\ttexture KB\tbuild seconds\n")
+    built = {tuple(line.split("\t")[:3]) for line in lines}
+    if registry_path.exists():
+        for line in registry_path.read_text(encoding="utf-8").splitlines():
+            if line and not line.startswith("#") and tuple(line.split("\t")[:3]) not in built:
+                lines.append(line)
+    registry_path.write_text(header + "\n".join(sorted(lines)) + "\n", encoding="utf-8")
+    unreal.log(f"World SLOD (generate, levels {levels}, region {region}, {round(time.time() - started)} s): "
+               f"{ {k: round(v, 1) for k, v in totals.items()} }; skipped {dict(skipped)}; registry {registry_path}.")
+
+
+if __name__ == "__main__":
+    main()
