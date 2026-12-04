@@ -26,7 +26,7 @@ constexpr FBoatNodeName BoatNodeNames[] = {
 };
 
 // CMatrix * CVector (0x59C890), the sums in the executable's order: a frame's LTM position.
-sa::Vector3 TransformPoint(const sa::Matrix& M, const sa::Vector3& V)
+sa::Vector3 BoatNodeLtmPosition(const sa::Matrix& M, const sa::Vector3& V)
 {
     return {M.up.x * V.z + M.forward.x * V.y + M.right.x * V.x + M.position.x,
         M.up.y * V.z + M.right.y * V.x + M.forward.y * V.y + M.position.y,
@@ -145,7 +145,7 @@ public:
     {
         // RwFrameGetLTM: the node's model-space position through the vehicle's matrix.
         const sa::Matrix* Rest = Model.NodeRest.Find(BoatNodeNames[Frame - 1].Name);
-        const sa::Vector3 P = TransformPoint(Matrix, Rest ? Rest->position : sa::Vector3{});
+        const sa::Vector3 P = BoatNodeLtmPosition(Matrix, Rest ? Rest->position : sa::Vector3{});
         return {P.x, P.y, P.z};
     }
     void KillEffect(sa::boat::Handle) override { LogUnmadeEffect(TEXT("CBoat: Kill")); }
