@@ -1049,6 +1049,11 @@ if(SA_POPULATION_EXE)
         ARGS "${SA_POPULATION_EXE}" "${ped_attractors_fixture}"
         DEPENDS "${SA_POPULATION_EXE}" FOR ped_attractors_comparison)
     add_test(NAME ped_attractors_executable_comparison COMMAND ped_attractors_comparison "${ped_attractors_fixture}")
+    set(attractor_queries_fixture "${CMAKE_CURRENT_BINARY_DIR}/attractor_queries.txt")
+    sa_add_oracle(attractor_queries SCRIPT tools/prepare_attractor_queries_oracle.py
+        OUTPUT "${attractor_queries_fixture}" ARGS "${SA_POPULATION_EXE}" "${attractor_queries_fixture}"
+        DEPENDS "${SA_POPULATION_EXE}" FOR ped_attractors_comparison)
+    add_test(NAME attractor_queries_executable_comparison COMMAND ped_attractors_comparison --queries "${attractor_queries_fixture}")
 endif()
 # Number plates (CCustomCarPlateMgr, bug 292): CarPlates.h; checked against the executable with
 # SA_POPULATION_EXE (the same reviewed gta_sa.exe).
