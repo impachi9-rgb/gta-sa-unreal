@@ -43,7 +43,7 @@ struct FThreadClock
                 ::CloseHandle(Handle);
             }
             Id = NewId;
-            Handle = NewId ? ::OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, NewId) : nullptr;
+            Handle = NewId ? ::OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, NewId) : nullptr;
             Last = 0;
             if (Handle)
             {
