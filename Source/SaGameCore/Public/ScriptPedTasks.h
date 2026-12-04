@@ -115,7 +115,8 @@ public:
     // GET_SCRIPT_TASK_STATUS: 7 when the ped has no record of this command (GetStatus 0x608710
     // finds none), else the record's status. The port has no event queue: 0 (EVENT_ASSOCIATED)
     // the step it was given, then 1 (TASK_ASSOCIATED) while it runs; a sequence answers for
-    // 0x0618. The executable's PRIMARY/GROUP/BRAIN states are not modelled.
+    // 0x0618. The executable's PRIMARY/GROUP/BRAIN states are not modelled. The game host answers
+    // from CPedScriptedTaskRecord instead (ScriptedTaskRecords.h, SaScriptTaskRecords.cpp).
     std::int32_t Status(std::int32_t command, std::uint32_t timeMs) const;
     // GET_SEQUENCE_PROGRESS: the index of the sequence's running task, -1 without a sequence.
     std::int32_t SequenceProgress() const;

@@ -2,6 +2,7 @@
 
 #include "PathFind.h"
 #include "PedAttractors.h"
+#include "ShelterAttractor.h"
 #include "PedStats.h"
 #include "PopCycle.h"
 #include "SaCoreExport.h"
@@ -90,6 +91,12 @@ struct PopulationPed {
     // effect index, -1 for a ped AddToPopulation made.
     std::int32_t attractorEntity{-1};
     std::int32_t attractorEffect{-1};
+    // A seat, step or shelter attractor's ped CTaskComplexGoToAttractor put at its slot at once
+    // (InstantAttractorArrival, PedAttractorUse.h): the host runs its CTaskComplexUseAttractor
+    // and calls LeaveAttractor when it ends. attractorPosition: the attractor's m_vPos.
+    bool usingAttractor{};
+    std::int8_t attractorType{-1};
+    Vector3 attractorPosition{};
 };
 
 // CPed::ProcessControl (0x5E8E49..0x5E8E84): the ped's clump alpha after this frame. A ped
@@ -256,6 +263,12 @@ public:
                                           PopulationGroups& groups, const PopCycle& cycle, const TheZones& zones,
                                           const PopulationWorld& world, CrtRandom& random,
                                           std::vector<PopulationSpawn>& out);
+    // CPedAttractorManager::BroadcastDeparture (0x5EC980, 0x5EC660) for a ped whose use of a
+    // seat, step or shelter attractor ended (usingAttractor): the shelter re-tasks the peds still
+    // on their way (ShelterBroadcastDeparture), the ped leaves the attractor, an empty attractor
+    // goes. False when the ped is not using one.
+    bool LeaveAttractor(std::int32_t pedId, CrtRandom& random);
+    const ShelterDisplacements& ShelterPool() const { return shelterDisplacements_; }
     PedAttractorRegistry& Attractors() { return attractors_; }
     const PedAttractorRegistry& Attractors() const { return attractors_; }
     // DAT_00C0EC23: Initialise sets 5, CGameLogic::ResetStuffUponResurrection (0x442A86) 10.
@@ -281,6 +294,7 @@ private:
     // The ped leaves Peds(): its model reference and its attractor go (CPopulation::RemovePed).
     void ForgetPed(const PopulationPed& ped, PopulationGroups& groups);
     PedAttractorRegistry attractors_;
+    ShelterDisplacements shelterDisplacements_; // CPedShelterAttractor::ms_displacements (0xC0986C)
     std::vector<PopulationPed> peds_;
     std::vector<std::int32_t> removed_;
     std::int32_t nextId_{1};

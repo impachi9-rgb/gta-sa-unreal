@@ -1,5 +1,6 @@
 #include "SaHitchMark.h"
 
+#include "SaFrameCpu.h"
 #include "SaHitchStacks.h"
 #include "SaProfileSystems.h"
 
@@ -57,6 +58,12 @@ struct FFrameRow
     int16 AsyncPackages{};
     int16 PsoPrecompiles{};
     float SystemMs[kSystems]{};
+    // Where the wall time went (bug 345, SaFrameCpu.h); the engine's waits are its latest values.
+    SaFrameCpu::FSample Cpu;
+    float GameWaitMs{};
+    float RenderWaitMs{};
+    float RhiMs{};
+    float SwapMs{};
 };
 
 struct FLogLine
@@ -186,6 +193,60 @@ FString SystemsText(const FFrameRow& Row)
     return Text + FString::Printf(TEXT("other %.2f"), FMath::Max(0.f, Row.GameMs - Attributed));
 }
 
+// What the frame's wall time was spent on (bug 345). The thread CPU times are exact cycle counts
+// over the same interval as the wall time; the engine's waits (game thread idle, render thread
+// idle, present) are its latest per-frame values and may belong to the frame before.
+FString WhereTimeWent(const FFrameRow& Row)
+{
+    const SaFrameCpu::FSample& C = Row.Cpu;
+    if (!SaFrameCpu::Available())
+    {
+        return FString::Printf(TEXT("engine waits: game thread %.1f, render thread %.1f, present %.1f; GC %.1f ms, sync loads %d, load flushes %d"),
+            Row.GameWaitMs, Row.RenderWaitMs, Row.SwapMs, C.GcMs, C.SyncLoads, C.LoadFlushes);
+    }
+    const float Wall = FMath::Max(C.WallMs, 0.001f);
+    const int32 Cores = SaFrameCpu::Cores();
+    FString Verdict;
+    if (C.GcMs > 0.3f * Wall)
+    {
+        Verdict = TEXT("garbage collection");
+    }
+    else if (C.SyncLoads > 0 || C.LoadFlushes > 0)
+    {
+        Verdict = TEXT("a synchronous load or a flush of async loading");
+    }
+    else if (C.GameCpuMs > 0.7f * Wall)
+    {
+        Verdict = TEXT("the game thread ran (CPU work; see the systems and stacks)");
+    }
+    else if (C.RenderCpuMs > 0.7f * Wall || C.RhiCpuMs > 0.7f * Wall)
+    {
+        Verdict = TEXT("the render or RHI thread ran and the game thread waited for it");
+    }
+    else if (C.OthersBusyCores > 0.8f * Cores)
+    {
+        Verdict = FString::Printf(TEXT("not scheduled: other processes held %.1f of %d cores"), C.OthersBusyCores, Cores);
+    }
+    else if (Row.SwapMs > 0.5f * Wall)
+    {
+        Verdict = TEXT("present (swap chain) wait");
+    }
+    else if (Row.GameWaitMs > 0.5f * Wall)
+    {
+        Verdict = TEXT("the game thread waited in an engine wait (render thread, GPU or a task) while no thread of ours ran much");
+    }
+    else
+    {
+        Verdict = TEXT("no thread of ours ran and no engine wait counted it: blocked in the OS or a driver (I/O, page faults, a lock)");
+    }
+    return FString::Printf(TEXT("CPU of the %.1f ms: process %.1f (game thread %.1f, render %.1f, RHI %s); engine waits: game thread %.1f, ")
+        TEXT("render thread %.1f, RHI busy %.1f, present %.1f; GC %.1f ms, sync loads %d, load flushes %d; machine %.1f of %d cores busy, ")
+        TEXT("other processes %.1f => %s"),
+        C.WallMs, C.ProcessCpuMs, C.GameCpuMs, C.RenderCpuMs, C.RhiCpuMs < 0.f ? TEXT("none") : *FString::Printf(TEXT("%.1f"), C.RhiCpuMs),
+        Row.GameWaitMs, Row.RenderWaitMs, Row.RhiMs, Row.SwapMs, C.GcMs, C.SyncLoads, C.LoadFlushes, C.MachineBusyCores, Cores,
+        C.OthersBusyCores, *Verdict);
+}
+
 const TCHAR* ScopeName(uint8 System)
 {
     return SaProfileSystems::Name(static_cast<ESaSystem>(System));
@@ -233,6 +294,7 @@ void Start(const TCHAR* CommandLine)
         GMark.MarkAt.Sort();
     }
     GMark.Rows.SetNumZeroed(kFrameRing);
+    SaFrameCpu::Start();
     if (!GLogRing && GLog)
     {
         GLogRing = new FLogRing();
@@ -273,7 +335,9 @@ void Frame(float DeltaSeconds, const double* SystemMs, int32 Count, int32 Steps,
     GMark.Head = (GMark.Head + 1) % kFrameRing;
     GMark.Count = FMath::Min(GMark.Count + 1, kFrameRing);
     Row.EndSeconds = Now;
-    Row.FrameNumber = GFrameCounter;
+    // Called at the start of a frame's tick: the row is the frame before, the one whose log lines
+    // carry GFrameCounter - 1 (the report printed GFrameCounter before bug 345, a frame late).
+    Row.FrameNumber = GFrameCounter - 1;
     Row.FrameMs = DeltaSeconds * 1000.f;
     Row.GameMs = static_cast<float>(FPlatformTime::ToMilliseconds(GGameThreadTime));
     Row.RenderMs = static_cast<float>(FPlatformTime::ToMilliseconds(GRenderThreadTime));
@@ -286,6 +350,11 @@ void Frame(float DeltaSeconds, const double* SystemMs, int32 Count, int32 Steps,
     {
         Row.SystemMs[S] = S < Count && SystemMs ? static_cast<float>(SystemMs[S]) : 0.f;
     }
+    Row.Cpu = SaFrameCpu::Sample();
+    Row.GameWaitMs = static_cast<float>(FPlatformTime::ToMilliseconds(GGameThreadWaitTime));
+    Row.RenderWaitMs = static_cast<float>(FPlatformTime::ToMilliseconds(GRenderThreadWaitTime));
+    Row.RhiMs = static_cast<float>(FPlatformTime::ToMilliseconds(GRHIThreadTime));
+    Row.SwapMs = static_cast<float>(FPlatformTime::ToMilliseconds(GSwapBufferTime));
     if (Row.FrameMs > GMark.ThresholdMs && !SaHitchStacks::HitchLogSampling())
     {
         SaHitchStacks::FHitchInfo Info;
@@ -395,6 +464,20 @@ void Mark(const TCHAR* Why)
         const double Mean = Rows.IsEmpty() ? 0.0 : Sum / Rows.Num();
         Lines.Add(FString::Printf(TEXT("Last %.0f s: %d frames, mean %.2f ms (%.0f FPS), worst %.1f ms at %+.2f s; over 16.7 ms: %d; over %.1f ms: %d."),
             kReportSeconds, Rows.Num(), Mean, Mean > 0.0 ? 1000.0 / Mean : 0.0, Worst, WorstAt, Over16, Threshold, OverThreshold));
+        if (SaFrameCpu::Available() && !Rows.IsEmpty())
+        {
+            double Others = 0.0, Process = 0.0, Wall = 0.0;
+            float OthersMax = 0.f;
+            for (const FFrameRow& Row : Rows)
+            {
+                Others += Row.Cpu.OthersBusyCores * Row.Cpu.WallMs;
+                Process += Row.Cpu.ProcessCpuMs;
+                Wall += Row.Cpu.WallMs;
+                OthersMax = FMath::Max(OthersMax, Row.Cpu.OthersBusyCores);
+            }
+            Lines.Add(FString::Printf(TEXT("Machine: %d logical cores; this process used %.1f cores, other processes %.1f (at most %.1f in a 0.25 s window)."),
+                SaFrameCpu::Cores(), Wall > 0.0 ? Process / Wall : 0.0, Wall > 0.0 ? Others / Wall : 0.0, OthersMax));
+        }
         Lines.Add(FString());
         Lines.Add(FString::Printf(TEXT("Frames over %.1f ms (seconds before the mark; game/render thread and GPU ms are the engine's latest; ")
             TEXT("systems are the port's SA_SYSTEM_SCOPE game thread ms):"), Threshold));
@@ -406,6 +489,7 @@ void Mark(const TCHAR* Why)
                     TEXT("components %d, async packages %d, PSO precompiles %d; %s"),
                     Row.EndSeconds - Now, static_cast<unsigned long long>(Row.FrameNumber), Row.FrameMs, Row.GameMs, Row.RenderMs, Row.GpuMs,
                     Row.Steps, Row.Components, Row.AsyncPackages, Row.PsoPrecompiles, *SystemsText(Row)));
+                Lines.Add(FString::Printf(TEXT("      %s"), *WhereTimeWent(Row)));
             }
         }
         Lines.Add(FString());

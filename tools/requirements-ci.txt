@@ -1,0 +1,3 @@
+# Python dependencies for headless tests that do not need game files.
+# Keep this separate from the executable-oracle dependencies in requirements.txt.
+numpy==2.5.5

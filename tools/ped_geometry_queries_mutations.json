@@ -1,0 +1,10 @@
+{
+  "file": "Source/SaGameCore/Private/PedGeometry.cpp",
+  "mutations": [
+    {"name":"includes_sphere_boundary", "old":"distance < Round24(bound * bound)", "new":"distance <= Round24(bound * bound)"},
+    {"name":"reverses_inside_plane", "old":"if (Round24(dot + planes.d[i]) < 0.0)", "new":"if (Round24(dot + planes.d[i]) > 0.0)"},
+    {"name":"excludes_three_meter_height", "old":"- point.z)) > 3.0)", "new":"- point.z)) >= 3.0)"},
+    {"name":"keeps_earlier_tied_hit_side", "old":"if (dot >= best)", "new":"if (dot > best)"},
+    {"name":"routes_from_world_origin", "old":"RouteRoundEntityBoundingBox(pedPosition, pedPosition, entity, to, route, forceDirection, lineOfSight, radius)", "new":"RouteRoundEntityBoundingBox(pedPosition, Vector3{}, entity, to, route, forceDirection, lineOfSight, radius)"}
+  ]
+}

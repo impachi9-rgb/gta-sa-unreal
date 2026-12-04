@@ -6,6 +6,9 @@
 #include <bit>
 #include <cstring>
 #include <iostream>
+#include <map>
+#include <optional>
+#include <vector>
 #include <string>
 #include <utility>
 
@@ -783,6 +786,173 @@ void StoryLsCommands() {
         "SET_CHAR_NEVER_LEAVES_GROUP sets and clears the ped's flag");
 }
 
+// CUpsideDownCarCheck: 0x0190/0x0191 fill and empty the six slots, CTheScripts::Process
+// (UpdateTimers 0x4655E0, before the scripts) counts ms_fTimeStep in ms while the host says the
+// car is on its roof, 0x018F IS_CAR_STUCK_ON_ROOF is true past 2000 ms, a car the host no
+// longer has leaves its slot, and CMissionCleanup::Process empties the list.
+struct UpsideDownCars : sa::scm::ScriptVehicles {
+    std::map<std::int32_t, std::optional<bool>> cars;
+    std::vector<std::int32_t> asked;
+    std::optional<bool> IsCarUpsideDown(std::int32_t car) override {
+        asked.push_back(car);
+        const auto found = cars.find(car);
+        return found == cars.end() ? std::nullopt : found->second;
+    }
+};
+
+void UpsideDownCarCommands() {
+    Fixture f;
+    UpsideDownCars w;
+    f.vm.world.vehicles = &w;
+    w.cars = {{0x100, true}, {0x200, false}, {0x300, true}};
+    scmtest::Code c{{}, kCode};
+    c.Op(0x0190).I32(0x100);                                            // ADD_UPSIDEDOWN_CAR_CHECK
+    c.Op(0x0190).I32(0x200);
+    c.Op(0x0190).I32(0x300);
+    c.Op(0x0190).I32(0x100);                                            // twice: two slots
+    c.Op(0x004E);
+    f.Run(c);
+    Check(w.asked.empty(), "UpdateTimers runs before the scripts and skips empty slots");
+    Check(f.vm.upsideDownCars[0].handle == 0x100 && f.vm.upsideDownCars[3].handle == 0x100 &&
+              f.vm.upsideDownCars[4].handle == -1, "ADD_UPSIDEDOWN_CAR_CHECK takes the first free slot, no duplicate test");
+    f.step = 1.0f; // 20 ms
+    for (int i = 0; i < 99; ++i) {
+        f.vm.Process();
+    }
+    Check(f.vm.upsideDownCars[0].elapsed == 1980 && f.vm.upsideDownCars[1].elapsed == 0,
+        "the time on the roof counts, an upright car stays at zero");
+    w.cars[0x300] = std::nullopt;                                       // the car is gone
+    scmtest::Code d{{}, kCode + 0x100};
+    d.Op(0x018F).I32(0x100);                                            // this step makes 2000 ms: not yet
+    auto skip = (d.Op(0x004D), d.Label());
+    d.Op(0x0004).G(8).I8(1);
+    d.Patch(skip, static_cast<std::int32_t>(d.Here()));
+    d.Op(0x004E);
+    f.Run(d);
+    Check(f.G(8) == 0, "IS_CAR_STUCK_ON_ROOF needs more than 2000 ms");
+    Check(f.vm.upsideDownCars[2].handle == -1, "a car the host no longer has leaves its slot");
+    scmtest::Code e{{}, kCode + 0x200};
+    e.Op(0x018F).I32(0x100);                                            // 2020 ms
+    skip = (e.Op(0x004D), e.Label());
+    e.Op(0x0004).G(12).I8(1);
+    e.Patch(skip, static_cast<std::int32_t>(e.Here()));
+    e.Op(0x018F).I32(0x200);
+    skip = (e.Op(0x004D), e.Label());
+    e.Op(0x0004).G(16).I8(1);
+    e.Patch(skip, static_cast<std::int32_t>(e.Here()));
+    e.Op(0x0191).I32(0x100);                                            // REMOVE: both slots
+    e.Op(0x018F).I32(0x100);
+    skip = (e.Op(0x004D), e.Label());
+    e.Op(0x0004).G(20).I8(1);
+    e.Patch(skip, static_cast<std::int32_t>(e.Here()));
+    e.Op(0x004E);
+    f.Run(e);
+    Check(f.G(12) == 1 && f.G(16) == 0, "IS_CAR_STUCK_ON_ROOF: the car on its roof, not the upright one");
+    Check(f.G(20) == 0 && f.vm.upsideDownCars[0].handle == -1 && f.vm.upsideDownCars[3].handle == -1,
+        "REMOVE_UPSIDEDOWN_CAR_CHECK empties every slot of the car");
+    f.vm.ProcessMissionCleanup();
+    Check(f.vm.upsideDownCars[1].handle == -1, "CMissionCleanup::Process empties the list");
+}
+
+// CStuckCarCheck: 0x03CC/0x072F add (AddCarToCheck), 0x06FC asks IsCarInStuckCarArray, 0x03CE
+// IS_CAR_STUCK, CTheScripts::Process runs CStuckCarCheck::Process on the host world with
+// CTimer::m_snTimeInMilliseconds, a warp car goes to the first free node, SET_CAR_COORDINATES
+// clears the car's flag, 0x03CD removes it and CMissionCleanup::Process empties the list.
+struct StuckCars : sa::scm::ScriptVehicles, sa::StuckCarServices {
+    std::map<std::int32_t, sa::StuckCarVehicle> cars;
+    std::vector<std::int32_t> warped;
+    std::int32_t current{-1};
+    bool world{true};
+    sa::StuckCarServices* StuckCarWorld() override { return world ? this : nullptr; }
+    void SetCoordinates(std::int32_t, sa::scm::Vec3) override {}
+    sa::StuckCarVehicle* ResolveVehicle(std::int32_t handle) override {
+        const auto found = cars.find(handle);
+        current = handle;
+        return found == cars.end() ? nullptr : &found->second;
+    }
+    bool IsUpsideDown(sa::StuckCarVehicle&) override { return false; }
+    bool IsVehicleVisible(sa::StuckCarVehicle&) override { return false; }
+    bool MirrorActive() const override { return false; }
+    bool IsSphereVisible(const sa::Vector3&, float, bool) override { return false; }
+    std::int16_t MissionEntitiesInCube(const sa::Vector3&, const sa::Vector3&) override { return 0; }
+    sa::StuckCarPlacement BetweenNodes(std::uint32_t, std::uint32_t) override { return {}; }
+    std::uint32_t NthClosestNode(const sa::Vector3&, std::uint8_t index) override { return index; }
+    sa::StuckCarPlacement NodeCoordinates(std::uint32_t node) override {
+        return {{100.0f + static_cast<float>(node), 0.0f, 0.0f}, 0.0f, node == 1};
+    }
+    float NodeHeading(std::uint32_t) override { return 90.0f; }
+    void SetCoordinates(sa::StuckCarVehicle& vehicle, const sa::Vector3& position) override {
+        vehicle.position = position;
+        warped.push_back(current);
+    }
+    void SetHeading(sa::StuckCarVehicle&, float) override {}
+};
+
+void StuckCarCommands() {
+    Fixture f;
+    StuckCars w;
+    f.vm.world.vehicles = &w;
+    w.cars[0x100] = {{1.0f, 2.0f, 3.0f}, true};
+    w.cars[0x200] = {{5.0f, 5.0f, 5.0f}, true};
+    w.cars[0x300] = {{9.0f, 9.0f, 9.0f}, false};                       // no driver
+    scmtest::Code c{{}, kCode};
+    c.Op(0x03CC).I32(0x100).F(2.0f).I32(1000);                          // ADD_STUCK_CAR_CHECK
+    c.Op(0x072F).I32(0x200).F(2.0f).I32(1000).I8(1).I8(0).I8(0).I8(3);  // ..._WITH_WARP
+    c.Op(0x03CC).I32(0x300).F(2.0f).I32(1000);
+    c.Op(0x03CC).I32(0x999).F(2.0f).I32(1000);                          // no such car: not added
+    c.Op(0x06FC).I32(0x100);                                            // DOES_CAR_HAVE_STUCK_CAR_CHECK
+    auto skip = (c.Op(0x004D), c.Label());
+    c.Op(0x0004).G(8).I8(1);
+    c.Patch(skip, static_cast<std::int32_t>(c.Here()));
+    c.Op(0x06FC).I32(0x999);
+    skip = (c.Op(0x004D), c.Label());
+    c.Op(0x0004).G(12).I8(1);
+    c.Patch(skip, static_cast<std::int32_t>(c.Here()));
+    c.Op(0x004E);
+    f.Run(c);
+    Check(f.G(8) == 1 && f.G(12) == 0, "DOES_CAR_HAVE_STUCK_CAR_CHECK: the added car, not an unknown handle");
+    Check(f.vm.stuckCars.At(1).warp && f.vm.stuckCars.At(1).warpIfStuck && f.vm.stuckCars.At(1).nodesToCheck == 3 &&
+              !f.vm.stuckCars.At(0).warp && f.vm.stuckCars.At(3).handle == -1,
+        "ADD_STUCK_CAR_CHECK_WITH_WARP keeps its flags and node count; a missing car is not added");
+    f.time = 1000;                                                      // not past 0 + 1000 yet
+    f.vm.Process();
+    Check(!f.vm.stuckCars.HasCarBeenStuckForAWhile(0x100), "the check waits for its time");
+    f.time = 1500;
+    w.cars[0x300].position.x = 1000.0f;                                 // moves, but has no driver
+    f.vm.Process();
+    Check(f.vm.stuckCars.HasCarBeenStuckForAWhile(0x100), "a car with a driver that did not move is stuck");
+    Check(w.warped.size() == 1 && w.warped[0] == 0x200 && w.cars[0x200].position.x == 101.0f,
+        "a warp car out of view goes to the first node that has coordinates");
+    Check(!f.vm.stuckCars.HasCarBeenStuckForAWhile(0x300) && f.vm.stuckCars.At(2).lastPosition.x == 1000.0f,
+        "without a driver the position and time follow the car");
+    scmtest::Code d{{}, kCode + 0x200};
+    d.Op(0x03CE).I32(0x100);                                            // IS_CAR_STUCK
+    skip = (d.Op(0x004D), d.Label());
+    d.Op(0x0004).G(16).I8(1);
+    d.Patch(skip, static_cast<std::int32_t>(d.Here()));
+    d.Op(0x00AB).I32(0x100).F(0.0f).F(0.0f).F(0.0f);                    // SET_CAR_COORDINATES
+    d.Op(0x03CE).I32(0x100);
+    skip = (d.Op(0x004D), d.Label());
+    d.Op(0x0004).G(20).I8(1);
+    d.Patch(skip, static_cast<std::int32_t>(d.Here()));
+    d.Op(0x03CD).I32(0x200);                                            // REMOVE_STUCK_CAR_CHECK
+    d.Op(0x004E);
+    f.Run(d);
+    Check(f.G(16) == 1 && f.G(20) == 0, "IS_CAR_STUCK, then SET_CAR_COORDINATES clears the flag");
+    Check(!f.vm.stuckCars.IsCarInStuckCarArray(0x200), "REMOVE_STUCK_CAR_CHECK empties the car's entry");
+    w.cars.erase(0x300);
+    f.vm.Process();
+    Check(f.vm.stuckCars.At(2).handle == -1, "a car the host no longer has leaves its entry");
+    f.vm.ProcessMissionCleanup();
+    Check(!f.vm.stuckCars.IsCarInStuckCarArray(0x100), "CMissionCleanup::Process empties the list");
+    w.world = false;
+    scmtest::Code e{{}, kCode + 0x400};
+    e.Op(0x03CC).I32(0x100).F(2.0f).I32(1000);                          // no host world: nothing
+    e.Op(0x004E);
+    f.Run(e);
+    Check(!f.vm.stuckCars.IsCarInStuckCarArray(0x100), "without a host world nothing is added");
+}
+
 int main() {
     if (!sa_test::LoadExeTablesOrSkip()) {
         return 0;
@@ -801,6 +971,8 @@ int main() {
     StoryPilotCommands();
     AirborneCommands();
     RangeCommands();
+    UpsideDownCarCommands();
+    StuckCarCommands();
     if (failures) {
         std::cerr << failures << " failure(s)\n";
         return 1;

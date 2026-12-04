@@ -77,3 +77,8 @@ stats, fx, occlusion, vehicle_fx и weapon_fx: нужны дополнитель
 NaN в вычислительных ветках, aliasing нативных указателей, компиляция Unreal
 и работа в игре. Из этой quick-path проверки нельзя заключить,
 что пешеходы уже обходят препятствия как в оригинале.
+
+## Подключение к игре
+
+`StandardEntitySeekPosition` считает точку `SeekEntity` драки (`PedCombatTasks.cpp`, 0x46FEE0).
+Остальные калькуляторы ждут `0x5F5D80` (ADR 0183). Подробности: [ped-attractor-use](ped-attractor-use.ru.md).

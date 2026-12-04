@@ -51,6 +51,7 @@
 #include "FirstPersonCamera.h"
 #include "HAL/IConsoleManager.h"
 #include "SaGraphicsOptions.h"
+#include "SaLoadingWarmup.h"
 #include "SaUserFiles.h"
 #include "ProceduralMeshComponent.h"
 
@@ -582,6 +583,20 @@ void ASaBootstrapGameMode::StartPlay()
     else
     {
         GameWeather.SetWeatherToAppropriateTypeNow(GtaCamera(nullptr));
+    }
+    // -SaWeathers=old,new (checks, bug 347): the two weathers of the blend, written once and not
+    // forced, as FrameCapture's weathers=o,n; CWeather::Update then runs on its own.
+    FString WeathersValue;
+    if (FParse::Value(CommandLine, TEXT("SaWeathers="), WeathersValue, false))
+    {
+        FString OldText, NewText;
+        if (WeathersValue.Split(TEXT(","), &OldText, &NewText))
+        {
+            auto& WeatherState = GameWeather.MutableState();
+            WeatherState.oldWeatherType = static_cast<std::int16_t>(FMath::Clamp(FCString::Atoi(*OldText), 0, sa::kWeatherCount - 1));
+            WeatherState.newWeatherType = static_cast<std::int16_t>(FMath::Clamp(FCString::Atoi(*NewText), 0, sa::kWeatherCount - 1));
+            WeatherState.forcedWeatherType = -1;
+        }
     }
     UE_LOG(LogSaBootstrap, Display, TEXT("Start weather %d (region %d, forced %d)."),
         GameWeather.State().newWeatherType, static_cast<int>(GameWeather.State().weatherRegion),
@@ -1733,6 +1748,8 @@ void ASaBootstrapGameMode::UpdatePed()
     // The phone task is CJ's active task: CTaskSimplePlayerOnFoot's ProcessPlayerWeapon does not run.
     UpdatePedWeapons((!Tasked && !PedPhoneTask) || JetPackArmWeapon());
     ProcessPedDuckTask(); // secondary attack slot 0, duck slot 1, IK slot 3
+    // CTaskSimpleIKManager::ProcessPed: the LOOK_AT slot, then the arms'.
+    ProcessPlayerLookAt();
     ProcessPedArmTasks();
     if (!Tasked)
     {
@@ -1908,7 +1925,9 @@ void ASaBootstrapGameMode::UpdatePed()
     PedHeading = PedPlayer.State().currentRotation;
     ReportPlayerAgainstPeds();
 
-    // IKChainManager_c::Update: the arms' chains turn the frames the pose is taken from.
+    // IKChainManager_c::Update: the look-at's chain (slot 0), then the arms' chains turn the
+    // frames the pose is taken from.
+    UpdatePlayerLookAtChain();
     UpdatePedArmChains();
     SnapshotPed();
     // CPedIntelligence::ProcessAfterPreRender: the gun task's shots from the new pose's bones.
@@ -2318,7 +2337,11 @@ void ASaBootstrapGameMode::StepAmbientPed(const sa::PopulationPed& Ped, bool bWa
             PedAnims.BlendAnimation(Ambient.Clump, sa::move_anim::GroupDefault, Anim, 4.f);
         }
     }
+    // CTaskSimpleIKManager::ProcessPed (the ped's secondary IK task), the animation, then
+    // IKChainManager_c::Update turns the head before the pose is taken (SaBootstrapIkLookAt.cpp).
+    ProcessAmbientPedLookAt(Ambient);
     Ambient.Clump.Update(StepSeconds);
+    UpdateAmbientPedLookAtChain(Ambient, Ped);
     SnapshotAmbientPed(Ped);
 }
 
@@ -2994,6 +3017,17 @@ void ASaBootstrapGameMode::ProcessCameraModes(const FCameraTick& Tick, const sa:
         Out = PedCamera.ProcessFrame(PedPad, Ped, In, PedCameraCollision.Get(), &ClimbHooks);
         // CCam::Process 0x527DF0: the look-behind button (middle mouse, Num1) turns the view.
         PedCamera.ApplyLookBehindPed(Ped, In.timeStep, PedCameraCollision.Get(), Out);
+        if (Out.lookAtRequested)
+        {
+            // 0x523DD4: g_ikChainMan.LookAt("FollowPedSA", ped, null, 1500, -1, point, false, 0.25,
+            // 500, 3, false): CJ looks where the camera stick turns the view (SaBootstrapIkLookAt.cpp).
+            sa::IkLookAtInfo Look;
+            Look.duration = 1500;
+            Look.offset = Out.lookAtPoint;
+            Look.speed = 0.25f;
+            Look.blendDuration = 500;
+            PlayerLookAtRequest(TEXT("FollowPedSA"), Look, 3);
+        }
     }
     if (bCameraBetaLog)
     {
@@ -4113,6 +4147,7 @@ void ASaBootstrapGameMode::SimulationStep()
         UpdateVehicle();
         StepTrafficControl();
         StepParkedScriptBikes();
+        StepPoliceHelis();
         if (ScriptWorld)
         {
             ScriptWorld->StepCarMissions();
@@ -4159,6 +4194,24 @@ void ASaBootstrapGameMode::SimulationStep()
     Controls.freeze = Controls.freeze || bFreezeClock || SurveyActive();
     DaysPassed += Clock.Update(Timer.State().timeInMilliseconds, Controls);
     UpdateWorldParameters();
+    // -SaTimeCycleLog (checks, bug 347): once a game second, the clock, the weather blend and the
+    // colours CTimeCycle gave this step.
+    if (SaRunParam(TEXT("SaTimeCycleLog")) && Timer.State().timeInMilliseconds / 1000u != LastTimeCycleLogSecond)
+    {
+        LastTimeCycleLogSecond = Timer.State().timeInMilliseconds / 1000u;
+        const auto& C = TimeCycle.Current();
+        const auto& W = GameWeather.State();
+        const auto& K = Clock.State();
+        UE_LOG(LogSaBootstrap, Display,
+            TEXT("TimeCycle: game_ms=%u clock=%02u:%02u:%05u weather=%d->%d@%.4f sky_top=%u,%u,%u sky_bottom=%u,%u,%u low_clouds=%u,%u,%u fluffy_bottom=%u,%u,%u ambient=%.3f,%.3f,%.3f fog_start=%.1f far_clip=%.1f"),
+            Timer.State().timeInMilliseconds, static_cast<unsigned>(K.hours), static_cast<unsigned>(K.minutes),
+            static_cast<unsigned>(K.seconds), W.oldWeatherType, W.newWeatherType, W.interpolationValue,
+            static_cast<unsigned>(C.skyTopRed), static_cast<unsigned>(C.skyTopGreen), static_cast<unsigned>(C.skyTopBlue),
+            static_cast<unsigned>(C.skyBottomRed), static_cast<unsigned>(C.skyBottomGreen), static_cast<unsigned>(C.skyBottomBlue),
+            static_cast<unsigned>(C.lowCloudsRed), static_cast<unsigned>(C.lowCloudsGreen), static_cast<unsigned>(C.lowCloudsBlue),
+            static_cast<unsigned>(C.fluffyCloudsBottomRed), static_cast<unsigned>(C.fluffyCloudsBottomGreen),
+            static_cast<unsigned>(C.fluffyCloudsBottomBlue), C.ambientRed, C.ambientGreen, C.ambientBlue, C.fogStart, C.farClip);
+    }
     // CGame::Process (0x53C18F): CStencilShadows::RenderBuffer and Process after the timecycle.
     StepStencilShadows();
     // CGame::Process: CCoronas::DoSunAndMoon and CCoronas::Update after the timecycle, then the
@@ -4578,6 +4631,20 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
     SA_CSV_PHASES(TickPhase);
     SA_CSV_PHASE(TickPhase, "TickRecordInput");
     Recorder.Record(DeltaSeconds, ElapsedMilliseconds / 1000.0);
+    if (SaLoadingWarmup::LogWanted())
+    {
+        // -SaWarmupLog: the first minutes of play, one line a second (SaLoadingWarmup.h).
+        FString Ours = Streamer
+            ? FString::Printf(TEXT("streamer: %d models, %d components, %d waiting to be created"), Streamer->LoadedModels(),
+                Streamer->ComponentCount(), Streamer->DeferredCreateCount())
+            : FString(TEXT("no streamer"));
+        if (const FStreamedState* State = Streamed.Get())
+        {
+            Ours += FString::Printf(TEXT(", ambient peds %d, ped models %d (reading %d), traffic cars %d"), State->AmbientPeds.Num(),
+                State->PedMeshes.Num(), State->PedMeshReads.Num(), State->TrafficCars.Num());
+        }
+        SaLoadingWarmup::Frame(DeltaSeconds, Streamer.Get(), Ours);
+    }
     SaProfileSystems::Frame(DeltaSeconds);
     if (GraphicsOptions)
     {

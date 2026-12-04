@@ -1,0 +1,30 @@
+{
+  "file": "Source/SaGameCore/Private/StuckCarCheck.cpp",
+  "mutations": [
+    {
+      "name": "any_stuck_duplicate_instead_of_first_match",
+      "old": "if (entry.handle == handle) { return entry.stuck; }",
+      "new": "if (entry.handle == handle && entry.stuck) { return true; }"
+    },
+    {
+      "name": "checks_at_equal_deadline",
+      "old": "if (now > entry.lastChecked + entry.checkTime)",
+      "new": "if (now >= entry.lastChecked + entry.checkTime)"
+    },
+    {
+      "name": "accepts_equal_stuck_radius",
+      "old": "entry.stuck = magnitude < entry.radius;",
+      "new": "entry.stuck = magnitude <= entry.radius;"
+    },
+    {
+      "name": "uses_primary_frustum_for_mirror",
+      "old": "if (services.MirrorActive() && services.IsSphereVisible(position, 4.f, true))",
+      "new": "if (services.MirrorActive() && services.IsSphereVisible(position, 4.f, false))"
+    },
+    {
+      "name": "continues_after_successful_warp",
+      "old": "if (AttemptToWarpVehicle(*vehicle, candidate.position, heading, services)) { break; }",
+      "new": "AttemptToWarpVehicle(*vehicle, candidate.position, heading, services);"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 #include "CullZones.h"
+#include "PedPhysicsInternal.h"
 
 #include <algorithm>
 #include <array>
@@ -9,6 +10,23 @@
 #include <utility>
 
 namespace sa {
+// Adapted from gtasa-pc-matching@56dc8a66628fdc55817d1a0b57ecf75c76db7af8,
+// src/Game/Renderer/zonecull.cpp, 0x72DDE0. Keep PC24 rounding with wide x87 exponents.
+bool IsPointWithinArbitraryArea(float x, float y, const std::array<std::array<float,2>,4>& corners) {
+    using pedphys::Round24;
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        const auto& a = corners[i];
+        const auto& b = corners[(i+1)%corners.size()];
+        const auto dx = Round24(static_cast<double>(x)-a[0]);
+        const auto dy = Round24(static_cast<double>(y)-a[1]);
+        const auto sx = Round24(static_cast<double>(b[0])-a[0]);
+        const auto sy = Round24(static_cast<double>(b[1])-a[1]);
+        const auto side = Round24(Round24(dx*sy)-Round24(dy*sx));
+        if (side < 0.0) { return false; }
+    }
+    return true;
+}
+
 namespace {
 
 template <typename... Args>

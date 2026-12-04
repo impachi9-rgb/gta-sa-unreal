@@ -1,0 +1,8 @@
+{
+ "file":"Source/SaGameCore/Private/CoreUtilities.cpp",
+ "mutations":[
+  {"name":"uses_wrong_crc_initial_value","old":"std::uint32_t key=0xFFFFFFFFu;","new":"std::uint32_t key=0;"},
+  {"name":"leaves_dangling_entry_head","old":"if (head==old) { head=node.next; }","new":"if (head==old) { head=old; }"},
+  {"name":"reverses_quaternion_cross_term","old":"m.forward={xy-wz,","new":"m.forward={xy+wz,"}
+ ]
+}

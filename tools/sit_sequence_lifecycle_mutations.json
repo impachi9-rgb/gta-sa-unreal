@@ -1,0 +1,8 @@
+{
+ "file":"Source/SaGameCore/Private/PedAttractorUse.cpp",
+ "mutations":[
+  {"name":"clone_loses_instant_flag","old":"return allocate(duration_, sitOnStep_, doInstantly_);","new":"return allocate(duration_, sitOnStep_, false);"},
+  {"name":"leaks_animation_reference","old":"if (releaseAttractorsBlock_) { releaseAttractorsBlock_(); }","new":"if (releaseAttractorsBlock_) { releaseAttractorsBlock_ = {}; }"},
+  {"name":"retains_again_each_control_pass","old":"if (!animsReferenced_ && sitOnStep_ && services.attractorsBlockLoaded())","new":"if (sitOnStep_ && services.attractorsBlockLoaded())"}
+ ]
+}

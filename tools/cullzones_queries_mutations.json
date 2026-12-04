@@ -1,0 +1,7 @@
+{
+  "file": "Source/SaGameCore/Public/CullZones.h",
+  "mutations": [
+    {"name": "traffic reads fewer-peds bit", "old": "bool FewerCars() const { return (state_.currentFlagsPlayer & kCullFewerCars) != 0; }", "new": "bool FewerCars() const { return (state_.currentFlagsPlayer & kCullFewerPeds) != 0; }"},
+    {"name": "camera rain reads player flags", "old": "bool CamNoRain() const { return (state_.currentFlagsCamera & kCullNoRain) != 0; }", "new": "bool CamNoRain() const { return (state_.currentFlagsPlayer & kCullNoRain) != 0; }"}
+  ]
+}

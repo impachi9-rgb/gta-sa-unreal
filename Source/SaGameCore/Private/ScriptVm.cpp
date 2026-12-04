@@ -264,6 +264,8 @@ bool ScriptVm::Init(const std::vector<std::uint8_t>& mainScm) {
     scriptSpace.fill(0);
     missionLocals.fill(0);
     ResetLists();
+    // CTheScripts::Init (0x468D50): StuckCars.Init() after the cleanup and upside-down cars.
+    stuckCars.Init();
     brains.Init();
     drawing.Init();
     mainScm_ = mainScm;
@@ -1067,10 +1069,14 @@ void ScriptVm::ProcessMissionCleanup() {
     world.game->MissionCleanup(entries);
     missionCleanup.fill({});
     missionCleanupCount = 0;
+    // CMissionCleanup::Process: CTheScripts::UpsideDownCars.Init() and StuckCars.Init().
+    upsideDownCars = {};
+    stuckCars.Init();
 }
 
-// 0x46A000, the script part. The other per-frame work (upside-down and stuck cars, mission
-// cleanup collision, spheres, searchlights, brains, intro text) belongs to those systems.
+// 0x46A000, the script part, CUpsideDownCarCheck::UpdateTimers and CStuckCarCheck::Process. The
+// other per-frame work (mission cleanup collision, spheres, searchlights, intro text) belongs to those
+// systems.
 void ScriptVm::Process() {
     commandsExecuted = 0;
     scriptsUpdated = 0;
@@ -1078,6 +1084,20 @@ void ScriptVm::Process() {
     float step = host_.timeStepNonClipped() * 0.02f;
     step = step * 1000.0f;
     const auto stepMs = static_cast<std::int32_t>(static_cast<std::int64_t>(step));
+    // UpsideDownCars.UpdateTimers (0x4655E0, called first): ms_fTimeStep (0xB7CB5C), not the
+    // unclipped step. A negative handle names no vehicle (CPool::GetAt would read before the
+    // pool's flag array; the slots it is called for are the empty ones).
+    UpdateUpsideDownCarTimers(upsideDownCars, host_.timeStep(), [this](std::int32_t car) -> std::optional<bool> {
+        if (car < 0) {
+            return std::nullopt;
+        }
+        return world.vehicles->IsCarUpsideDown(car);
+    });
+    // StuckCars.Process (0x465680), after UpdateTimers, with CTimer::m_snTimeInMilliseconds. Without a host
+    // world (headless runs) the check does not run; AddCarToCheck added nothing then either.
+    if (StuckCarServices* stuckWorld = world.vehicles->StuckCarWorld()) {
+        stuckCars.Process(host_.timeInMilliseconds(), *stuckWorld);
+    }
     // 0x46A067, after the upside-down and stuck car checks, the cleanup and the searchlights.
     brains.ProcessWaitingForScriptBrainArray(*this);
     if (failCurrentMission > 0) {

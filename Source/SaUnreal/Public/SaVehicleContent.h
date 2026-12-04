@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 #include "CarEnvMap.h"
+#include "TextureMips.h"
 #include "VehicleModel.h"
 #include "VehiclePhysics.h"
 
@@ -46,6 +47,9 @@ struct FSaVehicleMaterial
     FString Name;
     TArray<uint8> Png;          // the base colour texture's PNG bytes, empty without one
     TArray<uint8> Bgra;         // the texture decoded by SaDecodeVehicleTextures, or empty
+    // Levels 1.. of Bgra's mip chain, built with it on the reading thread (SaDecodeVehicleTextures
+    // with bMips; bug 345: built at each spawn, it cost the game thread 20-38 ms a traffic car).
+    std::vector<sa::texmips::Level> Chain;
     int32 Width{}, Height{};
     FString TextureName;
     bool NearestFilter{};
@@ -126,8 +130,13 @@ struct FSaVehicleModel
 
 bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& OutError);
 
-// Decodes every material's PNG into Bgra (any thread once the ImageWrapper module is loaded).
-void SaDecodeVehicleTextures(FSaVehicleModel& Model);
+// Decodes every material's PNG into Bgra (any thread once the ImageWrapper module is loaded), and
+// with bMips (SaRuntimeTextureMips(), read on the game thread) also its mip chain into Chain, as
+// ASaVehicle::BuildMeshes would make it (sRGB, the alpha-test reference 140 of a one-bit alpha
+// blended material).
+void SaDecodeVehicleTextures(FSaVehicleModel& Model, bool bMips = false);
+// The alpha-test reference of a material's chain (FSaRuntimeTextureOptions::AlphaReference).
+uint8 SaVehicleTextureAlphaReference(const FSaVehicleMaterial& Material);
 // Builds the render data of the shared frame meshes (ASaVehicle, drawn with M_GtaCarVertex) into
 // Model.Prepared; any thread (docs/notes/frame-time.ru.md).
 void SaPrepareVehicleMeshes(FSaVehicleModel& Model);

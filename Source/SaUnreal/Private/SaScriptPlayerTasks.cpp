@@ -8,6 +8,7 @@
 // TASK_PICK_UP_OBJECT is CTaskSimplePickUpEntity, whose clip CTaskSimpleHoldEntity::StartAnim
 // (0x692FF0) blends at 4.0 and whose task ends with the clip (FinishAnimHoldEntityCB 0x691740).
 #include "SaScriptEntities.h"
+#include "SaScriptTaskRecords.h"
 
 #include "SaBootstrapGameMode.h"
 #include "SaScriptWorld.h"
@@ -45,6 +46,7 @@ bool FSaScriptPedHost::GivePlayerTask(const sa::ScriptPedTask& Task)
     PlayerTasks.Give(Task, Mode.Timer.State().timeInMilliseconds);
     bPlayerTaskStarted = false;
     PlayerTaskPhase = 0;
+    RecordGiven(FSaScriptWorld::kPlayerPed, Task.command);
     return true;
 }
 
@@ -54,13 +56,9 @@ void FSaScriptPedHost::PlayerPerformSequence(const sa::ScriptTaskSequences::Sequ
     PlayerTasks.GiveSequence(Sequence, Mode.Timer.State().timeInMilliseconds);
     bPlayerTaskStarted = false;
     PlayerTaskPhase = 0;
+    RecordGiven(FSaScriptWorld::kPlayerPed, 0x0618); // CTaskComplexUseSequence of PERFORM_SEQUENCE_TASK
     UE_LOG(LogSaScriptPlayerTasks, Display, TEXT("Scripts: the player performs a sequence of %d task(s)."),
         static_cast<int32>(Sequence.tasks.size()));
-}
-
-std::int32_t FSaScriptPedHost::PlayerTaskStatus(std::int32_t Command) const
-{
-    return PlayerTasks.Status(Command, Mode.Timer.State().timeInMilliseconds);
 }
 
 void FSaScriptPedHost::PlayerClearTasks()
@@ -101,6 +99,7 @@ void FSaScriptPedHost::StartPlayerTask()
 {
     const sa::ScriptPedTask& Task = *PlayerTasks.Current();
     bPlayerTaskStarted = true;
+    TaskRecords->Started(FSaScriptWorld::kPlayerPed); // the player takes his CEventScriptCommand
     bPlayerTaskAnimDone = false;
     if (Task.kind == sa::ScriptTaskKind::SlideToCoordAndPlayAnim)
     {
@@ -247,6 +246,7 @@ void FSaScriptPedHost::PlayerTaskStep()
     {
         // A task of the sequence the player does not carry out: it ends at once.
         LogOnce(FString::Printf(TEXT("the player's scripted task 0x%04X in a sequence is not carried out."), Task->command));
+        TaskRecords->Started(FSaScriptWorld::kPlayerPed); // taken, and over at once
         PlayerTasks.Finish(Now);
         bPlayerTaskStarted = false;
         PlayerTaskPhase = 0;

@@ -72,6 +72,28 @@ int main(int argc, char** argv) {
                 const float mirrorV = F(in), nx = F(in), ny = F(in), nz = F(in);
                 zones->AddMirrorAttributeZone(centre, v1x, v1y, minZ, v2x, v2y, maxZ, word, mirrorV, nx, ny, nz);
             }
+        } else if (op == "area") {
+            const float x = F(in), y = F(in);
+            std::array<std::array<float,2>,4> corners;
+            for (auto& corner : corners) { corner[0] = F(in); corner[1] = F(in); }
+            std::string equals;
+            int expected{};
+            in >> equals >> expected;
+            const bool actual = sa::IsPointWithinArbitraryArea(x,y,corners);
+            ++cases;
+            if (actual != (expected != 0)) { fail(line,std::to_string(actual)); }
+        } else if (op == "queries") {
+            std::string equals;
+            in >> equals;
+            const std::array answers{zones->CamStairsForPlayer(),zones->Cam1stPersonForPlayer(),zones->NoPolice(),
+                zones->PoliceAbandonCars(),zones->InRoomForAudio(),zones->FewerCars(),zones->DoINeedToLoadCollision(),
+                zones->CamNoRain(),zones->PlayerNoRain()};
+            for (const bool actual : answers) {
+                int expected{};
+                in >> expected;
+                ++cases;
+                if (actual != (expected != 0)) { fail(line,std::to_string(actual)); }
+            }
         } else if (op == "init") {
             zones->Init();
         } else if (op == "attr" || op == "tun") {

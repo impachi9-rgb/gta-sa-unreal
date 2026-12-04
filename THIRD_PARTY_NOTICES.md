@@ -1638,7 +1638,7 @@ Details, oracle boundaries and remaining host tasks: docs/notes/bikes.ru.md.
 
 ## Helicopter player flight and rotors
 
-HeliPhysics, HeliFlyingControl and HeliPhysicsWorld reconstruct gta_sa.exe 1.0 US
+HeliPhysics, HeliFlyingControl and VehiclePhysicsHeli reconstruct gta_sa.exe 1.0 US
 instructions (SHA-256
 `237dcd1b36cb3b552f8b9968fd3e6478c6b6f724a71bd4f70df409ed2ef0e059`).
 gta-reversed revision

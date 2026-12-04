@@ -612,6 +612,7 @@ bool ASaVehicle::Spawn(const FSaVehicleData& Data, TSharedPtr<FSaVehicleModel> M
         {
             Material.Png.Empty();
             Material.Bgra.Empty();
+            Material.Chain = {};
         }
     }
     UpdateVisual();
@@ -1042,8 +1043,10 @@ void ASaVehicle::BuildMeshes()
                 // reference (140, tools/ue_car_vertex_material.py): its chain keeps that coverage.
                 FSaRuntimeTextureOptions Options;
                 Options.Source = TEXT("Vehicle");
-                Options.AlphaReference = Source.Blend && Source.BinaryAlpha ? 140 : 0;
-                UTexture2D* Texture = SaMakeRuntimeTexture(Raw, Width, Height, Options);
+                Options.AlphaReference = SaVehicleTextureAlphaReference(Source);
+                // The chain the reading thread built with the decoded pixels (bug 345).
+                static const std::vector<sa::texmips::Level> NoChain;
+                UTexture2D* Texture = SaMakeRuntimeTexture(Raw, Width, Height, Options, Source.Bgra.IsEmpty() ? NoChain : Source.Chain);
                 Material->SetTextureParameterValue(TEXT("BaseColorTexture"), Texture);
                 Textures.Add(Texture);
                 SharedTextures.Add(TextureKey, Texture);

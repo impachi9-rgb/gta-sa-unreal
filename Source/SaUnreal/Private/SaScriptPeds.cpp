@@ -5,6 +5,7 @@
 // traffic occupants do. The tasks the TASK_* commands give are recorded and sequenced by
 // sa::ScriptPedTaskState; what each one does here is listed in the note.
 #include "SaScriptEntities.h"
+#include "SaScriptTaskRecords.h"
 #include "SaScenarioSequence.h"
 
 #include "SaBootstrapGameMode.h"
@@ -63,6 +64,23 @@ const TCHAR* TaskName(std::int32_t Command)
 FSaScriptPedHost::FSaScriptPedHost(ASaBootstrapGameMode& InMode, FScriptEntities& InEntities)
     : Mode(InMode), Entities(InEntities)
 {
+    // What the records ask about a ped's script task: the host's task state of the script ped
+    // or of the player (SaScriptPlayerTasks.cpp).
+    TaskRecords = MakeUnique<FSaScriptTaskRecords>([this](std::int32_t Handle) {
+        const sa::ScriptPedTask* Task = nullptr;
+        if (Handle == FSaScriptWorld::kPlayerPed)
+        {
+            Task = PlayerTasks.Current();
+        }
+        else if (const FScriptEntities::FPed* Ped = Entities.Peds.Find(Handle))
+        {
+            Task = Ped->Tasks.Current();
+        }
+        FSaScriptTaskRecords::FRunning Running;
+        Running.bRunning = Task != nullptr;
+        Running.bSecondary = Task && Task->kind == sa::ScriptTaskKind::PlayAnimSecondary;
+        return Running;
+    });
 }
 
 FSaScriptPedHost::~FSaScriptPedHost()
@@ -263,6 +281,7 @@ void FSaScriptPedHost::Created(std::int32_t Handle)
 
 void FSaScriptPedHost::Removed(std::int32_t Handle)
 {
+    TaskRecords->Removed(Handle);
     if (FScriptEntities::FPed* Ped = Entities.Peds.Find(Handle))
     {
         EndCarDriveTask(*Ped);
@@ -472,6 +491,17 @@ void FSaScriptPedHost::Give(std::int32_t Handle, const sa::ScriptPedTask& Task)
     Ped->Tasks.Give(Task, Mode.Timer.State().timeInMilliseconds);
     Ped->TaskStarted = false;
     Ped->RouteIndex = 0;
+    TaskRecords->Given(Handle, Task.command);
+}
+
+void FSaScriptPedHost::RecordGiven(std::int32_t Handle, std::int32_t Command)
+{
+    TaskRecords->Given(Handle, Command);
+}
+
+std::int32_t FSaScriptPedHost::TaskStatus(std::int32_t Handle, std::int32_t Command) const
+{
+    return TaskRecords->Status(Handle, Command);
 }
 
 void FSaScriptPedHost::ClearTasks(std::int32_t Handle)
@@ -489,6 +519,10 @@ void FSaScriptPedHost::ClearTasks(std::int32_t Handle)
         EndDriveByTask(*Ped);
         Ped->Tasks.Clear();
     }
+    // CPedIntelligence::ClearTasks (0x601420) ends with CPedScriptedTaskRecord::Process: the
+    // ped's record goes with its task.
+    TaskRecords->Cleared(Handle);
+    TaskRecords->Process();
 }
 
 void FSaScriptPedHost::EndNamedAnim(FScriptEntities::FPed& Ped)
@@ -557,6 +591,10 @@ void FSaScriptPedHost::RunTask(std::int32_t Handle, FScriptEntities::FPed& Ped, 
     }
     const bool First = !Ped.TaskStarted;
     Ped.TaskStarted = true;
+    if (First)
+    {
+        TaskRecords->Started(Handle); // the ped takes its CEventScriptCommand
+    }
     if (Ped.Tasks.TimedOut(Now))
     {
         // The timed enter-car tasks put the ped in the seat when the time is over.
@@ -875,6 +913,7 @@ void FSaScriptPedHost::Step()
             sa::Vector3 Target{};
             RunTask(Pair.Key, Pair.Value, bMoving, Target);
         }
+        TaskRecords->Process(); // CWorld::Process ends with CPedScriptedTaskRecord::Process
         return;
     }
     const float Seconds = Mode.Timer.State().timeStep * 0.02f;
@@ -964,4 +1003,7 @@ void FSaScriptPedHost::Step()
         Drawn.heading = FMath::DegreesToRadians(Ped.Heading);
         Mode.SnapshotAmbientPed(Drawn);
     }
+    // CWorld::Process (0x568A9C, after every entity's ProcessControl): CPedScriptedTaskRecord::
+    // Process keeps or flushes each record by the ped's event and tasks.
+    TaskRecords->Process();
 }

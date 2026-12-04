@@ -3,6 +3,10 @@
 #include "CoreMinimal.h"
 #include "Engine/TextureDefines.h"
 
+#include "TextureMips.h"
+
+#include <vector>
+
 class UTexture2D;
 
 // Textures the host makes at run time from the converted content (vehicles, the player's
@@ -38,3 +42,7 @@ bool SaRuntimeTextureMips();
 // chain when SaRuntimeTextureMips() and Options.bMips, its resource created. Null for a bad size.
 UTexture2D* SaMakeRuntimeTexture(const uint8* Bgra, int32 Width, int32 Height, const FSaRuntimeTextureOptions& Options);
 UTexture2D* SaMakeRuntimeTexture(const TArray<uint8>& Bgra, int32 Width, int32 Height, const FSaRuntimeTextureOptions& Options);
+// The same with levels 1.. built beforehand on another thread (sa::texmips::BuildChain of Bgra
+// with Options.bSrgb and Options.AlphaReference); an empty Chain builds it here (bug 345).
+UTexture2D* SaMakeRuntimeTexture(const TArray<uint8>& Bgra, int32 Width, int32 Height, const FSaRuntimeTextureOptions& Options,
+    const std::vector<sa::texmips::Level>& Chain);

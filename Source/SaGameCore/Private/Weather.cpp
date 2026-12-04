@@ -224,8 +224,14 @@ WeatherEvents Weather::Update(const WeatherInputs& in, CrtRandom& random) {
     }
 
     if (!in.replayPlayback) {
+        // 0x72B873 reads CClock::ms_nGameClockSeconds as a byte (MOVZX byte [0xB70150]): only the
+        // low 8 bits of the 16-bit seconds count. While the MIDNIGHT or DUSK cheat holds the clock
+        // the seconds grow to 65535, and all 16 bits would take the blend of the two weathers far
+        // past 1 (bug 347: yellow clouds, green fog, then a cyan sky); the byte keeps it below
+        // (255 / 60 + minutes) / 60.
         const float interpolation =
-            (static_cast<float>(in.seconds) * kClockOneSixtieth + static_cast<float>(in.minutes)) * kClockOneSixtieth;
+            (static_cast<float>(static_cast<std::uint8_t>(in.seconds)) * kClockOneSixtieth +
+             static_cast<float>(in.minutes)) * kClockOneSixtieth;
         if (interpolation < s.interpolationValue) {
             UpdateWeatherRegion(in.cameraPosition);
             s.oldWeatherType = s.newWeatherType;

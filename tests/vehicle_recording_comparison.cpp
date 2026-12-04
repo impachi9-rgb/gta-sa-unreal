@@ -54,6 +54,8 @@ sa::VehicleRecordingFrame Frame(std::uint32_t time, float x) {
     return f;
 }
 
+void LifecycleChecks(std::istream& in);
+
 void QueryChecks(const char* fixture) {
     std::ifstream in(fixture);
     if (!in) {
@@ -92,8 +94,7 @@ void QueryChecks(const char* fixture) {
     rec.StopPlaybackRecordedCar(&cars.front());
     compare("stopped-first", &cars.front());
 
-    std::string extra;
-    Check(!(in >> extra), "unexpected extra query fixture data");
+    LifecycleChecks(in);
     std::cout << "vehicle recording query fixture: " << compared << " cases\n";
 }
 
@@ -204,6 +205,104 @@ void Compare(const std::vector<std::string>& fields, std::size_t first, const st
 std::vector<std::uint8_t> ReadFile(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), {}};
+}
+
+void LifecycleChecks(std::istream& in) {
+    sa::VehicleRecording rec;
+    sa::VehiclePhysicsState physics;
+    sa::VehicleRecordingCar car{&physics};
+    std::vector<std::uint32_t> collisionStates;
+    auto collision = [&](sa::VehicleRecordingCar& vehicle) {
+        const auto snapshot = State(rec, vehicle);
+        collisionStates.insert(collisionStates.end(), snapshot.begin(), snapshot.end());
+        vehicle.physics->physicalFlags |= 4;
+    };
+    struct Renderer : sa::VehicleRecordingLineRenderer {
+        bool result{};
+        std::vector<std::uint32_t> events;
+        bool Transform(std::int32_t points, std::span<const std::uint16_t> indices) override {
+            events.insert(events.end(), {1, static_cast<std::uint32_t>(points), 0, 0});
+            events.insert(events.end(), indices.begin(), indices.end());
+            return result;
+        }
+        void Draw(std::span<const std::uint16_t> indices) override {
+            events.insert(events.end(), {2, 1, static_cast<std::uint32_t>(indices.size())});
+        }
+        void End() override { events.push_back(3); }
+    };
+    int comparisons = 0;
+    std::string line;
+    while (std::getline(in, line)) {
+        const auto f = Split(line);
+        if (f.empty()) { continue; }
+        std::vector<std::uint32_t> actual;
+        std::size_t first = 1;
+        if (f[0] == "life_reset") {
+            rec = sa::VehicleRecording{};
+            physics = sa::VehiclePhysicsState{};
+            physics.physicalFlags = 0x0A;
+            physics.vehicleFlags = 0x30;
+            car = sa::VehicleRecordingCar{&physics};
+            collisionStates.clear();
+        } else if (f[0] == "life_load") {
+            std::vector<std::uint8_t> bytes;
+            for (std::size_t i = 0; i < f[2].size(); i += 2) {
+                bytes.push_back(static_cast<std::uint8_t>(std::stoul(f[2].substr(i, 2), nullptr, 16)));
+            }
+            rec.Load(std::stoi(f[1]), bytes);
+        } else if (f[0] == "life_start") {
+            rec.StartPlaybackRecordedCar(&car, 0, std::stoi(f[1]) != 0, std::stoi(f[2]) != 0);
+        } else if (f[0] == "life_skip") {
+            rec.SkipForwardInRecording(&car, Float(std::stoul(f[1], nullptr, 16)), collision);
+        } else if (f[0] == "life_end") { rec.SkipToEndAndStopPlaybackRecordedCar(&car, collision);
+        } else if (f[0] == "life_unused") { rec.RemoveAllRecordingsThatArentUsed();
+        } else if (f[0] == "life_shutdown") { rec.ShutDown();
+        } else if (f[0] == "life_init") { rec.Init();
+        } else if (f[0] == "life_cold") { rec.InitAtStartOfGame();
+        } else if (f[0] == "life_render") { rec.Render();
+        } else if (f[0] == "life_line") {
+            std::int32_t points = std::stoi(f[1]);
+            Renderer renderer;
+            renderer.result = std::stoi(f[2]) != 0;
+            rec.RenderLineSegment(points, renderer);
+            actual.push_back(static_cast<std::uint32_t>(points));
+            actual.insert(actual.end(), renderer.events.begin(), renderer.events.end());
+            first = 3;
+        } else if (f[0] == "life_state") {
+            for (int i = 0; i < sa::VehicleRecording::kPlaybacks; ++i) {
+                const auto& p = rec.PlaybackAt(i);
+                actual.insert(actual.end(), {p.goingOn, p.paused, p.useCarAI, p.looped,
+                    static_cast<std::uint32_t>(p.index), Bits(p.runningTime), Bits(p.speed),
+                    static_cast<std::uint32_t>(p.size), p.car == &car, p.buffer != nullptr});
+            }
+            const auto v = State(rec, car);
+            actual.insert(actual.end(), v.begin()+9, v.end());
+            actual.push_back(rec.NumPlayBackFiles());
+            for (int i = 0; i < sa::VehicleRecording::kFiles; ++i) {
+                const auto& path = rec.PathAt(i);
+                actual.insert(actual.end(), {path.loaded, static_cast<std::uint8_t>(path.refCount)});
+            }
+            const auto removed = rec.TakeRemovedModels();
+            actual.push_back(static_cast<std::uint32_t>(removed.size()));
+            actual.insert(actual.end(), removed.begin(), removed.end());
+            actual.push_back(static_cast<std::uint32_t>(collisionStates.size()));
+            actual.insert(actual.end(), collisionStates.begin(), collisionStates.end());
+            collisionStates.clear();
+        } else { Check(false, "unknown lifecycle fixture operation " + f[0]); }
+        if (!actual.empty()) {
+            Check(f.size() == first+actual.size(), "lifecycle fixture field count at " + std::to_string(comparisons));
+            for (std::size_t i = 0; i < actual.size() && i+first < f.size(); ++i) {
+                if (actual[i] != std::stoul(f[i+first], nullptr, 16)) {
+                    Check(false, f[0] + " case " + std::to_string(comparisons) + " field " + std::to_string(i) +
+                        " exe " + f[i+first] + ", core " + (std::stringstream() << std::hex << actual[i]).str());
+                    break;
+                }
+            }
+            ++comparisons;
+        }
+    }
+    Check(comparisons == 664, "complete lifecycle fixture (648 states, 16 render batches)");
+    std::cout << "vehicle recording lifecycle: " << comparisons << " comparisons\n";
 }
 
 void FixtureChecks(const std::string& fixture) {

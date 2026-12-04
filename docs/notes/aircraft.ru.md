@@ -217,3 +217,112 @@ SET_CHAR_VELOCITY (× 0.02), 083D GET_CHAR_VELOCITY (× 50), 083E SET_CHAR_ROTAT
 Проверено: `script_vm_behavior` (`AirborneCommands`: перевод единиц и вызовы мира),
 `script_vm_layouts` против таблицы exe — 885 команд, 0 расхождений; покрытие двух скриптов —
 0 неперенесённых команд. Сборка Unreal, игра и сценарий не запускались.
+
+
+## Вертолёт: presentation helpers (issue #139)
+
+`HeliPresentation.h/.cpp`, источник Almamu/gtasa-pc-matching,
+`56dc8a66628fdc55817d1a0b57ecf75c76db7af8`, `src/Game/Vehicles/Heli.cpp`
+(GPL-3.0). Поведение сверено с GTA SA 1.0 US (`237dcd1b…e0e059`).
+
+- `0x6C4320 SetUpWheelColModel`, `0x6C4330 BurstTyre` всегда возвращают false.
+- `0x6C4340 ~CHeli`: собственное тело до `0x6C43D8`, без базового
+  CAutomobile::~CAutomobile. Для ненулевого массива gun flashes: Kill и Destroy
+  каждого ненулевого элемента, delete[] массива, обнуление handle; затем audio
+  Terminate независимо от наличия массива. Владелец отдельно уничтожает базовый
+  автомобиль. Span содержит ровно GetPlaneNumGuns() элементов; oracle выполняет
+  настоящий `0x6D3F30` и передаёт полученное количество как вход порту.
+- `0x6C4400 Render`: deadline = time + 3000 с uint32-переполнением, четыре цвета
+  модели; static main/tail rotors получают alpha 255, moving main/tail — alpha 0.
+  Для нулевого frame обхода нет, для отсутствующего atomic нет SetAlpha.
+  Последним вызывается entity render. Значение rotor speed здесь не используется.
+- `0x6C4550 SetupDamageAfterLoad` сбрасывает только bit 0 байта damage flags.
+- `0x6C4560 InitHelis` обнуляет два heli handles, source/target/radius/brightness
+  двух прожекторов и count, разрешает police helis. Unique ID и два флага
+  прожектора не сбрасываются. Время следующей генерации и остальные renderer
+  fields, не представленные этим API, не входят в сбрасываемое состояние.
+- `0x6C45B0 AddHeliSearchLight` записывает source/target, radius/brightness, ID и
+  byte flags в текущий slot и увеличивает count. Как у EXE, предусловие — свободный
+  slot (count < 2), без молчаливого clamp/drop. Флаги хранятся как uint8, не bool.
+- `0x6C4640 PreRenderAlways` — пустой PC stub, имя класса условное: matching
+  называет его nullsub_428 и не подтверждает использование.
+
+Сервисы RenderWare/FX/audio/allocation явные, идентичность объектов — переносимые
+handles, существующий подход ADR 0202. Нового архитектурного решения нет.
+
+`tools/prepare_heli_presentation_oracle.py`, `tests/heli_presentation_comparison.cpp`:
+865 случаев, 0 расхождений (256 Render, 96 cleanup, 128 Init, 128 Add, 256 damage
+flags, 1 stub group). Сравниваются итоговые поля, все аргументы и порядок сервисов.
+Проверены все damage flag bytes, наличие/отсутствие rotor frames и atomics,
+переполнение time, null/ненулевой массив, нулевые и повторяющиеся FX handles,
+counts 0/1/2/6 из настоящего GetPlaneNumGuns, оба light slots и metadata после Init.
+`tools/heli_presentation_mutations.json` воспроизводит пять смысловых поломок.
+
+Oracle выполняет полный Render с заменой presentation-сервисов; cleanup выполняет
+настоящий пролог и тело до базового деструктора, **не подменяет** CAutomobile stub.
+Реальный обход RenderWare, материалы, FX/audio destruction, allocator и базовый
+деструктор не проверены. Уникальные данные игры/рендерера не перенесены в fixtures.
+Новые light cases используют конечные координаты; signaling-NaN преобразования
+при FLD/FSTP не входят в контракт.
+
+Consumer существующей системы — вызов `ProcessHeliSearchLight` из `SaVehicle.cpp` и
+полицейские вертолёты. Новые `sa::heli` helpers этим production host **пока не
+вызываются**. Для подключения нужны UE backend rotor/model visibility, lifetime
+FX/audio и пакет прожекторов; текущая отрисовка конуса не появляется от этого PR.
+Unreal не собирался/не запускался; build/CTest/audit приведены в PR.
+## CPlane: собственный lifecycle и шасси (issue #166)
+
+Источник: Almamu/gtasa-pc-matching,
+`56dc8a66628fdc55817d1a0b57ecf75c76db7af8`, `src/Game/Vehicles/Planes.cpp`
+(GPL-3.0), проверенный GTA SA 1.0 US (`237dcd1b…e0e059`).
+
+- `0x6C8E20 CPlane`: Initialise выполняет собственную часть после CAutomobile.
+  Нулевые controls/таймеры, script throttle 1, высоты 15/25/20, subtype 4,
+  flyer flag кроме Vortex, увеличенный removal range. Сохраняются соседние flags.
+  Hydra/Rustler/Cropdust/Stunt, Shamal и Nevada задают разные параметры двери;
+  Shamal скрывает первый объект wheel LF, Stunt — wheel LR/RR. Vortex заводит
+  bouncing panel только при свободном slot. Для четырёх колёс высота изменяется
+  как old - firstModelZ + alternateModelZ. FX/target handles сбрасываются,
+  firing rate = 16, Hydra получает переданный nozzle limit.
+- `0x6C9140 SetUpWheelColModel`, `0x6C9150 BurstTyre`: всегда false.
+- `0x6C9160 ~CPlane`: собственный cleanup до CAutomobile. Ненулевые gun flashes
+  сначала Kill, затем Destroy; delete[] массива и обнуление handle. Четыре nozzle
+  FX и fire получают только Kill с обнулением. Последним audio Terminate.
+  Число flashes разрешается вызывающим кодом; oracle выполняет GetPlaneNumGuns
+  (`0x6D3F30`), а не подменяет его.
+- `0x6CAB90 IsAlreadyFlying` записывает time - 20000 как uint32, включая wrap.
+- `0x6CAC10 SetupDamageAfterLoad` сбрасывает только bit 0 damage flags.
+- `0x6CAC20 SetGearUp`, `0x6CAC70 SetGearDown`: выставляют gear angle 1/0,
+  wheel status missing/intact и air resistance в оригинальном порядке div/mul.
+  Теперь это публичные SetPlaneGearUp/Down; StepPlaneGear вызывает их напрямую.
+
+В прежнем gear коде промежуточный результат сохранялся как float, хотя EXE
+держит его в x87 с 24-битной мантиссой и расширенным диапазоном экспоненты.
+На добавленных subnormal drag cases старая реализация даёт **3 расхождения**;
+существующий Round24 устраняет их. Обычные данные не меняют алгоритм. Это
+восстановление поведения EXE, без нового ADR или намеренного отклонения.
+
+`tools/prepare_plane_lifecycle_oracle.py`, `tests/plane_lifecycle_comparison.cpp`:
+1217 случаев, 0 расхождений: 96 constructors (8 model branches), 96 cleanup,
+384 gear states, 384 таймера, все 256 damage flag bytes и группа constant methods.
+Конструктор выполняется настоящим диапазоном `0x6C8E52..0x6C912A`, после базового
+конструктора; cleanup — `0x6C9160..0x6C9234`, до базового деструктора.
+CAutomobile не выполняется и не заменяется gameplay-заглушкой. Сравниваются все
+представленные собственные поля, сохранённые значения двери/panel, скрытые
+atomics, порядок и аргументы сервисов. Заменены только model geometry input,
+RenderWare first-object lookup, FX/audio и allocator. Реальные ресурсы/geometry
+и базовый automobile lifetime не проверены.
+
+`tools/plane_lifecycle_mutations.json` и `tools/plane_gear_mutations.json`:
+5/5 ошибок пойманы — flyer у Vortex, неверный Stunt node, обратная поправка
+высот колёс, неочищенный fire handle, прежнее float-округление шасси.
+Явные state/handles и внешние сервисы следуют подходу ADR 0202.
+
+Consumer: PlaneKeyboardControls → StepPlaneGear → SetPlaneGearUp/Down, уже
+достижимый из vehicle host. Остальные новые lifecycle API пока не подключены:
+`SaVehicle.cpp` должен передать состояние после automobile setup, модельные
+wheel positions и ownership FX. Новый API не заменяет весь factory/деструктор.
+Unreal не собирался/не запускался; нет новой проверенной игровой механики.
+Новые constructor/wheel cases используют конечные модельные координаты;
+полная content-dependent plane comparison остаётся вне quick path.
+Результаты общей сборки/CTest/audit — в PR.

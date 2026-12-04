@@ -117,6 +117,14 @@ CPU заняли другие процессы (компиляции други�
 Не хватает инструмента, который сбрасывает кэш файлов ОС перед прогоном (холодный диск, как у
 пользователя): `EmptyStandbyList` требует прав администратора.
 
+Баг 346: задача-скан списка glb (`GBreakModelScan`, `SaBootstrapBreakObjects.cpp`) была глобальным
+`TFuture`; его разрушали статические деструкторы CRT уже после того, как UE снёс пул событий
+`FPlatformProcess`. Возврат события в пул читал ноль (`FLockFreePointerListLIFORoot::Push`), обработчик
+падений UE падал на этом сам и завершал процесс кодом `ECrashExitCodes::CrashReporterCrashed` = 777003
+после чистого `LogExit: Exiting.` (каждый запуск с `-SaPed`). Теперь future отпускается в
+`FCoreDelegates::OnEnginePreExit`; скан по-прежнему живёт между уровнями до выхода. Найдено
+`tools/debug_run.py` (ADR 0219).
+
 ## Что координатору запустить и измерить
 
 1. Собрать Unreal и `tools\package.ps1 -Full -CleanCook` (меняется `Config/`: стабильные ключи и

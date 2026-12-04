@@ -17,7 +17,8 @@
 #   tools\build_branch.ps1 main -Target SaUnreal,SaUnrealEditor   both, one after the other
 #   tools\build_branch.ps1 -Remove claude/my  delete that branch's slot (after its merge)
 #
-# Commit before running it: the build sees committed files only. One build at a time: a lock file
+# A slot gets a junction to the main checkout's local Plugins/Vendor (tools\vendor_plugins_link.ps1),
+# removed before the slot is deleted. Commit before running it: the build sees committed files only. One build at a time: a lock file
 # makes a second caller wait. Output: the UnrealBuildTool errors and the result, the full log in
 # <slot>\build\build_branch.log; the exe is in <slot>\Binaries\Win64 (copy it before the next
 # build of another branch if you run it through the junction). Exit code 0 when the build
@@ -60,6 +61,8 @@ if ($Remove) {
     if ($slot -eq $seed) { Write-Output 'the seed is not removed'; exit 2 }
     $handle = TakeLock
     try {
+        # The vendor junction goes first: a recursive delete would follow it into main's plugins.
+        & "$PSScriptRoot\vendor_plugins_link.ps1" -Unlink $slot
         if (Test-Path $slot) { git -C $repo worktree remove --force $slot 2>&1 | Out-Null; Remove-Item $slot -Recurse -Force -ErrorAction SilentlyContinue }
         git -C $repo worktree prune
         Write-Output "removed $slot"
@@ -103,6 +106,9 @@ try {
     }
     git -C $slot checkout -q --detach $commit 2>&1 | Out-Null
     git -C $slot reset -q --hard $commit
+    # The vendor upscaler plugins are not in Git (Plugins/Vendor, docs/notes/upscalers.ru.md): a
+    # slot without them builds an exe that the main checkout's cooked content cannot start.
+    & "$PSScriptRoot\vendor_plugins_link.ps1" -Link $slot -From $repo
 
     if (IsJunction $link) { (Get-Item $link -Force).Delete() }
     New-Item -ItemType Junction -Path $link -Target $slot | Out-Null

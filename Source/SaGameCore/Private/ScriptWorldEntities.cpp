@@ -507,6 +507,16 @@ bool ScriptVehicles::IsOnAllWheels(std::int32_t) {
     return false;
 }
 
+std::optional<bool> ScriptVehicles::IsCarUpsideDown(std::int32_t) {
+    Unimplemented("Vehicles", "IsCarUpsideDown");
+    return std::nullopt;
+}
+
+sa::StuckCarServices* ScriptVehicles::StuckCarWorld() {
+    Unimplemented("Vehicles", "StuckCarWorld");
+    return nullptr;
+}
+
 int ScriptVehicles::GetCreatedBy(std::int32_t) {
     Unimplemented("Vehicles", "GetCreatedBy");
     return {};

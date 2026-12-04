@@ -3,6 +3,9 @@
 // 0x44DA30) and gta-reversed (Population.cpp: Update, ManagePed, PedCreationDistMultiplier).
 #include "Population.h"
 
+#include "Collision.h"
+#include "PedAttractorUse.h"
+
 #include "MapData.h"
 
 #include <algorithm>
@@ -335,14 +338,68 @@ std::int32_t Population::GeneratePedsAtAttractors(const PopulationInputs& inputs
             ++info->references;
         }
         attractors_.RegisterPed(entity.key, effect, fx, ped.id);
+        // The CEventAttractor of bUseAttractorInstantly: CPedAttractor::RegisterPed (0x5EEE30) at
+        // the slot of the arrived peds and CTaskComplexGoToAttractor's instant placement (0x670420).
+        // The exe does it at the ped's first event scan of the frame; here at once (the rand()
+        // draws come before the rest of the frame's).
+        if (IsAttractorUsePorted(fx.attractorType)) {
+            const std::int32_t slot = attractors_.PedsAt(entity.key, effect) - 1;
+            if (const auto arrival = InstantAttractorArrival(fx, entity.matrix, slot, shelterDisplacements_, random,
+                                                             world.findZCoorForPed)) {
+                ped.position = arrival->position;
+                ped.heading = arrival->heading;
+                ped.usingAttractor = true;
+                ped.attractorType = fx.attractorType;
+                ped.attractorPosition = TransformPoint(entity.matrix, fx.position);
+            }
+        } else {
+            // CTaskComplexUseAttractor of the ATM, stop, pizza, script, look-at and park
+            // attractors (and their queues) is not ported: the ped stands at the effect and its
+            // wander task takes it on.
+            unported |= kUnportedAttractorUse;
+        }
         peds_.push_back(ped);
         out.push_back(PopulationSpawn{ped.id, ped.model, ped.pedType, ped.position, ped.heading});
-        // CTaskComplexUseAttractor (sitting, queueing, the attractor scripts) is not ported: the
-        // ped stands at the effect and its wander task takes it on.
-        unported |= kUnportedAttractorUse;
         return true;
     };
     return sa::GeneratePedsAtAttractors(at, steps, random);
+}
+
+bool Population::LeaveAttractor(std::int32_t pedId, CrtRandom& random) {
+    PopulationPed* ped = nullptr;
+    for (PopulationPed& candidate : peds_) {
+        if (candidate.id == pedId) {
+            ped = &candidate;
+            break;
+        }
+    }
+    if (!ped || !ped->usingAttractor) {
+        return false;
+    }
+    if (ped->attractorType == attractor_type::kShelter) {
+        // CPedShelterAttractor::BroadcastDeparture (0x5EF570). Every ped of the registry arrived
+        // at once (bUseAttractorInstantly), so none is still on its way to be re-tasked.
+        ShelterAttractor shelter;
+        shelter.position = ped->attractorPosition;
+        for (const std::int32_t arrived : attractors_.Peds(ped->attractorEntity, ped->attractorEffect)) {
+            shelter.arrived.push_back(static_cast<std::uint32_t>(arrived));
+        }
+        ShelterDepartureServices services;
+        services.allocateTask = [this]() -> std::optional<std::uint32_t> {
+            unported |= kUnportedAttractorUse; // CTaskComplexGoToAttractor of a ped on its way
+            return std::nullopt;
+        };
+        services.initializeTask = [](std::uint32_t, const ShelterTaskRequest&) {};
+        services.assignTask = [](std::uint32_t, std::optional<std::uint32_t>) {};
+        ShelterBroadcastDeparture(shelter, shelterDisplacements_, static_cast<std::uint32_t>(ped->id), random, services);
+    }
+    // CPedAttractor::BroadcastDeparture (0x5EF160) for a seat or step: the arrived ped leaves,
+    // nobody is on the way. The manager deletes an attractor left without peds (0x5EC660).
+    attractors_.DeregisterPed(ped->id);
+    ped->usingAttractor = false;
+    ped->attractorEntity = -1;
+    ped->attractorEffect = -1;
+    return true;
 }
 
 std::int32_t Population::ClearArea(const Vector3& centre, float radius, PopulationGroups& groups,

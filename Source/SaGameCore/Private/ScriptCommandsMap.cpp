@@ -153,10 +153,59 @@ CMD(OverrideNextRestart) {
     return R::Continue;
 }
 
-// 0x03CC ADD_STUCK_CAR_CHECK car distance ms (C3).
-CMD(AddStuckCarCheck) {
-    vm.CollectParameters(s, 3);
-    vm.world.game->AddStuckCarCheck(I(vm, 0), F(vm, 1), I(vm, 2));
+// CTheScripts::StuckCars (CStuckCarCheck, StuckCarCheck.h). 0x03CC ADD_STUCK_CAR_CHECK car
+// distance ms (C3, ProcessCommands900To999): AddCarToCheck without warping. 0x072F
+// ADD_STUCK_CAR_CHECK_WITH_WARP car distance ms stuck upsidedown inwater nodes (C7,
+// ProcessCommands1800To1899): warp on, each flag nonzero, the node count as int8. 0x03CD
+// REMOVE_STUCK_CAR_CHECK car (C1), 0x03CE IS_CAR_STUCK car (C1, HasCarBeenStuckForAWhile: the
+// first entry of the handle) and 0x06FC DOES_CAR_HAVE_STUCK_CAR_CHECK car (C1,
+// IsCarInStuckCarArray). None of them checks the handle.
+CMD(StuckCarCheckCommand) {
+    StuckCarCheck& cars = vm.stuckCars;
+    switch (command) {
+    case 0x03CC:
+    case 0x072F: {
+        const bool warp = command == 0x072F;
+        vm.CollectParameters(s, warp ? 7 : 3);
+        StuckCarServices* world = vm.world.vehicles->StuckCarWorld();
+        if (world == nullptr) {
+            return R::Continue;
+        }
+        cars.AddCarToCheck(I(vm, 0), F(vm, 1), static_cast<std::uint32_t>(I(vm, 2)), warp,
+            warp && I(vm, 3) != 0, warp && I(vm, 4) != 0, warp && I(vm, 5) != 0,
+            warp ? static_cast<std::int8_t>(I(vm, 6)) : std::int8_t{0}, vm.Host().timeInMilliseconds(), *world);
+        return R::Continue;
+    }
+    case 0x03CD:
+        vm.CollectParameters(s, 1);
+        cars.RemoveCarFromCheck(I(vm, 0));
+        return R::Continue;
+    case 0x03CE:
+        vm.CollectParameters(s, 1);
+        vm.UpdateCompareFlag(s, cars.HasCarBeenStuckForAWhile(I(vm, 0)));
+        return R::Continue;
+    default: // 0x06FC
+        vm.CollectParameters(s, 1);
+        vm.UpdateCompareFlag(s, cars.IsCarInStuckCarArray(I(vm, 0)));
+        return R::Continue;
+    }
+}
+
+// 0x018F IS_CAR_STUCK_ON_ROOF car (C1, ProcessCommands300To399):
+// CTheScripts::UpsideDownCars.HasCarBeenUpsideDownForAWhile (0x463940), more than 2000 ms.
+// 0x0190 ADD_UPSIDEDOWN_CAR_CHECK and 0x0191 REMOVE_UPSIDEDOWN_CAR_CHECK car (C1,
+// ProcessCommands400To499): AddCarToCheck (0x4638D0) and RemoveCarFromCheck (0x463910). None of
+// them checks the handle; UpdateTimers drops a car that is gone.
+CMD(UpsideDownCarCheck) {
+    vm.CollectParameters(s, 1);
+    const std::int32_t car = I(vm, 0);
+    if (command == 0x018F) {
+        vm.UpdateCompareFlag(s, HasCarBeenUpsideDown(vm.upsideDownCars, car));
+    } else if (command == 0x0190) {
+        AddUpsideDownCar(vm.upsideDownCars, car);
+    } else {
+        RemoveUpsideDownCar(vm.upsideDownCars, car);
+    }
     return R::Continue;
 }
 
@@ -329,7 +378,9 @@ CMD(HelpQuery) {
 void RegisterMapCommands() {
     const std::pair<int, CommandHandler> table[] = {
         {0x0165, ChangeBlipColour}, {0x0168, ChangeBlipScale}, {0x0188, AddBlipForObjectOrPickup},
-        {0x03DC, AddBlipForObjectOrPickup}, {0x016E, OverrideNextRestart}, {0x03AD, OneValue}, {0x03CC, AddStuckCarCheck},
+        {0x03DC, AddBlipForObjectOrPickup}, {0x016E, OverrideNextRestart}, {0x03AD, OneValue}, {0x03CC, StuckCarCheckCommand}, {0x03CD, StuckCarCheckCommand}, {0x03CE, StuckCarCheckCommand},
+        {0x06FC, StuckCarCheckCommand}, {0x072F, StuckCarCheckCommand},
+        {0x018F, UpsideDownCarCheck}, {0x0190, UpsideDownCarCheck}, {0x0191, UpsideDownCarCheck},
         {0x04F9, SetExtraColours}, {0x0507, SwitchLiftCamera}, {0x0512, PrintHelpForever}, {0x0513, PrintHelpForeverWithNumber},
         {0x08FE, HelpQuery}, {0x0989, HelpQuery}, {0x09C1, HelpQuery}, {0x0A2A, HelpQuery}, {0x0A44, HelpQuery},
         {0x0623, ChangeIntStat}, {0x0625, ChangeIntStat},

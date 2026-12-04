@@ -4,12 +4,15 @@
 
 namespace sa {
 
-float ProcessOpenDoorRatio(const VehicleAnimationGroup& group, CarDoorAnim anim, float time, float currentRatio) {
+std::int32_t CarDoorAnimTimingIndex(CarDoorAnim anim) {
     // GetInOutTimings: mode 0 OPEN_START, 1 OPEN_STOP, 2 CLOSE_START, 3 CLOSE_STOP.
-    const int mode = anim == CarDoorAnim::Open ? 0 : anim == CarDoorAnim::CloseDoorFromInside ? 1
+    return anim == CarDoorAnim::Open ? 0 : anim == CarDoorAnim::CloseDoorFromInside ? 1
         : anim == CarDoorAnim::GetOut ? 2 : 3;
-    const float start = group.startTiming[static_cast<std::size_t>(mode)];
-    const float end = group.endTiming[static_cast<std::size_t>(mode)];
+}
+
+float ProcessOpenDoorRatio(VehicleInOutTiming timing, CarDoorAnim anim, float time, float currentRatio) {
+    const float start = timing.start;
+    const float end = timing.end;
     const bool opens = anim == CarDoorAnim::Open || anim == CarDoorAnim::GetOut;
     if (time < start) {
         return opens ? 0.0f : 1.0f;
@@ -31,11 +34,23 @@ float ProcessOpenDoorRatio(const VehicleAnimationGroup& group, CarDoorAnim anim,
     return currentRatio > closing ? closing : -1.0f;
 }
 
-float FinishedDoorAnimRatio(const VehicleAnimationGroup& group, CarDoorAnim anim, float currentRatio) {
+float ProcessOpenDoorRatio(const VehicleAnimationGroup& group, CarDoorAnim anim, float time, float currentRatio) {
+    const auto mode = static_cast<std::size_t>(CarDoorAnimTimingIndex(anim));
+    return ProcessOpenDoorRatio(VehicleInOutTiming{group.startTiming[mode], group.endTiming[mode]}, anim, time,
+        currentRatio);
+}
+
+float FinishedDoorAnimRatio(VehicleInOutTiming timing, CarDoorAnim anim, float currentRatio) {
     if (anim != CarDoorAnim::Open && anim != CarDoorAnim::CloseDoorFromInside) {
         return -1.0f;
     }
-    return ProcessOpenDoorRatio(group, anim, 1.0f, currentRatio);
+    return ProcessOpenDoorRatio(timing, anim, 1.0f, currentRatio);
+}
+
+float FinishedDoorAnimRatio(const VehicleAnimationGroup& group, CarDoorAnim anim, float currentRatio) {
+    const auto mode = static_cast<std::size_t>(CarDoorAnimTimingIndex(anim));
+    return FinishedDoorAnimRatio(VehicleInOutTiming{group.startTiming[mode], group.endTiming[mode]}, anim,
+        currentRatio);
 }
 
 float LineUpSeatOffsetShare(std::int32_t animId, float progress, bool hasAnim) {

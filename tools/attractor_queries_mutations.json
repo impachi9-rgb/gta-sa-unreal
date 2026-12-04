@@ -1,0 +1,30 @@
+{
+  "file": "Source/SaGameCore/Private/PedAttractors.cpp",
+  "mutations": [
+    {
+      "name": "uses_32768_random_denominator",
+      "old": "3.0518509447574615e-05f",
+      "new": "3.0517578125e-05f"
+    },
+    {
+      "name": "negative_slots_skip_position_jitter",
+      "old": "if (slot != 0) {\n        output.x += ComputeDeltaPos",
+      "new": "if (slot > 0) {\n        output.x += ComputeDeltaPos"
+    },
+    {
+      "name": "arrived_registration_requires_attracted_peds",
+      "old": "for (const auto candidate : arrived) { if (candidate == ped) { return true; } }",
+      "new": "for (const auto candidate : arrived) { if (candidate == ped && !attracted.empty()) { return true; } }"
+    },
+    {
+      "name": "queue_slot_chooses_last_duplicate",
+      "old": "for (std::size_t i = 0; i < arrived.size(); ++i) { if (arrived[i] == ped) { return static_cast<std::int32_t>(i); } }",
+      "new": "for (std::size_t i = arrived.size(); i > 0; --i) { if (arrived[i-1] == ped) { return static_cast<std::int32_t>(i-1); } }"
+    },
+    {
+      "name": "clears_ped_after_deleting_callback",
+      "old": "pair.ped = 0;\n        if (pair.task) { deleteTask(pair.task, pair); }",
+      "new": "if (pair.task) { deleteTask(pair.task, pair); }\n        pair.ped = 0;"
+    }
+  ]
+}

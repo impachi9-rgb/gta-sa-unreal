@@ -21,11 +21,6 @@ constexpr std::uint32_t kPageAddresses[8]{0x8CD8A0, 0x8CD938, 0x8CD9B0, 0x8CD9D8
                                           0x8CDA70, 0x8CDAC8, 0x8CDBF8, 0x8CDE08};
 std::array<std::vector<StatDisplayEntry>, 8> kPages; // per-process: read once from the player's executable
 
-// 0x55B6F8: in a German game the stats 167..209 whose byte is 0 are left out (the low byte of
-// the id is what the executable indexes by).
-constexpr std::array<std::uint8_t, 43> kGermanShown{0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                                                     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0};
-
 // _ftol (0x821B40) as its callers read it: the low 32 bits of the 64-bit result, 0 for NaN
 // and values out of the 64-bit range (0x8000000000000000).
 std::int32_t Ftol(double v) {
@@ -111,8 +106,9 @@ const std::vector<StatDisplayEntry>& StatDisplayPage(std::uint8_t page) {
 
 bool PopulateFavoriteRadioStationList(Stats& stats, const std::array<std::int32_t, 14>& listenTimes) {
     bool allZero = true;
+    auto radio = stats.GetFullFavoriteRadioStationList();
     for (std::size_t i = 0; i < 14; ++i) {
-        stats.favoriteRadio[i] = listenTimes[i];
+        radio[i] = listenTimes[i];
         if (listenTimes[i] != 0) {
             allZero = false;
         }
@@ -251,12 +247,7 @@ std::int32_t ConstructStatLine(Stats& stats, const StatLineWorld& world, const u
             continue;   // 0x55A817: the stat is not above 0
         }
         const std::string key = LabelKey(id);
-        if (world.germanGame) {
-            const std::uint32_t german = static_cast<std::uint8_t>(id) - 0xA7u;
-            if (german <= 0x2A && !kGermanShown[german]) {
-                continue;
-            }
-        }
+        if (!Stats::SafeToShowThisStat(static_cast<std::uint8_t>(id), world.germanGame)) continue;
         out.barStat = 0;
         if (!entry.special) {
             // 0x55A899: the formats.

@@ -493,12 +493,59 @@
       "expect": [
         "Car task: the player quits entering during subtask (802|820)",
         "Car jack: pulling out the driver",
-        "Car task quit \\(after pulling the ped out\\)"
+        "Car jack: the player quit after the pull-out; CTaskSimpleWaitUntilPedIsOutCar \\(829\\) waits for ped -[0-9]+",
+        "Car jack: ped -[0-9]+ is out of the car; the enter task ends at"
       ],
       "forbid": [
         "Car task 4 at"
       ],
       "covers": [
+        "Source/*CarJack*",
+        "Source/*CarEnterExit*",
+        "Source/*WaitPedOutCar*"
+      ]
+    },
+    {
+      "name": "carjack-wait-ped-out",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 55,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1662,90 -SaKeyPress=35:F,38:LMB",
+      "expect": [
+        "CVehicleAnimGroupData: [1-9][0-9]* anim groups set from handling\\.cfg\\.",
+        "Car jack: pulling out the driver \\(model [0-9]+\\) through door (8|10)",
+        "Car jack: the player quit after the pull-out; CTaskSimpleWaitUntilPedIsOutCar \\(829\\) waits for ped -[0-9]+",
+        "Car jack: model [0-9]+ is out of the car at",
+        "Car jack: ped -[0-9]+ is out of the car; the enter task ends at .+ facing"
+      ],
+      "forbid": [
+        "Car task 4 at",
+        "Car task quit \\(after pulling the ped out\\)"
+      ],
+      "covers": [
+        "Source/*CarJack*",
+        "Source/*WaitPedOutCar*",
+        "Source/SaUnreal/Private/SaBootstrapVehicle.cpp"
+      ]
+    },
+    {
+      "name": "car-anim-group-data",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 75,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCarJackCarAt=2491,-1662,90 -SaKeyPress=35:F,55:F",
+      "expect": [
+        "CVehicleAnimGroupData: [1-9][0-9]* anim groups set from handling\\.cfg\\.",
+        "Car jack: pulling out the (driver|passenger) \\(model [0-9]+\\) through door (8|10)",
+        "Car jack: model [0-9]+ is out of the car at",
+        "Car task 6 at",
+        "Car task: CVehicle::ProcessDrivingAnims is not ported; anim group [0-9]+ would drive with the (low|kart|truck|skill) set"
+      ],
+      "forbid": [
+        "Car jack: no door of"
+      ],
+      "covers": [
+        "Source/*VehicleAnimGroupData*",
         "Source/*CarJack*",
         "Source/*CarEnterExit*"
       ]
@@ -1599,6 +1646,25 @@
         "Source/*Cheat*",
         "Source/*Weather*",
         "Source/*GameClock*"
+      ]
+    },
+    {
+      "name": "cheat-midnight-held-sky",
+      "kind": "logic",
+      "seconds": 120,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaWeathers=1,2 -SaCheat=XJVSNAJ -SaCheatAt=3 -SaTimeCycleLog",
+      "expect": [
+        "Cheats: Midnight \\(row 55\\) ran, its flag is on",
+        "TimeCycle: game_ms=\\d+ clock=00:00:(0[3-9]\\d{3}|[1-6]\\d{4}) weather=\\d+->\\d+@0\\.0[0-7]"
+      ],
+      "forbid": [
+        "TimeCycle: game_ms=\\d+ clock=\\d+:\\d+:\\d+ weather=\\d+->\\d+@(0\\.[1-9]|[1-9])"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*Weather*",
+        "Source/*GameClock*",
+        "Source/*TimeCycle*"
       ]
     },
     {
@@ -3556,6 +3622,24 @@
       ]
     },
     {
+      "name": "heli-flight",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaVehicle=maverick -SaDrive -SaKeyPress=5:W:20000",
+      "expect": [
+        "Heli: rotor 0\\.15\\d flies at",
+        "Heli: 20 m above take-off, climbing \\d+\\.\\d+, controls throttle 1\\.00"
+      ],
+      "covers": [
+        "Source/*HeliPhysics*",
+        "Source/*HeliFlyingControl*",
+        "Source/*VehiclePhysicsHeli*",
+        "Source/*VehiclePad.cpp",
+        "Source/*SaBootstrapVehicle.cpp"
+      ]
+    },
+    {
       "name": "camera-plane",
       "kind": "logic",
       "nogpu": true,
@@ -4268,6 +4352,29 @@
       ]
     },
     {
+      "name": "ped-attractor-use",
+      "kind": "logic",
+      "seconds": 120,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2079.8,1447.7,0 -SaClock=12:00 -SaFreezeClock -SaWeather=16",
+      "expect": [
+        "Ped attractors: [1-9]\\d* peds made at attractors",
+        "Attractor use: ped \\d+ sits on a (seat|step) at",
+        "Attractor use: [1-9]\\d* sat \\(at most [1-9]\\d* at once\\), \\d+ sheltered"
+      ],
+      "forbid": [
+        "Attractor use: the (ped|attractors) block has no",
+        "Attractor use: ped \\d+ has no clump"
+      ],
+      "covers": [
+        "Source/*PedAttractorUse*",
+        "Source/*PedSitDown*",
+        "Source/*PedStandUp*",
+        "Source/*ShelterAttractor*",
+        "Source/*PedWaitingTasks*",
+        "Source/*Population*"
+      ]
+    },
+    {
       "name": "train-tunnel-camera",
       "kind": "logic",
       "nogpu": true,
@@ -4300,6 +4407,159 @@
         "Source/SaUnreal/Private/SaLocalPlayer.cpp",
         "Source/*VehicleFade*",
         "Source/*SaBootstrapTraffic*"
+      ]
+    },
+    {
+      "name": "police-roadblocks",
+      "kind": "logic",
+      "seconds": 110,
+      "args": "-SaNoScripts -SaPed -SaVehicle=greenwoo -SaVehicleAt=2495.9,-1659.5,90,13.5 -SaDrive \"-SaDriveRoute=2495.9,-1659.5,13.5;2460.5,-1658.8,13.2;2432.0,-1658.8,13.4;2390.2,-1658.9,13.4;2353.6,-1658.8,13.4;2323.2,-1658.9,13.8;2286.0,-1658.9,14.8;2257.2,-1658.9,15.2;2230.0,-1651.6,15.2;2219.6,-1691.6,13.6;2216.5,-1719.6,13.4;2185.0,-1732.4,13.2;2162.6,-1752.1,13.4;2125.8,-1752.2,13.4;2092.4,-1752.2,13.4;2051.5,-1752.2,13.4;2001.6,-1752.2,13.4;1961.6,-1752.2,13.4;1926.1,-1752.2,13.4;1875.4,-1752.1,13.4;1831.6,-1752.2,13.4;1821.5,-1782.2,13.4;1821.5,-1832.4,13.4\" -SaDriveSpeed=15 -SaCheat=OSRBLHHOSRBLHH -SaCheatAt=3 -SaRoadBlockChance=127",
+      "expect": [
+        "Wanted: cheat, level 4[.]",
+        "Road blocks: ROADBLOX.DAT read, 325 nodes",
+        "Road blocks: block \\d+ from .*: model \\d+, [1-5] of [1-5] cars, [0-8] barriers",
+        "Road blocks: car model \\d+ at",
+        "Road blocks: cop -300000 \\(model \\d+"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*RoadBlock*",
+        "Source/*Wanted*"
+      ]
+    },
+    {
+      "name": "upsidedown-car-check",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaUpsideDownCarAt=18500:2491,-1662,90",
+      "expect": [
+        "Upside-down cars: -SaUpsideDownCarAt: car [0-9]+ on its roof at .+ \\(turned over\\), added to the check",
+        "Upside-down cars: slot [0-5] checks car [0-9]+",
+        "Upside-down cars: car [0-9]+ is stuck on its roof \\(20[0-9][0-9] ms on its roof\\)"
+      ],
+      "forbid": [
+        "memory fault",
+        "Upside-down cars: car [0-9]+ has no vehicle of its own"
+      ],
+      "covers": [
+        "Source/*UpsideDownCar*",
+        "Source/*VehicleCheckTransmission*",
+        "Source/SaGameCore/*/ScriptVm*",
+        "Source/*ScriptCommandsMap*"
+      ]
+    },
+    {
+      "name": "stuck-car-check",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaStuckCarAt=18500:2491,-1662,90",
+      "expect": [
+        "Stuck cars: -SaStuckCarAt: car [0-9]+ with driver [0-9]+ at .+, added to the check \\(no warp\\)",
+        "Stuck cars: slot 0 checks car [0-9]+ \\(2\\.0 m, 2000 ms\\)",
+        "Stuck cars: car [0-9]+ is stuck"
+      ],
+      "forbid": [
+        "memory fault",
+        "Stuck cars: a checked car without a vehicle of its own"
+      ],
+      "covers": [
+        "Source/*StuckCar*",
+        "Source/SaGameCore/*/ScriptVm*",
+        "Source/*ScriptCommandsMap*"
+      ]
+    },
+    {
+      "name": "script-task-records-vending",
+      "kind": "logic",
+      "seconds": 200,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaCheat=HESOYAM -SaCheatAt=30 \"-SaBrainsPlaceAt=60000:2325.98,-1646.13,15.0,0\" -SaKeyPress=75:F,76:F -SaTaskRecordLog",
+      "expect": [
+        "Scripts: the player performs a sequence of 3 task",
+        "Scripted task records: ped 1 task 0x0618: record [0-9]+, stage 0 \\(event\\)",
+        "Scripted task records: ped 1 task 0x0618: record [0-9]+, stage 1 \\(task\\)",
+        "Scripted task records: ped 1 task 0x0618: record [0-9]+ flushed \\(stage [16]\\)",
+        "Scripts: SET_CHAR_HEALTH of the player to [0-9]+"
+      ],
+      "forbid": [
+        "memory fault",
+        "unported command",
+        "Scripted task records: all 128 records are in use"
+      ],
+      "covers": [
+        "Source/*ScriptedTaskRecords*",
+        "Source/*ScriptTaskRecords*",
+        "Source/*ScriptPlayerTasks*",
+        "Source/SaUnreal/Private/SaScriptPeds.cpp"
+      ]
+    },
+    {
+      "name": "ik-look-at-aim",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 20,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=22:999 -SaWeaponSlot=2 -SaPedAim -SaIkLookAtLog",
+      "expect": [
+        "IK look-at: the player 1 \\(TaskUseGun\\) looks at .+ for 9999999 ms, priority 3 \\(a new look-at\\)",
+        "IK look-at: the player 1: chain of 1 bone\\(s\\) from bone 5 under bone 4",
+        "IK look-at: [0-9]+ requests, [1-9][0-9]* chains made, [0-9]+ refused, [0-9]+ done; the head turned up to [0-9]*[1-9][0-9]*\\.[0-9] degrees"
+      ],
+      "forbid": [
+        "memory fault",
+        "BoneNodeManager_c is out of its 128 nodes"
+      ],
+      "covers": [
+        "Source/*IkLookAt*",
+        "Source/*IkChain*",
+        "Source/*BoneNodeManager*",
+        "Source/*UseGun*",
+        "Source/SaUnreal/Private/SaBootstrapWeapons.cpp"
+      ]
+    },
+    {
+      "name": "ik-look-at-crowd",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestCrowd=2488,-1656,24 -SaIkLookAtLog",
+      "expect": [
+        "Test crowd: 2[0-9] wandering peds round 2488.0, -1656.0",
+        "IK look-at: ambient ped -?[0-9]+ \\(TaskAvoidOthPed\\) looks at .+ for 5000 ms, priority 3",
+        "IK look-at: ambient ped -?[0-9]+: chain of 1 bone\\(s\\) from bone 5 under bone 4",
+        "IK look-at: ambient ped -?[0-9]+: chain done, the head turned up to"
+      ],
+      "forbid": [
+        "memory fault",
+        "BoneNodeManager_c is out of its 128 nodes"
+      ],
+      "covers": [
+        "Source/*IkLookAt*",
+        "Source/*IkChain*",
+        "Source/*BoneNodeManager*",
+        "Source/*PedAvoidOtherPed*",
+        "Source/SaUnreal/Private/SaBootstrapPedAvoidance.cpp"
+      ]
+    },
+    {
+      "name": "police-heli",
+      "kind": "logic",
+      "seconds": 100,
+      "args": "-SaNoScripts -SaPed -SaVehicle=greenwoo -SaVehicleAt=2495.9,-1659.5,90,13.5 -SaNoRoadBlocks -SaCheat=OSRBLHHOSRBLHH -SaCheatAt=3",
+      "expect": [
+        "Wanted: cheat, level 4[.]",
+        "Police helis: heli 1 \\(model 497, mission 40\\) made at .*, 2[45]\\d\\.\\d m from the player",
+        "Police helis: heli 1 mission 40 at .*, ([0-9]|[1-9][0-9])\\.\\d m from the player"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*PoliceHeli*",
+        "Source/*HeliPhysics*",
+        "Source/*Wanted*"
       ]
     }
   ]

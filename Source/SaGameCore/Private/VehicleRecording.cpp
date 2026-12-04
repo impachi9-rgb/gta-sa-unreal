@@ -1,8 +1,11 @@
 #include "VehicleRecording.h"
+#include "PedPhysicsInternal.h"
 
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <stdexcept>
 
 namespace sa {
 namespace {
@@ -58,6 +61,121 @@ void VehicleRecording::Init() {
         path.frames.clear();
         path.loaded = false;
         path.refCount = 0;
+    }
+}
+
+// Adapted from gtasa-pc-matching@56dc8a66628fdc55817d1a0b57ecf75c76db7af8,
+// src/Game/Control/record.cpp; protected entries checked at their original jump targets.
+void VehicleRecording::InitAtStartOfGame() {
+    // 0x45A1B0: initial pointer clearing is repeated by Init.
+    Init();
+}
+
+void VehicleRecording::ShutDown() {
+    // 0x459400
+    for (std::int32_t i = 0; i < kFiles; ++i) {
+        if (paths_[i].loaded) {
+            RemovePath(i);
+        }
+    }
+}
+
+void VehicleRecording::RemoveAllRecordingsThatArentUsed() {
+    // 0x45A160
+    for (std::int32_t i = 0; i < kFiles; ++i) {
+        if (paths_[i].loaded && paths_[i].refCount == 0) {
+            RemovePath(i);
+        }
+    }
+}
+
+void VehicleRecording::RenderLineSegment(std::int32_t& points, VehicleRecordingLineRenderer& renderer) {
+    // 0x459F00
+    if (points > 65536) {
+        throw std::out_of_range("Recording line index exceeds uint16");
+    }
+    if (points > 1) {
+        std::vector<std::uint16_t> indices(static_cast<std::size_t>(points - 1) * 2);
+        for (std::int32_t i = 0; i < points - 1; ++i) {
+            indices[i * 2] = static_cast<std::uint16_t>(i);
+            indices[i * 2 + 1] = static_cast<std::uint16_t>(i + 1);
+        }
+        if (renderer.Transform(points, indices)) {
+            renderer.Draw(indices);
+            renderer.End();
+        }
+    }
+    points = 0;
+}
+
+void VehicleRecording::Render() {} // 0x459F70: RET
+
+void VehicleRecording::SkipForwardInRecording(VehicleRecordingCar* car, float distance,
+    const std::function<void(VehicleRecordingCar&)>& collisionCheck) {
+    // 0x459D10
+    const auto slot = FindVehicleRecordingIndex(car);
+    if (slot < 0) {
+        return; // native indexes beyond its arrays; outside the supported domain
+    }
+    auto& p = playbacks_[slot];
+    if (!p.buffer || p.size < kFrameBytes) {
+        throw std::invalid_argument("Empty recording playback");
+    }
+    using pedphys::Round24;
+    double remaining = distance;
+    while (true) {
+        const auto oldIndex = p.index;
+        if (remaining > 0.0) {
+            if (p.index >= p.size - kFrameBytes) { break; }
+            p.index += kFrameBytes;
+        } else {
+            // Zero distance also takes this branch; backwards never reaches frame zero.
+            if (p.index <= kFrameBytes) { break; }
+            p.index -= kFrameBytes;
+        }
+        const auto& a = FrameAt(p, oldIndex).position;
+        const auto& b = FrameAt(p, p.index).position;
+        const auto dx = Round24(static_cast<double>(a.x) - b.x);
+        const auto dy = Round24(static_cast<double>(a.y) - b.y);
+        const auto length = Round24(std::sqrt(Round24(Round24(dx * dx) + Round24(dy * dy))));
+        if (remaining > 0.0) {
+            remaining = Round24(remaining - length);
+            if (remaining <= 0.0) { break; }
+        } else {
+            remaining = Round24(remaining + length);
+            if (!(remaining < 0.0)) { break; }
+        }
+    }
+    p.runningTime = UnsignedToFloat(FrameAt(p, p.index).time);
+    if (p.useCarAI) {
+        RestoreInfoForCar(*p.car, FrameAt(p, p.index), false);
+        collisionCheck(*p.car);
+    }
+}
+
+void VehicleRecording::SkipToEndAndStopPlaybackRecordedCar(VehicleRecordingCar* car,
+    const std::function<void(VehicleRecordingCar&)>& collisionCheck) {
+    // 0x45A4A0
+    const auto slot = FindVehicleRecordingIndex(car);
+    if (slot < 0) { return; }
+    auto& p = playbacks_[slot];
+    if (!p.buffer || p.size < kFrameBytes) {
+        throw std::invalid_argument("Empty recording playback");
+    }
+    car->physics->physicalFlags &= ~VehiclePhysicalFlag::kDisableCollisionForce;
+    RestoreInfoForCar(*car, FrameAt(p, p.size - kFrameBytes), false);
+    collisionCheck(*car);
+    // The collision call sees the live slot, before the final reference is released.
+    p.car = nullptr;
+    p.buffer = nullptr;
+    p.size = 0;
+    p.goingOn = false;
+    car->recordingId = -1;
+    auto& path = paths_[p.streamingIndex];
+    path.refCount = std::bit_cast<std::int8_t>(
+        static_cast<std::uint8_t>(static_cast<std::uint8_t>(path.refCount) - 1u));
+    if (path.refCount == 0) {
+        RemovePath(p.streamingIndex);
     }
 }
 
