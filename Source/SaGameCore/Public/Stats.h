@@ -120,9 +120,23 @@ class SA_CORE_API Stats {
     void IncrementStat(std::uint16_t id, float value = 1.f);
     void DecrementStat(std::uint16_t id, float value = 1.f);
     void ModifyStat(std::uint16_t id, float value);
+    // CStats::GetStatID 0x558DE0: copied text instead of the native shared scratch buffer.
+    static std::string GetStatID(std::uint16_t id);
+    // CStats::IsStatFloat (matching name GetStatType), 0x558E30.
     static bool IsStatFloat(std::uint16_t id) {
         return id < 82;
     }
+    // 0x558E70 / 0x558E80 / 0x558EA0. Valid mission indices are 0..99.
+    // The getter returns only the native low byte; the counter itself is int32.
+    std::uint8_t GetTimesMissionAttempted(std::uint8_t mission) const;
+    void RegisterMissionAttempted(std::uint8_t mission);
+    void RegisterMissionPassed(std::uint8_t mission);
+    // 0x558F90: a writable view into this Stats object's persistent station list.
+    std::span<std::int32_t, 14> GetFullFavoriteRadioStationList();
+    // 0x559590 uses the LOW BYTE of the stat ID, as the original entry point does.
+    static bool SafeToShowThisStat(std::uint8_t id, bool germanGame);
+    // 0x5595F0: strict +/-40, no update for unordered comparisons.
+    static bool CheckForThreshold(float& stored, float value);
     static bool IsStatCapped(std::uint16_t id);
     void CheckForStatsMessage();
     void DisplayScriptStatUpdateMessage(bool increase, std::uint16_t id, float difference);
