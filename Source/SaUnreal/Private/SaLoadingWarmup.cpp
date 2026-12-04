@@ -17,6 +17,7 @@ namespace
 {
 struct FLogState
 {
+    bool bChecked{};
     bool bOn{};
     bool bStarted{};
     double Seconds{360.0};
@@ -62,8 +63,9 @@ FWorkLeft Sample(FSaWorldStreamer* Streamer)
 bool LogWanted()
 {
     FLogState& State = GWarmupLog.Get();
-    if (!State.bOn)
+    if (!State.bChecked)
     {
+        State.bChecked = true;
         State.bOn = FParse::Param(SaCommandLine(), TEXT("SaWarmupLog")) ||
             FParse::Value(SaCommandLine(), TEXT("SaWarmupLog="), State.Seconds);
     }
