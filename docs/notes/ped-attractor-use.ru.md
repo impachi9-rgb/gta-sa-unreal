@@ -112,3 +112,43 @@ delta 256.0, скорость `rand * (1/32767) * 0.6 + 0.9`).
   `CTaskComplexGoToAttractor::CreateFirstSubTask` нет — это открытая работа.
 - Не проверено: игра (сценарий добавлен, не запускался), вид сидящего педа на лавке (высота
   `FindZCoorForPed`, совпадение клипа с геометрией), количество навесов у точки сценария.
+
+
+## Clone/type/destructor сидячей последовательности (issue #325)
+
+Дополнение по Almamu/gtasa-pc-matching,
+`56dc8a66628fdc55817d1a0b57ecf75c76db7af8`, TaskBasic.cpp/.h (GPL-3.0),
+с доказательством на GTA SA 1.0 US (`237dcd1b…e0e059`).
+
+- `0x631490 GetTaskType` возвращает 223.
+- `0x636390 Clone` переносит duration, sitOnStep, doInstantly, но не runtime
+  subtask/reference state. Core Clone возвращает unique_ptr; обычный путь —
+  nothrow allocation, опциональная host factory может вернуть null. Новая задача
+  начинает с адаптированного StandStill stage без активных animation associations.
+- `0x6314A0 Destructor` снимает полученную ссылку на attractors и сбрасывает флаг
+  до уничтожения подзадач. `0x631730 ControlSubTask` получает её только один раз.
+  PedSitServices.retainAttractorsBlock возвращает сохраняемую release closure;
+  per-frame Services целиком не сохраняется. Контракт и permanent-resident fallback
+  описаны в ADR `new-sit-sequence-animation-lease.ru.md`.
+
+`tools/prepare_sit_sequence_lifecycle_oracle.py`,
+`tests/sit_sequence_lifecycle_comparison.cpp`: 128 случаев, 0 расхождений.
+Проверены signed duration включая INT_MIN/INT_MAX, оба флага, loaded/unloaded block,
+повторные control passes, успешный/null clone, свежие clone reference state и тип,
+порядок Add/Remove относительно изменения animsReferenced. Обычный Clone также
+сравнивается с доказанным результатом host-factory пути.
+
+Oracle выполняет настоящие constructor, Clone, GetTaskType, ControlSubTask,
+деструктор и CTaskComplex constructor/destructor; заменены только allocation и
+animation streaming/refcount services. Native cases имеют null subtask, поэтому
+уничтожение активной анимационной подзадачи этим набором не доказывается.
+Не сравниваются native task-pool byte layout/size и raw vtable. Проверяется
+allocation attempt/result; механизм нехватки памяти host factory инъецирован.
+
+`tools/sit_sequence_lifecycle_mutations.json`: три риска — потеря doInstantly при
+Clone, пропуск release, повторное получение ссылки на каждом control pass.
+Полные build/CTest/audit — в PR. Production consumer — прежний PedSitSequence
+из SaBootstrapPedAttractorUse.cpp; shared Process/destructor уже вызываются host.
+Новые Clone/GetTaskType пока нужны только core callers/tests. Текущий host не
+задаёт lease provider, поскольку блоки постоянно резидентны. Реальная выгрузка
+анимаций, Unreal, игровые сценарии и визуальное поведение не проверены.
