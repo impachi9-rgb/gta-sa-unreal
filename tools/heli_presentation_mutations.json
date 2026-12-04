@@ -1,0 +1,10 @@
+{
+  "file":"Source/SaGameCore/Private/HeliPresentation.cpp",
+  "mutations":[
+    {"name":"makes_moving_rotors_opaque","old":"i < 2 ? 255 : 0","new":"255"},
+    {"name":"destroys_effect_before_killing_it","old":"services.KillEffect(effect); services.DestroyEffect(effect);","new":"services.DestroyEffect(effect); services.KillEffect(effect);"},
+    {"name":"erases_light_identity_on_init","old":"light.source = {};","new":"light.uniqueId = 0; light.source = {};"},
+    {"name":"erases_unrelated_damage_flags","old":"damageFlags & 0xFEu","new":"damageFlags & 0u"},
+    {"name":"overwrites_first_light_on_append","old":"registry.lights[registry.count] = light;","new":"registry.lights[0] = light;"}
+  ]
+}

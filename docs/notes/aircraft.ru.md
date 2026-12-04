@@ -217,3 +217,56 @@ SET_CHAR_VELOCITY (× 0.02), 083D GET_CHAR_VELOCITY (× 50), 083E SET_CHAR_ROTAT
 Проверено: `script_vm_behavior` (`AirborneCommands`: перевод единиц и вызовы мира),
 `script_vm_layouts` против таблицы exe — 885 команд, 0 расхождений; покрытие двух скриптов —
 0 неперенесённых команд. Сборка Unreal, игра и сценарий не запускались.
+
+
+## Вертолёт: presentation helpers (issue #139)
+
+`HeliPresentation.h/.cpp`, источник Almamu/gtasa-pc-matching,
+`56dc8a66628fdc55817d1a0b57ecf75c76db7af8`, `src/Game/Vehicles/Heli.cpp`
+(GPL-3.0). Поведение сверено с GTA SA 1.0 US (`237dcd1b…e0e059`).
+
+- `0x6C4320 SetUpWheelColModel`, `0x6C4330 BurstTyre` всегда возвращают false.
+- `0x6C4340 ~CHeli`: собственное тело до `0x6C43D8`, без базового
+  CAutomobile::~CAutomobile. Для ненулевого массива gun flashes: Kill и Destroy
+  каждого ненулевого элемента, delete[] массива, обнуление handle; затем audio
+  Terminate независимо от наличия массива. Владелец отдельно уничтожает базовый
+  автомобиль. Span содержит ровно GetPlaneNumGuns() элементов; oracle выполняет
+  настоящий `0x6D3F30` и передаёт полученное количество как вход порту.
+- `0x6C4400 Render`: deadline = time + 3000 с uint32-переполнением, четыре цвета
+  модели; static main/tail rotors получают alpha 255, moving main/tail — alpha 0.
+  Для нулевого frame обхода нет, для отсутствующего atomic нет SetAlpha.
+  Последним вызывается entity render. Значение rotor speed здесь не используется.
+- `0x6C4550 SetupDamageAfterLoad` сбрасывает только bit 0 байта damage flags.
+- `0x6C4560 InitHelis` обнуляет два heli handles, source/target/radius/brightness
+  двух прожекторов и count, разрешает police helis. Unique ID и два флага
+  прожектора не сбрасываются. Время следующей генерации и остальные renderer
+  fields, не представленные этим API, не входят в сбрасываемое состояние.
+- `0x6C45B0 AddHeliSearchLight` записывает source/target, radius/brightness, ID и
+  byte flags в текущий slot и увеличивает count. Как у EXE, предусловие — свободный
+  slot (count < 2), без молчаливого clamp/drop. Флаги хранятся как uint8, не bool.
+- `0x6C4640 PreRenderAlways` — пустой PC stub, имя класса условное: matching
+  называет его nullsub_428 и не подтверждает использование.
+
+Сервисы RenderWare/FX/audio/allocation явные, идентичность объектов — переносимые
+handles, существующий подход ADR 0202. Нового архитектурного решения нет.
+
+`tools/prepare_heli_presentation_oracle.py`, `tests/heli_presentation_comparison.cpp`:
+865 случаев, 0 расхождений (256 Render, 96 cleanup, 128 Init, 128 Add, 256 damage
+flags, 1 stub group). Сравниваются итоговые поля, все аргументы и порядок сервисов.
+Проверены все damage flag bytes, наличие/отсутствие rotor frames и atomics,
+переполнение time, null/ненулевой массив, нулевые и повторяющиеся FX handles,
+counts 0/1/2/6 из настоящего GetPlaneNumGuns, оба light slots и metadata после Init.
+`tools/heli_presentation_mutations.json` воспроизводит пять смысловых поломок.
+
+Oracle выполняет полный Render с заменой presentation-сервисов; cleanup выполняет
+настоящий пролог и тело до базового деструктора, **не подменяет** CAutomobile stub.
+Реальный обход RenderWare, материалы, FX/audio destruction, allocator и базовый
+деструктор не проверены. Уникальные данные игры/рендерера не перенесены в fixtures.
+Новые light cases используют конечные координаты; signaling-NaN преобразования
+при FLD/FSTP не входят в контракт.
+
+Consumer существующей системы — вызов `ProcessHeliSearchLight` из `SaVehicle.cpp` и
+полицейские вертолёты. Новые `sa::heli` helpers этим production host **пока не
+вызываются**. Для подключения нужны UE backend rotor/model visibility, lifetime
+FX/audio и пакет прожекторов; текущая отрисовка конуса не появляется от этого PR.
+Unreal не собирался/не запускался; build/CTest/audit приведены в PR.
