@@ -227,8 +227,11 @@ handling модели, в порту — копия машины). `-SaSimpleCar
 - `RoadBlocks` и `PoliceHelis`: выбор места заслона и решение о вертолёте готовы; не хватает
   `CRoadBlocks::CreateRoadBlockBetween2Points` (0x4619C0) и `CHeli::GenerateHeli` (0x6C6520) с
   ИИ вертолёта — это перенос, не только подключение.
-- `PedSitDown`/`PedStandUp`, `ShelterAttractor`, `WaitPedOutCar`, `EntitySeekPositions`: задачи
-  педов, которым нужны `CTaskComplexUseAttractor` и система событий педов.
+- `PedSitDown`/`PedStandUp`, `ShelterAttractor`, `EntitySeekPositions` подключены частично
+  ([ped-attractor-use](ped-attractor-use.ru.md)): лавки, ступеньки и навесы у созданных там педов;
+  SitDown ждёт `CAttractorScanner`, калькуляторы со смещением — `0x5F5D80` (ADR 0183).
+  `Scripted2dEffects`: только скриптовые команды аттракторов и `CTaskComplexUsePairedAttractor`.
+  `WaitPedOutCar`: задача педов, которой нужна система событий педов.
 
 ## Проверено
 

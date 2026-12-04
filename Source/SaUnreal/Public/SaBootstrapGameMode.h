@@ -125,6 +125,7 @@ class UPoseableMeshComponent;
 class UProceduralMeshComponent;
 class FSaFxHost;
 class FSaPedLookAt;      // SaIkLookAt.h
+struct FSaPedAttractorUse; // SaBootstrapPedAttractorUse.cpp
 class FSaIkLookAtWorld;
 class UTexture2D;
 class UMaterialInterface;
@@ -751,6 +752,9 @@ private:
             FTransform InCarLocal{FTransform::Identity};
             // CTaskSimpleIKManager's LOOK_AT slot and its chain (SaBootstrapIkLookAt.cpp).
             std::shared_ptr<FSaPedLookAt> LookAt;
+            // CTaskComplexUseAttractor of a seat, step or shelter attractor (SaBootstrapPedAttractorUse.cpp);
+            // declared after the clump, so it goes first and its tasks still reach their associations.
+            std::shared_ptr<FSaPedAttractorUse> AttractorUse;
         };
         TMap<int32, TUniquePtr<FAmbientPed>> AmbientPeds;
         TMap<int32, int32> AmbientPedWorldIds; // PedPhysicsState::worldId -> population id
@@ -2271,6 +2275,15 @@ private:
     void AfterPedAttractorPopulation(const sa::Vector3& Centre, double GameSeconds, int32 MadeAtAttractors);
     void LogPedAttractorStats() const;     // with the run's closing statistics
     void StopPedAttractorIndex();          // at EndPlay: stops the attractor index task and waits for it
+    // The use of seat, step and shelter attractors (SaBootstrapPedAttractorUse.cpp,
+    // docs/notes/ped-attractor-use.ru.md): true while the ped's CTaskComplexUseAttractor holds it
+    // (no wander); bInterrupted (a response task, death, the player's group) aborts it.
+    bool StepAmbientPedAttractorUse(sa::PopulationPed& Ped, bool bInterrupted);
+    struct FPedAttractorUseStats
+    {
+        int32 Seated{}, Sheltered{}, Finished{}, Aborted{}, NoClips{}, NoClump{};
+        int32 MaxSittingAtOnce{}, MaxShelteredAtOnce{}, Sitting{}, Sheltering{};
+    } PedAttractorUseStats;
     // CPointLights (SaBootstrapPointLights.cpp, docs/notes/point-lights.ru.md): the step's list of
     // point lights (Game::Idle empties it at the step's start; fires, explosions, lamps and vehicle
     // lights add to it) and the extra directional lights it gives each lit ped and vehicle.

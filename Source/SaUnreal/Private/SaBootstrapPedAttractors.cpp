@@ -393,6 +393,10 @@ void ASaBootstrapGameMode::LogPedAttractorStats() const
     const FPedAttractorHost& Host = *PedAttractorHost;
     UE_LOG(LogSaPedAttractors, Display, TEXT("Ped attractors: %d peds made at attractors, %d attractors in use."),
         Host.AttractorPedsMade, Streamed ? static_cast<int32>(Streamed->PedPopulation.Attractors().Count()) : 0);
+    const FPedAttractorUseStats& Use = PedAttractorUseStats;
+    UE_LOG(LogSaPedAttractors, Display, TEXT("Attractor use: %d sat (at most %d at once), %d sheltered (at most %d at "
+        "once), %d finished, %d aborted."), Use.Seated, Use.MaxSittingAtOnce, Use.Sheltered, Use.MaxShelteredAtOnce,
+        Use.Finished, Use.Aborted);
     if (Host.bSpread && Host.Samples > 0)
     {
         const double N = Host.Samples;
