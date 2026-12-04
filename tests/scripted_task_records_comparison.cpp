@@ -66,6 +66,7 @@ int main(int argc, char** argv) {
             case 9: result = records.GetRecordAssociatedWithEvent(item); break;
             case 10: records.Process(services); break;
             case 11: result = records.GetStatus(ped); break;
+            case 12: result = records.GetStatus(ped,command); break;
             default: throw std::runtime_error("Unknown record operation");
             }
             std::int32_t expectedResult{};

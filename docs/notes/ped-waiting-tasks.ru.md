@@ -68,3 +68,12 @@ Task/entity handles не содержат адресов исходного пр
 Планировщик пешеходов, ожидание появления автобуса,
 анимация посадки и подключение к Unreal остаются отдельной работой. Unreal и игровые
 сценарии не проверялись. Данные игры и фикстуры в Git не добавляются.
+
+## Подключение к игре
+
+Не подключено в этой волне (2026-12-04): единственные вызывающие —
+`CTaskComplexUseAttractor::CreateFirstSubTask` (QT_BUS_STOP → `CTaskComplexWaitForBus`,
+QT_SHELTER → `CTaskComplexWaitForDryWeather`), то есть задача использования attractor. Её
+переносит параллельная сессия (сидение/стояние/укрытие у attractor); чтобы не править одни
+файлы, модуль остаётся ей. Для неё: `FirstDryWeatherWait`/`NextDryWeatherWait` (дождь —
+`CWeather::IsRaining`), `FirstBusWait`/`NextBusWait` с `BusFares` игрока.

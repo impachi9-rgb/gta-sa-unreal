@@ -18,7 +18,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EIP, UC
 RECORDS = 0xc0b1e8
 PED, INTELLIGENCE, GROUP, TASK, EVENT = 0x4000000,0x4010000,0x4020000,0x4030000,0x4040000
 FUNCTIONS = [0x608330,0x608350,0x608390,0x6083e0,0x608440,0x6084a0,
-             0x608500,0x608520,0x608540,0x608580,0x6085e0,0x608750]
+             0x608500,0x608520,0x608540,0x608580,0x6085e0,0x608750,0x608710]
 
 
 def pointer(base, identity):
@@ -132,8 +132,11 @@ def prepare(args):
                 result = (raw-RECORDS)//20 if raw else -1
             elif op == 10:
                 o.call(address)
-            else:
+            elif op == 11:
                 result = o.call(address,pointer(PED,owner))
+            else:
+                raw = o.call(address,pointer(PED,owner),command&0xffffffff)
+                result = raw if raw < 0x80000000 else raw-0x100000000
             values = [op,index,owner,command,item]
             values.extend(v for r in records for v in r)
             values.extend(v for s in inputs for v in s)
@@ -149,7 +152,7 @@ def prepare(args):
             return [[rng.choice([-1,0,1560,0x7fffffff,-2147483648]),rng.randrange(9),rng.randrange(9),
                      rng.randrange(5),rng.randrange(-1,9)] for _ in range(128)]
 
-        for op in range(12):
+        for op in range(13):
             for trial in range(96):
                 records = random_records()
                 if trial%4 == 0:
@@ -158,7 +161,7 @@ def prepare(args):
                     records = [[71,1,2,1,3] for _ in range(128)]
                     records[(trial//4)%128] = [999,0,0,0,-1]
                 index = [0,127,rng.randrange(128)][trial%3]
-                case(op,index,rng.randrange(1,5) if op != 11 else rng.randrange(6),
+                case(op,index,rng.randrange(1,5) if op < 11 else rng.randrange(6),
                      rng.choice([-1,0,1560,0x7fffffff,-2147483648]),rng.randrange(9),records,random_states())
         # All priority topologies: a later matching response slot is hidden by the first non-null.
         for primary in itertools.product(range(3),repeat=5):
@@ -186,6 +189,14 @@ def prepare(args):
             records[index] = [999,3,2,4,7]
             case(9,index,1,0,3,records,random_states())
             case(11,index,4,0,0,records,random_states())
+            # GetStatus(ped, command), 0x608710: the first record with the ped and the command
+            # (or any command for -1) gives its stage; an earlier record of the ped with another
+            # command does not stop the search; a null ped can match an empty record.
+            records = [[71,0,0,4,2] for _ in range(128)]
+            records[index] = [999,3,2,4,6]
+            for command in [999,71,-1,1000,0]:
+                case(12,index,4,command,0,records,random_states())
+            case(12,index,0,999,0,[[999,0,0,0,5] for _ in range(128)],random_states())
     args.fixture.with_suffix('.identity.json').write_text(json.dumps({
         'exe_sha256':hashlib.sha256(args.exe.read_bytes()).hexdigest(),
         'fixture_sha256':hashlib.sha256(args.fixture.read_bytes()).hexdigest(),

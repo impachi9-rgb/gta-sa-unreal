@@ -120,3 +120,39 @@ vehicle_fx и weapon_fx: для них в этом quick-path окружении
 Unreal, подключение нового реестра к ScriptPedTaskState, реальные ped/task/event
 объекты и игровое исполнение не проверены. Архитектурная граница описана в
 [ADR 0206](../adr/0206-scripted-task-record-services.ru.md).
+
+## Подключение к игре (хост)
+
+`0x608710 GetStatus(ped, command)` перенесён в `Records::GetStatus(ped, command)`: стадия
+первой записи педа с этой командой (`-1` — любая команда), `-1` без записи. Oracle дополнен
+операцией 12: 2671 случай (было 2539), 0 расхождений; 5/5 намеренных поломок пойманы
+(нет подстановки `-1`, последнее совпадение вместо первого, присутствие вместо стадии,
+пропуск null-педа, 7 вместо -1 в ядре).
+
+Хост — `Source/SaUnreal/Private/SaScriptTaskRecords.cpp` (`FSaScriptTaskRecords`, владелец
+`FSaScriptPedHost`). Identity — script-хендлы педов (игрок — `FSaScriptWorld::kPlayerPed`, 1),
+события и задачи — два счётчика. Где вызывается, как в EXE:
+
+- `GivePedScriptedTask` (0x465C20), ветка `CEventScriptCommand`: `FSaScriptPedHost::Give`,
+  `GivePlayerTask`, `PERFORM_SEQUENCE_TASK` (команда 0x0618) — `Set(event)`, стадия 0;
+- `CEventHandler::ComputeScriptCommandResponse` (0x4BA7C0): первый шаг задачи в
+  `RunTask` / `StartPlayerTask` — `GetRecordAssociatedWithEvent` + `AssociateWithTask`, стадия 1;
+- `CPedScriptedTaskRecord::Process`: в конце шага педов (как в конце `CWorld::Process`,
+  0x568A9C) и в `ClearTasks` (как `CPedIntelligence::ClearTasks`, 0x6015CB);
+- удаление педа обнуляет `ped` его записей (система ссылок), следующий Process их очищает;
+- `GET_SCRIPT_TASK_STATUS` (0x062E) отвечает `GetStatus(ped, command)`, `-1` → 7.
+
+Сервисы: `HasEvent` — событие педа ещё не принято; `ActiveTask`/`PrimaryTasks[3]` — задача,
+пока хост её выполняет; задача `TASK_PLAY_ANIM_SECONDARY` — во вторичном слоте (стадия 6).
+`ScriptPedTaskState::Status` хостом больше не используется (остался для headless-тестов).
+
+Не подключено (хост так задачи не даёт): групповая ветка `GivePedScriptedTask`
+(`CPedGroupIntelligence::SetScriptCommandTask`, стадия 4) и `CScriptedBrainTaskStore`
+(стадия 5) — `HasGroup`/`BrainTask` отвечают «нет»; задачи игрока вне `PlayerTasks`
+(TASK_PLAY_ANIM игрока, вождение, посадка игрока) записей не получают и отвечают 7, как
+до подключения. Если все 128 записей заняты, EXE пишет в `ms_scriptedTasks[-1]`; хост это
+не повторяет, пишет предупреждение один раз.
+
+`-SaTaskRecordLog` пишет каждую запись: событие, задачу, смену стадии и очистку.
+Сценарий `script-task-records-vending` (автомат с газировкой, последовательность игрока)
+добавлен, не запускался. Unreal собирался (`build_branch.ps1`), игра не запускалась.

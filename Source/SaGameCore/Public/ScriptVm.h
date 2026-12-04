@@ -4,6 +4,7 @@
 #include "ScriptBrains.h"
 #include "ScriptDrawing.h"
 #include "ScriptWorld.h"
+#include "StuckCarCheck.h"
 #include "VehicleCheckTransmission.h"
 
 #include <array>
@@ -294,6 +295,12 @@ public:
     // each car spends on its roof through world.vehicles->IsCarUpsideDown. Init (CTheScripts::Init
     // and CMissionCleanup::Process) empties it. Not in the save, as in the executable.
     UpsideDownCarTimers upsideDownCars{};
+    // CTheScripts::StuckCars (CStuckCarCheck, 16 cars, StuckCarCheck.h): ADD_STUCK_CAR_CHECK
+    // (0x03CC), ..._WITH_WARP (0x072F), REMOVE_STUCK_CAR_CHECK (0x03CD), IS_CAR_STUCK (0x03CE),
+    // DOES_CAR_HAVE_STUCK_CAR_CHECK (0x06FC); SET_CAR_COORDINATES clears a car's flag
+    // (CCarCtrl::SetCoordsOfScriptCar). Process runs in ScriptVm::Process on the world of
+    // world.vehicles->StuckCarWorld(). Init and CMissionCleanup::Process empty it; not saved.
+    StuckCarCheck stuckCars{};
     // IntroTextLines, IntroRectangles and ScriptSprites (ScriptDrawing.h). The commands turn
     // 640x448 units into pixels of `screen` (RsGlobal.maximumWidth/Height), which the host keeps
     // current.
