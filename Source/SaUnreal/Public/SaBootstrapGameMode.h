@@ -38,6 +38,7 @@
 #include "SaGarages.h"
 #include "SaWaterState.h"
 #include "SaWanted.h"
+#include "SaRoadBlocks.h"
 #include "CopPed.h"
 #include "SaMissionSystems.h"
 #include "SaPlayerDeath.h"
@@ -950,6 +951,13 @@ private:
     void CheatWantedLevel(int32 Level);
     int32 PlayerWantedLevel() const;
     TUniquePtr<FSaWantedState> WantedState; // on the heap: UHT property offsets are 16-bit
+    // CRoadBlocks (SaBootstrapRoadBlocks.cpp, docs/notes/police.ru.md): GenerateRoadBlocks after
+    // the traffic's GenerateRandomCars, CreateRoadBlockBetween2Points for each block, and the
+    // cops of RemoveDistantCars within 54.5 m. -SaNoRoadBlocks switches it off.
+    void StepRoadBlocks();
+    void BuildRoadBlock(const sa::RoadBlockSpan& Span);
+    void MakeRoadBlockCops(FSaRoadBlockState::FCar& Car);
+    TUniquePtr<FSaRoadBlockState> RoadBlockState;
     // The 3D markers and the scripts' big messages (SaBootstrapMarkers.cpp, docs/notes/markers.ru.md).
     FSaMissionSystems& Missions();
     sa::markers3d::MarkerWorld MarkerWorldNow();
