@@ -13,17 +13,11 @@ const MatrixListLinks& Links(const MatrixLinkLists& state, std::int32_t handle) 
     return handle < 6 ? state.sentinels[handle] : state.storage.elements[handle - 6];
 }
 void Prepend(MatrixLinkLists& state, std::int32_t element, std::int32_t head) {
-    auto& node = Links(state, element);
-    node.next = Links(state, head).next;
-    Links(state, node.next).previous = element;
-    node.previous = head;
-    Links(state, head).next = element;
+    InsertMatrixLink(state,head,element);
 }
 void Move(MatrixLinkLists& state, std::int32_t element, std::int32_t head) {
     assert(element >= 6);
-    auto& node = Links(state, element);
-    Links(state, node.next).previous = node.previous;
-    Links(state, node.previous).next = node.next;
+    RemoveMatrixLink(state,element);
     Prepend(state, element, head);
 }
 std::optional<std::int32_t> Add(MatrixLinkLists& state, std::int32_t head) {
@@ -32,6 +26,21 @@ std::optional<std::int32_t> Add(MatrixLinkLists& state, std::int32_t head) {
     Move(state, element, head);
     return element;
 }
+}
+
+// Adapted from Almamu/gtasa-pc-matching@56dc8a66628fdc55817d1a0b57ecf75c76db7af8,
+// src/Game/Core/Placeable.cpp (GPL-3.0).
+void InsertMatrixLink(MatrixLinkLists& state,std::int32_t after,std::int32_t element) { // 0x54E8F0
+    auto& node=Links(state,element);
+    node.next=Links(state,after).next;
+    Links(state,node.next).previous=element;
+    node.previous=after;
+    Links(state,after).next=element;
+}
+void RemoveMatrixLink(MatrixLinkLists& state,std::int32_t element) { // 0x54E910
+    const auto& node=Links(state,element);
+    Links(state,node.next).previous=node.previous;
+    Links(state,node.previous).next=node.next;
 }
 
 // CMatrixLinkList::Init, 0x54F0D0. Native matrix construction stays with the host.
