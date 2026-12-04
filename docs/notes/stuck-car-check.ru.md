@@ -102,5 +102,13 @@ weapon_fx executable comparisons. `public_audit.py --tree`: 0 находок.
 `FindMissionEntitiesIntersectingCube` (машины и пешие педы — радиус сферы коллизии; учитываются
 все сущности, а не только из секторов куба).
 
-`-SaStuckCarAt=ms:x,y,heading[,warp]` — проверочная машина с водителем; сценарий
-`stuck-car-check` добавлен, не запускался.
+`-SaStuckCarAt=ms:x,y,heading[,warp]` — проверочная машина с водителем
+(`CREATE_RANDOM_CHAR_AS_DRIVER`).
+
+Прогон пакета 2026-12-04: в машине не было водителя — хост не реализовал
+`Peds::CreateRandomAsDriver` (и `CreateRandomAsPassenger`), а `Process` без `pDriver` машину не
+судит. Теперь хост сажает пешехода модели 7 (CIVMALE), как `CREATE_RANDOM_CHAR`; выбор
+`CPopulation::AddPedInCar` (0x613A00) не перенесён и логируется один раз. Вторая причина —
+`CMissionCleanup::Process` в конце интро (~21–22 с при `-SaBrainsPlaceAt=18000` у дома) делает
+`StuckCars.Init()`, как exe, и снимал проверку, добавленную в 18.5 с; сценарий
+`stuck-car-check` ставит машину в 26 с, после очистки.

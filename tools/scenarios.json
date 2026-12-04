@@ -4394,7 +4394,7 @@
       "name": "ped-attractor-use",
       "kind": "logic",
       "seconds": 120,
-      "args": "-SaNoScripts -SaPed -SaPedAt=2079.8,1447.7,0 -SaClock=12:00 -SaFreezeClock -SaWeather=16",
+      "args": "-SaNoScripts -SaPed -SaPedAt=2079.8,1447.7,0 -SaClock=12:00 -SaFreezeClock",
       "expect": [
         "Ped attractors: [1-9]\\d* peds made at attractors",
         "Attractor use: ped \\d+ sits on a (seat|step) at",
@@ -4496,7 +4496,7 @@
       "kind": "logic",
       "nogpu": true,
       "seconds": 50,
-      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaStuckCarAt=18500:2491,-1662,90",
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaStuckCarAt=26000:2491,-1662,90",
       "expect": [
         "Stuck cars: -SaStuckCarAt: car [0-9]+ with driver [0-9]+ at .+, added to the check \\(no warp\\)",
         "Stuck cars: slot 0 checks car [0-9]+ \\(2\\.0 m, 2000 ms\\)",

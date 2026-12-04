@@ -757,7 +757,9 @@ A fatal hit that takes a body part off logs `Body part: ambient ped <id> loses n
 `headshot-ped` (shotgun) (docs/notes/headshot.ru.md). `-SaBodyLog` (checks only) writes twice a second
 where each dead ambient ped's body is (`Body: ped <id> at …, speed …, standing <0|1> on <entity>,
 collision <0|1>`); `-SaTestPedAt=x,y,heading,z` puts the test ped at that height (a car's roof). `-SaTestPedAfter=ms` holds it back until that
-CTimer time (a script's CLEAR_AREA at the start would remove it).
+CTimer time (a script's CLEAR_AREA at the start would remove it). When that time comes and no ped mesh has
+finished reading, the game waits for one being read, so the test ped stands there at the same game time
+however busy the disk is (several games at once).
 The melee log (`LogSaFight`) writes `Fight: pad command <c> (target button <t>), fight task <0|1>` for
 each fire (1) or enter (4) edge, `Fight: task starts, …, pad command <c> …` and `Fight: attack combo
 <s> move <m>, clip <a> of group <g>, <n> ped targets in reach list` for each new attack; scenarios

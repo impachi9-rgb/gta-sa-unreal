@@ -130,6 +130,7 @@ void ASaBootstrapGameMode::LoadingScreenAfterFrontend()
         bLoadingWarmupPaced = true;
         bLoadingPreloadDone = false;
         bLoadingWarmupDone = false;
+        LoadingChunksAtFrontend = Loading.ChunksLoaded();
         const SaLoadingWarmup::FWorkLeft Left = SaLoadingWarmup::Sample(Streamer.Get());
         UE_LOG(LogSaLoadingScreen, Display,
             TEXT("Loading screen: after the front end, the chunks follow the warm-up (at most %.0f s; -SaNoLoadingWarmup for all at once); %s."),
@@ -201,6 +202,14 @@ void ASaBootstrapGameMode::PaceLoadingChunks()
         Frames.clear();
         Loading.Chunk(LoadingScreenClockAfterQueue(), Frames);
         QueueLoadingFrames(Frames);
+    }
+    if (!Loading.Active())
+    {
+        // The exe's 140th chunk shut the screen down: the same count of LoadingScreen calls after
+        // the front end as the unpaced path logs.
+        UE_LOG(LogSaLoadingScreen, Display,
+            TEXT("Loading screen: after the front end, %d chunks, paced by the warm-up over %.2f s."),
+            Loading.ChunksLoaded() - LoadingChunksAtFrontend, Elapsed);
     }
 }
 

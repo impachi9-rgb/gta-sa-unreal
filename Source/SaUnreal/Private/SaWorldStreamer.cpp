@@ -799,7 +799,10 @@ bool FSaWorldStreamer::ModelDithersFade(int32 Key)
         const UMaterialInterface* Source = (*Mesh)->GetMaterial(Slot);
         const UMaterial* Base = Source ? Source->GetMaterial() : nullptr;
         const FString BaseName = Base ? Base->GetName() : FString();
-        if (BaseName == TEXT("M_GtaWorld") || BaseName == TEXT("M_GtaWorld_Alpha") || BaseName == TEXT("M_GtaWorld_Additive"))
+        // M_GtaWorld_Wire (tools/ue_world_wire_aa.py, ADR 0203) is a copy of M_GtaWorld_Alpha with
+        // its fade parameters.
+        if (BaseName == TEXT("M_GtaWorld") || BaseName == TEXT("M_GtaWorld_Alpha") || BaseName == TEXT("M_GtaWorld_Additive") ||
+            BaseName == TEXT("M_GtaWorld_Wire"))
         {
             continue;
         }
@@ -876,7 +879,8 @@ UMaterialInterface* FSaWorldStreamer::FadeMaterial(UMaterialInterface* Source)
     // alpha-tested ones (M_GtaWorld_AlphaTest, M_GtaWorld_AlphaTestOpaque) cannot blend; their instances draw with
     // M_GtaWorld_Alpha, built by the same tools/ue_world_import.py with the same parameters, whose
     // opacity is texture alpha times material alpha times prelight alpha times the fade.
-    // M_GtaWorld_Alpha and M_GtaWorld_Additive already blend the fade and keep their material.
+    // M_GtaWorld_Alpha, M_GtaWorld_Additive and M_GtaWorld_Wire (a copy of M_GtaWorld_Alpha, ADR
+    // 0203) already blend the fade and keep their material.
     if (!Source)
     {
         return Source;
@@ -911,7 +915,8 @@ UMaterialInterface* FSaWorldStreamer::FadeMaterial(UMaterialInterface* Source)
             bLogged = true;
         }
     }
-    else if (BaseName != TEXT("M_GtaWorld_Alpha") && BaseName != TEXT("M_GtaWorld_Additive"))
+    else if (BaseName != TEXT("M_GtaWorld_Alpha") && BaseName != TEXT("M_GtaWorld_Additive") &&
+             BaseName != TEXT("M_GtaWorld_Wire"))
     {
         static TSaPerRun<bool> bLogged;
         UE_CLOG(!bLogged, LogSaStreaming, Warning,
