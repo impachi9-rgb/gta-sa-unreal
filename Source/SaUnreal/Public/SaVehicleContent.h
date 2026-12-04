@@ -145,6 +145,11 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& OutE
 // ASaVehicle::BuildMeshes would make it (sRGB, the alpha-test reference 140 of a one-bit alpha
 // blended material).
 void SaDecodeVehicleTextures(FSaVehicleModel& Model, bool bMips = false);
+// The bytes of an image a glb references by uri (the shared vehicle.txd textures under
+// textures/shared/vehicle): read once per process and kept, as the game keeps vehicle.txd
+// (CVehicleModelInfo::SetupCommonData 0x5B8F00); any thread. False, with a warning, when the file
+// cannot be read (not kept: the next caller reads it again).
+bool SaReadSharedImage(const FString& File, TArray<uint8>& Out);
 // The alpha-test reference of a material's chain (FSaRuntimeTextureOptions::AlphaReference).
 uint8 SaVehicleTextureAlphaReference(const FSaVehicleMaterial& Material);
 // Builds the render data of the shared frame meshes (ASaVehicle, drawn with M_GtaCarVertex) into
