@@ -1,4 +1,4 @@
-# ADR: Portable state и сервис освобождения для CMatrix
+# ADR 0220: ADR: Portable state и сервис освобождения для CMatrix
 
 - **Статус:** предложено
 - **Дата:** 2026-12-04
