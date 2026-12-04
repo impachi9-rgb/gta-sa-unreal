@@ -33,6 +33,8 @@ SA_CORE_API void BoatFlyingControl(VehiclePhysicsState& vehicle, const VehicleFr
 SA_CORE_API void AutomobileFlyingCarStuff(VehiclePhysicsState& vehicle, const VehicleFrameInput& input);
 SA_CORE_API void PlaneKeyboardControls(VehiclePhysicsState& vehicle, const VehiclePadInput& pad, float timeStep);
 SA_CORE_API void StepPlaneGear(VehiclePhysicsState& vehicle, bool toggle, float timeStep);
+SA_CORE_API void SetPlaneGearUp(VehiclePhysicsState& vehicle); // 0x6CAC20
+SA_CORE_API void SetPlaneGearDown(VehiclePhysicsState& vehicle); // 0x6CAC70
 // Undamaged, ordinary-plane propeller/flight gate of ProcessFlyingCarStuff 0x6CB7C0.
 SA_CORE_API bool StepPlanePropeller(VehiclePhysicsState& vehicle, float timeStep);
 // CPlane::ProcessControl 0x6C9318: hand the stall time to audio, then clear it.

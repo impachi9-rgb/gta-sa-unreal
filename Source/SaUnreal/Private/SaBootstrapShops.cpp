@@ -3,6 +3,7 @@
 // gyms and save points reach the player's money, stats, clothes and weapons here; the menus are
 // read once a 30 Hz step and drawn every frame by the interface (SaInterface.cpp).
 #include "SaBootstrapGameMode.h"
+#include "SaVehicleUpgrades.h"
 
 #include "SaInterface.h"
 #include "SaScriptWorld.h"
@@ -82,7 +83,8 @@ public:
             }
         };
         Player.clearWantedAndParole = [this] { Unimplemented("Shops", "CWanted::ClearWantedLevelAndGoOnParole"); };
-        Player.carModBought = [this](std::uint32_t) { Unimplemented("Shops", "car mods (AddVehicleUpgrade, 0x49B0E0)"); };
+        // BuyCarMod (0x49B0E0): AddVehicleUpgrade on the player's vehicle and the repairs.
+        Player.carModBought = [this](std::uint32_t Model) { Mode.VehicleUpgradesService().BuyCarMod(static_cast<int32>(Model)); };
         return Player;
     }
 

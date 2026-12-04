@@ -39,6 +39,8 @@ struct UpgradeModels {
     std::int16_t nitroSmall{1009};        // nto_b_s
     std::int16_t nitroLarge{1008};        // nto_b_l
     std::int16_t nitroDouble{1010};       // nto_b_tw
+    std::int16_t hydraulics{1087};        // MI_HYDRAULICS hydralics
+    std::int16_t stereo{1086};            // MI_STEREO_UPGRADE stereo
 };
 
 // data/carmods.dat (CFileLoader::LoadLine lines, strtok on " \t,").
@@ -100,5 +102,47 @@ SA_CORE_API void RemoveVehicleUpgrade(VehicleUpgradeState& v, std::int16_t model
                                       const UpgradeEffects& fx = {});
 // CVehicle::GetUpgrade / GetReplacementUpgrade for a frame type, -1 none.
 SA_CORE_API std::int16_t CurrentUpgrade(const VehicleUpgradeState& v, std::uint16_t flags);
+
+// CVehicle::GetUpgrade (0x6D3650): the upgrade atomic on the upgrade position; without one,
+// hydraulics (16), the stereo (17) and nitro (15) answer from the vehicle's flags with
+// MI_HYDRAULICS, MI_STEREO_UPGRADE and MI_NITRO_BOTTLE_SMALL; else -1.
+SA_CORE_API std::int16_t GetUpgrade(const VehicleUpgradeState& v, std::int32_t posn, const UpgradeModels& mi);
+// CVehicle::GetReplacementUpgrade (0x6D3A50): the replacement atomic on a car node, -1 none.
+SA_CORE_API std::int16_t GetReplacementUpgrade(const VehicleUpgradeState& v, std::int32_t node);
+
+// COMMAND_GET_CURRENT_CAR_MOD (096D, script12): the upgrade in a script mod slot (ScriptModType's
+// numbering): 1 bonnet left, else right; 3 wing left, else right; 11 (chassis) always -1;
+// 16 (misc) reads CAR_MISC_A only. An unknown slot is -1.
+SA_CORE_API std::int32_t CurrentCarMod(const VehicleUpgradeState& v, std::int32_t slot, const UpgradeModels& mi);
+
+// CVehicle::SetupUpgradesAfterLoad (0x6E3400): each listed upgrade, in slot order, is taken out
+// of its slot and added again with AddVehicleUpgrade.
+SA_CORE_API void SetupUpgradesAfterLoad(VehicleUpgradeState& v,
+                                        const std::function<std::uint16_t(std::int32_t)>& modelFlags,
+                                        const CarMods& mods, const UpgradeModels& mi, const UpgradeEffects& fx = {});
+
+// CAutomobile::NitrousControl (0x6A3EA0) for a count other than 0: above 0 installs that many
+// boosts (NOS_INST, m_fTyreTemp 1), below 0 removes the nitro. The count-0 step (burning and
+// cooling) is the physics' (VehiclePhysicsControl.cpp). StopNitroEffect is the host's.
+SA_CORE_API void NitrousControl(VehicleUpgradeState& v, std::int8_t count);
+
+// CShopping::StoreVehicleMods (0x49B280) and RestoreVehicleMods (0x49B3C0), the upgrade part:
+// gStoredVehicleMods is the player vehicle's m_anUpgrades; the restore removes every listed
+// upgrade (RemoveVehicleUpgrade, slot by slot), lists the stored ones and runs
+// SetupUpgradesAfterLoad. The component damage both also keep and the streaming requests are
+// the host's.
+struct StoredVehicleMods {
+    std::array<std::int16_t, 15> upgrades{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+};
+SA_CORE_API StoredVehicleMods StoreVehicleMods(const VehicleUpgradeState& v);
+SA_CORE_API void RestoreVehicleMods(VehicleUpgradeState& v, const StoredVehicleMods& stored,
+                                    const std::function<std::uint16_t(std::int32_t)>& modelFlags,
+                                    const CarMods& mods, const UpgradeModels& mi, const UpgradeEffects& fx = {});
+
+// BuyCarMod (0x49B0E0) after AddVehicleUpgrade on an automobile: the car node it repairs, a
+// replacement's own node or the parent component of the upgrade position (the model's
+// UpgradePosnDesc::parentCompId). 2 (CAR_WHEEL_RF) fixes the four tyres, 12/13 the bumpers
+// (FixPanel), 16/17 the bonnet and boot (FixDoor); any other node repairs nothing.
+SA_CORE_API std::int32_t BuyCarModRepairNode(std::uint16_t flags, std::int32_t parentCompId);
 
 } // namespace sa::upgrades

@@ -1,5 +1,6 @@
 #include "SaCutscene.h"
 #include "SaRuntimeTexture.h"
+#include "SaVehicleContent.h"
 
 #include "SaClothesContent.h"
 #include "Async/ParallelFor.h"
@@ -443,18 +444,44 @@ bool FSaCutscene::LoadModel(const std::string& Name, FModel& Out, FString& Error
         }
         int32 Source = -1, View = -1;
         if (!Textures || !Textures->IsValidIndex(Index) || !(*Textures)[Index]->AsObject()->TryGetNumberField(TEXT("source"), Source) ||
-            !Images || !Images->IsValidIndex(Source) || !(*Images)[Source]->AsObject()->TryGetNumberField(TEXT("bufferView"), View))
+            !Images || !Images->IsValidIndex(Source))
         {
             return INDEX_NONE;
         }
-        const auto ViewObject = Glb.Json->GetArrayField(TEXT("bufferViews"))[View]->AsObject();
-        int32 Offset = 0;
-        ViewObject->TryGetNumberField(TEXT("byteOffset"), Offset);
-        const int32 Length = ViewObject->GetIntegerField(TEXT("byteLength"));
+        const auto Image = (*Images)[Source]->AsObject();
+        const uint8* Bytes = nullptr;
+        int32 Length = 0;
+        TArray<uint8> File;
+        FString Uri;
+        if (Image->TryGetNumberField(TEXT("bufferView"), View))
+        {
+            const auto ViewObject = Glb.Json->GetArrayField(TEXT("bufferViews"))[View]->AsObject();
+            int32 Offset = 0;
+            ViewObject->TryGetNumberField(TEXT("byteOffset"), Offset);
+            Length = ViewObject->GetIntegerField(TEXT("byteLength"));
+            Bytes = Glb.Binary.GetData() + Offset;
+        }
+        else if (Image->TryGetStringField(TEXT("uri"), Uri))
+        {
+            // A texture of vehicle.txd, the parent of the cutscene cars' dictionaries (their
+            // vehiclegeneric256, vehicletyres128, vehiclegrunge256, ...): bug 348, drawn white
+            // when only the glb's own images were read.
+            if (!SaReadSharedImage(FPaths::Combine(FPaths::GetPath(Path), Uri), File))
+            {
+                return INDEX_NONE;
+            }
+            Bytes = File.GetData();
+            Length = File.Num();
+        }
+        else
+        {
+            return INDEX_NONE;
+        }
         const TSharedPtr<IImageWrapper> Png = ImageModule.CreateImageWrapper(EImageFormat::PNG);
         TArray<uint8> Raw;
-        if (!Png.IsValid() || !Png->SetCompressed(Glb.Binary.GetData() + Offset, Length) || !Png->GetRaw(ERGBFormat::BGRA, 8, Raw))
+        if (!Png.IsValid() || !Png->SetCompressed(Bytes, Length) || !Png->GetRaw(ERGBFormat::BGRA, 8, Raw))
         {
+            UE_LOG(LogSaCutscene, Warning, TEXT("Cutscene model %s: cannot decode texture %d."), *ModelName, Index);
             return INDEX_NONE;
         }
         const int32 Slot = Out.Textures.Add(MakeTexture(static_cast<int32>(Png->GetWidth()), static_cast<int32>(Png->GetHeight()), Raw.GetData(), true));
@@ -586,6 +613,20 @@ bool FSaCutscene::LoadModel(const std::string& Name, FModel& Out, FString& Error
     {
         Error = TEXT("no mesh in ") + Path;
         return false;
+    }
+    // CCutsceneObject::SetModelIndex -> FixCutsceneVehiclePipe (0x5B1AB0): these six models' atomics
+    // take the vehicle pipeline (CCustomCarEnvMapPipeline: env map, specular); the others keep the
+    // default one. Here every cutscene model draws with M_GtaPedVertex.
+    static const TCHAR* const WantedCsVehicles[] = {TEXT("cscopcarla92"), TEXT("cscopcarsf"), TEXT("csbravura"),
+        TEXT("CsFireLa"), TEXT("csmothership"), TEXT("CsVoodoo")};
+    for (const TCHAR* Wanted : WantedCsVehicles)
+    {
+        if (ModelName.Equals(Wanted, ESearchCase::IgnoreCase))
+        {
+            UE_LOG(LogSaCutscene, Display, TEXT("Cutscene model %s: the vehicle pipeline of FixCutsceneVehiclePipe (env map, "
+                "specular) is not ported; drawn with the cutscene's vertex-lit material."), *ModelName);
+            break;
+        }
     }
     return true;
 }

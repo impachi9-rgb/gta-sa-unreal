@@ -208,6 +208,42 @@ void ASaBootstrapGameMode::RecruitAmbientPed(int32 WorldId)
         *Population, Slot, Weapon.type, Groups.CountMembersExcludingLeader(Group));
 }
 
+// CPedGroupIntelligence::Process (0x5FC4A0): the event response allocator is deleted (0x69C2D0,
+// its target and originator references cleaned) when the group no longer responds or the event
+// is no longer valid. Here the group responds while a follower still has the attack, and the
+// event is valid while the target the allocator names is in the world and alive
+// (CEventPlayerCommandToGroup's source; IsCurrentEventValid).
+void ASaBootstrapGameMode::StepPlayerGroupAttack()
+{
+    if (!Streamed || !Streamed->PlayerAttack)
+    {
+        return;
+    }
+    const std::uint32_t Target = Streamed->PlayerAttack->target();
+    const int32 TargetId = Target != 0 ? FSaEntityReferences::PopulationIdOf(Target) : INDEX_NONE;
+    const TUniquePtr<FStreamedState::FAmbientPed>* Found = Target != 0 ? Streamed->AmbientPeds.Find(TargetId) : nullptr;
+    const bool Valid = Found && *Found && (*Found)->Physics && !(*Found)->Physics->bDead;
+    bool Responding = false;
+    for (const TPair<int32, FPlayerGroupFollower>& Pair : PlayerGroupFollowers)
+    {
+        Responding = Responding || (Target != 0 && Pair.Value.AttackTarget == TargetId);
+    }
+    if (Valid && Responding)
+    {
+        return;
+    }
+    for (TPair<int32, FPlayerGroupFollower>& Pair : PlayerGroupFollowers)
+    {
+        if (Pair.Value.AttackTarget == TargetId)
+        {
+            Pair.Value.AttackTarget = -1;
+        }
+    }
+    Streamed->PlayerAttack.reset();
+    UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: the attack on ambient ped %d ends (%s)."), TargetId,
+        Valid ? TEXT("no follower attacks") : TEXT("the target is gone or dead"));
+}
+
 void ASaBootstrapGameMode::StepPlayerGroup()
 {
     sa::scm::ScriptMissionSystems* Missions = ScriptWorld ? ScriptWorld->MissionSystems() : nullptr;
@@ -224,6 +260,12 @@ void ASaBootstrapGameMode::StepPlayerGroup()
     }
     sa::PedGroups& Groups = Missions->groups;
     const int Group = Missions->playerGroup;
+    // CWorld::Remove's CEntity::ResolveReferences: the fields that name an ambient ped that left the
+    // world (CPopulation, a car jack, the traffic, the scripts) become null.
+    Streamed->EntityReferences.ForgetGoneAmbientPeds([this](int32 Id) {
+        const TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(Id);
+        return Found && *Found && (*Found)->Physics;
+    });
     // Followers whose ped is gone, dead or no longer in the group (REMOVE_CHAR_FROM_GROUP).
     TArray<int32> Gone;
     for (const TPair<int32, FPlayerGroupFollower>& Pair : PlayerGroupFollowers)
@@ -241,6 +283,7 @@ void ASaBootstrapGameMode::StepPlayerGroup()
         Groups.RemoveMember(Group, AmbientGroupHandle(Id));
         ForgetPlayerGroupFollower(Id);
     }
+    StepPlayerGroupAttack();
     // CPed::CanBeDeleted: CPopulation keeps the followers.
     for (sa::PopulationPed& Ped : Streamed->PedPopulation.Peds())
     {
@@ -272,6 +315,37 @@ void ASaBootstrapGameMode::StepPlayerGroup()
                 }
             }
         }
+    }
+
+    // -SaPlayerGroupAttackAt=<seconds> (checks only): once, at that game time and with followers,
+    // the nearest living ambient ped outside the group within 30 m becomes the mouse target and
+    // the fire button counts as just pressed, as if the player shot at it.
+    bool bTestAttack = false;
+    float AttackAt = 0.f;
+    static TSaPerRun<bool> TestAttackDone;
+    if (!TestAttackDone && PlayerGroupFollowers.Num() > 0 &&
+        FParse::Value(SaCommandLine(), TEXT("SaPlayerGroupAttackAt="), AttackAt) &&
+        Timer.State().timeInMilliseconds >= static_cast<uint32>(AttackAt * 1000.f))
+    {
+        float Best = 30.f;
+        for (const TPair<int32, int32>& Pair : Streamed->AmbientPedWorldIds)
+        {
+            const TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(Pair.Value);
+            if (Found && *Found && (*Found)->Physics && !(*Found)->Physics->bDead && !PlayerGroupFollowers.Contains(Pair.Value))
+            {
+                const float D = Distance2D((*Found)->Physics->State.matrix.position, PedPhysics.matrix.position);
+                if (D < Best)
+                {
+                    Best = D;
+                    PedMouseTarget.ped = Pair.Key;
+                    PedMouseTarget.keepUntil = Timer.State().timeInMilliseconds + 1000u;
+                    bTestAttack = true;
+                }
+            }
+        }
+        TestAttackDone = true;
+        UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: -SaPlayerGroupAttackAt: %s."),
+            bTestAttack ? TEXT("the fire button at the nearest ped outside the group") : TEXT("no ped outside the group within 30 m"));
     }
 
     // CPlayerPed::ProcessGroupBehaviour.
@@ -418,7 +492,7 @@ void ASaBootstrapGameMode::StepPlayerGroup()
 
     // CTaskSimplePlayerOnFoot::ProcessPlayerWeapon (0x685A52): the fire button with a target
     // calls PlayerHasJustAttackedSomeone -> PlayerWantsToAttack.
-    if (!PlayerInVehicle && PedMouseTarget.ped != -1 && PedPad.WeaponJustDown(PlayerWeaponPed()))
+    if (!PlayerInVehicle && PedMouseTarget.ped != -1 && (PedPad.WeaponJustDown(PlayerWeaponPed()) || bTestAttack))
     {
         sa::WantsToAttackInputs W;
         W.followers = Groups.CountMembersExcludingLeader(Group);
@@ -429,6 +503,17 @@ void ASaBootstrapGameMode::StepPlayerGroup()
         const int32* Population = Target != -1 ? Streamed->AmbientPedWorldIds.Find(Target) : nullptr;
         if (Population && !PlayerGroupFollowers.Contains(*Population))
         {
+            // CPlayerPed::PlayerWantsToAttack's CEventPlayerCommandToGroupAttack -> the group's
+            // CPedGroupIntelligence::Process: the earlier response allocator is deleted, then
+            // CGroupEventHandler::ComputeResponsePlayerCommand (0x5FB470) makes
+            // CTaskAllocatorPlayerCommandAttack (0x69C480) of the target, the target's own group
+            // (CPedGroups::GetPedsGroup, -1 without one) and its ped type; the originator is
+            // FindPlayerPed. The followers' targets below are the allocator's.
+            Streamed->PlayerAttack.reset();
+            Streamed->PlayerAttack = std::make_unique<sa::PlayerCommandAttackAllocator>(
+                FSaEntityReferences::AmbientPed(*Population), Groups.GroupOf(AmbientGroupHandle(*Population)),
+                In.targetPedType, FSaEntityReferences::kPlayer, Streamed->EntityReferences);
+            const int32 AllocatorTarget = FSaEntityReferences::PopulationIdOf(Streamed->PlayerAttack->target());
             // CTaskAllocatorPlayerCommandAttack::ProcessGroup (0x69D110) -> CTaskAllocatorAttack::
             // ProcessGroup (0x69D0C0, its timer not set yet) -> CTaskAllocatorKillOnFoot::
             // AllocateTasks (0x69BCA0; the virtual AllocateTasks 0x69C4D0 runs only on a resync): the
@@ -472,7 +557,7 @@ void ASaBootstrapGameMode::StepPlayerGroup()
                 {
                     if (FPlayerGroupFollower* Follower = PlayerGroupFollowers.Find(PopulationOfGroupHandle(List->members[Index])))
                     {
-                        Follower->AttackTarget = *Population;
+                        Follower->AttackTarget = AllocatorTarget;
                     }
                 }
             }
@@ -480,7 +565,10 @@ void ASaBootstrapGameMode::StepPlayerGroup()
             {
                 Audio->PlayerSay(Line);
             }
-            UE_LOG(LogSaPlayerGroup, Display, TEXT("Player group: attack ambient ped %d."), *Population);
+            UE_LOG(LogSaPlayerGroup, Display,
+                TEXT("Player group: attack ambient ped %d (CTaskAllocatorPlayerCommandAttack type %d, target group %d, ped type %d)."),
+                AllocatorTarget, Streamed->PlayerAttack->GetType(), Streamed->PlayerAttack->groupId(),
+                Streamed->PlayerAttack->pedType());
             LogOnce(TEXT("CTaskComplexKillPedOnFoot of the followers against a ped (the group attack): they run to the "
                          "target and the fight against a ped is not ported"));
         }

@@ -94,3 +94,7 @@ Unreal, скелетный look-at host и поворот головы на эк
 `IkLookAtTask::ProcessPed`/`BlendOut` переносят унаследованный планировщик 0x633C80/0x633C40,
 `IkLookAtRequest` — `IKChainManager_c::LookAt` 0x618970; проверены `tests/ik_look_at_behavior.cpp`.
 Сервисы, цепь на клампе педа и узлы `BoneNodeManager` — `Source/SaUnreal/Private/SaBootstrapIkLookAt.cpp`.
+
+С 2026-12-04 цепи взгляда берутся из пула `IKChainManager_c` ядра (`IkChainManagerState`:
+AddIKChain 0x618750, RemoveIKChain 0x618170), приём — `CanAcceptIk` (0x618800); подробности —
+`ik_chain_manager.ru.md`, раздел «Потребитель и границы». Сценарий `ik-chain-pool`.

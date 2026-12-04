@@ -52,18 +52,22 @@ std::vector<std::string> Tokens(const std::string& line) { // strtok(" \t,")
     return out;
 }
 
-// CAutomobile::NitrousControl (0x6A3EA0) for an install (count > 0) and a removal (-1).
+} // namespace
+
+// CAutomobile::NitrousControl (0x6A3EA0) for an install (count > 0) and a removal (count < 0).
 void NitrousControl(VehicleUpgradeState& v, std::int8_t count) {
-    if (count < 0) {
-        v.handlingFlags &= ~kNosInst;
-        v.nitroValue = 1.0f;
-        v.nitroBoosts = 0;
-    } else {
+    if (count > 0) {
         v.handlingFlags |= kNosInst;
         v.nitroValue = 1.0f;
         v.nitroBoosts = count;
+    } else if (count < 0) {
+        v.handlingFlags &= ~kNosInst;
+        v.nitroValue = 1.0f;
+        v.nitroBoosts = 0;
     }
 }
+
+namespace {
 
 // CVehicle::SetVehicleUpgradeFlags (0x6D30E0): true when the upgrade needs no atomic.
 bool SetVehicleUpgradeFlags(VehicleUpgradeState& v, std::int16_t model, std::uint16_t type, std::int32_t& removed,
@@ -321,6 +325,87 @@ void RemoveVehicleUpgrade(VehicleUpgradeState& v, std::int16_t model,
     for (std::int16_t& slot : v.upgrades) {
         if (slot == model) slot = -1;
     }
+}
+
+std::int16_t GetUpgrade(const VehicleUpgradeState& v, std::int32_t posn, const UpgradeModels& mi) {
+    if (posn >= 0 && posn < static_cast<std::int32_t>(v.attached.size()) && v.attached[static_cast<std::size_t>(posn)] != -1) {
+        return v.attached[static_cast<std::size_t>(posn)];
+    }
+    switch (posn) {
+    case 16: return (v.handlingFlags & kHydraulicInst) ? mi.hydraulics : std::int16_t{-1};
+    case 17: return v.upgradedStereo ? mi.stereo : std::int16_t{-1};
+    case 15: return (v.handlingFlags & kNosInst) ? mi.nitroSmall : std::int16_t{-1};
+    default: return -1;
+    }
+}
+
+std::int16_t GetReplacementUpgrade(const VehicleUpgradeState& v, std::int32_t node) {
+    if (node < 0 || node >= static_cast<std::int32_t>(v.replaced.size())) return -1;
+    return v.replaced[static_cast<std::size_t>(node)];
+}
+
+std::int32_t CurrentCarMod(const VehicleUpgradeState& v, std::int32_t slot, const UpgradeModels& mi) {
+    std::int32_t model = -1;
+    switch (slot) {
+    case 0: model = GetUpgrade(v, 0, mi); break;
+    case 1:
+        model = GetUpgrade(v, 1, mi);
+        if (model == -1) model = GetUpgrade(v, 2, mi);
+        break;
+    case 2: model = GetUpgrade(v, 6, mi); break;
+    case 3:
+        model = GetUpgrade(v, 8, mi);
+        if (model == -1) model = GetUpgrade(v, 9, mi);
+        break;
+    case 4: model = GetUpgrade(v, 10, mi); break;
+    case 5: model = GetUpgrade(v, 11, mi); break;
+    case 6: model = GetUpgrade(v, 12, mi); break;
+    case 7: model = GetUpgrade(v, 14, mi); break;
+    case 8: model = GetUpgrade(v, 15, mi); break;
+    case 9: model = GetUpgrade(v, 16, mi); break;
+    case 10: model = GetUpgrade(v, 17, mi); break;
+    case 11: break; // VEHICLE_REPLACEMENT_CHASSIS
+    case 12: model = GetReplacementUpgrade(v, 2); break;
+    case 13: model = GetReplacementUpgrade(v, 19); break;
+    case 14: model = GetReplacementUpgrade(v, 12); break;
+    case 15: model = GetReplacementUpgrade(v, 13); break;
+    case 16: model = GetReplacementUpgrade(v, 20); break;
+    default: break;
+    }
+    return model;
+}
+
+void SetupUpgradesAfterLoad(VehicleUpgradeState& v, const std::function<std::uint16_t(std::int32_t)>& modelFlags,
+                            const CarMods& mods, const UpgradeModels& mi, const UpgradeEffects& fx) {
+    for (std::size_t i = 0; i < v.upgrades.size(); ++i) {
+        const std::int16_t upgrade = v.upgrades[i];
+        if (upgrade != -1) {
+            v.upgrades[i] = -1;
+            AddVehicleUpgrade(v, upgrade, modelFlags, mods, mi, fx);
+        }
+    }
+}
+
+StoredVehicleMods StoreVehicleMods(const VehicleUpgradeState& v) {
+    StoredVehicleMods stored;
+    stored.upgrades = v.upgrades;
+    return stored;
+}
+
+void RestoreVehicleMods(VehicleUpgradeState& v, const StoredVehicleMods& stored,
+                        const std::function<std::uint16_t(std::int32_t)>& modelFlags, const CarMods& mods,
+                        const UpgradeModels& mi, const UpgradeEffects& fx) {
+    for (std::size_t i = 0; i < v.upgrades.size(); ++i) {
+        if (v.upgrades[i] != -1) {
+            RemoveVehicleUpgrade(v, v.upgrades[i], modelFlags, mods, fx);
+        }
+        v.upgrades[i] = stored.upgrades[i];
+    }
+    SetupUpgradesAfterLoad(v, modelFlags, mods, mi, fx);
+}
+
+std::int32_t BuyCarModRepairNode(std::uint16_t flags, std::int32_t parentCompId) {
+    return (flags & kReplacement) ? TypeOf(flags) : parentCompId;
 }
 
 } // namespace sa::upgrades

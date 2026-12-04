@@ -949,6 +949,27 @@
       ]
     },
     {
+      "name": "weapon-tick-strafe",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 20,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=31:500 -SaWeaponSlot=5 -SaWeaponTickLog -SaKeyPress=8:RMB:9000,9:D:1500,10.5:A:1500,12:D:400,12.4:A:400,12.8:D:400,13.2:A:400,11:LMB:3000,14:W:1500",
+      "expect": [
+        "Weapon tick: on, sub-steps 500 Hz \\(time step 0\\.1000\\), aim walk 100 Hz \\(0\\.5000\\), SA-MP's ControlGunMove step\\.",
+        "Weapon tick: 500 Hz sub-steps from \\d+ ms\\.",
+        "Weapons: shot time=",
+        "Weapon tick cost: sub-steps, \\d+ steps, \\d+ ped steps \\(8\\.[0-9]+ a step\\)"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*WeaponTick*",
+        "Source/*UseGun*",
+        "Source/SaUnreal/Private/SaBootstrapWeapons.cpp"
+      ]
+    },
+    {
       "name": "vehicle-extras",
       "kind": "logic",
       "nogpu": true,
@@ -1646,6 +1667,25 @@
         "Source/*Cheat*",
         "Source/*Weather*",
         "Source/*GameClock*"
+      ]
+    },
+    {
+      "name": "cheat-midnight-held-sky",
+      "kind": "logic",
+      "seconds": 120,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaWeathers=1,2 -SaCheat=XJVSNAJ -SaCheatAt=3 -SaTimeCycleLog",
+      "expect": [
+        "Cheats: Midnight \\(row 55\\) ran, its flag is on",
+        "TimeCycle: game_ms=\\d+ clock=00:00:(0[3-9]\\d{3}|[1-6]\\d{4}) weather=\\d+->\\d+@0\\.0[0-7]"
+      ],
+      "forbid": [
+        "TimeCycle: game_ms=\\d+ clock=\\d+:\\d+:\\d+ weather=\\d+->\\d+@(0\\.[1-9]|[1-9])"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*Weather*",
+        "Source/*GameClock*",
+        "Source/*TimeCycle*"
       ]
     },
     {
@@ -2667,6 +2707,26 @@
       ]
     },
     {
+      "name": "traffic-car-lit-348",
+      "kind": "visual",
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2340,-1625,0 -SaClock=19:30 -SaFreezeClock -SaBootstrapCapture -SaCaptureTrafficCar -SaCaptureBurst=3 -SaCaptureName=traffic-car-lit-348",
+      "expect": [
+        "Traffic: car [0-9]+ \\(model [0-9]+\\) created",
+        "Vehicle [a-z0-9]+ \\(id [0-9]+, handling"
+      ],
+      "forbid": [
+        "Vehicle: cannot read the texture file",
+        "has no pixels of its texture",
+        "Vehicle: cannot decode texture",
+        "Vehicle: cannot read the env texture"
+      ],
+      "covers": [
+        "Source/*SaVehicle*",
+        "Source/*Traffic*"
+      ]
+    },
+    {
       "name": "plants-pop",
       "kind": "logic",
       "nogpu": true,
@@ -2882,6 +2942,25 @@
       "covers": [
         "Source/*Cutscene*",
         "Source/*Interiors*"
+      ]
+    },
+    {
+      "name": "cutscene-cars-348",
+      "kind": "visual",
+      "seconds": 110,
+      "args": "-SaNoScripts -SaCutscene=prolog3 -SaCutsceneShots=20000,30000,45000,60000 -SaCutsceneSkipAt=61000 -SaCaptureName=cutscene-cars-348",
+      "expect": [
+        "Cutscene prolog3 shot at 600[0-9][0-9] ms",
+        "Cutscene model cscopcarla92: the vehicle pipeline of FixCutsceneVehiclePipe"
+      ],
+      "forbid": [
+        "Vehicle: cannot read the texture file",
+        "Cutscene model .*: cannot decode texture",
+        "Cutscene model .*: no glb"
+      ],
+      "covers": [
+        "Source/*Cutscene*",
+        "Source/*SaVehicleContent*"
       ]
     },
     {
@@ -4050,6 +4129,45 @@
       ]
     },
     {
+      "name": "player-group-attack",
+      "kind": "logic",
+      "seconds": 90,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 -SaCheat=SJMAHPE -SaCheatAt=20 -SaPlayerGroupRecruit -SaTestPedAt=2241.4,-1262.0,270 -SaTestPedAfter=20000 -SaPlayerGroupKey=forward@40 -SaPlayerGroupAttackAt=55",
+      "expect": [
+        "Player group: ambient ped -?[0-9]+ joins in slot [0-6]",
+        "Player group: -SaPlayerGroupAttackAt: the fire button at the nearest ped outside the group",
+        "Player group: attack ambient ped -?[0-9]+ \\(CTaskAllocatorPlayerCommandAttack type 6, target group -1, ped type \\d+\\)"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*PlayerGroup*",
+        "Source/*PlayerCommandAttack*",
+        "Source/*EntityReferences*"
+      ]
+    },
+    {
+      "name": "gun-aimed-reaction",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaNoScripts -SaPed -SaPedAt=1480,-1700,0 -SaWeapons=22:2000 -SaWeaponSlot=2 -SaPedAim -SaPedAimAtPed",
+      "expect": [
+        "Mouse target: ped -?\\d+ \\(was -1\\)",
+        "Ped reactions: ambient ped -?\\d+ \\(model \\d+\\) at .* gets CEventGunAimedAt \\(criminal 1, lifetime 0\\)",
+        "Ped reactions: ambient ped -?\\d+ \\(model \\d+\\) answers CEventGunAimedAt with"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*GunAimedEvent*",
+        "Source/*PedReactions*",
+        "Source/*EntityReferences*"
+      ]
+    },
+    {
       "name": "player-group-rocket-mayhem",
       "kind": "logic",
       "seconds": 75,
@@ -4336,11 +4454,12 @@
       "name": "ped-attractor-use",
       "kind": "logic",
       "seconds": 120,
-      "args": "-SaNoScripts -SaPed -SaPedAt=2079.8,1447.7,0 -SaClock=12:00 -SaFreezeClock -SaWeather=16",
+      "args": "-SaNoScripts -SaPed -SaPedAt=2079.8,1447.7,0 -SaClock=12:00 -SaFreezeClock",
       "expect": [
         "Ped attractors: [1-9]\\d* peds made at attractors",
         "Attractor use: ped \\d+ sits on a (seat|step) at",
-        "Attractor use: [1-9]\\d* sat \\(at most [1-9]\\d* at once\\), \\d+ sheltered"
+        "Attractor use: [1-9]\\d* sat \\(at most [1-9]\\d* at once\\), \\d+ sheltered",
+        "Attractor use: the attractors block was referenced \\d+ times by sitting sequences, at most \\d+ at once"
       ],
       "forbid": [
         "Attractor use: the (ped|attractors) block has no",
@@ -4437,7 +4556,7 @@
       "kind": "logic",
       "nogpu": true,
       "seconds": 50,
-      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaStuckCarAt=18500:2491,-1662,90",
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaStuckCarAt=26000:2491,-1662,90",
       "expect": [
         "Stuck cars: -SaStuckCarAt: car [0-9]+ with driver [0-9]+ at .+, added to the check \\(no warp\\)",
         "Stuck cars: slot 0 checks car [0-9]+ \\(2\\.0 m, 2000 ms\\)",
@@ -4525,6 +4644,30 @@
       ]
     },
     {
+      "name": "ik-chain-pool",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestCrowd=2488,-1656,24 -SaIkLookAtLog",
+      "expect": [
+        "IK look-at: ambient ped -?[0-9]+: chain of 1 bone\\(s\\) from bone 5 under bone 4 \\(pool entry 31, 1 chains, 127 nodes free\\)",
+        "IK look-at: ambient ped -?[0-9]+: chain done, the head turned up to",
+        "IK look-at: [0-9]+ requests, [1-9][0-9]* chains made, [0-9]+ refused, [1-9][0-9]* done; the head turned up to .+ degrees; 128 bone nodes free"
+      ],
+      "forbid": [
+        "memory fault",
+        "BoneNodeManager_c is out of its 128 nodes",
+        "chain\\(s\\) were still active at the end",
+        "ClampLimits for bone"
+      ],
+      "covers": [
+        "Source/*IkChainManager*",
+        "Source/*IkChain*",
+        "Source/*IkLookAt*",
+        "Source/*BoneNodeManager*"
+      ]
+    },
+    {
       "name": "police-heli",
       "kind": "logic",
       "seconds": 100,
@@ -4541,6 +4684,58 @@
         "Source/*PoliceHeli*",
         "Source/*HeliPhysics*",
         "Source/*Wanted*"
+      ]
+    },
+    {
+      "name": "vehicle-upgrades-funhouse",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 90,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaCheat=CRAZYTOWN -SaCheatAt=5",
+      "expect": [
+        "Vehicle upgrades: .*carmods\\.dat read: \\d+ links",
+        "Vehicle upgrades: \\w+ \\+ 1087 \\(replaced -1\\)"
+      ],
+      "forbid": [
+        "memory fault",
+        "Vehicle upgrades: no data/carmods\\.dat"
+      ],
+      "covers": [
+        "Source/*VehicleUpgrades*",
+        "Source/*ScriptCommandsVehicleMods*",
+        "Source/*ScriptWorldVehicleMods*"
+      ]
+    },
+    {
+      "name": "air-sea-parts-heli",
+      "kind": "logic",
+      "nogpu": false,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaVehicle=maverick -SaDrive",
+      "expect": [
+        "CHeli::Render rotor alpha 255 255 0 0"
+      ],
+      "forbid": [
+        "BurstTyre of a vehicle that is no automobile"
+      ],
+      "covers": [
+        "Source/*SaVehicleAirSea.cpp",
+        "Source/*HeliPresentation*",
+        "Source/*SaVehicleContent.cpp"
+      ]
+    },
+    {
+      "name": "air-sea-parts-plane",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 30,
+      "args": "-SaNoScripts -SaNoPopulation -SaVehicle=rustler -SaDrive",
+      "expect": [
+        "Plane \\w+: CPlane::CPlane \\(sa::plane::Initialise\\): flags"
+      ],
+      "covers": [
+        "Source/*SaVehicleAirSea.cpp",
+        "Source/*PlaneLifecycle*"
       ]
     }
   ]

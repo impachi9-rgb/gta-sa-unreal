@@ -72,6 +72,10 @@ struct PedSitServices {
     // CTaskComplexSitDownThenIdleThenStandUp::ControlSubTask (0x631730): whether the
     // "attractors" block is loaded, requesting it (STRFLAG_FORCE_LOAD) when it is not.
     std::function<bool()> attractorsBlockLoaded;
+    // Nonthrowing acquire: return a release closure valid through task destruction.
+    // Release only the block reference, without destroying clump associations.
+    // Empty for the current host's permanently resident animation blocks.
+    std::function<std::function<void()>()> retainAttractorsBlock{};
 };
 
 // CTaskComplexSitDownThenIdleThenStandUp (0x631460 .. 0x637DB0) with its sub tasks
@@ -83,7 +87,12 @@ public:
     enum class Stage : std::uint8_t { StandStill, SitDown, SitIdle, StandUp, Finished };
 
     PedSitSequence(std::int32_t duration, bool sitOnStep, bool doInstantly); // 0x631460
-    ~PedSitSequence();
+    ~PedSitSequence(); // 0x6314A0
+    std::int32_t GetTaskType() const; // 0x631490
+    using CloneAllocator = std::function<std::unique_ptr<PedSitSequence>(std::int32_t, bool, bool)>;
+    // A fresh sequence with the same configuration, without active subtask/reference state.
+    // The optional host factory may return null on allocation failure.
+    std::unique_ptr<PedSitSequence> Clone(const CloneAllocator& allocate = {}) const; // 0x636390
     PedSitSequence(const PedSitSequence&) = delete;
     PedSitSequence& operator=(const PedSitSequence&) = delete;
     PedSitSequence(PedSitSequence&&) = delete;
@@ -109,6 +118,7 @@ private:
     bool ProcessSitIdle(std::uint32_t now, const PedSitServices& services, CrtRandom& random);
 
     std::int32_t duration_{};
+    std::function<void()> releaseAttractorsBlock_;
     bool sitOnStep_{}, doInstantly_{}, animsReferenced_{};
     Stage stage_{Stage::StandStill};
     // CTaskSimpleStandStill: its duration and timer (set at its first ProcessPed).

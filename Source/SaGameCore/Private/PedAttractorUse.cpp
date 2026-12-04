@@ -2,6 +2,7 @@
 // src/Game/Task/TaskBasic.cpp, src/Game/Task/TaskGoTo.cpp and src/Game/Peds/PedAttractor.cpp;
 // constants and anim ids checked against the 1.0 US instructions. docs/notes/ped-attractor-use.ru.md.
 #include "PedAttractorUse.h"
+#include <new>
 
 #include "AnimBlendClump.h"
 #include "Collision.h"
@@ -68,10 +69,24 @@ PedSitSequence::PedSitSequence(std::int32_t duration, bool sitOnStep, bool doIns
     StartStandStill(attractor_use::kSitDownWaitTime);
 }
 
+// Lifecycle additions follow gtasa-pc-matching@56dc8a66628fdc55817d1a0b57ecf75c76db7af8,
+// src/Game/Task/TaskBasic.cpp/.h (GPL-3.0).
 PedSitSequence::~PedSitSequence() {
+    // 0x6314A0: the sequence's own block reference, before base/subtask destruction.
+    if (animsReferenced_) {
+        if (releaseAttractorsBlock_) { releaseAttractorsBlock_(); }
+        animsReferenced_ = false;
+    }
     if (idleAnim_) {
         idleAnim_->SetFinishCallback(nullptr); // the default callback, as the exe's association has
     }
+}
+
+std::int32_t PedSitSequence::GetTaskType() const { return 223; } // 0x631490
+
+std::unique_ptr<PedSitSequence> PedSitSequence::Clone(const CloneAllocator& allocate) const { // 0x636390
+    if (allocate) { return allocate(duration_, sitOnStep_, doInstantly_); }
+    return std::unique_ptr<PedSitSequence>(new (std::nothrow) PedSitSequence(duration_, sitOnStep_, doInstantly_));
 }
 
 void PedSitSequence::StartStandStill(std::int32_t ms) {
@@ -144,6 +159,7 @@ bool PedSitSequence::Process(std::uint32_t now, const PedSitServices& services, 
     }
     // ControlSubTask (0x631730): a step seat needs the "attractors" block referenced.
     if (!animsReferenced_ && sitOnStep_ && services.attractorsBlockLoaded()) {
+        if (services.retainAttractorsBlock) { releaseAttractorsBlock_ = services.retainAttractorsBlock(); }
         animsReferenced_ = true; // CAnimManager::AddAnimBlockRef
     }
     bool done = false;

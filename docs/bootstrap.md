@@ -757,7 +757,9 @@ A fatal hit that takes a body part off logs `Body part: ambient ped <id> loses n
 `headshot-ped` (shotgun) (docs/notes/headshot.ru.md). `-SaBodyLog` (checks only) writes twice a second
 where each dead ambient ped's body is (`Body: ped <id> at …, speed …, standing <0|1> on <entity>,
 collision <0|1>`); `-SaTestPedAt=x,y,heading,z` puts the test ped at that height (a car's roof). `-SaTestPedAfter=ms` holds it back until that
-CTimer time (a script's CLEAR_AREA at the start would remove it).
+CTimer time (a script's CLEAR_AREA at the start would remove it). When that time comes and no ped mesh has
+finished reading, the game waits for one being read, so the test ped stands there at the same game time
+however busy the disk is (several games at once).
 The melee log (`LogSaFight`) writes `Fight: pad command <c> (target button <t>), fight task <0|1>` for
 each fire (1) or enter (4) edge, `Fight: task starts, …, pad command <c> …` and `Fight: attack combo
 <s> move <m>, clip <a> of group <g>, <n> ped targets in reach list` for each new attack; scenarios
@@ -871,6 +873,20 @@ deviation, docs/notes/sim-rate.ru.md. `-SaSimRateExe` keeps the executable's per
 any rate, `-SaSimRateScaled` turns the scaling on at 30 Hz too. A frame runs at most 5 steps at
 30 Hz and 8 above it.
 
+Weapon tick rate (a deliberate deviation, on by default; docs/notes/weapon-tick-rate.ru.md,
+docs/adr/0223-weapon-tick-rate.ru.md): while CJ is on foot with a gun, his step (control, gun task,
+`CWeapon::Update`, animation, collision) runs as sub-steps of exactly 1/`-SaWeaponTickHz=<n>` s
+(500 by default) inside each fixed step, each with `CTimer`'s values of the executable at that
+frame rate, and the aim walk (`CTaskSimpleUseGun::ControlGunMove`, `SetMoveAnim`) runs once a
+frame of 1/`-SaAimMoveHz=<n>` s (100) with SA-MP 0.3.7's step of three times the time step.
+Rates are whole milliseconds a frame (100, 125, 200, 250, 500, 1000; others go to the nearest),
+the aim walk's frame holds whole sub-steps, and a rate under `-SaSimHz` turns the sub-steps off.
+`-SaAimMoveSamp=0` uses the stock `ControlGunMove` step (the executable cannot aim-walk above
+~35 FPS), `-SaWeaponTickExe` switches the deviation off (one ped step per fixed step), and
+`-SaWeaponTickLog` writes once a game second (`LogSaWeaponTick`) `Weapon tick cost: <sub-steps|fixed
+step>, <n> steps, <n> ped steps (<a step>), <ms> ms a ped step, <ms> ms a step, <ms> ms a second.`
+Scenario `weapon-tick-strafe`.
+
 `-SaLatencyProbe=<walk|run|sprint|mouse|aim>` gives that key or a mouse move at known times
 (`-SaLatencyProbeSettle=<ms>` 6000, `-SaLatencyProbePeriod=<ms>` 3007, `-SaLatencyProbeCount=<n>`
 8, `-SaLatencyProbeCounts=<mouse counts>` 40) and logs (`LogSaLatency`) how many drawn frames
@@ -949,6 +965,15 @@ proxies load from the title screen on, and the loading screen after the menu hol
 in (`Preload: … loaded in … s; process memory …` in the log); CStreaming still requests and deletes models as
 before, its reads just find them loaded. `-SaNoPreload` turns it off; `-SaPreload` preloads and waits at start in a
 run without the front end (measurements).
+
+Loading warm-up (`docs/notes/loading-warmup.ru.md`): after the main menu the loading screen's chunks follow the
+warm-up's progress (the world preload, then the PSO compiles; the bar shows it, splashes change every 5 s as in the
+exe) and the game's first frame comes when it is done, at most `-SaLoadingWarmupMax=<s>` (120) seconds later
+(`Loading warm-up: …` lines with the measured times). `-SaNoLoadingWarmup` queues every chunk at once as before
+(the screen then holds a full splash for the preload only). `-SaWarmupLog[=<s>]` logs one line a second for `<s>`
+(360) seconds from the game's first frame: frames, mean and longest frame, game, render, RHI and GPU times, the
+preload, async packages, PSO compiles and the host's streaming; `toolsun_warmup.ps1` runs it off screen with
+Play.cmd's options and a save loaded from the menu, `tools/warmup_report.py` sums it into minute windows.
 
 `-SaPedFarPoseRate=<n>` (deviation, off by default; bug 280) poses the bones of ambient peds farther than
 `-SaPedFarPoseDistance=<m>` (50) from the camera on every n-th drawn frame only (staggered by ped id); their
@@ -1378,6 +1403,7 @@ The log category is `LogSaPedCombat` (the decision, the start of the fight, each
 tasks that are not ported); `LogSaPedReactions` logs the response and the task.
 
 - `-SaPlayerGroupRecruit` (checks): the nearest ambient ped within 10 m becomes the mouse target until one is in the player's group, then the target is let go; `-SaPlayerGroupKey=<forward|back>@<s>[:<held s>][,...]` holds the group keys (0.1 s by default) at those game times (docs/notes/player-group.ru.md).
+- `-SaPlayerGroupAttackAt=<s>` (checks): once at that game time, with followers, the nearest living ambient ped outside the group within 30 m becomes the mouse target and the fire button counts as just pressed, which gives the group's attack order (docs/notes/player_command_attack.ru.md).
 - `-SaNoPedGroupMembership` leaves the ped groups' membership as the scripts and orders set it: without it every step runs `CPedGroups::Process`'s membership (dead members and followers beyond 60 m leave, `LogSaPedGroupMembership`); `-SaAccidentLog` logs every accident a dead ambient ped reports and the nearest free one (`LogSaAccidents`), `-SaNoAccidents` reports none; `-SaSimpleCarGearLog` logs the first 40 gear changes of traffic cars on rails (`LogSaSimpleCarGear`), `-SaNoSimpleCarGear` keeps their gear (docs/notes/core-host-usage.ru.md).
 - `-SaNoPoliceHeli` makes no police helicopter: without it `CHeli::UpdateHelis` asks for one at the wanted levels `CWanted::NumOfHelisRequired` gives, the host makes the police Maverick with `GenerateHeli` and flies it each step with the ported heli AI until it flies away and goes (`LogSaPoliceHelis`, docs/notes/police.ru.md).
 - `-SaNoRoadBlocks` puts up no police road blocks: without it, while the player is wanted in a car, `CRoadBlocks::GenerateRoadBlocks` picks ROADBLOX.DAT nodes and the host builds each block's cars, barriers and cops (`LogSaRoadBlocks`); `-SaRoadBlockChance=<0-127>` (checks) replaces the wanted level's road block chance (docs/notes/police.ru.md).
@@ -1941,6 +1967,11 @@ The vehicles need `tools/ue_car_vertex_material.py`, the other peds `tools/ue_pe
 - `-SaBrightnessInWindow`: the menu brightness's gamma ramp in any window (the executable's
   SetGammaRamp works only in exclusive fullscreen, so by default a window has no ramp);
 - `-SaFreezeClock`: the clock stays at `-SaClock` (frames at a fixed time, as FrameCapture does);
+- `-SaTimeCycleLog`: once a game second a `TimeCycle:` line with the clock (seconds to 65535), the
+  weather blend `old->new@interpolation` and the step's sky, cloud, ambient and fog values (bug 347,
+  scenario `cheat-midnight-held-sky`);
+- `-SaWeathers=old,new`: the two weathers of the blend at the start, written once and not forced
+  (the last `-SaWeather=` forcing is released), as FrameCapture's `weathers=o,n`;
 - banding (bug 156, docs/notes/sky-dither.ru.md): `Config/DefaultEngine.ini` keeps the 10-bit back
   buffer (`r.DefaultBackBufferPixelFormat=4`; the log line `LogSaDisplay: Back buffer:` gives the
   value in effect) and the post process chain in half floats (`r.PostProcessing.PropagateAlpha=True`),
@@ -2154,6 +2185,14 @@ door states (`Garages: <name> (type N) door A -> B, position, money, wanted`), t
 found (`door object N belongs to garage M (name)`), the respray colours and the messages. There
 are no garage options. Scenario `payspray-idlewood`: the cheats give money and two stars, then the
 car drives into the Idlewood Pay'n'Spray along `tools/routes/payspray.route`.
+
+Vehicle upgrades (the mod shops, `SaVehicleUpgrades.cpp`): read at first use from
+`maps/veh_mods/veh_mods.IDE`, `maps/VEHICLES.IDE` and `data/carmods.dat`, which the converter does
+not write: the host reads `<content>/data/carmods.dat`, else `<-SaGameDir>/data/carmods.dat`, and
+without it no model is an upgrade (a warning). The log category `LogSaVehicleUpgrades` writes each
+upgrade added or removed (`Vehicle upgrades: <car> + <model> (replaced N), handling flags, nitro`)
+and each part not ported, once. There are no options. Scenario `vehicle-upgrades-funhouse`: the
+Funhouse cheat gives the new traffic cars hydraulics.
 
 Motion evenness of the HUD and markers (bugs 307, 308): `-SaMarkerLog` logs every drawn frame's
 blip cone (world position, its entity's, both projected to the screen, the alpha and the steps

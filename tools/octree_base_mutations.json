@@ -1,0 +1,4 @@
+{
+ "file":"Source/SaGameCore/Private/ColourOctree.cpp",
+ "mutations":[{"name":"overwrites_transparent_palette_entry","old":"palette[0]={0,0,0,0}; level=1;","new":"palette[0]={0,0,0,0}; level=0;"}]
+}

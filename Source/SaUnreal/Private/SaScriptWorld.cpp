@@ -11,6 +11,7 @@
 #include "SaScriptStuckCars.h"
 #include "SaAudio.h"
 #include "SaVehicle.h"
+#include "SaVehicleUpgrades.h"
 
 #include "CarAIMission.h"
 #include "GameClock.h"
@@ -1075,6 +1076,19 @@ public:
     std::int32_t CreateInsideCar(std::int32_t Car, int PedType, int Model, bool) override
     {
         return InCar(Car, PedType, Model, -1);
+    }
+    // CREATE_RANDOM_CHAR_AS_DRIVER (0x0560) and CREATE_RANDOM_CHAR_AS_PASSENGER (0x0561): the
+    // executable's CPopulation::AddPedInCar (0x613A00) picks the occupant; as CREATE_RANDOM_CHAR
+    // above, the port takes model 7 (CIVMALE) until that choice is ported.
+    std::int32_t CreateRandomAsDriver(std::int32_t Car, bool) override
+    {
+        NotPortedOnce(TEXT("CREATE_RANDOM_CHAR_AS_DRIVER/PASSENGER's CPopulation::AddPedInCar occupant choice (model 7)"));
+        return InCar(Car, 4, 7, -1);
+    }
+    std::int32_t CreateRandomAsPassenger(std::int32_t Car, int Seat, bool) override
+    {
+        NotPortedOnce(TEXT("CREATE_RANDOM_CHAR_AS_DRIVER/PASSENGER's CPopulation::AddPedInCar occupant choice (model 7)"));
+        return InCar(Car, 4, 7, Seat < 0 ? FreeSeat(Car) : Seat);
     }
     std::int32_t CreateAsPassenger(std::int32_t Car, int PedType, int Model, int Seat, bool) override
     {
@@ -2687,6 +2701,10 @@ FSaScriptWorld::FSaScriptWorld(ASaBootstrapGameMode& InMode) : Mode(InMode)
 
     OddJobs = std::make_unique<FSaOddJobs>(Mode, *Entities);
     Airborne = std::make_unique<FSaScriptAirborne>(Mode);
+    VehicleMods = SaMakeScriptVehicleMods(Mode, [this](std::int32_t Handle) -> ASaVehicle* {
+        const FScriptEntities::FCar* Car = Entities->Cars.Find(Handle);
+        return Car ? Car->Actor : nullptr;
+    });
     const auto Sink = [](std::string_view Line) {
         UE_LOG(LogSaScriptWorld, Display, TEXT("Scripts: %s"), UTF8_TO_TCHAR(std::string(Line).c_str()));
     };
@@ -2728,6 +2746,7 @@ sa::scm::ScriptWorld FSaScriptWorld::Interfaces()
 
     World.oddJobs = OddJobs.get();
     World.airborne = Airborne.get();
+    World.vehicleMods = VehicleMods.get();
     return World;
 }
 

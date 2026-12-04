@@ -315,3 +315,6 @@ flowchart LR
 | [0218](0218-ci-dependencies-and-metadata-listener.ru.md) | Core устанавливает NumPy, Pages на форках требует opt-in, Backlog — metadata-only workflow_run и ручное восстановление | предложено | ENABLE_PROGRESS_PAGES / workflow_dispatch |
 | [0219](0219-debug-run-exit-crash.ru.md) | код выхода 777003 — future скана glb отпускается до выхода движка; `tools/debug_run.py` | принято | `SaStartBreakModelScan` |
 | [0220](0220-matrix-primitives-state.ru.md) | ADR: Portable state и сервис освобождения для CMatrix | предложено | `SA_MATRIX_PRIMITIVES_EXE`, `sa::Matrix` |
+| [0221](0221-sit-sequence-animation-lease.ru.md) | ADR: освобождение ссылки на animation block сидячей последовательности | предложено | — |
+| [0222](0222-loading-warmup.ru.md) | загрузочный экран ждёт прогрева (предзагрузка мира, PSO) | принято | `-SaNoLoadingWarmup`, `-SaLoadingWarmupMax=0` |
+| [0223](0223-weapon-tick-rate.ru.md) | шаг игрока с оружием подшагами 500 Гц, ходьба с прицелом на 100 Гц (как SA-MP) | предложено | `-SaWeaponTickExe`, `-SaWeaponTickHz=<n>`, `-SaAimMoveHz=<n>`, `-SaAimMoveSamp=0` |

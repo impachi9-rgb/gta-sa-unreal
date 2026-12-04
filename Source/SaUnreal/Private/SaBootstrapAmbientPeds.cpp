@@ -96,6 +96,8 @@ void ASaBootstrapGameMode::RemoveAmbientPedPhysics(int32 PopulationId)
     {
         PedPhysicsWorld->RemovePed(Physics.State);
     }
+    // Its stored CEventGunAimedAt goes with its event group (0x4B07B0).
+    (*Found)->GunAimedEvent.reset();
     (*Found)->Physics.Reset();
 }
 
@@ -537,6 +539,20 @@ void ASaBootstrapGameMode::SpawnTestPed()
             Streamed->PedPopulation.Peds().pop_back();
         }
         return;
+    }
+    // No ped mesh loaded yet: the check waits for one that is being read, so the ped stands
+    // there at the same game time however busy the disk is (several games at once); the next
+    // UpdatePopulation takes the finished read as usual.
+    for (const auto& Read : Streamed->PedMeshReads)
+    {
+        if (Streamed->PopGroups.Model(Read.Key) && Read.Value.IsValid() && !Read.Value->HasLoadCompleted())
+        {
+            const double Start = FPlatformTime::Seconds();
+            Read.Value->WaitUntilComplete();
+            UE_LOG(LogSaAmbientPeds, Display, TEXT("Ambient ped: -SaTestPedAt waited %.0f ms for ped model %d's mesh."),
+                (FPlatformTime::Seconds() - Start) * 1000.0, Read.Key);
+            return;
+        }
     }
 }
 

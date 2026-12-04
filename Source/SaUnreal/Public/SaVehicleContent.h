@@ -39,6 +39,9 @@ struct FSaVehicleFrame
     sa::Matrix ParentRest;      // the model-space matrix of the node's own parent (its RwFrame parent)
     int32 CarNode{INDEX_NONE};  // eCarNodes of a door, the bonnet, the boot or a panel (sa::CarNode)
     int32 ExtraSlot{INDEX_NONE}; // an Extra frame's slot in m_apExtras (sa::VehicleExtraSlot)
+    // A helicopter rotor's slot in CHeli::Render's order (sa::heli::RenderState::rotorFrames):
+    // 0 static_rotor, 1 static_rotor2, 2 moving_rotor, 3 moving_rotor2; INDEX_NONE otherwise.
+    int32 HeliRotor{INDEX_NONE};
     TArray<FSaVehicleMesh> Meshes;
 };
 
@@ -101,6 +104,13 @@ struct FSaVehicleModel
     bool bMiddleWheels{};
     sa::Vector3 WheelLeftMiddle{}, WheelRightMiddle{};
     TMap<FString, sa::Vector3> Dummies; // every dummy position by its "dummy" name
+    // The upgrade mounts (role "upgradeMount", the frames "ug_*" CVehicleModelInfo::PreprocessHierarchy
+    // turns into UpgradePosnDesc): frame name -> parentCompId, the car node of the moving frame it
+    // hangs from (16 the bonnet, 17 the boot, ...), 1 (CAR_CHASSIS) on the chassis.
+    TMap<FString, int32> UpgradeMounts;
+    // The model-space matrix of every named node, the first of a name in depth-first data order
+    // (CClumpModelInfo::FillFrameArray / GetFrameFromName): the boat's m_aBoatNodes positions.
+    TMap<FString, sa::Matrix> NodeRest;
     int32 AnimGroup{};          // handling animGroup (vehicle anim group)
     FString AnimationBlock;
     bool Heli{};
@@ -135,6 +145,11 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& OutE
 // ASaVehicle::BuildMeshes would make it (sRGB, the alpha-test reference 140 of a one-bit alpha
 // blended material).
 void SaDecodeVehicleTextures(FSaVehicleModel& Model, bool bMips = false);
+// The bytes of an image a glb references by uri (the shared vehicle.txd textures under
+// textures/shared/vehicle): read once per process and kept, as the game keeps vehicle.txd
+// (CVehicleModelInfo::SetupCommonData 0x5B8F00); any thread. False, with a warning, when the file
+// cannot be read (not kept: the next caller reads it again).
+bool SaReadSharedImage(const FString& File, TArray<uint8>& Out);
 // The alpha-test reference of a material's chain (FSaRuntimeTextureOptions::AlphaReference).
 uint8 SaVehicleTextureAlphaReference(const FSaVehicleMaterial& Material);
 // Builds the render data of the shared frame meshes (ASaVehicle, drawn with M_GtaCarVertex) into

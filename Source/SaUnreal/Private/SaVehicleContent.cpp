@@ -16,6 +16,10 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/ScopeLock.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogSaVehicleContent, Log, All);
 
 namespace {
 
@@ -122,6 +126,41 @@ bool Triangles(const FSaGlb& Glb, const TSharedPtr<FJsonObject>& Primitive, int3
     return true;
 }
 
+}
+
+// SaReadSharedImage (SaVehicleContent.h): the shared vehicle textures under textures/shared/vehicle
+// (the converted MODELS/GENERIC/VEHICLE.TXD), read by the car models and the cutscene's car models.
+// CVehicleModelInfo::SetupCommonData (0x5B8F00) loads vehicle.txd once at start and keeps a
+// reference to it for the whole game, so every model finds the same textures; here each file is
+// read once per process (any thread) and kept, instead of again for every model. A read that fails
+// is not kept: it says so, and the next model reads the file again (bug 348).
+bool SaReadSharedImage(const FString& File, TArray<uint8>& Out)
+{
+    static FCriticalSection Lock; // per-process: guards Kept
+    static TMap<FString, TArray<uint8>> Kept; // per-process: files of the read-only content
+    const FString Key = FPaths::ConvertRelativePathToFull(File);
+    {
+        FScopeLock Guard(&Lock);
+        if (const TArray<uint8>* Found = Kept.Find(Key))
+        {
+            Out = *Found;
+            return true;
+        }
+    }
+    TArray<uint8> Bytes;
+    if (!FFileHelper::LoadFileToArray(Bytes, *Key, FILEREAD_Silent) || Bytes.IsEmpty())
+    {
+        UE_LOG(LogSaVehicleContent, Warning, TEXT("Vehicle: cannot read the texture file %s (error %u); its materials are "
+            "drawn without it."), *Key, FPlatformMisc::GetLastError());
+        Out.Reset();
+        return false;
+    }
+    {
+        FScopeLock Guard(&Lock);
+        Kept.FindOrAdd(Key) = Bytes;
+    }
+    Out = MoveTemp(Bytes);
+    return true;
 }
 
 bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Error)
@@ -267,7 +306,7 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
                 int32 View;
                 if (Image->TryGetStringField(TEXT("uri"), Uri))
                 {
-                    FFileHelper::LoadFileToArray(M.Png, *FPaths::Combine(FPaths::GetPath(Path), Uri));
+                    SaReadSharedImage(FPaths::Combine(FPaths::GetPath(Path), Uri), M.Png);
                 }
                 else if (Image->TryGetNumberField(TEXT("bufferView"), View))
                 {
@@ -665,7 +704,8 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
         }
         FString Motion;
         if (G) G->TryGetStringField(TEXT("motion"), Motion);
-        if (Out.Heli && Motion == TEXT("moving") && (Role == TEXT("mainRotor") || Role == TEXT("tailRotor"))) continue;
+        // A helicopter keeps its moving rotors: CHeli::Render (sa::heli::Render, 0x6C4400) gives them
+        // alpha 0 each drawn frame and the static ones 255 (ASaVehicle::RenderHeliRotors).
         if (Out.Plane && Motion == TEXT("moving") && Role == TEXT("propeller")) continue;
         const bool PlanePart = Out.Plane && (Role == TEXT("propeller") || Role == TEXT("aileron") ||
             Role == TEXT("elevator") || Role == TEXT("rudder") || Role == TEXT("gear"));
@@ -706,6 +746,8 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
                 : Role == TEXT("bonnet") ? 16 : Role == TEXT("boot") ? 17 : Role == TEXT("windscreen") ? 18 : INDEX_NONE;
             if (Role==TEXT("mainRotor")) NewFrame.Kind=ESaVehicleFrameKind::MainRotor;
             if (Role==TEXT("tailRotor")) NewFrame.Kind=ESaVehicleFrameKind::TailRotor;
+            if (Out.Heli && (Role==TEXT("mainRotor") || Role==TEXT("tailRotor")))
+                NewFrame.HeliRotor=(Motion==TEXT("moving") ? 2 : 0)+(Role==TEXT("tailRotor") ? 1 : 0);
             if (Role==TEXT("propeller")) NewFrame.Kind=ESaVehicleFrameKind::Propeller;
             if (Role==TEXT("aileron")) NewFrame.Kind=ESaVehicleFrameKind::Aileron;
             if (Role==TEXT("elevator")) NewFrame.Kind=ESaVehicleFrameKind::Elevator;
@@ -735,9 +777,18 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
                 Out.Bike.hasForksRear = true;
             }
         }
+        if (!Name.IsEmpty() && !Out.NodeRest.Contains(Name))
+        {
+            Out.NodeRest.Add(Name, GtaMatrix(Model));
+        }
         if (Role == TEXT("dummy") && !DummyName.IsEmpty())
         {
             Out.Dummies.Add(DummyName, GtaMatrix(Model).position);
+        }
+        if (Role == TEXT("upgradeMount"))
+        {
+            const int32 ParentNode = Out.Frames.IsValidIndex(Visit.Frame) ? Out.Frames[Visit.Frame].CarNode : INDEX_NONE;
+            Out.UpgradeMounts.Add(Name.ToLower(), ParentNode == INDEX_NONE ? 1 : ParentNode);
         }
         int32 MeshIndex;
         // A damaged atomic is kept only on a frame the damage manager shows it on.

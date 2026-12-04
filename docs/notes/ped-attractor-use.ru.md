@@ -57,7 +57,15 @@ delta 256.0, скорость `rand * (1/32767) * 0.6 + 0.9`).
 Опция `-SaNoAttractorUse` — поведение порта до подключения (пед стоит у аттрактора и уходит
 блуждать). Журнал `LogSaPedAttractorUse`, итог в статистике конца запуска:
 `Attractor use: N sat (at most M at once), K sheltered (...), F finished, A aborted.`
-Сценарий `ped-attractor-use` (полдень, дождь `-SaWeather=16`, место сценария бага 290).
+Сценарий `ped-attractor-use` (полдень, сухо, место сценария бага 290). Первая версия шла под
+дождём `-SaWeather=16`: `CPopCycle::GetCurrentPercOtherPeds` умножает долю «прочих» педов на
+`1 - sqrt(rain) * 0.8`, как exe, и за 120 с появился один пед, у аттракторов — ни одного (сухо
+на том же месте — 5 педов у аттракторов). Навесы (`K sheltered`) в игре этим сценарием не
+доказаны: для них нужен дождь, а в дождь педов почти нет; это остаётся непроверенным.
+Второй прогон (сухо) нашёл ошибку хоста: пед, созданный у аттрактора, получает кламп
+(`AmbientPeds`) в конце `UpdatePopulation`, после цикла шагов, и в первом же шаге читался как
+«has no clump» — все 14 педов уходили с аттрактора. Теперь пед, созданный в этом обновлении,
+ждёт свой кламп (`SaBootstrapGameModeStreaming.cpp`).
 
 ## Не подключено и почему
 
@@ -112,3 +120,75 @@ delta 256.0, скорость `rand * (1/32767) * 0.6 + 0.9`).
   `CTaskComplexGoToAttractor::CreateFirstSubTask` нет — это открытая работа.
 - Не проверено: игра (сценарий добавлен, не запускался), вид сидящего педа на лавке (высота
   `FindZCoorForPed`, совпадение клипа с геометрией), количество навесов у точки сценария.
+
+
+## Clone/type/destructor сидячей последовательности (issue #325)
+
+Дополнение по Almamu/gtasa-pc-matching,
+`56dc8a66628fdc55817d1a0b57ecf75c76db7af8`, TaskBasic.cpp/.h (GPL-3.0),
+с доказательством на GTA SA 1.0 US (`237dcd1b…e0e059`).
+
+- `0x631490 GetTaskType` возвращает 223.
+- `0x636390 Clone` переносит duration, sitOnStep, doInstantly, но не runtime
+  subtask/reference state. Core Clone возвращает unique_ptr; обычный путь —
+  nothrow allocation, опциональная host factory может вернуть null. Новая задача
+  начинает с адаптированного StandStill stage без активных animation associations.
+- `0x6314A0 Destructor` снимает полученную ссылку на attractors и сбрасывает флаг
+  до уничтожения подзадач. `0x631730 ControlSubTask` получает её только один раз.
+  PedSitServices.retainAttractorsBlock возвращает сохраняемую release closure;
+  per-frame Services целиком не сохраняется. Контракт и permanent-resident fallback
+  описаны в ADR `0221-sit-sequence-animation-lease.ru.md`.
+
+`tools/prepare_sit_sequence_lifecycle_oracle.py`,
+`tests/sit_sequence_lifecycle_comparison.cpp`: 128 случаев, 0 расхождений.
+Проверены signed duration включая INT_MIN/INT_MAX, оба флага, loaded/unloaded block,
+повторные control passes, успешный/null clone, свежие clone reference state и тип,
+порядок Add/Remove относительно изменения animsReferenced. Обычный Clone также
+сравнивается с доказанным результатом host-factory пути.
+
+Oracle выполняет настоящие constructor, Clone, GetTaskType, ControlSubTask,
+деструктор и CTaskComplex constructor/destructor; заменены только allocation и
+animation streaming/refcount services. Native cases имеют null subtask, поэтому
+уничтожение активной анимационной подзадачи этим набором не доказывается.
+Не сравниваются native task-pool byte layout/size и raw vtable. Проверяется
+allocation attempt/result; механизм нехватки памяти host factory инъецирован.
+
+`tools/sit_sequence_lifecycle_mutations.json`: три риска — потеря doInstantly при
+Clone, пропуск release, повторное получение ссылки на каждом control pass.
+Полные build/CTest/audit — в PR. Production consumer — прежний PedSitSequence
+из SaBootstrapPedAttractorUse.cpp; shared Process/destructor уже вызываются host.
+Новые Clone/GetTaskType пока нужны только core callers/tests. Реальная выгрузка
+анимаций, Unreal, игровые сценарии и визуальное поведение не проверены.
+
+Подключение (2026-12-04): хост задаёт `retainAttractorsBlock` — счётчик ссылок на блок
+`attractors` (`FPedAttractorUseStats::AttractorsBlock`, общий с closure освобождения, чтобы он
+пережил задачу). Ссылка берётся при первом `ControlSubTask` ступеньки с загруженным блоком и
+снимается деструктором последовательности, как AddAnimBlockRef/RemoveAnimBlockRef; блоки хоста
+резидентны, поэтому снятие последней ссылки ничего не выгружает (журнал один раз). Конец прогона
+пишет «the attractors block was referenced N times … at most M at once, K still held».
+`GetTaskType` (0x631490) выводится в журнале смены стадий. `Clone` (0x636390) EXE зовёт только
+через vtable при копировании дерева задач (последовательности, ответы на события); у хоста нет
+дерева задач пешехода, вызова нет.
+
+## Ожидание автобуса (CTaskComplexWaitForBus) — не подключено
+
+`CTaskComplexUseAttractor::CreateFirstSubTask` (0x6385D0) даёт педу у остановки (`QT_BUS_STOP`,
+тип 2) `CTaskComplexWaitForBus`; ядро `PedWaitingTasks` (First 0x638940, Next 0x632940 с платой
+игроку +5, если он пассажир или водитель автобуса) готово. Запуска нет, потому что не перенесены:
+
+- постановка у остановки: `InstantAttractorArrival` знает только лавку, ступеньку и навес;
+  для остановки нужны очередь `ComputeAttractPos` (0x5EA110) со слотами > 0 (`m_fSpacing`,
+  `ComputeDeltaPos`) и `ComputeAttractHeading` со смещением; `Population` по-прежнему ставит бит
+  `kUnportedAttractorUse` (журнал один раз);
+- `CTaskSimpleWaitForBus::ProcessPed` (0x632AA0): поиск среди ближних машин (`CEntityScanner`)
+  автобуса (`bIsBus`) почти стоящего (`ms_fBoardBusThresholdSpeed`) со свободным местом;
+- `CTaskComplexEnterCarAsPassenger` для пешехода толпы (подход к двери, посадка, место) и
+  `bRemoveFromWorld` после посадки.
+
+Это отдельный перенос (код ядра с oracle для 0x632AA0 и очереди остановки, затем хост).
+
+Связь сидения с IK: `CTaskSimpleSitIdle::ProcessPed` (0x637A60) 5 % кадров просит
+`g_ikChainMan.LookAt("TaskSitIdle", …)` — на ближнего педа впереди (dot > 0.2, 25 %) или на точку
+перед собой, 3000–8000 мс, скорость 0.25, blend 750, приоритет 3; по окончании —
+`AbortLookAt(750)`. Не перенесено (нужен oracle: броски `rand()` идут через x87 `ftol`), поэтому
+сидящие пешеходы не крутят головой и их `rand()` не делается.

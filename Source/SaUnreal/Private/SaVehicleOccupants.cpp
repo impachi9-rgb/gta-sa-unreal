@@ -17,6 +17,8 @@ void ASaVehicle::EndPlay(const EEndPlayReason::Type Reason)
     for (const auto& Occupant : OccupantActors)
         if (AActor* Actor = Occupant.Get()) Actor->Destroy();
     OccupantActors.Reset();
+    // ~CPlane, ~CHeli, ~CBoat before the base's (SaVehicleAirSea.cpp).
+    ReleaseAirSeaParts();
     // ~CVehicle: its audio entity and the lists that name it go with it (bug 270).
     if (UWorld* OwnWorld = GetWorld())
     {

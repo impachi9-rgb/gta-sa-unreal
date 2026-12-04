@@ -216,17 +216,53 @@ void ASaBootstrapGameMode::PedGunShotEvent(const sa::Vector3& Start, const sa::V
 }
 
 // CPlayerPed::Compute3rdPersonMouseTarget (0x60B650): the ped under the mouse aim gets a
-// CEventGunAimedAt from the player (SaBootstrapMouseTarget.cpp decides when).
+// CEventGunAimedAt from the player (SaBootstrapMouseTarget.cpp decides when). The exe makes the
+// event on the stack (0x4B0700, the player's reference registered), CPedIntelligence::AddEvent ->
+// CEventGroup::Add (0x4AB420) stores its clone (0x4B7630) and calls the clone's
+// ReportCriminalEvent (0x4B09E0) with the ped, and the stack event dies (0x4B07B0). The clone
+// stays the ped's until its event handler drops it (StepAmbientPedReaction).
 void ASaBootstrapGameMode::PedGunAimedEvent(int32 PopulationId)
 {
     if (!Streamed || !PedReactionsLoaded || !PedPhysicsWorld)
     {
         return;
     }
+    TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(PopulationId);
+    FAmbientPedPhysics* Physics = Found && *Found ? (*Found)->Physics.Get() : nullptr;
+    if (!Physics || Physics->bDead)
+    {
+        return;
+    }
+    const sa::GunAimedAtEvent Aimed(Streamed->EntityReferences, FSaEntityReferences::kPlayer);
     sa::PedReactionEvent Event;
-    Event.type = sa::ped_event::GunAimedAt;
-    Event.source = {sa::PedThreat::Kind::Ped, kThreatPlayer};
-    AddAmbientPedEvent(Event, PopulationId);
+    Event.type = Aimed.GetEventType();
+    // CEventEditableResponse's m_TaskId: TASK_NONE until CEventGroup::Add's decision computes it.
+    const sa::GunAimedAtResponse& Response = Aimed.response();
+    Event.taskId = Response.taskId;
+    // CEventGunAimedAt::m_AimedBy: only the player aims here (the AI's aim is not ported).
+    if (Aimed.GetSourceEntity() == FSaEntityReferences::kPlayer)
+    {
+        Event.source = {sa::PedThreat::Kind::Ped, kThreatPlayer};
+    }
+    PedReactions.paths = &Streamed->Paths;
+    if (!Physics->Intelligence.AddReactionEvent(*Physics->Context, Event))
+    {
+        return;
+    }
+    // CEventGroup::Add: the clone replaces the ped's earlier one (the exe keeps both in the group
+    // until the handler takes the higher; the host keeps the one it gave the ped last).
+    std::unique_ptr<sa::GunAimedAtEvent>& Stored = (*Found)->GunAimedEvent;
+    Stored = Aimed.CloneEditable();
+    if (Stored)
+    {
+        // CPed::IsPlayer of the source: the player is PED_TYPE_PLAYER1 (0).
+        Stored->ReportCriminalEvent(0, Physics->State.pedType);
+    }
+    const sa::Vector3& P = Physics->State.matrix.position;
+    UE_LOG(LogSaPedReactions, Display,
+        TEXT("Ped reactions: ambient ped %d (model %d) at %.2f, %.2f, %.2f gets %s (criminal %d, lifetime %d)."),
+        PopulationId, Physics->Model, P.x, P.y, P.z, EventName(Event.type), Stored && Stored->IsCriminalEvent(0) ? 1 : 0,
+        Stored ? Stored->GetLifeTime() : -1);
 }
 
 // CCarCtrl::ScanForPedDanger (0x42CE40) of CAutomobile::ProcessControl for the bootstrap car and
@@ -289,6 +325,16 @@ void ASaBootstrapGameMode::StepAmbientPedReaction(FAmbientPedPhysics& Physics, c
 {
     sa::PedIntelligence& Intelligence = Physics.Intelligence;
     sa::PedPhysicsState& State = Physics.State;
+    // The handler has run (Intelligence.Process): a CEventGunAimedAt that is not the current event
+    // was discarded or replaced, and the exe deletes it (0x4B07B0, the player's reference cleaned).
+    if (TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed ? Streamed->AmbientPeds.Find(Ped.id) : nullptr)
+    {
+        std::unique_ptr<sa::GunAimedAtEvent>& Stored = (*Found)->GunAimedEvent;
+        if (Stored && Intelligence.CurrentEventType() != Stored->GetEventType())
+        {
+            Stored.reset();
+        }
+    }
     if (Intelligence.responses != Physics.LastResponses)
     {
         Physics.LastResponses = Intelligence.responses;

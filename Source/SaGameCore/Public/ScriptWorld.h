@@ -13,6 +13,7 @@
 #include "ScriptWorldAirborne.h"
 
 #include "ScriptWorldStory.h"
+#include "ScriptWorldVehicleMods.h"
 
 // What mission script commands ask of the game world. The VM reads each command's
 // parameters as gta_sa.exe 1.0 US does and calls one of these interfaces; the systems that
@@ -47,6 +48,7 @@ struct ScriptWorld {
     ScriptAirborne* airborne{};         // ScriptWorldAirborne.h (the parachute scripts)
 
     ScriptStory* story{};               // ScriptWorldStory.h
+    ScriptVehicleMods* vehicleMods{};   // ScriptWorldVehicleMods.h (the mod garages)
 };
 
 }

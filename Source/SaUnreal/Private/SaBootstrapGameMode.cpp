@@ -51,6 +51,7 @@
 #include "FirstPersonCamera.h"
 #include "HAL/IConsoleManager.h"
 #include "SaGraphicsOptions.h"
+#include "SaLoadingWarmup.h"
 #include "SaUserFiles.h"
 #include "ProceduralMeshComponent.h"
 
@@ -428,6 +429,7 @@ void ASaBootstrapGameMode::StartPlay()
     FrameMouseX = FrameMouseY = 0.f;
     UE_LOG(LogSaBootstrap, Display, TEXT("Fixed step: %d Hz, time step %.4f, at most %d steps a frame, sim-rate %s."), SimHz,
         StepTimeStep(), MaxStepsPerFrame, bSimRateScaled ? TEXT("scaled to 30 FPS frames") : TEXT("off (per-frame code as the exe)"));
+    ReadWeaponTickOptions(CommandLine);
     CaptureScreenshot = FParse::Param(CommandLine, TEXT("SaBootstrapCapture"));
     ScreenshotPending = false;
     Super::StartPlay();
@@ -582,6 +584,20 @@ void ASaBootstrapGameMode::StartPlay()
     else
     {
         GameWeather.SetWeatherToAppropriateTypeNow(GtaCamera(nullptr));
+    }
+    // -SaWeathers=old,new (checks, bug 347): the two weathers of the blend, written once and not
+    // forced, as FrameCapture's weathers=o,n; CWeather::Update then runs on its own.
+    FString WeathersValue;
+    if (FParse::Value(CommandLine, TEXT("SaWeathers="), WeathersValue, false))
+    {
+        FString OldText, NewText;
+        if (WeathersValue.Split(TEXT(","), &OldText, &NewText))
+        {
+            auto& WeatherState = GameWeather.MutableState();
+            WeatherState.oldWeatherType = static_cast<std::int16_t>(FMath::Clamp(FCString::Atoi(*OldText), 0, sa::kWeatherCount - 1));
+            WeatherState.newWeatherType = static_cast<std::int16_t>(FMath::Clamp(FCString::Atoi(*NewText), 0, sa::kWeatherCount - 1));
+            WeatherState.forcedWeatherType = -1;
+        }
     }
     UE_LOG(LogSaBootstrap, Display, TEXT("Start weather %d (region %d, forced %d)."),
         GameWeather.State().newWeatherType, static_cast<int>(GameWeather.State().weatherRegion),
@@ -1560,7 +1576,10 @@ void ASaBootstrapGameMode::UpdatePed()
     if (UpdatePedCarTask())
     {
         // CPopulation::ManagePopulation runs every frame, around the player's car now.
-        ManageDummyPopulation();
+        if (!PedSubStep || PedSubStep->last) // once a step with the weapon tick rate's sub-steps
+        {
+            ManageDummyPopulation();
+        }
         AbortPedDuck();
         AbortPedGun();
         AbortPedFight();
@@ -1695,7 +1714,17 @@ void ASaBootstrapGameMode::UpdatePed()
                 PedFirstPersonMode == 51 || PedFirstPersonMode == 45 || PedFirstPersonMode == 46 || PedFirstPersonMode == 65;
             Zelda.canDuck = In.canDuck;
             const sa::ZeldaWeaponOutputs Move = sa::PlayerControlZeldaWeapon(PedGunTask.get(), PedPad, Zelda);
-            if (Move.ran && bTraceHighFpsAimWalk)
+            if (Move.ran && PedSubStep)
+            {
+                // The weapon tick rate: the aim walk's own frames, the executable's ControlGunMove
+                // at moveHz FPS, with SA-MP's step by default (SaBootstrapWeaponTick.cpp).
+                if (PedSubStep->moveTick)
+                {
+                    PedGunTask->ControlGunMove(Move.moveX, Move.moveY,
+                        sa::GunMoveTimeStep(PedSubStep->moveTimeStep, WeaponTick.sampGunMove));
+                }
+            }
+            else if (Move.ran && bTraceHighFpsAimWalk)
             {
                 // HighFpsFixes (sa-high-fps-fixes aiming_walk.cpp) replaces the FMUL at 0x61E0CA by
                 // timeStep * (0.07 / (timeStep / (50 / 30))): 0.07 per 30 FPS frame at any rate.
@@ -1876,7 +1905,10 @@ void ASaBootstrapGameMode::UpdatePed()
             LastSwimState = SwimState;
         }
     }
-    ManageDummyPopulation();
+    if (!PedSubStep || PedSubStep->last) // CPopulation::ManagePopulation once a step with sub-steps
+    {
+        ManageDummyPopulation();
+    }
     if (PedPhysics.health != HealthBefore)
     {
         UE_LOG(LogSaBootstrap, Display, TEXT("Ped: fall damage, health %.1f -> %.1f."), HealthBefore, PedPhysics.health);
@@ -4121,7 +4153,8 @@ void ASaBootstrapGameMode::SimulationStep()
     {
         CSV_SCOPED_TIMING_STAT(SaUnreal, StepPed);
         SA_SYSTEM_SCOPE(Peds);
-        UpdatePed();
+        // Once, or as the weapon tick rate's sub-steps (SaBootstrapWeaponTick.cpp).
+        StepPlayerOnFoot();
     }
     StepTrains();
     {
@@ -4129,6 +4162,7 @@ void ASaBootstrapGameMode::SimulationStep()
         // traffic), then the collision passes over all of them (docs/notes/car-ram.ru.md).
         CSV_SCOPED_TIMING_STAT(SaUnreal, StepVehicle);
         JointVehicles.Reset();
+        UpdateHeliSearchLights();
         UpdateVehicle();
         StepTrafficControl();
         StepParkedScriptBikes();
@@ -4179,6 +4213,24 @@ void ASaBootstrapGameMode::SimulationStep()
     Controls.freeze = Controls.freeze || bFreezeClock || SurveyActive();
     DaysPassed += Clock.Update(Timer.State().timeInMilliseconds, Controls);
     UpdateWorldParameters();
+    // -SaTimeCycleLog (checks, bug 347): once a game second, the clock, the weather blend and the
+    // colours CTimeCycle gave this step.
+    if (SaRunParam(TEXT("SaTimeCycleLog")) && Timer.State().timeInMilliseconds / 1000u != LastTimeCycleLogSecond)
+    {
+        LastTimeCycleLogSecond = Timer.State().timeInMilliseconds / 1000u;
+        const auto& C = TimeCycle.Current();
+        const auto& W = GameWeather.State();
+        const auto& K = Clock.State();
+        UE_LOG(LogSaBootstrap, Display,
+            TEXT("TimeCycle: game_ms=%u clock=%02u:%02u:%05u weather=%d->%d@%.4f sky_top=%u,%u,%u sky_bottom=%u,%u,%u low_clouds=%u,%u,%u fluffy_bottom=%u,%u,%u ambient=%.3f,%.3f,%.3f fog_start=%.1f far_clip=%.1f"),
+            Timer.State().timeInMilliseconds, static_cast<unsigned>(K.hours), static_cast<unsigned>(K.minutes),
+            static_cast<unsigned>(K.seconds), W.oldWeatherType, W.newWeatherType, W.interpolationValue,
+            static_cast<unsigned>(C.skyTopRed), static_cast<unsigned>(C.skyTopGreen), static_cast<unsigned>(C.skyTopBlue),
+            static_cast<unsigned>(C.skyBottomRed), static_cast<unsigned>(C.skyBottomGreen), static_cast<unsigned>(C.skyBottomBlue),
+            static_cast<unsigned>(C.lowCloudsRed), static_cast<unsigned>(C.lowCloudsGreen), static_cast<unsigned>(C.lowCloudsBlue),
+            static_cast<unsigned>(C.fluffyCloudsBottomRed), static_cast<unsigned>(C.fluffyCloudsBottomGreen),
+            static_cast<unsigned>(C.fluffyCloudsBottomBlue), C.ambientRed, C.ambientGreen, C.ambientBlue, C.fogStart, C.farClip);
+    }
     // CGame::Process (0x53C18F): CStencilShadows::RenderBuffer and Process after the timecycle.
     StepStencilShadows();
     // CGame::Process: CCoronas::DoSunAndMoon and CCoronas::Update after the timecycle, then the
@@ -4598,6 +4650,20 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
     SA_CSV_PHASES(TickPhase);
     SA_CSV_PHASE(TickPhase, "TickRecordInput");
     Recorder.Record(DeltaSeconds, ElapsedMilliseconds / 1000.0);
+    if (SaLoadingWarmup::LogWanted())
+    {
+        // -SaWarmupLog: the first minutes of play, one line a second (SaLoadingWarmup.h).
+        FString Ours = Streamer
+            ? FString::Printf(TEXT("streamer: %d models, %d components, %d waiting to be created"), Streamer->LoadedModels(),
+                Streamer->ComponentCount(), Streamer->DeferredCreateCount())
+            : FString(TEXT("no streamer"));
+        if (const FStreamedState* State = Streamed.Get())
+        {
+            Ours += FString::Printf(TEXT(", ambient peds %d, ped models %d (reading %d), traffic cars %d"), State->AmbientPeds.Num(),
+                State->PedMeshes.Num(), State->PedMeshReads.Num(), State->TrafficCars.Num());
+        }
+        SaLoadingWarmup::Frame(DeltaSeconds, Streamer.Get(), Ours);
+    }
     SaProfileSystems::Frame(DeltaSeconds);
     if (GraphicsOptions)
     {

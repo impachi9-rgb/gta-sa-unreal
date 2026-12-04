@@ -69,9 +69,11 @@ sa::BoneNodeLifecycle NoBoneNodePayload()
 
 FSaIkLookAtWorld::FSaIkLookAtWorld()
 {
-    // BoneNodeManager_c's constructor (0x617330) and Init (0x6173F0) from CGame::Init.
+    // BoneNodeManager_c's constructor (0x617330) and Init (0x6173F0), then IKChainManager_c::Init
+    // (0x6180A0), from CGame::InitialiseCoreDataAfterRW (0x5BFA90).
     sa::ConstructBoneNodeManager(BoneNodes, NoBoneNodePayload());
     sa::InitializeBoneNodeManager(BoneNodes);
+    sa::InitializeIkChainManager(Chains);
 }
 
 FSaIkLookAtWorld::~FSaIkLookAtWorld()
@@ -79,6 +81,15 @@ FSaIkLookAtWorld::~FSaIkLookAtWorld()
     UE_LOG(LogSaIkLookAt, Display,
         TEXT("IK look-at: %d requests, %d chains made, %d refused, %d done; the head turned up to %.1f degrees; %d bone nodes free."),
         Requests, ChainsMade, ChainsRefused, ChainsDone, MaxHeadTurnDegrees, sa::CountAvailableBoneNodes(BoneNodes));
+    // CGame::Shutdown (0x53C900): IKChainManager_c::Exit (0x6180D0) returns the nodes of any chain
+    // still active (none: every ped's look-at holds this world and ends its chain first).
+    const int32 StillActive = sa::CountActiveIkChains(Chains);
+    sa::ExitIkChainManager(Chains, BoneNodes, [](std::int32_t, std::uint32_t) {});
+    if (StillActive > 0)
+    {
+        UE_LOG(LogSaIkLookAt, Warning, TEXT("IK look-at: %d chain(s) were still active at the end; IKChainManager_c::Exit returned their nodes."),
+            StillActive);
+    }
     sa::ExitBoneNodeManager(BoneNodes);
     sa::DestroyBoneNodeManager(BoneNodes, NoBoneNodePayload());
 }
@@ -172,9 +183,16 @@ void FSaPedLookAt::CleanUpReference(sa::IkLookAtEntity&)
 
 sa::IkChain* FSaPedLookAt::AddChain(const sa::IkLookAtChainRequest& Request)
 {
-    // IKChainManager_c::AddIKChain (0x618750): a chain from the pool of 32, IKChain_c::Init.
+    // IKChainManager_c::AddIKChain (0x618750): a chain from the head of the pool of 32,
+    // IKChain_c::Init, then the head of the active list; a refused Init puts it back in the pool.
     FSaIkLookAtWorld& W = *World;
-    if (W.ChainsInUse >= FSaIkLookAtWorld::MaxChains || ChainStorage || !ProcessClump)
+    if (ChainStorage || !ProcessClump)
+    {
+        ++W.ChainsRefused;
+        return nullptr;
+    }
+    const std::optional<std::int32_t> Entry = sa::TakeIkChain(W.Chains);
+    if (!Entry)
     {
         ++W.ChainsRefused;
         return nullptr;
@@ -183,12 +201,13 @@ sa::IkChain* FSaPedLookAt::AddChain(const sa::IkLookAtChainRequest& Request)
     if (!Made.Init(*ProcessClump, bProcessRendered, Request.effectorBone, Request.effectorOffset, Request.pivotBone,
             Request.offsetBone, Request.offset, Request.speed))
     {
+        sa::ReturnIkChainToPool(W.Chains, *Entry);
         ++W.ChainsRefused;
         return nullptr;
     }
     // IKChain_c::SetupBones takes one BoneNode_c per bone from g_boneNodeMan without a test
     // (an empty pool would crash the exe); the port refuses the chain instead and logs it once.
-    Nodes.clear();
+    std::vector<std::int32_t> Nodes;
     for (std::size_t I = 0; I < Made.bones.size(); ++I)
     {
         const std::optional<std::int32_t> Node = sa::TakeBoneNode(W.BoneNodes);
@@ -198,7 +217,7 @@ sa::IkChain* FSaPedLookAt::AddChain(const sa::IkLookAtChainRequest& Request)
             {
                 sa::ReturnBoneNode(W.BoneNodes, Taken);
             }
-            Nodes.clear();
+            sa::ReturnIkChainToPool(W.Chains, *Entry);
             static TSaPerRun<bool> Warned(false);
             if (!Warned.Get())
             {
@@ -211,35 +230,39 @@ sa::IkChain* FSaPedLookAt::AddChain(const sa::IkLookAtChainRequest& Request)
         }
         Nodes.push_back(*Node);
     }
+    sa::IkChainPoolPayload& Payload = W.Chains.payload[*Entry];
+    Payload.nodeCount = static_cast<std::int32_t>(Nodes.size());
+    Payload.nodes = MoveTemp(Nodes);
+    Payload.arrayResource = 0;
+    sa::ActivateIkChain(W.Chains, *Entry);
+    ChainIndex = *Entry;
     ChainStorage = MoveTemp(Made);
     TargetEntity = Request.entity;
     ChainMaxTurn = 0.f;
-    ++W.ChainsInUse;
     ++W.ChainsMade;
     if (LookAtLog())
     {
-        UE_LOG(LogSaIkLookAt, Display, TEXT("IK look-at: %s %d: chain of %d bone(s) from bone %d under bone %d (%d chains, %d nodes free)."),
+        UE_LOG(LogSaIkLookAt, Display, TEXT("IK look-at: %s %d: chain of %d bone(s) from bone %d under bone %d (pool entry %d, %d chains, %d nodes free)."),
             *Who, PedId, static_cast<int32>(ChainStorage->bones.size()), static_cast<int32>(Request.effectorBone),
-            static_cast<int32>(Request.pivotBone), W.ChainsInUse, sa::CountAvailableBoneNodes(W.BoneNodes));
+            static_cast<int32>(Request.pivotBone), ChainIndex, sa::CountActiveIkChains(W.Chains), sa::CountAvailableBoneNodes(W.BoneNodes));
     }
     return &*ChainStorage;
 }
 
 void FSaPedLookAt::RemoveChain(sa::IkChain&)
 {
-    // IKChainManager_c::RemoveIKChain (0x618170): IKChain_c::Exit returns the nodes.
+    // IKChainManager_c::RemoveIKChain (0x618170): IKChain_c::Exit (0x617870), off the active list,
+    // back to the pool's head. The chain's own bone array goes with IkChain::Exit; the borrowed
+    // BoneNode_c indices are the pool entry's payload, returned by sa::RemoveIkChain.
     if (!ChainStorage)
     {
         return;
     }
     FSaIkLookAtWorld& W = *World;
-    for (const std::int32_t Node : Nodes)
-    {
-        sa::ReturnBoneNode(W.BoneNodes, Node);
-    }
-    Nodes.clear();
+    ChainStorage->Exit([](std::int32_t, sa::IkBoneNode&) {});
+    sa::RemoveIkChain(W.Chains, W.BoneNodes, ChainIndex, [](std::int32_t, std::uint32_t) {});
     ChainStorage.reset();
-    --W.ChainsInUse;
+    ChainIndex = INDEX_NONE;
     ++W.ChainsDone;
     if (LookAtLog())
     {
@@ -250,21 +273,28 @@ void FSaPedLookAt::RemoveChain(sa::IkChain&)
 
 void FSaPedLookAt::ClampLimits(sa::IkChain& Chain, std::int32_t Bone, bool AxisX, bool AxisY, bool AxisZ, bool bCurrent)
 {
-    // IKChain_c::ClampLimits (0x618520): the node of the bone, its current or default limits.
-    for (sa::IkBoneNode& Node : Chain.bones)
+    // IKChain_c::ClampLimits (0x618520): GetBoneNodeFromTag (0x617C60), its current or default
+    // limits. A missing bone is a null dereference in the exe; the look-at asks only for the head,
+    // which its chain always has.
+    sa::IkBoneNode* Node = Chain.GetBoneNodeFromTag(Bone);
+    if (!Node)
     {
-        if (Node.tag == Bone)
+        static TSaPerRun<bool> Warned(false);
+        if (!Warned.Get())
         {
-            if (bCurrent)
-            {
-                Node.ClampLimitsCurrent(AxisX, AxisY, AxisZ);
-            }
-            else
-            {
-                Node.ClampLimitsDefault(sa::IkBoneInfos(), AxisX, AxisY, AxisZ);
-            }
-            return;
+            Warned.Get() = true;
+            UE_LOG(LogSaIkLookAt, Warning, TEXT("IK look-at: ClampLimits for bone %d, which the chain does not have (the exe would crash; logged once)."),
+                static_cast<int32>(Bone));
         }
+        return;
+    }
+    if (bCurrent)
+    {
+        Node->ClampLimitsCurrent(AxisX, AxisY, AxisZ);
+    }
+    else
+    {
+        Node->ClampLimitsDefault(sa::IkBoneInfos(), AxisX, AxisY, AxisZ);
     }
 }
 
@@ -338,10 +368,6 @@ bool ASaBootstrapGameMode::CanAcceptLookAt(const sa::Vector3& Position, bool bOn
     // within 20 m of the camera unless the camera is the sniper's (MODE_SNIPER, 7). Not read: the
     // gang drink and smoke anims (no ambient ped plays them here), CPedIK flag 0x10 and
     // bDontAcceptIKLookAts (set by scripts only; logged below).
-    if (!bAlive || !bOnScreen)
-    {
-        return false;
-    }
     static TSaPerRun<bool> Logged(false);
     if (!Logged.Get())
     {
@@ -349,13 +375,16 @@ bool ASaBootstrapGameMode::CanAcceptLookAt(const sa::Vector3& Position, bool bOn
         UE_LOG(LogSaIkLookAt, Display,
             TEXT("IK look-at: CanAcceptLookAt does not read bDontAcceptIKLookAts, CPedIK flag 0x10 or the gang drink/smoke anims (not kept here; logged once)."));
     }
-    if (PedCameraMode == 7 || !Streamed || !Streamed->bHasInputs)
-    {
-        return true;
-    }
-    const sa::Vector3& Camera = Streamed->LastInputs.camera.Position();
-    const float Dx = Position.x - Camera.x, Dy = Position.y - Camera.y, Dz = Position.z - Camera.z;
-    return !(Dx * Dx + Dy * Dy + Dz * Dz > 20.f * 20.f);
+    // IKChainManager_c::CanAccept (0x618800, core CanAcceptIk with the x87 rounding). The ped
+    // always has its frame here (GetRwMatrix). Before the first camera inputs the distance is 0.
+    sa::IkAcceptanceInputs In;
+    In.hasRwMatrix = true;
+    In.alive = bAlive;
+    In.onScreen = bOnScreen;
+    In.cameraMode = PedCameraMode;
+    In.pedPosition = Position;
+    In.cameraPosition = Streamed && Streamed->bHasInputs ? Streamed->LastInputs.camera.Position() : Position;
+    return sa::CanAcceptIk(In, 20.f);
 }
 
 void ASaBootstrapGameMode::PlayerLookAtRequest(const TCHAR* IdString, const sa::IkLookAtInfo& Info, int32 Priority)

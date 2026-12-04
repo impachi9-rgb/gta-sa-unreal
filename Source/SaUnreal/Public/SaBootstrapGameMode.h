@@ -66,14 +66,17 @@
 #include "VehicleAnimGroupData.h"
 #include "WaitPedOutCar.h"
 #include "PlayerGroup.h"
+#include "SaEntityReferences.h"
 #include "SpeedFx.h"
 #include "CameraZoom.h"
 #include "CullZones.h"
 #include "Occlusion.h"
 #include "DummyObjects.h"
 #include "GameClock.h"
+#include "HeliPresentation.h"
 #include "GameTimer.h"
 #include "StepRate.h"
+#include "WeaponTickRate.h"
 #include "TimeCycle.h"
 #include "WaterLevel.h"
 #include "WeaponFire.h"
@@ -194,6 +197,7 @@ class SAUNREAL_API ASaBootstrapGameMode : public AGameModeBase
     friend class FSaScriptPedHost;
     friend class FSaCheats;
     friend class FSaScriptAirborne;
+    friend class FSaVehicleUpgrades;
 
     friend class FSaGarageWorld;
     friend class FSaPedGunHost;
@@ -755,7 +759,15 @@ private:
             // CTaskComplexUseAttractor of a seat, step or shelter attractor (SaBootstrapPedAttractorUse.cpp);
             // declared after the clump, so it goes first and its tasks still reach their associations.
             std::shared_ptr<FSaPedAttractorUse> AttractorUse;
+            // The CEventGunAimedAt the ped's event group stored (CEventGroup::Add's clone), kept while
+            // it is the ped's current event (SaBootstrapPedReactions.cpp).
+            std::unique_ptr<sa::GunAimedAtEvent> GunAimedEvent;
         };
+        // Declared before the peds and the allocators that register fields in it, so it outlives them.
+        FSaEntityReferences EntityReferences;
+        // CPedGroupIntelligence::m_pEventResponseTaskAllocator of the player's group while it answers
+        // CEventPlayerCommandToGroupAttack (SaBootstrapPlayerGroup.cpp).
+        std::unique_ptr<sa::PlayerCommandAttackAllocator> PlayerAttack;
         TMap<int32, TUniquePtr<FAmbientPed>> AmbientPeds;
         TMap<int32, int32> AmbientPedWorldIds; // PedPhysicsState::worldId -> population id
         bool bTestPedSpawned{};                // -SaTestPedAt
@@ -988,6 +1000,15 @@ private:
     // CHeli::UpdateHelis and the police heli's AI (SaBootstrapPoliceHelis.cpp).
     void StepPoliceHelis();
     TUniquePtr<FSaPoliceHeliState> PoliceHeliState;
+    // CHeli's searchlight registry (sa::heli::Registry, CHeli::HeliSearchLights): InitHelis at the
+    // start and before a load, emptied by CHeli::UpdateHelis before the vehicles step, filled by
+    // each helicopter's PreRender (HeliPreRenderSearchLight). SaBootstrapPoliceHelis.cpp.
+    void UpdateHeliSearchLights();
+public:
+    void HeliPreRenderSearchLight(ASaVehicle& Heli);
+private:
+    sa::heli::Registry HeliLights;
+    bool bHeliLightsInitialised{};
     // The 3D markers and the scripts' big messages (SaBootstrapMarkers.cpp, docs/notes/markers.ru.md).
     FSaMissionSystems& Missions();
     sa::markers3d::MarkerWorld MarkerWorldNow();
@@ -1302,6 +1323,11 @@ private:
     TArray<int16> TagDrawnAlpha;
     // Shops, script menus and save points (SaBootstrapShops.cpp, docs/notes/shops.ru.md).
     FSaShopsHolder Shops;
+    // The vehicle upgrades (SaVehicleUpgrades.cpp, docs/notes/garages.ru.md), made at first use.
+    TSharedPtr<class FSaVehicleUpgrades> VehicleUpgrades;
+public:
+    class FSaVehicleUpgrades& VehicleUpgradesService();
+private:
     void InitShops(const FString& ContentRoot);
     void StepShops();
     sa::scm::ScriptShops* ScriptShops();
@@ -1668,6 +1694,7 @@ private:
     bool bPlayerGroupMembersFollow{true};  // CPedGroup::m_bMembersEnterLeadersVehicle (+4) of the player's group
     bool StepSeatedFollower(FAmbientPedPhysics& Physics, sa::PopulationPed& Ped); // in the player's car
     void StepPlayerGroup();                // CPlayerPed::ProcessGroupBehaviour and the group's events
+    void StepPlayerGroupAttack();          // the life of CTaskAllocatorPlayerCommandAttack
     // The follower's step inside StepAmbientPedPhysics: true when it moved the ped (the walk
     // vector is then the move clip's root shift).
     bool StepPlayerGroupFollower(FAmbientPedPhysics& Physics, sa::PopulationPed& Ped, bool& bMoving);
@@ -1951,6 +1978,8 @@ private:
     int32 DrawnLods{};
     int32 FadingEntities{};
     int32 DirtyBatchUpdates{};
+    // The game second of the last -SaTimeCycleLog line.
+    uint32 LastTimeCycleLogSecond = MAX_uint32;
     FSaFrameRecorder Recorder;
     // The player's vehicle and the driving state (SaBootstrapVehicle.cpp). The UPROPERTY itself
     // is declared near the top of the private section: UHT keeps property offsets in 16 bits,
@@ -2018,6 +2047,18 @@ private:
     bool bSimRateScaled{};
     sa::StepRate Rate;
     double RateFrameMsCarry{};
+    // The weapon tick rate (SaBootstrapWeaponTick.cpp, docs/notes/weapon-tick-rate.ru.md): CJ's
+    // on-foot step with a gun as sub-steps of 1/weaponHz s, the aim walk at moveHz.
+    sa::WeaponTickConfig WeaponTick;
+    sa::WeaponSubStepClock WeaponTickClock;
+    bool bWeaponTicking{};                     // the last step ran sub-steps
+    const sa::WeaponSubStep* PedSubStep{};     // the sub-step UpdatePed runs, null at the fixed step
+    double WeaponTickCostSeconds{};
+    uint32 WeaponTickCostSteps{}, WeaponTickSubSteps{}, WeaponTickLogMs{};
+    void ReadWeaponTickOptions(const TCHAR* CommandLine);
+    bool WeaponTickWanted() const;
+    void StepPlayerOnFoot();                   // UpdatePed once, or once per sub-step
+    void LogWeaponTickCost(double Seconds, int32 PedSteps);
     void UpdateStepRate();
     // CTimer::m_FrameCounter for the sites that count frames: the 30 FPS count with sim-rate.
     // The 30 FPS frame counter at the last render list (RendererInputs::alphaFrames).
@@ -2059,9 +2100,22 @@ private:
     TArray<sa::LoadingScreenFrame> LoadingFrames;
     double LoadingFrameAccumulator{};
     int32 LoadingSplashChanges{};
-    // The loading screen after the front end waits for FSaWorldStreamer's preload.
+    // -SaNoLoadingWarmup (the former way): every chunk at once, a fully shown splash held while
+    // FSaWorldStreamer's preload runs.
     bool bLoadingHoldsForPreload{};
     int32 LoadingPreloadHeldFrames{};
+    // The default (docs/notes/loading-warmup.ru.md): the screen's chunks follow the warm-up's
+    // progress (the preload, then the PSO compiles) as the exe's follow its loading, and the last
+    // drawn frame stays up between them, at most -SaLoadingWarmupMax= seconds (120).
+    bool bLoadingWarmupPaced{};
+    bool bLoadingPreloadDone{};
+    bool bLoadingWarmupDone{};
+    double LoadingAfterFrontendStart{};
+    double LoadingWarmupMax{120.0};
+    int32 LoadingWarmupHeldFrames{};
+    // CLoadingScreen's chunk count as the front end closed: the paced chunks are logged against it.
+    int32 LoadingChunksAtFrontend{};
+    void PaceLoadingChunks();
     void StartLoadingScreen();
     void LoadingScreenAfterFrontend();
     bool TickLoadingScreen(float DeltaSeconds);
@@ -2283,6 +2337,13 @@ private:
     {
         int32 Seated{}, Sheltered{}, Finished{}, Aborted{}, NoClips{}, NoClump{};
         int32 MaxSittingAtOnce{}, MaxShelteredAtOnce{}, Sitting{}, Sheltering{};
+        // The "attractors" block's references the sitting sequences hold (CAnimManager::
+        // AddAnimBlockRef/RemoveAnimBlockRef, ADR 0221); shared with each lease's release.
+        struct FBlockRefs
+        {
+            int32 Held{}, Leases{}, MaxHeld{};
+        };
+        std::shared_ptr<FBlockRefs> AttractorsBlock{std::make_shared<FBlockRefs>()};
     } PedAttractorUseStats;
     // CPointLights (SaBootstrapPointLights.cpp, docs/notes/point-lights.ru.md): the step's list of
     // point lights (Game::Idle empties it at the step's start; fires, explosions, lamps and vehicle

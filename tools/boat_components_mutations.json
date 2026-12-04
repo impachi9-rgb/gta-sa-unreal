@@ -1,0 +1,10 @@
+{
+  "file": "Source/SaGameCore/Private/BoatComponents.cpp",
+  "mutations": [
+    {"name": "keeps_stale_model_nodes", "old": "boat.nodes.fill(0);", "new": "boat.nodes[0] = 0;"},
+    {"name": "duplicates_audio_termination", "old": "if (boat.engineFire) {", "new": "services.TerminateAudio();\n    if (boat.engineFire) {"},
+    {"name": "accepts_held_left_button", "old": "input.padZeroOldLeft == 0", "new": "true"},
+    {"name": "changes_wrong_handling_field", "old": "boat.currentField == 4", "new": "boat.currentField == 5"},
+    {"name": "loses_x87_product_rounding", "old": "pedphys::Round24(static_cast<double>(handling.acceleration) * handling.mass)", "new": "static_cast<double>(handling.acceleration) * handling.mass"}
+  ]
+}
