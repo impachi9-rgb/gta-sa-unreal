@@ -90,6 +90,9 @@ public:
     void StartPreload();
     bool IsPreloadPending();
     void WaitForPreload();
+    // The preload's assets loaded so far and requested (0, 0 without a preload): the loading
+    // screen's progress (SaLoadingWarmup.h).
+    void PreloadProgress(int32& Loaded, int32& Requested) const;
     // Bug 151 (a deviation, docs/notes/streaming.ru.md): the generous streaming is on unless
     // -SaStreamExe asked for the executable's distances, budget and request order. Its factor on
     // TheCamera.m_fLODDistMultiplier (1 with -SaStreamExe; -SaDrawBoost=<x> sets another).

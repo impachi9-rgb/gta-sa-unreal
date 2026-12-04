@@ -950,6 +950,15 @@ in (`Preload: … loaded in … s; process memory …` in the log); CStreaming s
 before, its reads just find them loaded. `-SaNoPreload` turns it off; `-SaPreload` preloads and waits at start in a
 run without the front end (measurements).
 
+Loading warm-up (`docs/notes/loading-warmup.ru.md`): after the main menu the loading screen's chunks follow the
+warm-up's progress (the world preload, then the PSO compiles; the bar shows it, splashes change every 5 s as in the
+exe) and the game's first frame comes when it is done, at most `-SaLoadingWarmupMax=<s>` (120) seconds later
+(`Loading warm-up: …` lines with the measured times). `-SaNoLoadingWarmup` queues every chunk at once as before
+(the screen then holds a full splash for the preload only). `-SaWarmupLog[=<s>]` logs one line a second for `<s>`
+(360) seconds from the game's first frame: frames, mean and longest frame, game, render, RHI and GPU times, the
+preload, async packages, PSO compiles and the host's streaming; `toolsun_warmup.ps1` runs it off screen with
+Play.cmd's options and a save loaded from the menu, `tools/warmup_report.py` sums it into minute windows.
+
 `-SaPedFarPoseRate=<n>` (deviation, off by default; bug 280) poses the bones of ambient peds farther than
 `-SaPedFarPoseDistance=<m>` (50) from the camera on every n-th drawn frame only (staggered by ped id); their
 position and heading follow every frame and the game's state is untouched (Unreal's update rate optimisation).

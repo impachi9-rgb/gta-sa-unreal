@@ -1,4 +1,5 @@
 #include "SaBootstrapGameMode.h"
+#include "SaLoadingWarmup.h"
 #include "SaScenarioSequence.h"
 
 #include "Kismet/GameplayStatics.h"
@@ -154,6 +155,7 @@ void ASaBootstrapGameMode::GameRunning()
         Interface->GameRunning = true;
     }
     UE_LOG(LogSaFrontend, Display, TEXT("Frontend: the game runs (state 9)."));
+    SaLoadingWarmup::StartLog();
 }
 
 void ASaBootstrapGameMode::FrontendFrame()

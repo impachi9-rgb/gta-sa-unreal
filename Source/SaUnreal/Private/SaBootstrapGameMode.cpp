@@ -51,6 +51,7 @@
 #include "FirstPersonCamera.h"
 #include "HAL/IConsoleManager.h"
 #include "SaGraphicsOptions.h"
+#include "SaLoadingWarmup.h"
 #include "SaUserFiles.h"
 #include "ProceduralMeshComponent.h"
 
@@ -4598,6 +4599,20 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
     SA_CSV_PHASES(TickPhase);
     SA_CSV_PHASE(TickPhase, "TickRecordInput");
     Recorder.Record(DeltaSeconds, ElapsedMilliseconds / 1000.0);
+    if (SaLoadingWarmup::LogWanted())
+    {
+        // -SaWarmupLog: the first minutes of play, one line a second (SaLoadingWarmup.h).
+        FString Ours = Streamer
+            ? FString::Printf(TEXT("streamer: %d models, %d components, %d waiting to be created"), Streamer->LoadedModels(),
+                Streamer->ComponentCount(), Streamer->DeferredCreateCount())
+            : FString(TEXT("no streamer"));
+        if (const FStreamedState* State = Streamed.Get())
+        {
+            Ours += FString::Printf(TEXT(", ambient peds %d, ped models %d (reading %d), traffic cars %d"), State->AmbientPeds.Num(),
+                State->PedMeshes.Num(), State->PedMeshReads.Num(), State->TrafficCars.Num());
+        }
+        SaLoadingWarmup::Frame(DeltaSeconds, Streamer.Get(), Ours);
+    }
     SaProfileSystems::Frame(DeltaSeconds);
     if (GraphicsOptions)
     {
