@@ -123,7 +123,7 @@ CPU заняли другие процессы (компиляции други�
 падений UE падал на этом сам и завершал процесс кодом `ECrashExitCodes::CrashReporterCrashed` = 777003
 после чистого `LogExit: Exiting.` (каждый запуск с `-SaPed`). Теперь future отпускается в
 `FCoreDelegates::OnEnginePreExit`; скан по-прежнему живёт между уровнями до выхода. Найдено
-`tools/debug_run.py` (ADR new-debug-run-exit-crash).
+`tools/debug_run.py` (ADR 0219).
 
 ## Что координатору запустить и измерить
 

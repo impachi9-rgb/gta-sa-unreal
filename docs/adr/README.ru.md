@@ -313,3 +313,4 @@ flowchart LR
 | [0216](0216-recording-lifecycle-boundaries.ru.md) | VehicleRecording: lifecycle, XY-перемотка, обязательные collision/renderer boundaries с порядком EXE | предложено | Реализация callback/renderer хостом |
 | [0217](0217-stuck-car-world-services.ru.md) | StuckCarCheck: 16 записей, native таймер/порог, обязательные world/path/camera services и EXE-only oracle | предложено | `SA_STUCK_CAR_EXE` |
 | [0218](0218-ci-dependencies-and-metadata-listener.ru.md) | Core устанавливает NumPy, Pages на форках требует opt-in, Backlog — metadata-only workflow_run и ручное восстановление | предложено | ENABLE_PROGRESS_PAGES / workflow_dispatch |
+| [0219](0219-debug-run-exit-crash.ru.md) | код выхода 777003 — future скана glb отпускается до выхода движка; `tools/debug_run.py` | принято | `SaStartBreakModelScan` |
