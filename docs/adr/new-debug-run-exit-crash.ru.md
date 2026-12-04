@@ -43,7 +43,7 @@ CrashReportingThread (`WindowsPlatformCrashContext.cpp`), когда сам об
 До (пакет `build\package-play` 2026-12-04 00:37, с плагинами DLSS/Streamline): wall-stripes под
 `tools/debug_run.py` падает на `Push` после `LogExit` (3 запуска из 3); запуск с настройками игрока
 (`-SaPed`, DLAA) — код 777003 и на D3D12, и на D3D11; ночной прогон — 116 из 124 FAILED.
-После (ветка, `toolsbranch_package.ps1` с тем же контентом и плагинами): тот же запуск — код 0 на
+После (ветка, `toolsranch_package.ps1` с тем же контентом и плагинами): тот же запуск — код 0 на
 D3D12 и D3D11 (DLAA включён); сценарии wall-stripes, fight, drive, frontend-quit без окна — 4 из 4
 passed. Время fight/drive по стенке (231/288 с против 48/68 с в ночном) не разбиралось: прогон шёл
 рядом со сборками других сессий.
