@@ -365,6 +365,13 @@ void ProcessAI(Context& c, const VehicleFrameInput& input, std::uint32_t& extraF
         car.centreOfMass.z = car.suspensionSpringLength[0] * 0.3f - car.frontHeightAboveRoad;
     }
     if (input.aiDriven) {
+        if (car.kind == VehicleKind::Heli) {
+            // CCarCtrl::SteerAICarWithPhysics's heli missions write the four controls (0x429A70).
+            car.heli.lateral = input.aiHeliYaw;
+            car.heli.pitch = input.aiHeliPitch;
+            car.heli.roll = input.aiHeliRoll;
+            car.heli.throttle = input.aiHeliThrottle;
+        }
         car.steerAngle = input.aiSteerAngle;
         car.gasPedal = input.aiGasPedal;
         car.brakePedal = input.aiBrakePedal;

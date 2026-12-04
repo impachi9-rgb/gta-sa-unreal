@@ -446,6 +446,9 @@ struct VehicleFrameInput {
     bool aiDriven{};
     float aiSteerAngle{}, aiGasPedal{}, aiBrakePedal{};
     bool aiHandbrake{};
+    // A heli's AI (CCarCtrl::SteerAIHeli..., sa::PoliceHeliAI) sets m_fYawControl, m_fPitchControl,
+    // m_fRollControl and m_fThrottleControl (+0x98C..+0x998) that CHeli::ProcessFlyingCarStuff flies with.
+    float aiHeliYaw{}, aiHeliPitch{}, aiHeliRoll{}, aiHeliThrottle{};
     Vector3 windDirection{};
     bool missionVehicle{};
 };

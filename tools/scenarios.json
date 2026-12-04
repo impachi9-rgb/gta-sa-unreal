@@ -4321,6 +4321,25 @@
         "Source/*RoadBlock*",
         "Source/*Wanted*"
       ]
+    },
+    {
+      "name": "police-heli",
+      "kind": "logic",
+      "seconds": 100,
+      "args": "-SaNoScripts -SaPed -SaVehicle=greenwoo -SaVehicleAt=2495.9,-1659.5,90,13.5 -SaNoRoadBlocks -SaCheat=OSRBLHHOSRBLHH -SaCheatAt=3",
+      "expect": [
+        "Wanted: cheat, level 4[.]",
+        "Police helis: heli 1 \\(model 497, mission 40\\) made at .*, 2[45]\\d\\.\\d m from the player",
+        "Police helis: heli 1 mission 40 at .*, ([0-9]|[1-9][0-9])\\.\\d m from the player"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*PoliceHeli*",
+        "Source/*HeliPhysics*",
+        "Source/*Wanted*"
+      ]
     }
   ]
 }

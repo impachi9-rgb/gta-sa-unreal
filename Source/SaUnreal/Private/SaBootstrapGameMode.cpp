@@ -4113,6 +4113,7 @@ void ASaBootstrapGameMode::SimulationStep()
         UpdateVehicle();
         StepTrafficControl();
         StepParkedScriptBikes();
+        StepPoliceHelis();
         if (ScriptWorld)
         {
             ScriptWorld->StepCarMissions();
