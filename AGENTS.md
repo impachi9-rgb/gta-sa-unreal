@@ -269,6 +269,10 @@ What a maintainer feature session checks, beyond the contributor rules:
   sides of a conflict in `docs/adr/README.ru.md`, reports numbers used twice, and gives each
   `docs/adr/new-<slug>.ru.md` the next free number, its title, links and index row through
   `tools/adr_numbering.py`; `--dry-run` shows the plan), check `git diff --cached`, commit.
+- After each batch of merges refresh the local wiring list, `python tools/core_host_usage.py
+  --write docs/wiring.ru.md` (what is ported but not called by the game), and the backlog's
+  **In game** lines, `python tools/sync_backlog.py` (open and closed issues; closed ones stay
+  closed). Wiring work is not filed as claimable issues: it stays in that list.
 - The progress site and its Discord post need nothing from the coordinator: every push to `main`
   recounts and deploys them on GitHub (`.github/workflows/pages.yml`, ADR 0160).
   `tools\preview_progress.ps1` shows locally what the next push would publish. After the

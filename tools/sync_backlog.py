@@ -569,7 +569,7 @@ class Consumers:
         for s in report:
             host = sorted({f for row in s["symbols"] for f in row["host"]})
             via = sorted({c for row in s["symbols"] for c in row.get("core", [])})
-            self.systems[s["system"]] = {"host": host, "via": via}
+            self.systems[s["system"]] = {"host": host, "via": via, "status": s["status"]}
         self.lower = {name.lower(): name for name in self.systems}
         self._parts: dict[str, Consumer] = {}
         # gta-reversed file -> the port's files that cite any of its functions (set by plan()),
@@ -643,6 +643,25 @@ def consumer_line(c: Consumer) -> str:
             "(`Source/SaUnreal`) that should call it (ONBOARDING, step 3.3).")
 
 
+def in_game_line(c: Consumer, systems: dict[str, dict]) -> str:
+    """Whether the game reaches the ported code: the local list of wiring work is
+    docs/wiring.ru.md (tools/core_host_usage.py --write); the issue only mirrors the state."""
+    names = ", ".join(f"`{s}`" for s in c.systems[:3]) + (f" (+{len(c.systems) - 3})" if len(c.systems) > 3 else "")
+    if c.rank == HOST_CALLS:
+        shown = ", ".join(f"`{f}`" for f in c.host[:3]) + (f" and {len(c.host) - 3} more" if len(c.host) > 3 else "")
+        if all(systems[s]["status"] == "wired" for s in c.systems):
+            return f"- **In game:** the code is wired into the game (the host calls it from {shown})."
+        return (f"- **In game:** partly wired: the host calls {names} from {shown}; some of its public "
+                "functions only tests reach yet.")
+    if c.rank == CORE_CALLS:
+        return (f"- **In game:** wired through the core: the host reaches {names} through "
+                f"{', '.join(f'`{s}`' for s in c.via[:3])}.")
+    if c.rank == TESTS_ONLY:
+        return (f"- **In game:** not wired yet: only tests call {names}. The maintainers track this "
+                "wiring in `docs/wiring.ru.md`.")
+    return "- **In game:** nothing of this file is ported yet."
+
+
 def priority(p: Part, file_ratio: dict[str, float], consumers: Consumers | None = None) -> tuple:
     """Creation order under --limit: gameplay first; inside a tier, systems the host already
     calls, then core-only work, then started systems."""
@@ -695,7 +714,8 @@ def body_for(p: Part, repo: str, oracles: dict[str, Counter], places: dict[str, 
              f"- **Size:** `size:{p.size_label}` ({unported_bytes} bytes of x86 code unported"
              + (f"; {len(protected)} of the functions are in the copy-protected section and are "
                 "sized by the body their `jmp` leads to" if protected else "") + ")",
-             *([consumer_line(consumers.of(p))] if consumers else []),
+             *([in_game_line(consumers.of(p), consumers.systems), consumer_line(consumers.of(p))]
+               if consumers else []),
              "",
              "### Functions",
              ""]
@@ -951,7 +971,7 @@ def wanted_labels(desired: list[str], current: list[str]) -> list[str]:
 
 @dataclass
 class Action:
-    kind: str          # create, update, close, keep, closed, orphan
+    kind: str          # create, update, close, keep, refresh, closed, orphan
     key: str
     title: str
     number: int | None = None
@@ -1009,7 +1029,9 @@ def plan(funcs: list[Func], issues: dict[str, dict], repo: str, oracles: dict[st
         labels = wanted_labels(p.labels(), current)
         changed = issue.get("body") != body or issue.get("title") != p.title or sorted(current) != labels
         if issue["state"] == "closed" and all_done:
-            actions.append(Action("keep", p.key, p.title, issue["number"]))
+            # Closed for good; only its body follows (the In game line), labels and state stay.
+            kind = "refresh" if issue.get("body") != body else "keep"
+            actions.append(Action(kind, p.key, p.title, issue["number"], body))
         elif issue["state"] == "open" and all_done:
             actions.append(Action("close", p.key, p.title, issue["number"], body, labels,
                                   "Every function in this issue is now cited by the port "
@@ -1058,7 +1080,8 @@ def report(actions: list[Action], limit: int | None) -> None:
     print(f"plan: {kinds['create']} to create"
           + (f" ({len(shown)} now, --limit {limit})" if limit is not None else "")
           + f", {kinds['update']} to update, {kinds['close']} to close, {kinds['keep']} unchanged, "
-          f"{kinds['closed']} closed by people with functions still uncited")
+          f"{kinds['refresh']} closed to refresh (body only), "
+          f"{kinds['closed']} closed by people with functions still uncited (body refreshed)")
     parts = [a.part for a in actions if a.part and a.kind in ("create", "update", "keep")]
     if parts:
         funcs = sum(len(p.unported) for p in parts)
@@ -1117,6 +1140,10 @@ def apply(gh: GitHub, actions: list[Action], limit: int | None) -> None:
         elif a.kind == "update":
             gh.update(a.number, title=a.title, body=a.body, labels=a.labels)
             print(f"updated #{a.number} {a.title}")
+        elif a.kind in ("refresh", "closed") and a.body:
+            # A closed issue stays closed with its labels: only the body (checklist, In game) moves.
+            gh.update(a.number, body=a.body)
+            print(f"refreshed #{a.number} {a.title}")
         elif a.kind == "close":
             gh.update(a.number, title=a.title, body=a.body, labels=a.labels)
             gh.comment(a.number, a.comment)
