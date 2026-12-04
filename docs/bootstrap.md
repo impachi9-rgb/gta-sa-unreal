@@ -874,7 +874,7 @@ any rate, `-SaSimRateScaled` turns the scaling on at 30 Hz too. A frame runs at 
 30 Hz and 8 above it.
 
 Weapon tick rate (a deliberate deviation, on by default; docs/notes/weapon-tick-rate.ru.md,
-docs/adr/new-weapon-tick-rate.ru.md): while CJ is on foot with a gun, his step (control, gun task,
+docs/adr/0223-weapon-tick-rate.ru.md): while CJ is on foot with a gun, his step (control, gun task,
 `CWeapon::Update`, animation, collision) runs as sub-steps of exactly 1/`-SaWeaponTickHz=<n>` s
 (500 by default) inside each fixed step, each with `CTimer`'s values of the executable at that
 frame rate, and the aim walk (`CTaskSimpleUseGun::ControlGunMove`, `SetMoveAnim`) runs once a

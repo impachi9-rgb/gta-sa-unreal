@@ -1,4 +1,4 @@
-// The weapon tick rate (docs/notes/weapon-tick-rate.ru.md, docs/adr/new-weapon-tick-rate.ru.md):
+// The weapon tick rate (docs/notes/weapon-tick-rate.ru.md, docs/adr/0223-weapon-tick-rate.ru.md):
 // while CJ is on foot with a gun, his step (UpdatePed: the control, the gun task, CWeapon::Update,
 // the animations, the collision) runs as sub-steps of exactly 1/weaponHz s inside the fixed step,
 // with CTimer's values of the executable at that frame rate (sa::WeaponSubStepClock); the aim

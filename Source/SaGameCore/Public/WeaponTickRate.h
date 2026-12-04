@@ -8,7 +8,7 @@
 namespace sa {
 
 // Not in the executable: the player's weapon tick rate (docs/notes/weapon-tick-rate.ru.md,
-// docs/adr/new-weapon-tick-rate.ru.md).
+// docs/adr/0223-weapon-tick-rate.ru.md).
 //
 // gta_sa.exe runs the player's on-foot control and his gun task once per drawn frame, so how a
 // weapon handles depends on the frame rate. Players of SA-MP knew it at 95..100 FPS, and with a
