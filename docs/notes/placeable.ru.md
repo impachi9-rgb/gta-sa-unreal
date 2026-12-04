@@ -52,7 +52,7 @@ Matrix handle — `6 + index`, owner сущности — отдельный fix
 Память и lifetime предоставляет тот же `MatrixListServices`. Указатель RenderWare заменён
 opaque resource handle; копирование в уже прикреплённую матрицу вызывает обязательный callback
 после копирования payload. Explicit services следуют установленному [ADR 0202](../adr/0202-ik-look-at-services.ru.md).
-Нового registry или зависимости от RenderWare/Unreal нет; draft PR #637 не требуется.
+Нового registry или зависимости от RenderWare/Unreal нет; API MatrixPrimitives не требуется.
 
 Сейчас production host держит полноценные матрицы напрямую. Новый allocator seam ещё не
 подключён к игре. Возможные места подключения — `ASaBootstrapGameMode::ScriptObjectCreate`
@@ -95,6 +95,23 @@ Focused headless-проверка точных portable-исходников `Pl
 - Нижняя граница area стала строгой.
 
 После восстановления обе focused-проверки снова прошли.
+
+## Полная headless-проверка
+
+После обновления ветки из main `4210ffcb` полная сборка всех headless-целей Release
+(MSVC 19.44, x64, Normal priority, parallel 2), включая `sa_core_dll_interface_check`,
+прошла за 978,46 с. Это первая полная сборка с холодными fixtures и обновлённым main;
+Unreal в это время не собирался. Все EXE-only опции заполнены через configure_oracles,
+converted content не настраивался и не создавался. Использованы Python 3.13.15,
+Unicorn 2.1.4, Capstone 5.0.7; CMake 4.4.5.
+
+Полный `ctest -C Release -j 2`: **377 passed, 4 skipped, 0 failed**, 381 тест, 61,17 с.
+Оба placeable-теста и проверки feature order / quick-path tools прошли. Пропущены
+`timecycle_executable_comparison`, `plane_executable_comparison`,
+`stencil_shadows_executable_comparison` и `occlusion_executable_comparison`.
+Дополнительные content-dependent сравнения без настроенных data/content-опций в quick
+path не создаются; их результаты не заявляются. Отдельная сборка Linux и CMake 3.x
+не выполнялась.
 
 Предел инструмента: Unicorn 2.1.4 в отдельном опыте сохранил signaling NaN `0x7F812345`
 через FLD/FSTP. Поэтому из этого oracle не делается вывод о реальном x87 для signaling NaN;
