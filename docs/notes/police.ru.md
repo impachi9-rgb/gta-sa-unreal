@@ -36,6 +36,74 @@
   на машине полиции, вертолёте или самолёте.
 - Сценарии (добавлены, не запускались): `busted-police-station`, `police-traffic-cars`.
 
+## Блокпосты в игре (ветка claude/wire-roadblocks-heli-955009)
+
+| Что | Адреса | Где | Проверка |
+|---|---|---|---|
+| CRoadBlocks::CreateRoadBlockBetween2Points: модель (армия/FBI/SWAT/бунт/машина копа по умолчанию), число машин, поворот к игроку, место на дороге, PlaceOnRoadProperly, проверка места, сохранение машины (up.z > 0.94), копы в машине, барьеры roadworkbarrier1 (до 8, TEMP_OBJECT на 600 с) | 0x4619C0 | `RoadBlocks.h/.cpp` (`CreateRoadBlockBetween2Points`, `RoadBlockWorld`, `RoadBlockLayout`) | оракул `roadblock_executable_comparison`: 3000/3000 случаев, 12996 машин/обломков/барьеров бит в бит, сид rand в конце совпадает |
+| CRoadBlocks::GenerateRoadBlockPedsForCar: смещения копов у машины и фургона, присед | 0x461170 | `RoadBlocks::RoadBlockPedsForCar` | поведенческий тест `roadblock_comparison` (оракула нет: функция без вызовов, таблицы смещений проверены по exe вручную) |
+| GenerateRoadBlocks создаёт блок сразу при выборе (порядок rand как в exe) | 0x4629E0 | `RoadBlocks::Inputs::create` | тот же оракул через сид; `roadblocks_behavior` |
+
+Оракул: `tools/prepare_roadblock_oracle.py` запускает 0x4619C0 в Unicorn с хуками (rand, ClearSpace,
+PlaceOnRoadProperly, FindGroundZFor3DCoord, конструкторы машин и объектов, CWorld::Add, StartFire)
+на детерминированном «мире» и пишет созданные сущности. Намеренные поломки: 6 из 8 пойманы; не пойманы
+`numObjects > 7` вместо `> 8` (эквивалентна: зажим всё равно даёт 8) и `dot <= 0` (точный ноль
+в случаях не встречается).
+
+Хост (`SaBootstrapRoadBlocks.cpp`, категория `LogSaRoadBlocks`, выключатель `-SaNoRoadBlocks`):
+- читает `data/paths/ROADBLOX.DAT`; раз в кадр после GenerateRandomCars (как CGame::Process 0x53C1C6)
+  вызывает GenerateRoadBlocks с уровнем розыска, машиной и скоростью игрока;
+- машина блокпоста — `ASaVehicle` из моделей трафика; высота над дорогой и
+  PlaceOnRoadProperly — через `sa::scriptcar::PlaceAutomobileOnRoadProperly` и вертикальные лучи коллизии;
+  сохранённые машины проявляются как припаркованные (альфа 0→255) и держатся в машинах скриптов
+  до `keepUntil`, остальные удаляются, как в exe;
+- ClearSpaceForRoadBlockObject: сферы машин трафика, машин блокпостов, игрока и педов против коробки;
+  не больше двух удаляемых, игрок и его машина не удаляются;
+- барьер — объект скрипта модели 1228 (roadworkbarrier1 из dynamic.IDE), матрица из ядра;
+  старые барьеры в зоне удаления нового блока убираются; по истечении 600 с барьер удаляется;
+- копы (RemoveDistantCars 0x42CD10, ближе 54.5 м по 2D): RoadBlockPedsForCar, модель CopPedForType,
+  FindZCoorForPed, амбиентный пед типа 6 (коп) стоит на месте; в WorkOutPolicePresence машины и копы
+  блокпоста считаются полицией;
+- `-SaRoadBlockChance=N` (диагностика) подменяет шанс блокпоста уровня розыска, чтобы сценарий
+  не ждал броска.
+
+Не перенесено (лог один раз при чтении ROADBLOX.DAT):
+- задачи и оружие копов блокпоста (CTaskComplexWanderCop, CTaskSimpleStandStill, пистолет, присед
+  при стрельбе — флаг посчитан, но не применяется), сирены, открытые двери машин, повернутых к игроку;
+- коллизия барьеров (объект скрипта рисуется, физики нет), ожидание «вне поля зрения» перед удалением
+  TEMP_OBJECT;
+- блокпосты банд из скриптов (обломки MI_ROADBLOCKFUCKEDCAR1 — модели нет ни в одном IDE, огонь,
+  педы банд): ядро их считает, хост пишет в лог и не строит.
+
+Отклонения: нет. Шанс блокпоста меняется только по `-SaRoadBlockChance` (диагностика).
+
+Проверено: headless-ядро, `roadblock_comparison` и `roadblock_executable_comparison`
+(`SA_WANTED_EXE`), `roadblocks_behavior`. Сценарий `police-roadblocks` (logic): розыск 4 читом,
+игрок едет на машине от Грув-стрит на запад, ожидаются строки блока, машины и копа.
+
+## ИИ полицейского вертолёта (ядро; ветка claude/wire-roadblocks-heli-955009)
+
+| Что | Адреса | Где | Проверка |
+|---|---|---|---|
+| CHeli::GenerateHeli: место (250 м по случайному углу, разворот за ±3000, +50 м, гора Чилиад — над целью не ниже 560, не ниже земли + 20), миссия 40/41, скорость 70/35, высоты 20/12 и 30/27, ротор 0.165, матрица на цель | 0x6C6520 | `PoliceHelis.h/.cpp` (`PoliceHeliAI::GenerateHeli`) | оракул `police_heli_executable_comparison` |
+| CCarCtrl::FlyAIHeliInCertainDirection: дважды в секунду высота по лучу вниз-вперёд и обход препятствия креном, газ по высоте, рысканье, тангаж (торможение у цели, разворот, крейсерская скорость, SpeedCheat, «стоп») | 0x429A70 | `PoliceHeliAI::FlyAIHeliInCertainDirection` | тот же оракул |
+| SteerAIHeliAsPoliceHeli (высота не ниже цели и 6 м, дальше 50 м — не ниже 25 м; при здоровье < 230 — миссия 42), SteerAIHeliFlyingAwayFromPlayer | 0x42AAD0, 0x42ACB0 | `PoliceHeliAI::SteerAIHeliAsPoliceHeli/FlyingAwayFromPlayer` | тот же оракул |
+
+Оракул: `tools/prepare_police_heli_oracle.py` вызывает четыре функции exe в Unicorn (GetATanOfXY,
+Normalise, SetTranslate — родной код; rand, ProcessLineOfSight, FindGroundZForCoord, FindPlayerCoors,
+конструктор CHeli — заглушки); 3000/3000 случаев (582 GenerateHeli, 1181 полёт, 578 погоня, 659 отлёт)
+бит в бит вместе с сидом rand. Время 0..2^32, чтобы ловить знак остатка. Намеренные поломки:
+4 из 5 пойманы — 0.2 вместо 0.1 в газе (127 случаев), остаток времени в int32 (285), cos в float
+вместо x87 (16), `>=` вместо `>` в выборе крена (41); не поймана сумма квадратов в другом порядке
+в расстоянии до препятствия (влияет только на равенство сторон).
+
+Хост **не подключён** (не сделано в этой ветке): нет шага, который вызывает `PoliceHelis::Update` с
+`generateHeli`, создаёт polmav/vcnmav как `ASaVehicle`, каждый шаг 30 Гц переносит матрицу и скорость
+в `HeliAi`, вызывает Steer… и отдаёт yaw/pitch/roll/throttle в `HeliFlyingControl` (в
+`VehicleFrameInput` нет входа ИИ-вертолёта: `HeliProcessControlInputs` берёт только клавиатуру),
+и удаляет/отпускает вертолёт по `PoliceHeliActions`. Также не перенесены: прожектор
+(SearchLightCone 0x6C58E0), стрельба, SendDownSwat, миссия новостного вертолёта (41) после появления.
+
 ## Модели полиции (баг 233)
 
 - `CStreaming::StreamCopModels` (0x40A150, тело 0x156C100 под SecuROM; ветка мотоцикла-копа
@@ -69,9 +137,9 @@
   заглушка защиты — читать `tools/exe_trace_car_call.py`), FindPoliceBoatMission (0x41CA50, заглушка).
 - CCarCtrl::GenerateOneEmergencyServicesCar / CreatePoliceChase (0x42B7D0, 0x42C2B0), пешие копы
   CPopulation, CCopPed (0x5DDC60…), задачи ареста и стрельбы (CTaskComplexCopInCar, ArrestPed, KillCriminal).
-- CRoadBlocks (0x4629E0 и др.), CHeli (прожектор, стрельба), FBI/армия на 5–6 сверх выбора модели.
-- CreateRoadBlockBetween2Points (0x4619C0): машины, копы и шипы блокпоста — ядро отдаёт отрезки, хост их не строит.
-- CHeli::GenerateHeli (0x6C6520), прожектор (SearchLightCone 0x6C58E0), стрельба вертолёта, SendDownSwat.
+- CHeli (прожектор, стрельба), FBI/армия на 5–6 сверх выбора модели.
+- Блокпосты: см. «Блокпосты в игре» ниже (что не перенесено).
+- Вертолёт в игре (ядро есть, хост нет — см. «ИИ полицейского вертолёта»), прожектор (SearchLightCone 0x6C58E0), стрельба вертолёта, SendDownSwat.
 - CTaskComplexCopInCar, CTaskComplexArrestPed целиком (кроме первой подзадачи), стрельба копов пешком,
   камера ареста, CPed::Say. Копы трафика сидят в машине, но задач не получают.
 - Хост не сообщает преступлений (CrimeReportCrime не вызывается) и не ведёт список копов в погоне.
