@@ -1,0 +1,8 @@
+{
+ "file":"Source/SaGameCore/Private/PlayerCommandAttack.cpp",
+ "mutations":[
+  {"name":"truncates_group_id","old":"groupId_(groupId)","new":"groupId_(static_cast<std::int16_t>(groupId))"},
+  {"name":"uses_victim_as_originator","old":"originator_(player)","new":"originator_(target ? target : player)"},
+  {"name":"coalesces_alias_reference_fields","old":"if (originator_) { references_.Register(originator_); }","new":"if (originator_ && originator_!=target_) { references_.Register(originator_); }"}
+ ]
+}
