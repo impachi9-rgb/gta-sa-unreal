@@ -2359,6 +2359,7 @@ include(cmake/TextureMips.cmake)
 include(cmake/PedStandUp.cmake)
 include(cmake/StuckCarCheck.cmake)
 include(cmake/PedWaitingTasks.cmake)
+include(cmake/MatrixPrimitives.cmake)
 
 # New feature modules register themselves with a "# sa-feature" line instead of an include here
 # (cmake/Features.cmake, tools/new_oracle.py).
