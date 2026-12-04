@@ -1649,6 +1649,25 @@
       ]
     },
     {
+      "name": "cheat-midnight-held-sky",
+      "kind": "logic",
+      "seconds": 120,
+      "args": "-SaNoScripts -SaNoPopulation -SaPed -SaWeathers=1,2 -SaCheat=XJVSNAJ -SaCheatAt=3 -SaTimeCycleLog",
+      "expect": [
+        "Cheats: Midnight \\(row 55\\) ran, its flag is on",
+        "TimeCycle: game_ms=\\d+ clock=00:00:(0[3-9]\\d{3}|[1-6]\\d{4}) weather=\\d+->\\d+@0\\.0[0-7]"
+      ],
+      "forbid": [
+        "TimeCycle: game_ms=\\d+ clock=\\d+:\\d+:\\d+ weather=\\d+->\\d+@(0\\.[1-9]|[1-9])"
+      ],
+      "covers": [
+        "Source/*Cheat*",
+        "Source/*Weather*",
+        "Source/*GameClock*",
+        "Source/*TimeCycle*"
+      ]
+    },
+    {
       "name": "cheat-vehicle-heli",
       "kind": "logic",
       "seconds": 25,

@@ -40,6 +40,11 @@
 //   target=N       the target button (CPad::GetTarget) held for the last N frames before the capture;
 //   fire=N         the fire button (pad 0's ButtonCircle, CPad::GetWeapon) held for the last N frames;
 //   fwd            CPad::GetPedWalkUpDown (0x53FD30) returns -128 (forward) during the shot.
+//   midnight       CCheat::MidnightCheat (0x439510) when the shot loads, unless its flag (0x969167)
+//                  is already on; the clock is set to hour:minute only then, not held every frame,
+//                  so CClock::Update runs as under the cheat (bug 347: its seconds keep growing);
+//   weathers=o,n   OldWeatherType = o and NewWeatherType = n written when the shot loads, not held
+//                  (with weather -1: CWeather::Update then runs on its own).
 //
 // GTA metres; weather is the CWeather id (0 is EXTRASUNNY_LA, -1 leaves it); "hud" keeps the
 // HUD. For each line it moves the (hidden) player to the camera, loads the scene there, fixes
@@ -237,6 +242,8 @@ struct Shot {
     int targetFrames = -1;
     int fireFrames = -1;
     bool fwd = false;
+    bool midnight = false;
+    int oldWeather = -1, newWeather = -1;
 };
 
 HMODULE g_module{};
@@ -463,6 +470,8 @@ bool LoadShots() {
             std::sscanf(flag, "fx=%d", &s.fx);
             s.jetpack = s.jetpack || std::strcmp(flag, "jetpack") == 0;
             s.fwd = s.fwd || std::strcmp(flag, "fwd") == 0;
+            s.midnight = s.midnight || std::strcmp(flag, "midnight") == 0;
+            std::sscanf(flag, "weathers=%d,%d", &s.oldWeather, &s.newWeather);
             std::sscanf(flag, "weapon=%d,%d", &s.weaponType, &s.weaponModel);
             std::sscanf(flag, "target=%d", &s.targetFrames);
             std::sscanf(flag, "fire=%d", &s.fireFrames);
@@ -689,6 +698,16 @@ void ApplyShot(const Shot& s, bool load) {
             reinterpret_cast<void(__cdecl*)()>(0x439600)(); // CCheat::JetpackCheat
             Log("%s: jetpack given.", s.name.c_str());
         }
+        if (s.oldWeather >= 0 && s.newWeather >= 0) {
+            Write<int16_t>(0xC81320, static_cast<int16_t>(s.oldWeather)); // CWeather::OldWeatherType
+            Write<int16_t>(0xC8131C, static_cast<int16_t>(s.newWeather)); // CWeather::NewWeatherType
+        }
+        if (s.midnight && Read<uint8_t>(0x969167) == 0) {
+            reinterpret_cast<void(__cdecl*)(uint8_t, uint8_t, uint8_t)>(kSetGameClock)(
+                static_cast<uint8_t>(s.hour), static_cast<uint8_t>(s.minute), 0);
+            reinterpret_cast<void(__cdecl*)()>(0x439510)(); // CCheat::MidnightCheat
+            Log("%s: midnight cheat on.", s.name.c_str());
+        }
     }
     SetExtraColours(false);
     reinterpret_cast<void(__cdecl*)(bool)>(kStopExtraColour)(false);
@@ -726,8 +745,10 @@ void ApplyShot(const Shot& s, bool load) {
         reinterpret_cast<void(__thiscall*)(uintptr_t, const Vec3*, int16_t, int32_t)>(kTakeControlNoEntity)(
             kTheCamera, &s.look, 2, 1);
     }
-    reinterpret_cast<void(__cdecl*)(uint8_t, uint8_t, uint8_t)>(kSetGameClock)(
-        static_cast<uint8_t>(s.hour), static_cast<uint8_t>(s.minute), 0);
+    if (!s.midnight) {
+        reinterpret_cast<void(__cdecl*)(uint8_t, uint8_t, uint8_t)>(kSetGameClock)(
+            static_cast<uint8_t>(s.hour), static_cast<uint8_t>(s.minute), 0);
+    }
     if (s.weather >= 0) {
         reinterpret_cast<void(__cdecl*)(int16_t)>(kForceWeatherNow)(static_cast<int16_t>(s.weather));
     }
@@ -913,6 +934,14 @@ void SaveBackBuffer(IDirect3DDevice9* device, const std::string& name) {
                 // CPostEffects::Render's smoothed player lighting (0x704904): the colour filter's
                 // passes are multiplied by 1 + (1 - it / 0.35) (tools/colour_survey.py passes it on).
                 Log("  colour filter light %.6f.", Read<float>(0xC4032C));
+                // CClock::ms_nGameClockSeconds (0xB70150, uint16), CWeather::InterpolationValue
+                // (0xC8130C), the low clouds (+0x5C) and the fluffy clouds' bottom (+0x62) of
+                // m_CurrentColours (CColourSet::Interpolate 0x55F870 writes them after
+                // LightsOnGroundBrightness +0x58).
+                Log("  clock seconds %u, weather interpolation %.4f, lowClouds %d %d %d, fluffyBottom %d %d %d.",
+                    static_cast<unsigned>(Read<uint16_t>(0xB70150)), Read<float>(0xC8130C),
+                    Read<uint16_t>(0xB7C4A0 + 0x5C), Read<uint16_t>(0xB7C4A0 + 0x5E), Read<uint16_t>(0xB7C4A0 + 0x60),
+                    Read<uint16_t>(0xB7C4A0 + 0x62), Read<uint16_t>(0xB7C4A0 + 0x64), Read<uint16_t>(0xB7C4A0 + 0x66));
                 // The player's lighting (bug 230), as for the scene car above: contact surface
                 // brightness (+0x12C), dynamic lighting (+0x130), GetLightingFromCol(true), and the
                 // frame's base colours of SetLightColoursForPedsCarsAndObjects (0xC886C4 ambient,

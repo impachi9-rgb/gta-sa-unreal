@@ -134,7 +134,10 @@ tools\capture_original.ps1 -ShotFile shots.txt -Out build\frames -KeepRunning   
 Флаги строки кадра: `jetpack` (`CCheat::JetpackCheat` 0x439600 при загрузке кадра), `weapon=t,m`
 (оружие типа t с моделью m вместо пистолета сцены), `target=N` (кнопка прицеливания последние N
 кадров перед снимком), `fire=N` (кнопка огня последние N кадров), `fwd` (`GetPedWalkUpDown`
-возвращает −128). Огонь пишется в `CPad::Pads[0].NewState.ButtonCircle` (0xB73458 + 0x22) перед
+возвращает −128), `midnight` (`CCheat::MidnightCheat` 0x439510 при загрузке кадра, если флаг
+0x969167 ещё не стоит; часы ставятся на час:минуту только тогда и дальше не держатся, как под читом —
+баг 347), `weathers=o,n` (старая и новая погода пишутся при загрузке кадра и не держатся). В строку
+кадра добавлены секунды часов (0xB70150), `CWeather::InterpolationValue` (0xC8130C) и цвета облаков. Огонь пишется в `CPad::Pads[0].NewState.ButtonCircle` (0xB73458 + 0x22) перед
 `CGame::Process`: патч самой `CPad::GetWeapon` (0x540180) ронял игру. Оригинал теперь идёт с
 MSAA 4× и 10-битным задним буфером: чтение с resolve взято из 694ea86d (ветка brave-albattani),
 без него кадр — цветной шум. `capture_original.ps1` не копирует кадры серии (`burst=`): их BMP

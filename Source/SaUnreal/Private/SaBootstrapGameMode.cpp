@@ -584,6 +584,20 @@ void ASaBootstrapGameMode::StartPlay()
     {
         GameWeather.SetWeatherToAppropriateTypeNow(GtaCamera(nullptr));
     }
+    // -SaWeathers=old,new (checks, bug 347): the two weathers of the blend, written once and not
+    // forced, as FrameCapture's weathers=o,n; CWeather::Update then runs on its own.
+    FString WeathersValue;
+    if (FParse::Value(CommandLine, TEXT("SaWeathers="), WeathersValue, false))
+    {
+        FString OldText, NewText;
+        if (WeathersValue.Split(TEXT(","), &OldText, &NewText))
+        {
+            auto& WeatherState = GameWeather.MutableState();
+            WeatherState.oldWeatherType = static_cast<std::int16_t>(FMath::Clamp(FCString::Atoi(*OldText), 0, sa::kWeatherCount - 1));
+            WeatherState.newWeatherType = static_cast<std::int16_t>(FMath::Clamp(FCString::Atoi(*NewText), 0, sa::kWeatherCount - 1));
+            WeatherState.forcedWeatherType = -1;
+        }
+    }
     UE_LOG(LogSaBootstrap, Display, TEXT("Start weather %d (region %d, forced %d)."),
         GameWeather.State().newWeatherType, static_cast<int>(GameWeather.State().weatherRegion),
         GameWeather.State().forcedWeatherType);
@@ -4180,6 +4194,24 @@ void ASaBootstrapGameMode::SimulationStep()
     Controls.freeze = Controls.freeze || bFreezeClock || SurveyActive();
     DaysPassed += Clock.Update(Timer.State().timeInMilliseconds, Controls);
     UpdateWorldParameters();
+    // -SaTimeCycleLog (checks, bug 347): once a game second, the clock, the weather blend and the
+    // colours CTimeCycle gave this step.
+    if (SaRunParam(TEXT("SaTimeCycleLog")) && Timer.State().timeInMilliseconds / 1000u != LastTimeCycleLogSecond)
+    {
+        LastTimeCycleLogSecond = Timer.State().timeInMilliseconds / 1000u;
+        const auto& C = TimeCycle.Current();
+        const auto& W = GameWeather.State();
+        const auto& K = Clock.State();
+        UE_LOG(LogSaBootstrap, Display,
+            TEXT("TimeCycle: game_ms=%u clock=%02u:%02u:%05u weather=%d->%d@%.4f sky_top=%u,%u,%u sky_bottom=%u,%u,%u low_clouds=%u,%u,%u fluffy_bottom=%u,%u,%u ambient=%.3f,%.3f,%.3f fog_start=%.1f far_clip=%.1f"),
+            Timer.State().timeInMilliseconds, static_cast<unsigned>(K.hours), static_cast<unsigned>(K.minutes),
+            static_cast<unsigned>(K.seconds), W.oldWeatherType, W.newWeatherType, W.interpolationValue,
+            static_cast<unsigned>(C.skyTopRed), static_cast<unsigned>(C.skyTopGreen), static_cast<unsigned>(C.skyTopBlue),
+            static_cast<unsigned>(C.skyBottomRed), static_cast<unsigned>(C.skyBottomGreen), static_cast<unsigned>(C.skyBottomBlue),
+            static_cast<unsigned>(C.lowCloudsRed), static_cast<unsigned>(C.lowCloudsGreen), static_cast<unsigned>(C.lowCloudsBlue),
+            static_cast<unsigned>(C.fluffyCloudsBottomRed), static_cast<unsigned>(C.fluffyCloudsBottomGreen),
+            static_cast<unsigned>(C.fluffyCloudsBottomBlue), C.ambientRed, C.ambientGreen, C.ambientBlue, C.fogStart, C.farClip);
+    }
     // CGame::Process (0x53C18F): CStencilShadows::RenderBuffer and Process after the timecycle.
     StepStencilShadows();
     // CGame::Process: CCoronas::DoSunAndMoon and CCoronas::Update after the timecycle, then the
