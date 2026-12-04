@@ -22,6 +22,33 @@
 
 namespace sa {
 
+namespace ped_attractor {
+struct Parameters {
+    bool hasEffect{};
+    Vector3 position{}, queueDirection{}, useDirection{};
+    float spacing{}, queueTime{}, shuffleTime{}, deltaPosition{}, deltaHeading{};
+};
+struct TaskPair {
+    std::uint32_t ped{}, task{}; // host handles; zero is null
+    std::int32_t slot{-1}, matchId{};
+    bool usedTask{};
+};
+SA_CORE_API float ComputeAttractTime(const Parameters& parameters, bool arrived);
+SA_CORE_API float ComputeDeltaPos(const Parameters& parameters, CrtRandom& random);
+SA_CORE_API float ComputeDeltaHeading(const Parameters& parameters, CrtRandom& random);
+SA_CORE_API void ComputeAttractPos(const Parameters& parameters, std::int32_t slot, Vector3& output, CrtRandom& random);
+SA_CORE_API void ComputeAttractHeading(const Parameters& parameters, std::int32_t slot, float& output, CrtRandom& random);
+SA_CORE_API bool IsRegisteredWithPed(std::span<const std::int32_t> attracted, std::span<const std::int32_t> arrived,
+    std::int32_t ped);
+// As in the original, IsAtHeadOfQueue requires a nonempty arrived list.
+SA_CORE_API bool IsAtHeadOfQueue(std::span<const std::int32_t> arrived, std::int32_t ped);
+SA_CORE_API std::int32_t GetQueueSlot(std::span<const std::int32_t> arrived, std::int32_t ped);
+SA_CORE_API std::int32_t GetHeadOfQueue(std::span<const std::int32_t> arrived); // zero on an empty list
+// Deleting callback may mutate entries; their storage and span size must stay stable.
+SA_CORE_API void AbortPedTasks(std::span<TaskPair> pairs,
+    const std::function<void(std::uint32_t task, TaskPair& pair)>& deleteTask);
+}
+
 // C2dEffect (0x40 bytes) as the attractor code reads it: the position in model space (+0), the
 // effect type (+0xC, 3 for a ped attractor) and tEffectPedAttractor (+0x10): the queue, use and
 // forward directions, the attractor type (+0x34, ePedAttractorType), the probability (+0x35),
@@ -60,7 +87,7 @@ struct AttractorEntity {
 // CPedAttractorManager's attractors as far as the population reads them: per (entity, effect)
 // the peds registered with it (CPedAttractor's attracted and arrived lists, +0x10 and +0x20)
 // and its capacity (m_MaxNumPeds +0x3C, from the subclass constructors 0x5EE470..0x5EEBD0:
-// ATM, stop, pizza and shelter 5, every other type 1). CTaskComplexUseAttractor and the queue
+// ATM, stop, pizza and shelter 5, every other type 1). CTaskComplexUseAttractor and queue task execution
 // are not ported: a registered ped counts as arrived at its slot until it is deregistered.
 class SA_CORE_API PedAttractorRegistry {
 public:
@@ -78,6 +105,8 @@ public:
     void RemoveEntity(std::int32_t entity);
     std::size_t Count() const { return attractors_.size(); }
     std::int32_t PedsAt(std::int32_t entity, std::int32_t effect) const;
+    // The attractor's peds in registration order (the arrived list), empty without one.
+    std::span<const std::int32_t> Peds(std::int32_t entity, std::int32_t effect) const;
 
 private:
     struct Attractor {

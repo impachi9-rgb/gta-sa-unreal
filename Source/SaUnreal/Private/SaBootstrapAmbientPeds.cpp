@@ -160,9 +160,12 @@ bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float S
     // move clip moves it (CPed::UpdatePosition), as a task's does.
     bool bFollowerMoving = false;
     const bool bFollower = !Tasked && !Physics.bDead && StepPlayerGroupFollower(Physics, Ped, bFollowerMoving);
+    // A ped at a seat, step or shelter attractor: its CTaskComplexUseAttractor holds it in place
+    // (SaBootstrapPedAttractorUse.cpp); a response task, the death or the player's group end it.
+    const bool bAtAttractor = StepAmbientPedAttractorUse(Ped, Tasked || Physics.bDead || bFollower);
     // A body with no task tree (CEventDeath after the pull-out of a ped killed in a car, bug 200)
     // holds CTaskSimpleDead: no wander and no move anim.
-    if (!bFollower && !Tasked && !Physics.bStanding && !Physics.bDead)
+    if (!bFollower && !Tasked && !Physics.bStanding && !Physics.bDead && !bAtAttractor)
     {
         sa::PedWander* Wander = Streamed->PedWanders.Find(Ped.id);
         if (!Wander)
@@ -250,7 +253,7 @@ bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float S
             }
         }
     }
-    if (!bFollower && !Tasked && !Physics.bStanding && !Physics.bDead)
+    if (!bFollower && !Tasked && !Physics.bStanding && !Physics.bDead && !bAtAttractor)
     {
         // CPed::CalculateNewVelocity (0x5E4C50) after the tasks: the wander, the walk rounds and the
         // avoid task set the aiming heading, the ped turns towards it at its stats' rate.
@@ -264,7 +267,7 @@ bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float S
     Physics.StaticCounter.Process(bWalking ? 4 : -1, State.damageEntity != -1, State.matrix.position);
     // CPed::SetMoveAnim: the group's walk or idle blended in at 4 per time step unit; after a
     // task the move animation is blended in again whatever it was.
-    if (!bFollower && !Tasked && !Physics.bDead && (bWalking != Ambient.bWalking || Physics.bTasked))
+    if (!bFollower && !Tasked && !Physics.bDead && !bAtAttractor && (bWalking != Ambient.bWalking || Physics.bTasked))
     {
         Ambient.bWalking = bWalking;
         const int32 Group = Streamed->PedModelAnimGroups.FindRef(Ped.model);
@@ -281,6 +284,8 @@ bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float S
             Physics.bStanding ? TEXT("standing") : TEXT("wandering on"));
     }
     Physics.bTasked = Tasked;
+    // CTaskSimpleIKManager::ProcessPed, the ped's secondary IK task (SaBootstrapIkLookAt.cpp).
+    ProcessAmbientPedLookAt(Ambient);
     // CEntity::UpdateAnim before CPed::ProcessControl.
     Ambient.Clump.Update(StepSeconds);
     // CPed::PlayFootSteps in CPed::ProcessControl: the bloody feet's count, then a landing foot's
@@ -425,6 +430,8 @@ bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float S
         const float Dx = State.matrix.position.x - Before.x, Dy = State.matrix.position.y - Before.y;
         Streamed->PedDistance += std::sqrt(Dx * Dx + Dy * Dy);
     }
+    // IKChainManager_c::Update turns the head on the animated pose before it is taken.
+    UpdateAmbientPedLookAtChain(Ambient, Ped);
     SnapshotAmbientPed(Ped);
     return true;
 }

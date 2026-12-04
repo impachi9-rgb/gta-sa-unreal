@@ -28,6 +28,10 @@ struct MatrixListServices {
     std::function<void(std::int32_t)> destroy;
     std::function<void(std::uint32_t)> release;
 };
+// Valid linked neighbours, a distinct insertion target, and an element detached by the caller.
+// Removed node links are retained, as in CMatrixLink.
+SA_CORE_API void InsertMatrixLink(MatrixLinkLists&, std::int32_t after, std::int32_t element); // 0x54E8F0
+SA_CORE_API void RemoveMatrixLink(MatrixLinkLists&, std::int32_t element); // 0x54E910
 
 // Initialize fresh or shut-down state, with 0..INT32_MAX-6 elements. Positive
 // capacities require a resource and sufficient storage. Services do not throw

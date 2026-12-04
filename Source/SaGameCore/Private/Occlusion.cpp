@@ -1,4 +1,5 @@
 #include "Occlusion.h"
+#include "CommonHelpers.h"
 
 #include <bit>
 #include <cmath>
@@ -223,7 +224,7 @@ OcclusionCamera OcclusionCamera::Make(const Vector3& position, const Vector3& ri
 bool ActiveOccluder::IsPointWithinOcclusionArea(float x, float y, float margin) const {
     for (int i = 0; i < numLines; ++i) {
         const OccluderLine& line = lines[static_cast<std::size_t>(i)];
-        if ((x - line.originX) * line.directionY - (y - line.originY) * line.directionX < margin) {
+        if (!common::IsPointInsideLine(line.originX, line.originY, line.directionX, line.directionY, x, y, margin)) {
             return false;
         }
     }

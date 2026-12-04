@@ -9,7 +9,10 @@ class UCanvas;
 // .json in the layout of tools/hitch_report.py): every frame's time, each frame over the
 // threshold with its SA_SYSTEM_SCOPE times and the call stacks the ADR 0161 sampler took of the
 // game, render and RHI threads, where the player was, and the game's log lines of those seconds
-// (which peds, cars and objects were created, what streamed). A line in the log and a notice on
+// (which peds, cars and objects were created, what streamed). Each long frame also says where its
+// wall time went (bug 345, SaFrameCpu.h): the CPU time of the process and of the game, render and
+// RHI threads against the wall time, the engine's waits, GC and synchronous loads, and how many
+// cores other processes held, with a one-line verdict (ran, waited, or not scheduled). A line in the log and a notice on
 // screen say where the file is. The console command sa.HitchMark does the same.
 //
 // On by default outside Shipping; -SaNoHitchMark turns it off, -SaHitchMark on in Shipping.

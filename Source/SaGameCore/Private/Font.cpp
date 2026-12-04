@@ -1,3 +1,4 @@
+#include "CommonHelpers.h"
 // CFont of gta_sa.exe 1.0 US (0x7187C0..0x71A820), written from its instructions and checked
 // against them by tools/prepare_font_oracle.py (tests/font_comparison.cpp).
 #include "Font.h"
@@ -143,7 +144,7 @@ TokenAction TokenFor(GxtChar letter) {
     if (letter == 'l') {
         return {TokenAction::Colour, kHudBlack};
     }
-    const GxtChar folded = letter >= 'a' && letter <= 'z' ? static_cast<GxtChar>(letter - ('a' - 'A')) : letter;
+    const GxtChar folded = common::UppercaseAscii(letter);
     switch (folded) {
     case '<': return {TokenAction::Symbol, 3};
     case '>': return {TokenAction::Symbol, 4};

@@ -1,0 +1,10 @@
+{
+  "file": "Source/SaGameCore/Private/PlanePhysics.cpp",
+  "mutations": [
+    {
+      "name": "stores_gear_intermediate_as_float",
+      "old": "const double base=Round24(Round24(static_cast<double>(v.handling.dragMultiplier)/1000.0)*0.5);\n    v.airResistance=static_cast<float>(Round24(base*v.plane.handling.gearUpResistance));",
+      "new": "v.airResistance=v.handling.dragMultiplier/1000.f*.5f*v.plane.handling.gearUpResistance;"
+    }
+  ]
+}

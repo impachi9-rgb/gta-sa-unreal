@@ -79,6 +79,34 @@ void ASaBootstrapGameMode::StepWanted()
                 AddCop(Passenger);
             }
         }
+        // The road blocks' cars and their cops on foot (SaBootstrapRoadBlocks.cpp).
+        if (RoadBlockState)
+        {
+            for (const FSaRoadBlockState::FCar& Block : RoadBlockState->Cars)
+            {
+                if (const ASaVehicle* Car = Block.Actor.Get())
+                {
+                    const sa::Vector3& P = Car->Physics().matrix.position;
+                    sa::PresenceVehicle V;
+                    V.lawEnforcer = sa::police::IsLawEnforcementVehicle(Block.Model);
+                    V.modelIndex = Block.Model;
+                    V.isPlayerVehicle = Car == Vehicle.Get();
+                    V.status = 4; // STATUS_ABANDONED
+                    V.position[0] = P.x; V.position[1] = P.y; V.position[2] = P.z;
+                    Cars.push_back(V);
+                }
+            }
+            for (const sa::PopulationPed& Ped : Streamed->PedPopulation.Peds())
+            {
+                if (RoadBlockState->CopIds.Contains(Ped.id))
+                {
+                    sa::PresencePed C;
+                    C.pedType = 6;
+                    C.position[0] = Ped.position.x; C.position[1] = Ped.position.y; C.position[2] = Ped.position.z;
+                    Cops.push_back(C);
+                }
+            }
+        }
         const sa::Vector3 Player = PlayerInVehicle && Vehicle ? Vehicle->Physics().matrix.position : PedPhysics.matrix.position;
         const float Coors[3] = {Player.x, Player.y, Player.z};
         World.policePresence = sa::WantedWorkOutPolicePresence(Coors, 18.0f, Cops.data(), Cops.size(), Cars.data(), Cars.size());

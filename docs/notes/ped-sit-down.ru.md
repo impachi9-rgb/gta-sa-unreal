@@ -80,3 +80,9 @@ Unreal и поведение на экране, загрузка и проигр
 интеграция с деревом задач персонажа, исчерпание игрового task pool.
 Oracle доказывает логику задачи и запрос к сервису, а не реализацию BlendAnimation.
 Content-dependent сравнения требуют отдельного полного окружения.
+
+## Подключение к игре
+
+`PedSitSequence` (`PedAttractorUse.h`) создаёт `PedSitDownTask` в `CTaskComplexSitDownThenIdleThenStandUp`
+без `doInstantly`. Пешеходы, созданные у лавки, садятся сразу (SitIdle), поэтому в игре SitDown пока
+не запускается: нужен `CAttractorScanner` или скриптовые команды. Подробности: [ped-attractor-use](ped-attractor-use.ru.md).

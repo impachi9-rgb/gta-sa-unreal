@@ -112,3 +112,25 @@ Unreal и игра, реальный поиск столкновений и су
 ped/pool в portable views, производительность, некорректные count/handles и
 фильтрация null в counted prefix. Доказан алгоритм и его границы вызовов,
 а не внутренности подменённых сервисов. Решение — ADR 0191.
+
+## Подключение к игре (хост)
+
+Приказ «атаковать» группе игрока (`SaBootstrapPlayerGroup.cpp`): как
+`CTaskAllocatorPlayerCommandAttack::ProcessGroup` (0x69D110) → `CTaskAllocatorAttack::ProcessGroup`
+(0x69D0C0) → `CTaskAllocatorKillOnFoot::AllocateTasks` (0x69BCA0): `BuildListFromGroup_NoLeader`,
+`RemovePedsThatDontListenToPlayer` (лидер — игрок), при немилишном оружии цели —
+`ExtractPedsWithGuns` в список «с укрытием». Цель атаки получают участники обоих списков.
+
+Не подключено и почему:
+
+- поиск укрытий (`CFormation::FindCoverPoints`, `DistributeDestinations_CoverPoints`) не
+  перенесён: вооружённые атакуют без укрытия (лог один раз);
+- `bDoesntListenToPlayerGroupCommands` у последователей-пешеходов не бывает (его ставит только
+  0x07CB, у хоста её нет) — сервис отвечает «слушает»;
+- `BuildListFromGroup_NotInCar_NoLeader` вызывает только `CPedGroup::PlayerGaveCommand_Gather`,
+  на который в EXE нет ссылок; сбор группы идёт через `ComputeResponseGather` без списка;
+- `RemovePedsAttackingPedType`/`BuildListOfPedsOfPedType` — виртуальный
+  `CTaskAllocatorPlayerCommandAttack::AllocateTasks` (0x69C4D0), только при пересинхронизации
+  членов группы; у хоста нет `CPedGroupIntelligence`;
+- `IsPositionClearOfCars`, `ScanForPedsInRange` — их вызывающие (размещение педов, сканер)
+  в хосте свои.

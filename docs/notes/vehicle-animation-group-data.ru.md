@@ -94,5 +94,45 @@ plane, stencil_shadows, stats, fx, occlusion, vehicle_fx и weapon_fx:
 asset ID и реальная декомпрессия не проверены. Отсутствующая association
 оригиналом не обрабатывается; callback должен обеспечить корректные данные.
 Не проверены перекрывающиеся аргументы Init, aliasing двух выходов timings,
-неверные индексы и изменения floating-point environment. Код не подключён
-к Unreal; запуск в игре, реальные двери/позы и converted content не проверены.
+неверные индексы и изменения floating-point environment.
+
+## Подключение к игре
+
+Хост держит `CVehicleAnimGroupData::m_vehicleAnimGroups` сам
+(`ASaBootstrapGameMode::VehicleAnimGroupTable`, `SaBootstrapCarJack.cpp`), как
+одну статическую таблицу exe, а не копию handling каждой машины: кэш смещений
+дверей живёт в ней до конца игры.
+
+| Функция | Где вызывается хостом | Где в exe |
+| --- | --- | --- |
+| `ConstructVehicleAnimationGroup` | заполнение таблицы: конструкторы статической таблицы и локальной группы | 0x5BD420 |
+| `InitializeVehicleAnimationGroup`, `CopyVehicleAnimationGroup` | каждая строка `^` handling.cfg: локальная группа → `Set` → копия в таблицу | `cHandlingDataMgr::LoadHandlingData` 0x5BE179, 0x5BE193 |
+| `VehicleDataDoorOffset` | `CarDoorVehicleOf` (виды 0–2: `GetPositionToOpenCarDoor`, line-up), конец вытаскивания (виды 5/6 по стороне двери) | 0x64E7EE…, 0x64FD1E…, `CTaskSimpleCarSetPedSlowDraggedOut` 0x64C3FE |
+| `VehicleDataGroupForAnim` | группа анимаций посадки/выхода/вытаскивания/подъёма байка | `GetGroupForAnim` 0x639FC0 (`CTaskSimpleCarDrive`, задачи посадки) |
+| `VehicleDataInOutTiming` | `CVehicle::ProcessOpenDoor`: тайминги двери для CAR_open / closedoor / getout / close | 0x6D5746… |
+| `VehicleDataUsesKartAnims`, `VehicleDataUsesTruckAnims` | только выбор набора в одноразовом логе | `CVehicle::ProcessDrivingAnims` 0x6DF4A0, `ProcessArmBopping` 0x642AE0 |
+
+Callback смещения читает ассоциацию из `AnimManager` хоста (корневая
+последовательность, последний кадр). Если блок анимаций ещё не загружен,
+возвращается «нет кадров»: кэш остаётся пустым и следующий запрос читает снова
+(в exe блоки загружены заранее; хост пишет об этом один раз). Корень без
+translation даёт нулевое смещение (exe читал бы за rotation-only кадром; у семи
+анимаций дверей translation есть).
+
+`ProcessOpenDoorRatio` / `FinishedDoorAnimRatio` получили перегрузки от пары
+`VehicleInOutTiming` и `CarDoorAnimTimingIndex`; формы от группы делегируют им
+(проверка в `tests/vehicle_ingame_behavior.cpp`).
+
+Не подключено:
+
+- `CVehicle::ProcessDrivingAnims` (рулёжные анимации машины) не перенесён:
+  водитель сидит в CAR_sit. Kart/Truck вызываются, но только для одноразового лога
+  `Car task: CVehicle::ProcessDrivingAnims is not ported ...`. Это отдельная задача.
+- `ProcessArmBopping` (рука в окне у NPC) не перенесён.
+- Байк: смещение вида 0 по-прежнему берётся из `ASaVehicle::DoorOffset`
+  (`BikeDoorAnimationGroup`, `UpdatePedCarTask`), не из таблицы.
+- `CVehicle::ProcessOpenDoor` для CAR_rollout идёт через `RollOutDoorRatio`
+  (фиксированные времена exe, тайминги группы там не читаются — как в exe).
+
+Сценарии `car-anim-group-data` и `carjack-wait-ped-out` (`tools/scenarios.json`)
+добавлены, но не запускались; реальные двери/позы в игре не проверены.

@@ -28,6 +28,16 @@ public:
     bool failed{};
     std::int32_t reducible{-2};
     std::int32_t number{};
+    std::int32_t coloursLeft{};
+    bool includeAlpha{};
+    void InitColours(std::int32_t colours); // 0x5A7260
+    // Palette must hold all leaves plus the optional transparent entry.
+    void FillBasePalette(std::span<OctreeColour> palette); // 0x5A7280
+    bool InsertBaseTree(std::uint8_t r, std::uint8_t g, std::uint8_t b); // 0x5A7710
+    // Budget/pool exhaustion requires a reducible branch, as in the executable.
+    bool InsertColour(std::uint8_t r, std::uint8_t g, std::uint8_t b); // 0x5A7750
+    // Requires a reducible branch on every iteration, as the native routine does.
+    void ReduceBranches(std::int32_t target); // 0x5A7840
 
     void InitPool(std::size_t capacity); // 0x5A7460; 0..32767 nodes
     void ShutdownPool(); // 0x5A6F70; no node destruction, root/context remain intact

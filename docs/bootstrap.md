@@ -950,6 +950,15 @@ in (`Preload: … loaded in … s; process memory …` in the log); CStreaming s
 before, its reads just find them loaded. `-SaNoPreload` turns it off; `-SaPreload` preloads and waits at start in a
 run without the front end (measurements).
 
+Loading warm-up (`docs/notes/loading-warmup.ru.md`): after the main menu the loading screen's chunks follow the
+warm-up's progress (the world preload, then the PSO compiles; the bar shows it, splashes change every 5 s as in the
+exe) and the game's first frame comes when it is done, at most `-SaLoadingWarmupMax=<s>` (120) seconds later
+(`Loading warm-up: …` lines with the measured times). `-SaNoLoadingWarmup` queues every chunk at once as before
+(the screen then holds a full splash for the preload only). `-SaWarmupLog[=<s>]` logs one line a second for `<s>`
+(360) seconds from the game's first frame: frames, mean and longest frame, game, render, RHI and GPU times, the
+preload, async packages, PSO compiles and the host's streaming; `toolsun_warmup.ps1` runs it off screen with
+Play.cmd's options and a save loaded from the menu, `tools/warmup_report.py` sums it into minute windows.
+
 `-SaPedFarPoseRate=<n>` (deviation, off by default; bug 280) poses the bones of ambient peds farther than
 `-SaPedFarPoseDistance=<m>` (50) from the camera on every n-th drawn frame only (staggered by ped id); their
 position and heading follow every frame and the game's state is untouched (Unreal's update rate optimisation).
@@ -1001,6 +1010,11 @@ frame. The call stacks need `-SaHitchMarkStacks`: by default the sampler does no
 the game's threads every millisecond of a slow frame made that frame slower still and could hold a
 slow run at ~24 FPS. Cost while not pressed: one row of figures per drawn frame, the `SA_SYSTEM_SCOPE`
 timers and one copy per game log line.
+Each long frame also says where its wall time went (bug 345, `SaFrameCpu.cpp`): the CPU time the process and its
+game, render and RHI threads ran in that frame (exact cycle counts), the engine's waits (game thread, render thread,
+RHI, present), garbage collection, synchronous loads and async-loading flushes, how many of the machine's cores were
+busy and how many other processes held, and a verdict: the game thread ran, a thread waited, or the process was not
+scheduled. The header gives the average load of the ten seconds; frame numbers match the log lines' numbers.
 `-SaNoHitchMark` turns all of it off; in Shipping it is off unless `-SaHitchMark`. With `-SaHitchLog` the mark gets
 the stacks of the frames the hitch log keeps (its threshold and sampling start).
 
@@ -1374,6 +1388,12 @@ tasks that are not ported); `LogSaPedReactions` logs the response and the task.
 
 - `-SaPlayerGroupRecruit` (checks): the nearest ambient ped within 10 m becomes the mouse target until one is in the player's group, then the target is let go; `-SaPlayerGroupKey=<forward|back>@<s>[:<held s>][,...]` holds the group keys (0.1 s by default) at those game times (docs/notes/player-group.ru.md).
 - `-SaNoPedGroupMembership` leaves the ped groups' membership as the scripts and orders set it: without it every step runs `CPedGroups::Process`'s membership (dead members and followers beyond 60 m leave, `LogSaPedGroupMembership`); `-SaAccidentLog` logs every accident a dead ambient ped reports and the nearest free one (`LogSaAccidents`), `-SaNoAccidents` reports none; `-SaSimpleCarGearLog` logs the first 40 gear changes of traffic cars on rails (`LogSaSimpleCarGear`), `-SaNoSimpleCarGear` keeps their gear (docs/notes/core-host-usage.ru.md).
+- `-SaNoPoliceHeli` makes no police helicopter: without it `CHeli::UpdateHelis` asks for one at the wanted levels `CWanted::NumOfHelisRequired` gives, the host makes the police Maverick with `GenerateHeli` and flies it each step with the ported heli AI until it flies away and goes (`LogSaPoliceHelis`, docs/notes/police.ru.md).
+- `-SaNoRoadBlocks` puts up no police road blocks: without it, while the player is wanted in a car, `CRoadBlocks::GenerateRoadBlocks` picks ROADBLOX.DAT nodes and the host builds each block's cars, barriers and cops (`LogSaRoadBlocks`); `-SaRoadBlockChance=<0-127>` (checks) replaces the wanted level's road block chance (docs/notes/police.ru.md).
+- `-SaNoUpsideDownCarCheck` answers "upright" for every script car in `CUpsideDownCarCheck::UpdateTimers` (`IS_CAR_STUCK_ON_ROOF` stays false); without it the scripts' checked cars (`ADD_UPSIDEDOWN_CAR_CHECK`) count their time on the roof from the vehicle's real state and each change of what `IS_CAR_STUCK_ON_ROOF` answers is logged (`LogSaUpsideDownCars`). `-SaUpsideDownCarAt=ms:x,y,heading` (with the scripts running) makes a mission GREENWOO at that CTimer time, turns it onto its roof and adds it to the check (scenario `upsidedown-car-check`).
+- `-SaStuckCarAt=ms:x,y,heading[,warp]` (with the scripts running) makes a mission GREENWOO with a random driver at that CTimer time and adds it to `CTheScripts::StuckCars` as `ADD_STUCK_CAR_CHECK` (2 m, 2000 ms) does, or as `ADD_STUCK_CAR_CHECK_WITH_WARP` (stuck flag, 3 nodes) with `,warp`; each change of what `IS_CAR_STUCK` answers and each warp is logged (`LogSaStuckCars`, scenario `stuck-car-check`).
+- `-SaTaskRecordLog` logs every `CPedScriptedTaskRecord` as it is set, takes its task, changes stage or is flushed (`LogSaScriptTaskRecords`, scenario `script-task-records-vending`).
+- `-SaNoIkLookAt` turns down every look-at request (CJ's look where the camera stick turns the view and at his aim, the ambient peds' look past the ped they step round); without it the head turns through the ported `CTaskSimpleIKLookAt` and IK chain. `-SaIkLookAtLog` logs the first 40 requests and chains; the run's end logs the counts and the largest head turn (`LogSaIkLookAt`; scenarios `ik-look-at-aim`, `ik-look-at-crowd`; docs/notes/core-host-usage.ru.md).
 - `-SaTestPedDecisionMaker=<n>` gives the test ped of `-SaTestPedAt` the decision maker slot `n`
   (2 R_Norm, 3 R_Tough, 4 R_Weak) instead of its pedstats one. With `-SaPedFight` the player
   punches it: with 3 it always fights back, with 4 it always flees.
@@ -1930,6 +1950,11 @@ The vehicles need `tools/ue_car_vertex_material.py`, the other peds `tools/ue_pe
 - `-SaBrightnessInWindow`: the menu brightness's gamma ramp in any window (the executable's
   SetGammaRamp works only in exclusive fullscreen, so by default a window has no ramp);
 - `-SaFreezeClock`: the clock stays at `-SaClock` (frames at a fixed time, as FrameCapture does);
+- `-SaTimeCycleLog`: once a game second a `TimeCycle:` line with the clock (seconds to 65535), the
+  weather blend `old->new@interpolation` and the step's sky, cloud, ambient and fog values (bug 347,
+  scenario `cheat-midnight-held-sky`);
+- `-SaWeathers=old,new`: the two weathers of the blend at the start, written once and not forced
+  (the last `-SaWeather=` forcing is released), as FrameCapture's `weathers=o,n`;
 - banding (bug 156, docs/notes/sky-dither.ru.md): `Config/DefaultEngine.ini` keeps the 10-bit back
   buffer (`r.DefaultBackBufferPixelFormat=4`; the log line `LogSaDisplay: Back buffer:` gives the
   value in effect) and the post process chain in half floats (`r.PostProcessing.PropagateAlpha=True`),
@@ -1984,6 +2009,16 @@ gets its model's voice from `maps/PEDS.IDE`; with `-SaAudioLog` every line spoke
 CJ's death sample (`CTaskComplexDie::SayDeathSample`, docs/notes/fall-death-audio.ru.md) logs as
 `Audio: CJ says context 0x156 ...`; a fall death also logs `Audio: CJ death crunch, N sounds.`
 Scenario: `wasted-fall-sounds`.
+
+## Peds using seats, steps and shelters (docs/notes/ped-attractor-use.ru.md)
+
+A ped the population makes at a seat or step attractor sits there (CTaskComplexSitDownThenIdleThenStandUp:
+sit idle, then stand up after 15 to 60 s, or for good in 59 cases of 100) and one made at a shelter waits
+while it rains (CTaskComplexWaitForDryWeather), then wanders on. `LogSaPedAttractorUse` logs the
+first three sitting peds (`Attractor use: ped N sits on a seat at ...`) and their stages; the run's
+closing statistics add `Attractor use: N sat (at most M at once), K sheltered (...), F finished, A aborted.`
+`-SaNoAttractorUse` leaves those peds standing at the attractor until the wander moves them (the
+port before). Scenario: `ped-attractor-use` (midday, rain).
 
 ## Gang wars (docs/notes/gang-wars.ru.md)
 

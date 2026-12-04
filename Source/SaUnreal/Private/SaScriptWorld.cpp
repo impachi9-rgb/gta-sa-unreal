@@ -7,6 +7,8 @@
 #include "SaCutscene.h"
 #include "SaInterface.h"
 #include "SaScriptEntities.h"
+#include "SaBootstrapUpsideDownCars.h"
+#include "SaScriptStuckCars.h"
 #include "SaAudio.h"
 #include "SaVehicle.h"
 
@@ -1498,6 +1500,11 @@ public:
     int GetCreatedBy(std::int32_t Car) override { return Entities.Cars.Contains(Car) ? 2 : 0; }
     // A parked car stands on its wheels; the dynamics of a script car are not run.
     bool IsOnAllWheels(std::int32_t Car) override { return Entities.Cars.Contains(Car); }
+    // CUpsideDownCarCheck::UpdateTimers' question (SaBootstrapUpsideDownCars.cpp).
+    std::optional<bool> IsCarUpsideDown(std::int32_t Car) override { return SaScriptCarUpsideDown(Entities, Car); }
+    // CTheScripts::StuckCars' world (SaScriptStuckCars.cpp).
+    sa::StuckCarServices* StuckCarWorld() override { return StuckWorld; }
+    sa::StuckCarServices* StuckWorld{};
     bool IsInWater(std::int32_t) override { return false; }
     // SET_CAR_HEALTH (CVehicle::m_fHealth = (float)health) is kept for GET_CAR_HEALTH and
     // IS_CAR_HEALTH_GREATER; the other switches have no system here yet.
@@ -1945,15 +1952,13 @@ public:
         Host.ClearTasks(Ped);
         Target->Tasks.GiveSequence(*Found, Mode.Timer.State().timeInMilliseconds);
         Target->TaskStarted = false;
+        Host.RecordGiven(Ped, 0x0618); // CTaskComplexUseSequence
     }
     int GetScriptTaskStatus(std::int32_t Ped, int Command) override
     {
-        if (Ped == FSaScriptWorld::kPlayerPed)
-        {
-            return Host.PlayerTaskStatus(Command);
-        }
-        const FScriptEntities::FPed* Found = Entities.Peds.Find(Ped);
-        return Found ? Found->Tasks.Status(Command, Mode.Timer.State().timeInMilliseconds) : 7;
+        // CPedScriptedTaskRecord::GetStatus(ped, command) (0x608710) over the records
+        // (SaScriptTaskRecords.cpp); 7 without one.
+        return Host.TaskStatus(Ped, Command);
     }
     int GetSequenceProgress(std::int32_t Ped) override
     {
@@ -2656,6 +2661,8 @@ FSaScriptWorld::FSaScriptWorld(ASaBootstrapGameMode& InMode) : Mode(InMode)
         Pilot->Driving = [this] { return PedHost->PlayerDriveCar() >= 0; };
     }
     Vehicles = std::make_unique<FVehicles>(Mode, *Entities);
+    StuckCars = std::make_unique<FStuckCars>(*this);
+    Vehicles->StuckWorld = StuckCars.get();
     Game->Recordings = [this] { return Vehicles->Recordings(); };
     Tasks = std::make_unique<FTasks>(Mode, *Entities, *PedHost);
     Camera = std::make_unique<FCamera>(Mode);
@@ -2748,6 +2755,8 @@ void FSaScriptWorld::SetVm(sa::scm::ScriptVm* Vm)
 void FSaScriptWorld::Step()
 {
     StepCarJackTestCar();
+    StepUpsideDownCars();
+    StepStuckCars();
     OddJobs->Step(LaunchVm);
     if (Pilot)
     {

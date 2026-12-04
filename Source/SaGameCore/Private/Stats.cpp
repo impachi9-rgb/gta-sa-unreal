@@ -4,6 +4,7 @@
 #include "PedClimb.h"
 #include "PedJump.h"
 #include "PedPhysics.h"
+#include "PedPhysicsInternal.h"
 #include "PlayerControl.h"
 #include "SurfaceHandlingText.h"
 #include "WeaponInfo.h"
@@ -15,7 +16,16 @@
 #include <cstring>
 #include <sstream>
 
-// Read from the reviewed gta_sa.exe; no gta-reversed implementation is used.
+// Existing gameplay was read from the reviewed gta_sa.exe. The CStats query additions
+// use Almamu/gtasa-pc-matching b9840f3f9d4783aeb12f178732f70dabe4159495,
+// src/Game/Core/Stats.cpp (GPL-3.0); also consulted gta-reversed Stats.cpp,
+// 7beed6d04dc4a113dcce06e096c1d432882896de. See docs/notes/stats.ru.md.
+/*
+    Plugin-SDK file
+    Authors: GTA Community. See more here
+    https://github.com/DK22Pac/plugin-sdk
+    Do not delete this comment block. Respect others' work!
+*/
 namespace sa {
 namespace {
 std::int64_t Ftol(float v) {
@@ -111,6 +121,50 @@ void Stats::SetStatValue(std::uint16_t id, float value) {
     }
     CheckForStatsMessage();
 }
+// CStats::GetStatID, 0x558DE0.
+std::string Stats::GetStatID(std::uint16_t id) {
+    return std::string(IsStatFloat(id) ? "stat_f_" : "stat_i_") + std::to_string(id);
+}
+// CStats::GetTimesMissionAttempted, 0x558E70: MOV AL, not a 32-bit return.
+std::uint8_t Stats::GetTimesMissionAttempted(std::uint8_t mission) const {
+    assert(mission < missionsAttempted.size());
+    return static_cast<std::uint8_t>(missionsAttempted[mission]);
+}
+// CStats::RegisterMissionAttempted, 0x558E80: native INC wraps; -1 is terminal.
+void Stats::RegisterMissionAttempted(std::uint8_t mission) {
+    assert(mission < missionsAttempted.size());
+    auto& count = missionsAttempted[mission];
+    if (count != -1) count = WrapAdd(count, 1);
+}
+// CStats::RegisterMissionPassed, 0x558EA0.
+void Stats::RegisterMissionPassed(std::uint8_t mission) {
+    assert(mission < missionsAttempted.size());
+    missionsAttempted[mission] = -1;
+}
+// CStats::GetFullFavoriteRadioStationList, 0x558F90.
+std::span<std::int32_t, 14> Stats::GetFullFavoriteRadioStationList() {
+    return favoriteRadio;
+}
+// CStats::SafeToShowThisStat, 0x559590. CLocalisation::GermanGame is an explicit input.
+bool Stats::SafeToShowThisStat(std::uint8_t id, bool germanGame) {
+    if (!germanGame) return true;
+    switch (id) {
+    case 167: case 168: case 177:
+    case 205: case 206: case 207: case 208: case 209:
+        return false;
+    default:
+        return true;
+    }
+}
+// CStats::CheckForThreshold, 0x5595F0. The native unordered branches preserve stored.
+bool Stats::CheckForThreshold(float& stored, float value) {
+    if (value > stored + 40.f || value < stored - 40.f) {
+        stored = value;
+        return true;
+    }
+    return false;
+}
+// CStats::IsStatCapped, 0x559630.
 bool Stats::IsStatCapped(std::uint16_t id) {
     switch (id) {
     case 65:
@@ -511,9 +565,11 @@ HungerResult Stats::WorkOutEnergyFromHunger(const HungerInputs &in) {
         h.lastHour = in.clockHours;
     return result;
 }
+// CStats::ConvertToMins, 0x559540.
 std::int32_t Stats::ConvertToMins(std::int32_t value) {
     return value <= 59 ? 0 : value / 60;
 }
+// CStats::ConvertToSecs, 0x559560: NEG wraps for INT32_MIN.
 std::int32_t Stats::ConvertToSecs(std::int32_t value) {
     return value <= 59
                ? (value < 0 ? std::bit_cast<std::int32_t>(0u - static_cast<std::uint32_t>(value)) : value)
@@ -542,11 +598,14 @@ std::int32_t Stats::FindMaxNumberOfGroupMembers() const {
     }
     return 7;
 }
+// CStats::GetPercentageProgress, 0x5591E0: FDIV precedes FMUL despite matching's expression.
 float Stats::GetPercentageProgress() const {
     if (floats[1] == 0.f)
         return 0.f;
-    float value = floats[0] / floats[1] * 100.f;
-    return 100.f < value ? 100.f : value;
+    // Both results stay on x87's stack: PC=24 keeps a wider exponent than float.
+    const double ratio = pedphys::Round24(static_cast<double>(floats[0]) / floats[1]);
+    const double value = pedphys::Round24(ratio * 100.0);
+    return static_cast<float>(100.0 < value ? 100.0 : value);
 }
 void Stats::UpdateRespectStat(bool reset, bool maximumCheat, float gangTerritoryFraction,
                               std::int32_t taggedPercentage) {
@@ -582,13 +641,7 @@ void Stats::UpdateRespectStat(bool reset, bool maximumCheat, float gangTerritory
         return;
     floats[64] = value;
     CheckForStatsMessage();
-    const auto threshold = [&]() {
-        if (displayedRespect + 40.f < value || displayedRespect - 40.f > value) {
-            displayedRespect = value;
-            return true;
-        }
-        return false;
-    };
+    const auto threshold = [&]() { return CheckForThreshold(displayedRespect, value); };
     if (value <= displayedRespect && !(previousRespect < 2.f)) {
         if (previousRespect != -99.f && displayedRespect != -99.f && (threshold() || value < 2.f))
             DisplayScriptStatUpdateMessage(false, 64, value);
@@ -673,32 +726,39 @@ float Stats::GetFatAndMuscleModifier(std::uint32_t ability) const {
         return 1.f;
     }
 }
+// CStats::FindCriminalRatingNumber, 0x559080.
 std::int32_t Stats::FindCriminalRatingNumber() const {
-    float v = GetStatValue(177) - GetStatValue(133) * 3.f;
-    v = v - GetStatValue(135) * 3.f;
-    float bonus = (GetStatValue(159) + GetStatValue(158)) * 10.f;
-    v = v + bonus;
-    v = v + static_cast<float>(player.money / 5000);
-    v = v + GetStatValue(124) * 30.f;
-    v = v + GetStatValue(153);
-    v = v + GetStatValue(152);
-    v = v + GetStatValue(151);
-    auto result = static_cast<std::int32_t>(Ftol(v));
-    if (player.cheated || GetStatValue(137) > 0.f) {
-        result = static_cast<std::int32_t>(Ftol(static_cast<float>(result) - GetStatValue(137) * 10.f));
+    // FILD/FIADD use the int32 operand exactly. Round after arithmetic, not before.
+    const auto integer = [&](std::uint16_t id) { return static_cast<double>(ints[id - 120]); };
+    const auto x = [](double value) { return pedphys::Round24(value); };
+    const auto toInt = [](double value) {
+        return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(Ftol(static_cast<float>(value))));
+    };
+    double v = x(integer(177) - x(integer(133) * 3.0));
+    v = x(v - x(integer(135) * 3.0));
+    const double bonus = x(x(integer(159) + integer(158)) * 10.0);
+    v = x(v + bonus);
+    v = x(v + player.money / 5000);
+    v = x(v + x(integer(124) * 30.0));
+    v = x(v + integer(153));
+    v = x(v + integer(152));
+    v = x(v + integer(151));
+    auto result = toInt(v);
+    if (player.cheated || integer(137) > 0.0) {
+        result = toInt(x(static_cast<double>(result) - x(integer(137) * 10.0)));
         if (result <= -10000)
             result = -10000;
     } else if (result <= 0)
         result = 0;
-    if (GetStatValue(126) > 100.f) {
-        v = GetStatValue(128) / GetStatValue(126);
-        v = v * 500.f;
-        result = static_cast<std::int32_t>(Ftol(v + static_cast<float>(result)));
+    if (integer(126) > 100.0) {
+        v = x(integer(128) / integer(126));
+        v = x(v * 500.0);
+        result = toInt(x(v + result));
     }
     if (floats[1] != 0.f) {
-        v = floats[0] / floats[1];
-        v = v * 1000.f;
-        result = static_cast<std::int32_t>(Ftol(v + static_cast<float>(result)));
+        v = x(static_cast<double>(floats[0]) / floats[1]);
+        v = x(v * 1000.0);
+        result = toInt(x(v + result));
     }
     return result;
 }

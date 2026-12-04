@@ -683,6 +683,12 @@ void ASaBootstrapGameMode::UpdatePopulation(const sa::RendererInputs& Inputs)
         {
             continue;
         }
+        // A ped at a seat, step or shelter attractor uses it (SaBootstrapPedAttractorUse.cpp).
+        if (StepAmbientPedAttractorUse(Ped, false))
+        {
+            StepAmbientPed(Ped, false, StepSeconds);
+            continue;
+        }
         sa::PedWander* Wander = Streamed->PedWanders.Find(Ped.id);
         if (!Wander)
         {
@@ -750,7 +756,8 @@ void ASaBootstrapGameMode::UpdatePopulation(const sa::RendererInputs& Inputs)
             TEXT("CPopulation::IsSkateable (skaters are placed anywhere)"),
             TEXT("CPopulation::GeneratePedsAtAttractors (-SaNoPedAttractors or no streamed world)"),
             TEXT("the cops AddToPopulation forces at wanted level 3 and above"),
-            TEXT("CTaskComplexUseAttractor (a ped made at an attractor stands there and walks on)")};
+            TEXT("CTaskComplexUseAttractor of the ATM, stop, pizza, script, look-at and park attractors "
+                 "(a ped made there stands at the effect and walks on)")};
         for (int32 Bit = 0; Bit < static_cast<int32>(UE_ARRAY_COUNT(Names)); ++Bit)
         {
             if (Fresh & (1u << Bit))

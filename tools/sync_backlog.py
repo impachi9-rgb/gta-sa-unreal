@@ -544,10 +544,131 @@ def plan_parts(funcs: list[Func], existing: dict[str, list[int]]) -> list[Part]:
     return sorted(parts.values(), key=lambda p: p.key)
 
 
-def priority(p: Part, file_ratio: dict[str, float]) -> tuple:
-    """Creation order under --limit: gameplay first, then core-only work, then started systems."""
+# ---------------------------------------------------------------------------------------------
+# Consumers: which host code already calls the core system an issue ports (ADR 0212)
+
+
+@dataclass
+class Consumer:
+    rank: int                    # HOST_CALLS, CORE_CALLS, TESTS_ONLY or NO_SYSTEM
+    systems: list[str]           # core systems (public header stems) of the part
+    host: list[str] = field(default_factory=list)      # Source/SaUnreal files that call them
+    via: list[str] = field(default_factory=list)       # core systems the host reaches them through
+
+
+HOST_CALLS, CORE_CALLS, TESTS_ONLY, NO_SYSTEM = range(4)
+CORE_CITE = re.compile(r"^Source/SaGameCore/(?:Private|Public)/(?:.*/)?([A-Za-z0-9_]+)\.\w+(?::|$)")
+HOST_CITE = re.compile(r"^Source/SaUnreal/(?:.*/)?([A-Za-z0-9_]+\.\w+)(?::|$)")
+
+
+class Consumers:
+    """tools/core_host_usage.py's report, looked up per backlog part."""
+
+    def __init__(self, report: list[dict]):
+        self.systems: dict[str, dict] = {}
+        for s in report:
+            host = sorted({f for row in s["symbols"] for f in row["host"]})
+            via = sorted({c for row in s["symbols"] for c in row.get("core", [])})
+            self.systems[s["system"]] = {"host": host, "via": via, "status": s["status"]}
+        self.lower = {name.lower(): name for name in self.systems}
+        self._parts: dict[str, Consumer] = {}
+        # gta-reversed file -> the port's files that cite any of its functions (set by plan()),
+        # so a part whose own functions are all unported still finds its system.
+        self.cited_by_file: dict[str, Counter] = {}
+
+    @classmethod
+    def scan(cls) -> "Consumers":
+        import core_host_usage
+        return cls(core_host_usage.analyse())
+
+    def system_of_file(self, file: str) -> str | None:
+        """The core system named like a gta-reversed file: Foo.cpp, CFoo.cpp -> Foo or Foos."""
+        stem = Path(file).stem
+        candidates = [stem]
+        if re.match(r"^C[A-Z]", stem):
+            candidates.append(stem[1:])
+        for name in candidates:
+            for guess in (name, name + "s"):
+                if guess.lower() in self.lower:
+                    return self.lower[guess.lower()]
+        return None
+
+    def of(self, p: Part) -> Consumer:
+        if p.key not in self._parts:
+            self._parts[p.key] = self._of(p)
+        return self._parts[p.key]
+
+    def _of(self, p: Part) -> Consumer:
+        from core_host_usage import system_of_source
+        systems: set[str] = set()
+        host: set[str] = set()
+        cites = [c for f in p.funcs for c in f.cited_in]
+        # The port files that cite the rest of the file most (a large class like CWeapon is cited
+        # from many systems; its main ones are the few that cite it most).
+        cites += [c for file in p.files for c, _ in self.cited_by_file.get(file, Counter()).most_common(2)]
+        for cite in cites:
+            if m := CORE_CITE.match(cite):
+                if system := system_of_source(m.group(1), self.systems):
+                    systems.add(system)
+            elif m := HOST_CITE.match(cite):
+                host.add(m.group(1))
+        named = {s for file in p.files if (s := self.system_of_file(file))}
+        systems |= named
+        via: set[str] = set()
+        for system in systems:
+            host.update(self.systems[system]["host"])
+            via.update(self.systems[system]["via"])
+        ordered = sorted(systems, key=lambda s: (s not in named, s))   # the file's namesake first
+        if host:
+            return Consumer(HOST_CALLS, ordered, sorted(host))
+        if via:
+            return Consumer(CORE_CALLS, ordered, via=sorted(via - systems) or sorted(via))
+        return Consumer(TESTS_ONLY if systems else NO_SYSTEM, ordered)
+
+
+def consumer_line(c: Consumer) -> str:
+    names = ", ".join(f"`{s}`" for s in c.systems[:3]) + (f" (+{len(c.systems) - 3})" if len(c.systems) > 3 else "")
+    usage = f"`python tools/core_host_usage.py {c.systems[0]}`" if c.systems else ""
+    if c.rank == HOST_CALLS:
+        shown = ", ".join(f"`{f}`" for f in c.host[:4]) + (f" and {len(c.host) - 4} more" if len(c.host) > 4 else "")
+        return (f"- **Consumer:** the host already calls {names or 'this system'} from {shown}"
+                + (f" ({usage})" if usage else "") + ": a port here reaches the game through that code.")
+    if c.rank == CORE_CALLS:
+        return (f"- **Consumer:** the host reaches {names} through the core "
+                f"({', '.join(f'`{s}`' for s in c.via)}; {usage}); no host file names it directly.")
+    if c.rank == TESTS_ONLY:
+        return (f"- **Consumer:** none yet: the core has {names}, but only tests call it ({usage}). "
+                "Name the host code (`Source/SaUnreal`) that should call it (ONBOARDING, step 3.3).")
+    return ("- **Consumer:** none yet: no core system ports this file. Name the host code "
+            "(`Source/SaUnreal`) that should call it (ONBOARDING, step 3.3).")
+
+
+def in_game_line(c: Consumer, systems: dict[str, dict]) -> str:
+    """Whether the game reaches the ported code: the local list of wiring work is
+    docs/wiring.ru.md (tools/core_host_usage.py --write); the issue only mirrors the state."""
+    names = ", ".join(f"`{s}`" for s in c.systems[:3]) + (f" (+{len(c.systems) - 3})" if len(c.systems) > 3 else "")
+    if c.rank == HOST_CALLS:
+        shown = ", ".join(f"`{f}`" for f in c.host[:3]) + (f" and {len(c.host) - 3} more" if len(c.host) > 3 else "")
+        if all(systems[s]["status"] == "wired" for s in c.systems):
+            return f"- **In game:** the code is wired into the game (the host calls it from {shown})."
+        return (f"- **In game:** partly wired: the host calls {names} from {shown}; some of its public "
+                "functions only tests reach yet.")
+    if c.rank == CORE_CALLS:
+        return (f"- **In game:** wired through the core: the host reaches {names} through "
+                f"{', '.join(f'`{s}`' for s in c.via[:3])}.")
+    if c.rank == TESTS_ONLY:
+        return (f"- **In game:** not wired yet: only tests call {names}. The maintainers track this "
+                "wiring in `docs/wiring.ru.md`.")
+    return "- **In game:** nothing of this file is ported yet."
+
+
+def priority(p: Part, file_ratio: dict[str, float], consumers: Consumers | None = None) -> tuple:
+    """Creation order under --limit: gameplay first; inside a tier, systems the host already
+    calls, then core-only work, then started systems."""
     started = max(file_ratio.get(f, 0.0) for f in p.files)
-    return (TIER_ORDER.index(p.tier), p.path != QUICK, -round(started, 2), "SML".index(p.size_label), p.key)
+    consumer = consumers.of(p).rank if consumers else NO_SYSTEM
+    return (TIER_ORDER.index(p.tier), consumer, p.path != QUICK, -round(started, 2),
+            "SML".index(p.size_label), p.key)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -556,10 +677,10 @@ def priority(p: Part, file_ratio: dict[str, float]) -> tuple:
 
 PROTECTED_NOTE = "protected (see ONBOARDING: push ss/pop ss)"
 NEW_ORACLE = ("a new pair `tools/prepare_<feature>_oracle.py` + `tests/<feature>_comparison.cpp` "
-              "with its own `cmake/<Feature>.cmake` and a single `SA_<FEATURE>_EXE` option, "
-              "registered with `sa_add_oracle` (`cmake/Oracles.cmake`); follow `money` "
-              "(`tools/prepare_money_oracle.py`, `cmake/Money.cmake`), or `pickup_shot` for "
-              "functions that need a few game objects set up in emulated memory")
+              "with its own `cmake/<Feature>.cmake` and a single `SA_<FEATURE>_EXE` option: "
+              "`python tools/new_oracle.py <feature>` generates the three files, and you fill in "
+              "the cases and the port call; `pickup_shot` shows functions that need a few game "
+              "objects set up in emulated memory")
 
 
 def path_line(p: Part) -> str:
@@ -577,7 +698,7 @@ def path_line(p: Part) -> str:
 
 
 def body_for(p: Part, repo: str, oracles: dict[str, Counter], places: dict[str, Counter],
-             needs: dict[str, str]) -> str:
+             needs: dict[str, str], consumers: Consumers | None = None) -> str:
     unported = p.unported
     unported_bytes = sum(f.size for f in unported)
     protected = [f for f in unported if f.protected is not None]
@@ -593,6 +714,8 @@ def body_for(p: Part, repo: str, oracles: dict[str, Counter], places: dict[str, 
              f"- **Size:** `size:{p.size_label}` ({unported_bytes} bytes of x86 code unported"
              + (f"; {len(protected)} of the functions are in the copy-protected section and are "
                 "sized by the body their `jmp` leads to" if protected else "") + ")",
+             *([in_game_line(consumers.of(p), consumers.systems), consumer_line(consumers.of(p))]
+               if consumers else []),
              "",
              "### Functions",
              ""]
@@ -848,7 +971,7 @@ def wanted_labels(desired: list[str], current: list[str]) -> list[str]:
 
 @dataclass
 class Action:
-    kind: str          # create, update, close, keep, closed, orphan
+    kind: str          # create, update, close, keep, refresh, closed, orphan
     key: str
     title: str
     number: int | None = None
@@ -856,6 +979,7 @@ class Action:
     labels: list[str] = field(default_factory=list)
     comment: str = ""
     part: Part | None = None
+    consumer: int | None = None   # Consumer.rank of the part, when consumers were scanned
 
 
 def own_issues(issues: list[dict], me: str | None) -> dict[str, dict]:
@@ -872,7 +996,8 @@ def own_issues(issues: list[dict], me: str | None) -> dict[str, dict]:
 
 
 def plan(funcs: list[Func], issues: dict[str, dict], repo: str, oracles: dict[str, Counter],
-         bugs: dict[int, Bug] | None, needs: dict[str, str] | None = None) -> list[Action]:
+         bugs: dict[int, Bug] | None, needs: dict[str, str] | None = None,
+         consumers: Consumers | None = None) -> list[Action]:
     needs = needs or {}
     # The checklist order of an issue's body is kept: sorting it would rewrite every issue whose
     # functions were grouped by file when it was created.
@@ -887,10 +1012,12 @@ def plan(funcs: list[Func], issues: dict[str, dict], repo: str, oracles: dict[st
     for f in funcs:
         places[f.file].update(c.split(":")[0] for c in f.cited_in)
 
+    if consumers:
+        consumers.cited_by_file = places
     actions: list[Action] = []
     parts = plan_parts(funcs, existing)
-    for p in sorted(parts, key=lambda p: priority(p, ratio)):
-        body = body_for(p, repo, oracles, places, needs)
+    for p in sorted(parts, key=lambda p: priority(p, ratio, consumers)):
+        body = body_for(p, repo, oracles, places, needs, consumers)
         issue = issues.get(p.key)
         all_done = not p.unported
         if issue is None:
@@ -902,7 +1029,9 @@ def plan(funcs: list[Func], issues: dict[str, dict], repo: str, oracles: dict[st
         labels = wanted_labels(p.labels(), current)
         changed = issue.get("body") != body or issue.get("title") != p.title or sorted(current) != labels
         if issue["state"] == "closed" and all_done:
-            actions.append(Action("keep", p.key, p.title, issue["number"]))
+            # Closed for good; only its body follows (the In game line), labels and state stay.
+            kind = "refresh" if issue.get("body") != body else "keep"
+            actions.append(Action(kind, p.key, p.title, issue["number"], body))
         elif issue["state"] == "open" and all_done:
             actions.append(Action("close", p.key, p.title, issue["number"], body, labels,
                                   "Every function in this issue is now cited by the port "
@@ -915,6 +1044,10 @@ def plan(funcs: list[Func], issues: dict[str, dict], repo: str, oracles: dict[st
         else:
             actions.append(Action("keep", p.key, p.title, issue["number"], part=p))
 
+    if consumers:
+        for a in actions:
+            if a.part:
+                a.consumer = consumers.of(a.part).rank
     if bugs is not None:
         for bug in sorted(bugs.values(), key=lambda b: b.number):
             issue = issues.get(bug.key)
@@ -947,7 +1080,8 @@ def report(actions: list[Action], limit: int | None) -> None:
     print(f"plan: {kinds['create']} to create"
           + (f" ({len(shown)} now, --limit {limit})" if limit is not None else "")
           + f", {kinds['update']} to update, {kinds['close']} to close, {kinds['keep']} unchanged, "
-          f"{kinds['closed']} closed by people with functions still uncited")
+          f"{kinds['refresh']} closed to refresh (body only), "
+          f"{kinds['closed']} closed by people with functions still uncited (body refreshed)")
     parts = [a.part for a in actions if a.part and a.kind in ("create", "update", "keep")]
     if parts:
         funcs = sum(len(p.unported) for p in parts)
@@ -959,6 +1093,12 @@ def report(actions: list[Action], limit: int | None) -> None:
         print(f"  protected-section functions: {len(protected)}, {sum(f.size for f in protected)} bytes")
         tiers = Counter(p.tier for p in parts)
         print("  priority: " + ", ".join(f"{t} {tiers[t]}" for t in TIER_ORDER))
+        consumers = Counter(a.consumer for a in actions if a.part and a.consumer is not None
+                            and a.kind in ("create", "update", "keep"))
+        if consumers:
+            names = {HOST_CALLS: "host calls", CORE_CALLS: "through the core", TESTS_ONLY: "tests only",
+                     NO_SYSTEM: "no core system"}
+            print("  consumer: " + ", ".join(f"{names[k]} {consumers[k]}" for k in sorted(consumers)))
         areas = Counter(p.area for p in parts)
         print("  area: " + ", ".join(f"{k} {v}" for k, v in areas.most_common()))
         kinds_of = Counter(p.key.split(":")[0] for p in parts)
@@ -1000,6 +1140,10 @@ def apply(gh: GitHub, actions: list[Action], limit: int | None) -> None:
         elif a.kind == "update":
             gh.update(a.number, title=a.title, body=a.body, labels=a.labels)
             print(f"updated #{a.number} {a.title}")
+        elif a.kind in ("refresh", "closed") and a.body:
+            # A closed issue stays closed with its labels: only the body (checklist, In game) moves.
+            gh.update(a.number, body=a.body)
+            print(f"refreshed #{a.number} {a.title}")
         elif a.kind == "close":
             gh.update(a.number, title=a.title, body=a.body, labels=a.labels)
             gh.comment(a.number, a.comment)
@@ -1043,7 +1187,8 @@ def main(argv: list[str] | None = None) -> int:
             if not args.dry_run:
                 raise
             print(f"note: could not read {args.repo} ({error}); planning as if it had no issues")
-    actions = plan(funcs, issues, args.repo, oracles, bugs, needs)
+    consumers = Consumers.scan()
+    actions = plan(funcs, issues, args.repo, oracles, bugs, needs, consumers)
     report(actions, args.limit)
     if args.show:
         match = [a for a in actions if a.key == args.show]

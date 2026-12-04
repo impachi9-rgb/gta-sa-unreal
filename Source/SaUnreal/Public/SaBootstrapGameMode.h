@@ -30,6 +30,7 @@
 #include "PedWeapons.h"
 #include "JetPack.h"
 #include "IkChain.h"
+#include "IkLookAt.h"
 #include "UseGun.h"
 #include "ThrowProjectile.h"
 #include "Fight.h"
@@ -38,6 +39,8 @@
 #include "SaGarages.h"
 #include "SaWaterState.h"
 #include "SaWanted.h"
+#include "SaRoadBlocks.h"
+#include "SaPoliceHelis.h"
 #include "CopPed.h"
 #include "SaMissionSystems.h"
 #include "SaPlayerDeath.h"
@@ -60,6 +63,8 @@
 #include "MouseTarget.h"
 #include "BulletTraces.h"
 #include "AccidentManager.h"
+#include "VehicleAnimGroupData.h"
+#include "WaitPedOutCar.h"
 #include "PlayerGroup.h"
 #include "SpeedFx.h"
 #include "CameraZoom.h"
@@ -119,6 +124,9 @@ class ASaVehicle;
 class UPoseableMeshComponent;
 class UProceduralMeshComponent;
 class FSaFxHost;
+class FSaPedLookAt;      // SaIkLookAt.h
+struct FSaPedAttractorUse; // SaBootstrapPedAttractorUse.cpp
+class FSaIkLookAtWorld;
 class UTexture2D;
 class UMaterialInterface;
 class FSaScriptShops;
@@ -656,9 +664,24 @@ private:
     void LightVehicle(ASaVehicle& Car, const sa::FrameLights& Frame);
     void TakeTrafficCar(ASaVehicle* Car, FSaVehicleSession& Session);
     sa::CarDoorVehicle CarDoorVehicleOf(const ASaVehicle& Car, const FSaVehicleSession& Session) const;
+    // CVehicleAnimGroupData (VehicleAnimGroupData.h, SaBootstrapCarJack.cpp): m_vehicleAnimGroups,
+    // set from handling.cfg's anim group lines as cHandlingDataMgr::LoadHandlingData does, with
+    // ComputeAnimDoorOffsets' lazily filled door offsets. A cache, so the const queries fill it.
+    std::span<sa::VehicleAnimationGroup> VehicleAnimGroupData(const ASaVehicle& Car) const;
+    int32 VehicleAnimGroupIndex(const ASaVehicle& Car) const; // pHandling->AnimGroup
+    int32 VehicleGroupForAnim(const ASaVehicle& Car, int32 Anim) const; // GetGroupForAnim 0x639FC0
+    sa::Vector3 VehicleAnimDoorOffset(const ASaVehicle& Car, int32 Kind) const; // GetAnimDoorOffset 0x645600
+    mutable std::array<sa::VehicleAnimationGroup, 30> VehicleAnimGroupTable{};
+    mutable bool bVehicleAnimGroupTableSet{};
+    mutable bool bVehicleAnimDoorOffsetWarned{};
     sa::CarDoorWorld CarDoorWorldFor(const ASaVehicle& Car);
     bool ChoosePlayerCarDoor(bool bLog = true); // CCarEnterExit::GetNearestCarDoor for the player's press
     void StartCarJack();                // after the door is open: the pull-out, if a seat is taken
+    // CTaskSimpleWaitUntilPedIsOutCar (WaitPedOutCar.h) of CTaskComplexEnterCar after a pull-out the
+    // player quit: started by the car task, stepped on foot (PedCarRollOut). True while it runs.
+    void StartWaitPedOutCar();
+    bool StepWaitPedOutCar();
+    sa::WaitPedOutCarServices PlayerWaitPedOutCarServices();
     // The same for the script peds in a script car (bug 309, SaBootstrapCarJack.cpp).
     void StartScriptCarJack(const sa::CarDoorVehicle& V, int32 Seat);
     void StartScriptPassengersLeaving(const sa::CarDoorVehicle& V);
@@ -727,6 +750,11 @@ private:
             TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FadeMaterials;
             TWeakObjectPtr<ASaVehicle> InCarVehicle;
             FTransform InCarLocal{FTransform::Identity};
+            // CTaskSimpleIKManager's LOOK_AT slot and its chain (SaBootstrapIkLookAt.cpp).
+            std::shared_ptr<FSaPedLookAt> LookAt;
+            // CTaskComplexUseAttractor of a seat, step or shelter attractor (SaBootstrapPedAttractorUse.cpp);
+            // declared after the clump, so it goes first and its tasks still reach their associations.
+            std::shared_ptr<FSaPedAttractorUse> AttractorUse;
         };
         TMap<int32, TUniquePtr<FAmbientPed>> AmbientPeds;
         TMap<int32, int32> AmbientPedWorldIds; // PedPhysicsState::worldId -> population id
@@ -950,6 +978,16 @@ private:
     void CheatWantedLevel(int32 Level);
     int32 PlayerWantedLevel() const;
     TUniquePtr<FSaWantedState> WantedState; // on the heap: UHT property offsets are 16-bit
+    // CRoadBlocks (SaBootstrapRoadBlocks.cpp, docs/notes/police.ru.md): GenerateRoadBlocks after
+    // the traffic's GenerateRandomCars, CreateRoadBlockBetween2Points for each block, and the
+    // cops of RemoveDistantCars within 54.5 m. -SaNoRoadBlocks switches it off.
+    void StepRoadBlocks();
+    void BuildRoadBlock(const sa::RoadBlockSpan& Span);
+    void MakeRoadBlockCops(FSaRoadBlockState::FCar& Car);
+    TUniquePtr<FSaRoadBlockState> RoadBlockState;
+    // CHeli::UpdateHelis and the police heli's AI (SaBootstrapPoliceHelis.cpp).
+    void StepPoliceHelis();
+    TUniquePtr<FSaPoliceHeliState> PoliceHeliState;
     // The 3D markers and the scripts' big messages (SaBootstrapMarkers.cpp, docs/notes/markers.ru.md).
     FSaMissionSystems& Missions();
     sa::markers3d::MarkerWorld MarkerWorldNow();
@@ -1524,6 +1562,21 @@ private:
     void ProcessPedArmTasks();             // CTaskSimpleIKManager::ProcessPed
     void UpdatePedArmChains();             // IKChainManager_c::Update for the ped's chains
     sa::AnimRwMatrix PedClumpBoneMatrix(int32 BoneId) const; // the bone's world matrix of the clump's frames now
+    // The look-at IK (CTaskSimpleIKLookAt, SaBootstrapIkLookAt.cpp): g_ikChainMan's look-at
+    // chains and g_boneNodeMan, the player's LOOK_AT slot, and the ambient peds' (FAmbientPed).
+    std::shared_ptr<FSaIkLookAtWorld> IkLookAtWorld;
+    std::shared_ptr<FSaPedLookAt> PedLookAt;
+    FSaPedLookAt& PlayerLookAt();
+    // IKChainManager_c::CanAcceptLookAt (0x6188B0) for a ped at Position.
+    bool CanAcceptLookAt(const sa::Vector3& Position, bool bOnScreen, bool bAlive) const;
+    void PlayerLookAtRequest(const TCHAR* IdString, const sa::IkLookAtInfo& Info, int32 Priority);
+    void ProcessPlayerLookAt();            // CTaskSimpleIKManager::ProcessPed, the LOOK_AT slot
+    void UpdatePlayerLookAtChain();        // IKChainManager_c::Update, slot 0
+    void AmbientPedLookAtRequest(const sa::PopulationPed& Ped, const TCHAR* IdString, const sa::IkLookAtInfo& Info,
+        int32 Priority);
+    bool AmbientPedIkBusy(int32 PedId) const;
+    void ProcessAmbientPedLookAt(FStreamedState::FAmbientPed& Ambient);
+    void UpdateAmbientPedLookAtChain(FStreamedState::FAmbientPed& Ambient, const sa::PopulationPed& Ped);
     // NpcFirer: DoBulletImpact's firer when a script ped shot (FireNpcShot), else the player.
     void BulletImpactOfShot(std::int32_t Type, const sa::WeaponInfo& Info, const sa::InstantHitResult& Shot,
                             const FNpcShot* NpcFirer = nullptr);
@@ -1898,6 +1951,8 @@ private:
     int32 DrawnLods{};
     int32 FadingEntities{};
     int32 DirtyBatchUpdates{};
+    // The game second of the last -SaTimeCycleLog line.
+    uint32 LastTimeCycleLogSecond = MAX_uint32;
     FSaFrameRecorder Recorder;
     // The player's vehicle and the driving state (SaBootstrapVehicle.cpp). The UPROPERTY itself
     // is declared near the top of the private section: UHT keeps property offsets in 16 bits,
@@ -2006,9 +2061,20 @@ private:
     TArray<sa::LoadingScreenFrame> LoadingFrames;
     double LoadingFrameAccumulator{};
     int32 LoadingSplashChanges{};
-    // The loading screen after the front end waits for FSaWorldStreamer's preload.
+    // -SaNoLoadingWarmup (the former way): every chunk at once, a fully shown splash held while
+    // FSaWorldStreamer's preload runs.
     bool bLoadingHoldsForPreload{};
     int32 LoadingPreloadHeldFrames{};
+    // The default (docs/notes/loading-warmup.ru.md): the screen's chunks follow the warm-up's
+    // progress (the preload, then the PSO compiles) as the exe's follow its loading, and the last
+    // drawn frame stays up between them, at most -SaLoadingWarmupMax= seconds (120).
+    bool bLoadingWarmupPaced{};
+    bool bLoadingPreloadDone{};
+    bool bLoadingWarmupDone{};
+    double LoadingAfterFrontendStart{};
+    double LoadingWarmupMax{120.0};
+    int32 LoadingWarmupHeldFrames{};
+    void PaceLoadingChunks();
     void StartLoadingScreen();
     void LoadingScreenAfterFrontend();
     bool TickLoadingScreen(float DeltaSeconds);
@@ -2077,6 +2143,7 @@ private:
     bool bCarQuitFireWarned{};             // CVehicle::m_pFire is not read by the quit check
     bool bLeaveBySpeedWarned{};            // the exit by speed is ported for automobiles and bikes only
     bool bLineUpAnimWarned{};              // a car anim the line-up is not ported for (logged once)
+    bool bDrivingAnimsWarned{};            // CVehicle::ProcessDrivingAnims of a car is not ported (logged once)
     bool bDoorRouteWarned{};               // CTaskComplexFollowPointRoute's own go-to tasks (logged once)
     bool bCrawlAnimWarned{};               // the crawl anim id differs from the exe's
     bool bJumpOutDoorWarned{};             // the jump-out's door damage status is not ported
@@ -2221,6 +2288,15 @@ private:
     void AfterPedAttractorPopulation(const sa::Vector3& Centre, double GameSeconds, int32 MadeAtAttractors);
     void LogPedAttractorStats() const;     // with the run's closing statistics
     void StopPedAttractorIndex();          // at EndPlay: stops the attractor index task and waits for it
+    // The use of seat, step and shelter attractors (SaBootstrapPedAttractorUse.cpp,
+    // docs/notes/ped-attractor-use.ru.md): true while the ped's CTaskComplexUseAttractor holds it
+    // (no wander); bInterrupted (a response task, death, the player's group) aborts it.
+    bool StepAmbientPedAttractorUse(sa::PopulationPed& Ped, bool bInterrupted);
+    struct FPedAttractorUseStats
+    {
+        int32 Seated{}, Sheltered{}, Finished{}, Aborted{}, NoClips{}, NoClump{};
+        int32 MaxSittingAtOnce{}, MaxShelteredAtOnce{}, Sitting{}, Sheltering{};
+    } PedAttractorUseStats;
     // CPointLights (SaBootstrapPointLights.cpp, docs/notes/point-lights.ru.md): the step's list of
     // point lights (Game::Idle empties it at the step's start; fires, explosions, lamps and vehicle
     // lights add to it) and the extra directional lights it gives each lit ped and vehicle.

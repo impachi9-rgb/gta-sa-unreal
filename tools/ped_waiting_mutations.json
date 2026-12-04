@@ -1,0 +1,30 @@
+{
+  "file": "Source/SaGameCore/Private/PedWaitingTasks.cpp",
+  "mutations": [
+    {
+      "name": "rain_threshold_is_strict",
+      "old": "rain >= 0.2f",
+      "new": "rain > 0.2f"
+    },
+    {
+      "name": "driver_does_not_pay",
+      "old": "(player && services.IsPassenger(task.bus, player)) || services.IsDriver(task.bus, player)",
+      "new": "player && services.IsPassenger(task.bus, player)"
+    },
+    {
+      "name": "wrong_removal_flag",
+      "old": "actor.entityFlags |= 0x800u;",
+      "new": "actor.entityFlags |= 0x400u;"
+    },
+    {
+      "name": "child_cleared_before_deleting_callback",
+      "old": "if (task.subTask) { services.DestroySubTask(task.subTask, task); }",
+      "new": "const auto child = task.subTask; task.subTask = 0;\n    if (child) { services.DestroySubTask(child, task); }"
+    },
+    {
+      "name": "clone_keeps_old_bus",
+      "old": "*clone = BusWaitTask{};",
+      "new": "clone->parent = 0; clone->subTask = 0;"
+    }
+  ]
+}

@@ -468,6 +468,16 @@ bool FSaWorldStreamer::IsPreloadPending()
     return false;
 }
 
+void FSaWorldStreamer::PreloadProgress(int32& Loaded, int32& Requested) const
+{
+    Loaded = 0;
+    Requested = 0;
+    if (PreloadHandle.IsValid())
+    {
+        PreloadHandle->GetLoadedCount(Loaded, Requested);
+    }
+}
+
 void FSaWorldStreamer::WaitForPreload()
 {
     if (PreloadHandle.IsValid() && !PreloadHandle->HasLoadCompleted())

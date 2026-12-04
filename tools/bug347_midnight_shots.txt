@@ -1,0 +1,11 @@
+# Bug 347: the MIDNIGHT cheat (CCheat::MidnightCheat 0x439510) holds the clock at 00:00 while
+# CClock::Update's seconds keep growing, and CWeather's interpolation with them. Grove Street,
+# the owner's camera; SUNNY_LA blending into EXTRASUNNY_SMOG_LA, not held. One frame every
+# `wait` frames from the same place (FrameCapture.log: clock seconds, interpolation, colours).
+wait 1800
+m347-a 2430.6 -1659.2 14.9 2470 -1660 18 0 0 -1 midnight weathers=1,2 hud
+m347-b 2430.6 -1659.2 14.9 2470 -1660 18 0 0 -1 midnight hud noload
+m347-c 2430.6 -1659.2 14.9 2470 -1660 18 0 0 -1 midnight hud noload
+m347-d 2430.6 -1659.2 14.9 2470 -1660 18 0 0 -1 midnight hud noload
+m347-e 2430.6 -1659.2 14.9 2470 -1660 18 0 0 -1 midnight hud noload
+m347-f 2430.6 -1659.2 14.9 2470 -1660 18 0 0 -1 midnight hud noload

@@ -28,6 +28,7 @@ class AnimBlendClump;
 class ASaBootstrapGameMode;
 class ASaVehicle;
 class USkeletalMesh;
+class FSaScriptTaskRecords;
 namespace sa {
 struct Train;
 }
@@ -151,6 +152,10 @@ public:
     // CRunningScript::GivePedScriptedTask: a ped handle of -1 adds the task to the open sequence.
     void Give(std::int32_t Handle, const sa::ScriptPedTask& Task);
     void ClearTasks(std::int32_t Handle);
+    // CPedScriptedTaskRecord (SaScriptTaskRecords.cpp): a task or sequence the host gave a ped
+    // outside Give (PERFORM_SEQUENCE_TASK) gets its record here; GET_SCRIPT_TASK_STATUS.
+    void RecordGiven(std::int32_t Handle, std::int32_t Command);
+    std::int32_t TaskStatus(std::int32_t Handle, std::int32_t Command) const;
     bool IsPlayingAnim(std::int32_t Handle, std::string_view Anim);
     float AnimCurrentTime(std::int32_t Handle, std::string_view Anim);
     // One 30 Hz step of every script ped: its task, animation and drawn pose.
@@ -186,7 +191,6 @@ public:
     void PlayerTaskStep();
     bool GivePlayerTask(const sa::ScriptPedTask& Task);
     void PlayerPerformSequence(const sa::ScriptTaskSequences::Sequence& Sequence);
-    std::int32_t PlayerTaskStatus(std::int32_t Command) const;
     void PlayerClearTasks();
 
     // The centre of a ped put at a point: a z of -100 or less is the ground under x, y.
@@ -246,6 +250,7 @@ private:
 
     ASaBootstrapGameMode& Mode;
     FScriptEntities& Entities;
+    TUniquePtr<FSaScriptTaskRecords> TaskRecords; // on the heap: the records stay where they are
     TMap<int32, FString> SpecialNames;   // slot -> model name
     TMap<FString, int32> SpecialModels;  // model name -> the draw model id it is registered as
     int32 NextSpecialModel{40000};

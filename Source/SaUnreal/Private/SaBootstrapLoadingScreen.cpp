@@ -14,6 +14,7 @@
 #include "Misc/Parse.h"
 #include "SaAudio.h"
 #include "SaInterface.h"
+#include "SaLoadingWarmup.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogSaLoadingScreen, Log, All);
 
@@ -115,6 +116,27 @@ void ASaBootstrapGameMode::LoadingScreenAfterFrontend()
     // change brings loadsc<n> in from black. The port has loaded the world behind the menu, so
     // its chunks come as fast as the screen takes them; the exe counts 140 before it fades to
     // black and shuts the screen down.
+    LoadingAfterFrontendStart = FPlatformTime::Seconds();
+    LoadingWarmupHeldFrames = 0;
+    if (!SaRunParam(TEXT("SaNoLoadingWarmup")))
+    {
+        // The exe's chunks come as its loading goes; the port's warm-up is the preload and the
+        // PSO compiles (docs/notes/loading-warmup.ru.md), and the chunks follow its progress: the
+        // bar shows it, a splash changes every 5 s as in the exe, and the game's first frame comes
+        // when the warm-up is done (or after -SaLoadingWarmupMax= seconds).
+        LoadingWarmupMax = 120.0;
+        FParse::Value(SaCommandLine(), TEXT("SaLoadingWarmupMax="), LoadingWarmupMax);
+        LoadingWarmupMax = FMath::Max(LoadingWarmupMax, 0.0);
+        bLoadingWarmupPaced = true;
+        bLoadingPreloadDone = false;
+        bLoadingWarmupDone = false;
+        const SaLoadingWarmup::FWorkLeft Left = SaLoadingWarmup::Sample(Streamer.Get());
+        UE_LOG(LogSaLoadingScreen, Display,
+            TEXT("Loading screen: after the front end, the chunks follow the warm-up (at most %.0f s; -SaNoLoadingWarmup for all at once); %s."),
+            LoadingWarmupMax, *Left.Describe());
+        PaceLoadingChunks();
+        return;
+    }
     std::vector<sa::LoadingScreenFrame> Frames;
     int32 Chunks = 0;
     int32 TitleFrames = 0;
@@ -136,6 +158,52 @@ void ASaBootstrapGameMode::LoadingScreenAfterFrontend()
     bLoadingHoldsForPreload = true;
 }
 
+void ASaBootstrapGameMode::PaceLoadingChunks()
+{
+    if (!bLoadingWarmupPaced || !Loading.Active())
+    {
+        return;
+    }
+    // Each wait is logged with its measured time once it ends; the whole is bounded.
+    const double Elapsed = FPlatformTime::Seconds() - LoadingAfterFrontendStart;
+    const SaLoadingWarmup::FWorkLeft Left = SaLoadingWarmup::Sample(Streamer.Get());
+    if (!bLoadingPreloadDone && !Left.bPreloadPending)
+    {
+        bLoadingPreloadDone = true;
+        UE_LOG(LogSaLoadingScreen, Display, TEXT("Loading warm-up: the preload (%d of %d) done %.2f s after the front end."),
+            Left.PreloadLoaded, Left.PreloadRequested, Elapsed);
+    }
+    if (!bLoadingWarmupDone && bLoadingPreloadDone && !Left.PsoPending())
+    {
+        bLoadingWarmupDone = true;
+        UE_LOG(LogSaLoadingScreen, Display, TEXT("Loading warm-up: the PSO compiles done %.2f s after the front end; %s."),
+            Elapsed, *Left.Describe());
+    }
+    if (!bLoadingWarmupDone && Elapsed > LoadingWarmupMax)
+    {
+        bLoadingWarmupDone = true;
+        UE_LOG(LogSaLoadingScreen, Warning, TEXT("Loading warm-up: not done after %.0f s (-SaLoadingWarmupMax), the game goes on; left: %s."),
+            LoadingWarmupMax, *Left.Describe());
+    }
+    // The exe's 140th chunk fades the screen out and shuts it down; until the warm-up is done the
+    // chunks stop one short of it. The preload is 95 % of the bar, the PSO compiles the rest.
+    constexpr int32 kLastBeforeEnd = sa::LoadingScreen::kChunks - 1;
+    int32 Target = kLastBeforeEnd;
+    if (!bLoadingWarmupDone)
+    {
+        const double Preload = Left.PreloadRequested > 0 ? static_cast<double>(Left.PreloadLoaded) / Left.PreloadRequested : 1.0;
+        const double Progress = bLoadingPreloadDone ? 0.95 : 0.95 * FMath::Clamp(Preload, 0.0, 1.0);
+        Target = FMath::Min(kLastBeforeEnd, FMath::FloorToInt32(Progress * kLastBeforeEnd));
+    }
+    std::vector<sa::LoadingScreenFrame> Frames;
+    for (int32 Guard = 0; Loading.Active() && Guard < 1000 && (bLoadingWarmupDone || Loading.ChunksLoaded() < Target); ++Guard)
+    {
+        Frames.clear();
+        Loading.Chunk(LoadingScreenClockAfterQueue(), Frames);
+        QueueLoadingFrames(Frames);
+    }
+}
+
 void ASaBootstrapGameMode::ShowLoadingFrame(const sa::LoadingScreenFrame& Frame)
 {
     // DisplayPCScreen (0x590220) passes the tune's volume to CAudioEngine::ServiceLoadingTune on
@@ -152,14 +220,19 @@ void ASaBootstrapGameMode::ShowLoadingFrame(const sa::LoadingScreenFrame& Frame)
 
 bool ASaBootstrapGameMode::TickLoadingScreen(float DeltaSeconds)
 {
+    PaceLoadingChunks();
     if (LoadingFrames.Num() == 0)
     {
         if (Interface && Interface->LoadingFrame)
         {
             Interface->LoadingFrame.Reset();
             SaShaderWarmup::LoadingScreenDone();
-            UE_LOG(LogSaLoadingScreen, Display, TEXT("Loading screen: shown, %d splash changes, %d frames held for the preload; the game goes on."),
-                LoadingSplashChanges, LoadingPreloadHeldFrames);
+            UE_LOG(LogSaLoadingScreen, Display,
+                TEXT("Loading screen: shown, %d splash changes, %d frames held for the preload, %d for the warm-up; the game goes on (%.2f s after the front end)."),
+                LoadingSplashChanges, LoadingPreloadHeldFrames, LoadingWarmupHeldFrames,
+                LoadingAfterFrontendStart > 0.0 ? FPlatformTime::Seconds() - LoadingAfterFrontendStart : 0.0);
+            bLoadingWarmupPaced = false;
+            LoadingAfterFrontendStart = 0.0;
         }
         return false;
     }
@@ -173,6 +246,13 @@ bool ASaBootstrapGameMode::TickLoadingScreen(float DeltaSeconds)
             // The exe's chunks took the time its loading took; the port's come at once, so the
             // screen stays on a fully shown splash while the preload still runs.
             const sa::LoadingScreenFrame& Front = LoadingFrames[0];
+            // Between two chunks the exe's screen keeps its last drawn frame.
+            if (bLoadingWarmupPaced && Loading.Active() && LoadingFrames.Num() == 1)
+            {
+                LoadingFrameAccumulator = 0.0;
+                ++LoadingWarmupHeldFrames;
+                break;
+            }
             if (bLoadingHoldsForPreload && Front.splash > 0 && !Front.fading && Streamer && Streamer->IsPreloadPending())
             {
                 LoadingFrameAccumulator = 0.0;

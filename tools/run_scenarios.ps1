@@ -24,7 +24,7 @@
 #                                           ones run alone, the rest of a crashed sequence runs
 #                                           again. -NoSequence: every scenario alone.
 #   tools\run_scenarios.ps1 -Only fight     the scenarios whose name matches the regex (a plain
-#                                           name matches as a substring; 'a|b' picks both)
+#                                           name matches as a substring; 'a|b' or a,b picks both)
 #   tools\run_scenarios.ps1 -Kind visual    only that kind (perf, visual, logic)
 #   tools\run_scenarios.ps1 -Seconds 20     a shorter time for every scenario
 #   tools\run_scenarios.ps1 -Package build\package-test   another package, such as a branch's
@@ -95,6 +95,8 @@ if (-not $DryRun -and (Test-Path $Summary)) { Copy-Item $Summary ([IO.Path]::Cha
 $playerSettings = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SA-Unreal User Files\sa_unreal.set'
 
 # Which scenarios.
+# A comma list (-Only a,b, as other scripts take) means either name: a regex has no use for commas here.
+if ($Only) { $Only = (@($Only -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join '|' }
 $picked = $null
 if ($Changed) {
     $picked = @(python (Join-Path $PSScriptRoot 'select_scenarios.py') --base $Base)

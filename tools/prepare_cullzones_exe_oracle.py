@@ -42,6 +42,8 @@ FIND_TUNNEL = 0x72D9F0
 FIND_MIRROR = 0x72DA70
 FIND_STAIRS = 0x72DAD0
 UPDATE = 0x72DEC0
+FLAG_QUERIES = [0x72DD30,0x72DD40,0x72DD50,0x72DD60,0x72DD70,0x72DD80,0x72DDA0,0x72DDB0,0x72DDC0]
+ARBITRARY_AREA = 0x72DDE0
 
 ATTRIBUTE_ZONES, TUNNEL_ZONES, MIRROR_ZONES = 0xC81F50, 0xC81C80, 0xC815C0
 NUM_ATTRIBUTE, NUM_TUNNEL, NUM_MIRROR = 0xC87AC8, 0xC87AC0, 0xC87AC4
@@ -155,8 +157,37 @@ def zone_words(o, address):
 def prepare(args):
     o = CullOracle(args.exe)
     rng = random.Random(0x72DF70)
-    stats = {'scenes': 0, 'finds': 0, 'updates': 0, 'hits': 0, 'wanted': 0}
+    stats = {'scenes': 0, 'finds': 0, 'updates': 0, 'hits': 0, 'wanted': 0, 'queries': 0, 'areas': 0}
     with args.output.open('w', encoding='ascii', newline='\n') as out:
+        # Matching source: src/Game/Renderer/zonecull.cpp at
+        # gtasa-pc-matching@56dc8a66628fdc55817d1a0b57ecf75c76db7af8.
+        def area(point,corners):
+            values = [*point,*[v for corner in corners for v in corner]]
+            result = o.call(ARBITRARY_AREA,*(bits(v) for v in values))&255
+            out.write(f'area {hexes(values)} = {result}\n')
+            stats['areas'] += 1
+
+        square = [(-1.,-1.),(-1.,1.),(1.,1.),(1.,-1.)]
+        shapes = [square,list(reversed(square)),[(0.,0.)]*4,
+                  [(0.,0.),(1.,0.),(2.,0.),(3.,0.)],
+                  [(-1.,-1.),(1.,1.),(-1.,1.),(1.,-1.)],
+                  [(-1.,-1.),(-1.,1.),(0.,0.),(1.,-1.)]]
+        for shape in shapes:
+            for x in [-2.,-1.,0.,1.,2.]:
+                for y in [-2.,-1.,0.,1.,2.]:
+                    area((x,y),shape)
+        for value in [float('nan'),float('inf'),-float('inf'),-0.0]:
+            area((value,0.),square)
+            area((0.,value),square)
+        # PC24 keeps the x87 exponent range: float intermediates would overflow/underflow.
+        for scale in [struct.unpack('<f',struct.pack('<I',0x7f7fffff))[0],2.**-100]:
+            diamond = [(-scale,0.),(0.,scale),(scale,0.),(0.,-scale)]
+            for point in [(0.,0.),(scale,scale*0.5),(-scale,scale*0.5),(scale,0.)]:
+                area(point,diamond)
+        area_rng = random.Random(0x72dde0)
+        for _ in range(128):
+            area(tuple(f32(area_rng.uniform(-100,100)) for _ in range(2)),
+                 [tuple(f32(area_rng.uniform(-100,100)) for _ in range(2)) for _ in range(4)])
         for _ in range(args.scenes):
             o.reset()
             out.write('reset\n')
@@ -222,8 +253,12 @@ def prepare(args):
                 out.write(f'update {frame} {military_off} {alive} {hexes(camera)} {hexes(player)} = '
                           f'{flags_camera} {flags_player} {wanted}\n')
                 stats['updates'] += 1
+                answers = [o.call(address)&255 for address in FLAG_QUERIES]
+                out.write('queries = '+' '.join(map(str,answers))+'\n')
+                stats['queries'] += 1
             stats['scenes'] += 1
     identity = {'executable_sha256': EXE_HASH, 'unicorn_version': UNICORN_VERSION, **stats,
+                'query_source':'Almamu/gtasa-pc-matching@56dc8a66628fdc55817d1a0b57ecf75c76db7af8:src/Game/Renderer/zonecull.cpp',
                 'fixture_sha256': hashlib.sha256(args.output.read_bytes()).hexdigest(),
                 'method': 'Unicorn x86, x87 PC=24; original CCullZones functions; player, camera and '
                           'wanted-level services answered by the oracle'}

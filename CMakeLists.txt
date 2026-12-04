@@ -1050,6 +1050,18 @@ if(SA_POPULATION_EXE)
         DEPENDS "${SA_POPULATION_EXE}" FOR ped_attractors_comparison)
     add_test(NAME ped_attractors_executable_comparison COMMAND ped_attractors_comparison "${ped_attractors_fixture}")
 endif()
+# Queue/placement queries need only the executable, unlike the population content oracle.
+set(SA_ATTRACTOR_QUERIES_EXE "" CACHE FILEPATH "Reviewed gta_sa.exe for attractor queue and placement queries")
+if(SA_ATTRACTOR_QUERIES_EXE)
+    set(attractor_queries_fixture "${CMAKE_CURRENT_BINARY_DIR}/attractor_queries.txt")
+    sa_add_oracle(attractor_queries SCRIPT tools/prepare_attractor_queries_oracle.py
+        OUTPUT "${attractor_queries_fixture}" ARGS "${SA_ATTRACTOR_QUERIES_EXE}" "${attractor_queries_fixture}"
+        DEPENDS "${SA_ATTRACTOR_QUERIES_EXE}" FOR ped_attractors_comparison)
+    add_test(NAME attractor_queries_executable_comparison COMMAND ped_attractors_comparison --queries "${attractor_queries_fixture}")
+else()
+    add_test(NAME attractor_queries_executable_comparison COMMAND "${CMAKE_COMMAND}" -E echo "SKIP: SA_ATTRACTOR_QUERIES_EXE is empty")
+    set_tests_properties(attractor_queries_executable_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
+endif()
 # Number plates (CCustomCarPlateMgr, bug 292): CarPlates.h; checked against the executable with
 # SA_POPULATION_EXE (the same reviewed gta_sa.exe).
 target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/CarPlates.cpp)
@@ -1751,7 +1763,7 @@ endif()
 
 # Helicopter flight, keyboard controls and rotors, with an optional executable oracle.
 target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/HeliPhysics.cpp
-    Source/SaGameCore/Private/HeliFlyingControl.cpp Source/SaGameCore/Private/HeliPhysicsWorld.cpp
+    Source/SaGameCore/Private/HeliFlyingControl.cpp Source/SaGameCore/Private/VehiclePhysicsHeli.cpp
     Source/SaGameCore/Private/HeliSearchLight.cpp)
 add_executable(heli_behavior tests/heli_behavior.cpp)
 target_link_libraries(heli_behavior PRIVATE SaGameCore)
@@ -2079,6 +2091,11 @@ if(SA_EXPLOSION_EXE)
         ARGS "${SA_EXPLOSION_EXE}" "${explosion_fixture}"
         DEPENDS "${SA_EXPLOSION_EXE}" FOR explosion_behavior)
     add_test(NAME explosion_executable_comparison COMMAND explosion_behavior "${explosion_fixture}")
+    set(explosion_queries_fixture "${CMAKE_CURRENT_BINARY_DIR}/explosion_queries.txt")
+    sa_add_oracle(explosion_queries SCRIPT tools/prepare_explosion_queries_oracle.py
+        OUTPUT "${explosion_queries_fixture}" ARGS "${SA_EXPLOSION_EXE}" "${explosion_queries_fixture}"
+        DEPENDS "${SA_EXPLOSION_EXE}" tools/prepare_explosion_oracle.py FOR explosion_behavior)
+    add_test(NAME explosion_queries_executable_comparison COMMAND explosion_behavior --queries "${explosion_queries_fixture}")
 endif()
 
 # Projectiles (Projectile): the thrown launch of CProjectileInfo::AddProjectile, with the
@@ -2340,6 +2357,14 @@ include(cmake/PedSitDown.cmake)
 include(cmake/OddJobs.cmake)
 include(cmake/TextureMips.cmake)
 include(cmake/PedStandUp.cmake)
+include(cmake/StuckCarCheck.cmake)
+include(cmake/PedWaitingTasks.cmake)
+include(cmake/MatrixPrimitives.cmake)
+include(cmake/StatsQueries.cmake)
+
+# New feature modules register themselves with a "# sa-feature" line instead of an include here
+# (cmake/Features.cmake, tools/new_oracle.py).
+include(cmake/Features.cmake)
 
 # The data tables the core reads from the player's gta_sa.exe when the game starts (ExeTables.h,
 # docs/adr/0134-exe-tables-at-runtime.ru.md). The tests that need them list themselves there;

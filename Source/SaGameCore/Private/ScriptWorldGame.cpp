@@ -495,10 +495,6 @@ void ScriptGame::SwitchRubbish(bool) {
     Unimplemented("Game", "SwitchRubbish");
 }
 
-void ScriptGame::AddStuckCarCheck(std::int32_t, float, int) {
-    Unimplemented("Game", "AddStuckCarCheck");
-}
-
 void ScriptGame::SetExtraColours(int, bool) {
     Unimplemented("Game", "SetExtraColours");
 }

@@ -1,22 +1,26 @@
 // Original executable transcription, not the gta-reversed CPlane native-call stubs.
 #include "PlanePhysics.h"
 #include "VehiclePhysicsInternal.h"
+#include "PedPhysicsInternal.h"
 namespace sa {
 using namespace vehphys;
 namespace {
 float Smooth(float current, float target, float ts) {
     return std::clamp((target-current)*ts*.2f+current,-1.f,1.f);
 }
-void GearDown(VehiclePhysicsState& v) {
+}
+void SetPlaneGearDown(VehiclePhysicsState& v) { // 0x6CAC70
     v.plane.landingGear=0.f;
     v.wheelStatus.fill(0);
-    v.airResistance=v.handling.dragMultiplier/1000.f*.5f;
+    using pedphys::Round24;
+    v.airResistance=static_cast<float>(Round24(Round24(static_cast<double>(v.handling.dragMultiplier)/1000.0)*0.5));
 }
-void GearUp(VehiclePhysicsState& v) {
+void SetPlaneGearUp(VehiclePhysicsState& v) { // 0x6CAC20
     v.plane.landingGear=1.f;
     v.wheelStatus.fill(2);
-    v.airResistance=v.handling.dragMultiplier/1000.f*.5f*v.plane.handling.gearUpResistance;
-}
+    using pedphys::Round24;
+    const double base=Round24(Round24(static_cast<double>(v.handling.dragMultiplier)/1000.0)*0.5);
+    v.airResistance=static_cast<float>(Round24(base*v.plane.handling.gearUpResistance));
 }
 void StepPlaneGear(VehiclePhysicsState& v, bool toggle, float ts) {
     auto& angle=v.plane.landingGear;
@@ -30,10 +34,10 @@ void StepPlaneGear(VehiclePhysicsState& v, bool toggle, float ts) {
     }
     if (angle<0.f) {
         angle+=ts*.02f;
-        if (angle>=0.f) GearDown(v);
+        if (angle>=0.f) SetPlaneGearDown(v);
     } else if (angle>0.f && angle<1.f) {
         angle+=ts*.02f;
-        if (angle>=1.f) GearUp(v);
+        if (angle>=1.f) SetPlaneGearUp(v);
     }
 }
 void PlaneKeyboardControls(VehiclePhysicsState& v, const VehiclePadInput& pad, float ts) {

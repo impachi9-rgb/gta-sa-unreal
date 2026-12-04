@@ -340,3 +340,54 @@ gta-reversed — только карта имён: его `ComputeEntityBounding
   трафика, угона — проходят.
 * Unreal-цель не собиралась, игра и сценарий `peds-round-objects` не запускались (пишем сейчас,
   проверяем раз).
+
+
+## Недостающие запросы PedGeometry (issue #101)
+
+Источник дополнения: Almamu/gtasa-pc-matching,
+`56dc8a66628fdc55817d1a0b57ecf75c76db7af8`,
+`src/Game/Peds/PedGeometryAnalyser.cpp` (GPL-3.0). Все ожидаемые значения получены
+из проверенного GTA SA 1.0 US (`237dcd1b…e0e059`), а не из matching/C++-порта.
+
+- `0x5F3640 ComputePedHitSide` передаёт physical velocity в тело `0x5F1E70`:
+  отрицание, нормализация, направления forward/-right/-forward/right, последний
+  максимум при равенстве. API принимает уже разрешённую позу педа и velocity.
+  Проверенный контракт — конечные координаты, ортонормальная поза. Случай NaN
+  или невалидной позы, где оригинал читает неинициализированный iDir, не обещается.
+- `0x5F3650 ComputeEntityBoundingBoxCorners` — прямой переход к ранее доказанному
+  BoundingBoxCorners; отдельной копии вычисления нет.
+- `0x5F36A0 ComputeEntityBoundingBoxSegmentPlanes` и
+  `0x5F3B40 ComputeEntityBoundingBoxCentreUncachedAll` композируют существующие
+  corner/centre/plane-функции в том же порядке. Сегментный overload теперь используется
+  существующим HitSide(point, entity), вызываемым обходом машин/объектов и CarJack.
+- `0x5F3880 LiesInsideBoundingBox`: строгая проверка сферы, затем true при **любой**
+  отрицательной плоскости. Это условие оригинала, а не стандартный all-planes inside.
+  Плоскости строятся на высоте педа, не проверяемой точки.
+- `0x5F3970 IsEntityBlockingTarget`: отсечение высоты строго выше 3 метров;
+  сравнение 2D-расстояния с суммой **квадратов** радиусов; затем смещение плоскостей
+  на targetRadius × 0.5. Перенесённый фрагмент `0x4096F8` выполняется самим oracle.
+  Нестандартные формулы не исправлены. Для незаписанных x87 промежуточных значений
+  сохранены PC=24 и расширенный диапазон экспоненты через существующий Round24.
+- `0x5F3BC0 ComputeEntityHitSide(ped, entity)` разрешает позицию педа и использует
+  существующий HitSide(point, entity); ядро принимает уже разрешённый point.
+- `0x5F6110 ComputeRouteRoundEntityBoundingBox` — overload с from=pedPosition,
+  делегирующий существующему полному расчёту маршрута.
+
+`tools/prepare_ped_geometry_queries_oracle.py` +
+`tests/ped_geometry_queries_comparison.cpp`: 192 синтетических модели, 1536
+сравниваемых случаев (192 corners, 192 segment planes/centres, 768 inside/blocking/
+entity-hit-side, 192 physical-hit-side, 192 routes), 0 расхождений. Выполняются
+настоящие callees геометрии, включая route. Единственная замена — внешний world
+ProcessLineOfSight, отвечающий «нет препятствий»; сравниваются и все запрошенные
+отрезки. Настройка моделей переиспользует существующий avoidance oracle,
+общая машина/fixture — новые ExeOracle/OracleFixture. Проверены обе формы хранения
+позиции педа, точная граница сферы, высота 3 метра, ties и нулевая скорость.
+Мутации воспроизводятся через `tools/ped_geometry_queries_mutations.json`.
+
+Новых ABI-layout, host-контрактов и отклонений от EXE нет, новый ADR не нужен.
+Consumer: production host `SaBootstrapPedAvoidance.cpp` → задачи обхода → HitSide →
+новый segment-plane overload. Новые inside/blocking-запросы и overload маршрута пока
+не подключены к этому host; игровой ComputeClearTarget из EntitySeekPositions
+этим дополнением не заменяется. Большие/tall collision-модели остаются в старом
+oracle; новый набор их не расширяет. Unreal не собирался/не запускался, сценарии и
+видимое поведение не проверены. Итоговые build/CTest/audit — в PR.

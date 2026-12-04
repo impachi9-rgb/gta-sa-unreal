@@ -1,4 +1,5 @@
 #include "Fx.h"
+#include "CoreUtilities.h"
 
 #include "ClothesBuilder.h"
 #include "IkChain.h"
@@ -378,10 +379,7 @@ std::uint32_t UppercaseKey(std::string_view name) {
         if (byte >= 'a' && byte <= 'z') {
             byte = static_cast<std::uint8_t>(byte - 0x20);
         }
-        crc ^= byte;
-        for (int bit = 0; bit < 8; ++bit) {
-            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-        }
+        crc = KeyByte(crc, byte);
     }
     return crc;
 }

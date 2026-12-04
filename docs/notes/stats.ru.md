@@ -282,3 +282,88 @@ accuracy=1,25 (`build/stats-run/load.log`). Из этого файла допо�
 блок 16: **8030 операций против exe, 0 расхождений**. Проверка логов записана
 в `build/stats-run/validation.json`. Пользовательские сохранения для этого
 прогона не использовались.
+
+## Прямые queries CStats, issue #192
+
+Новые методы и уточнение арифметики начинаются с `gtasa-pc-matching`, revision
+`b9840f3f9d4783aeb12f178732f70dabe4159495`, `src/Game/Core/Stats.cpp` (GPL-3.0),
+согласно ADR 0181. Затем прочитаны инструкции проверенного выше EXE 1.0 US и
+`gta-reversed`, revision `7beed6d04dc4a113dcce06e096c1d432882896de`,
+`source/game_sa/Stats.cpp`. Его Plugin-SDK attribution сохранён в Stats.cpp.
+
+| Адрес | Прямо проверяемый контракт |
+| --- | --- |
+| `0x558DE0` | GetStatID: `stat_f_` при ID < 82, иначе `stat_i_`, decimal uint16 ID |
+| `0x558E30` | IsStatFloat (имя GetStatType в matching): uint16 comparison с 82 |
+| `0x558E70` | GetTimesMissionAttempted: только младший байт int32 счётчика |
+| `0x558E80` | RegisterMissionAttempted: INC с wrap, sentinel -1 не меняется |
+| `0x558EA0` | RegisterMissionPassed: записывает -1 |
+| `0x558F90` | GetFullFavoriteRadioStationList: изменяемый view на 14 int32 текущего Stats |
+| `0x559080` | FindCriminalRatingNumber: точные FILD/FIADD входы, PC=24 после арифметики, native _ftol |
+| `0x5591E0` | GetPercentageProgress: FDIV, FMUL 100, верхний clamp 100, расширенная экспонента промежуточного результата |
+| `0x559540` | ConvertToMins: отрицательное время даёт 0 |
+| `0x559560` | ConvertToSecs: абсолютное значение остатка, NEG(INT32_MIN) сохраняет INT32_MIN |
+| `0x559590` | SafeToShowThisStat: low-byte ID и явный GermanGame |
+| `0x5595F0` | CheckForThreshold: строгие границы +/-40; unordered не меняет stored |
+| `0x559630` | IsStatCapped: 32 перечисленных ID, проверены все uint16 значения |
+
+GetStatID возвращает копию текста вместо указателя на общий gString. Индексы mission helpers
+имеют предусловие 0..99 — размер существующего native массива; чтение за его пределами
+не моделируется. Состояние, сериализация и размеры массивов Stats остаются существующими.
+Новый lifecycle/host framework не вводится; ADR для повторения этих паттернов не нужен (ADR 0212).
+
+### Что исправлено и кто вызывает
+
+- Прежний GetPercentageProgress сохранял результат деления в float до FMUL. Прямой EXE oracle
+  нашёл расхождение на `made=1`, `total=FLT_MAX`: ожидалось `0x02C80002`, получалось
+  `0x02C80000`. Теперь используется существующий `pedphys::Round24` с расширенной экспонентой.
+- Прежний FindCriminalRatingNumber округлял int32 через GetStatValue до float перед арифметикой.
+  На helicopters destroyed = 16777217 и остальных нулях EXE даёт 503316512, порт давал 503316480.
+  Теперь вход FILD точен до самой операции; порядок операций подтверждён disassembly.
+  Это важно, даже когда выражение matching выглядит иначе: его compiler inline GetStatValue
+  оставляет FILD на стеке, а source GetPercentageProgress записан как multiply/divide при
+  фактическом FDIV/FMUL. В порте сохранены именно инструкции и ширины EXE.
+- CheckForThreshold в gta-reversed использует отрицание попадания в диапазон и потому обновляет
+  stored при NaN. У EXE unordered-ветви возвращают false без записи; matching и порт сохраняют
+  это поведение. Getter попыток в matching объявлен uint8, в gta-reversed — int8; native MOV AL
+  возвращает только байт. Порт следует uint8 matching, не расширяет весь int32 счётчик.
+- SafeToShowThisStat заменил локальную German-таблицу в ConstructStatLine; radio view используется
+  PopulateFavoriteRadioStationList. CheckForThreshold заменил эквивалентную lambda UpdateRespectStat.
+- Действующие потребители: `SaScriptWorld.cpp::GetProgressPercentage`,
+  `SaBootstrapVehicle.cpp`, `SaBootstrapDriveBy.cpp`, `SaBootstrapStats.cpp::StepPlayerStats`
+  (через PlayerStats.UpdateRespectStat) и `SaInterface.cpp` → `FrontendMenu.cpp` →
+  ConstructStatLine/FindCriminalRatingNumber. Нового host-кода этот PR не добавляет.
+- GetStatID и mission-attempt helpers пока не вызываются production host; это legacy методы,
+  помеченные unused в gta-reversed. Регистрацию миссии по текстовому label нельзя автоматически
+  подменять этими функциями с числовым индексом.
+
+### Проверки queries
+
+`prepare_stats_queries_oracle.py` + `stats_queries_comparison.cpp`: 77493 строки, 13 функций,
+0 побитовых расхождений. x87 CW `0x7F`. Все 65536 uint16 ID, все 256 low-byte ID для
+четырёх native значений GermanGame, все 100 mission slots с полными снимками массива,
+счётчики у 127/128/255/256/INT32_MIN/INT32_MAX/-1, aliasing writable radio view, границы времени,
+порог +/-40 и соседние float, signed zero, subnormal, infinities, qNaN и rating около 2^24.
+Выполняются оригинальные `_ftol` и GermanGame; подменён только sprintf для GetStatID,
+причём его format string и arguments читаются из native вызова.
+
+5 из 5 компилируемых поломок пойманы:
+
+1. INC насыщает INT32_MAX вместо wrap.
+2. После sentinel -1 счётчик снова увеличивается.
+3. Порог допускает равенство +40.
+4. FILD вход рейтинга сначала сужается до float.
+5. FDIV результата прогресса сохраняется в float до умножения.
+
+После восстановления оба собственных теста прошли. `stats_queries_behavior` без EXE отдельно
+проверяет overflow/sentinel/low byte, view радио, порог и обе найденные арифметические регрессии.
+Эти результаты — headless. Unreal не собирался, runtime/визуальные/performance-проверки здесь
+не выполнялись; предыдущие engine-результаты выше относятся к прежнему порту, а не к issue #192.
+
+Финальная полная headless-сборка Release, MSVC 19.44 x64, parallel 1, включая DLL-interface
+check: passed. Весь `ctest -C Release -j 1`: 355 passed, 4 skipped, 0 failed, 166,53 с.
+Пропущены сравнения timecycle, plane, stencil_shadows, occlusion; прочие content-dependent
+сравнения не настроены на quick path. Для этого gate EXE-only cache options заполнены
+`configure_oracles.ps1`; вновь подключённые audio_smooth_fades и memory_manager также прошли.
+Python 3.13, Unicorn 2.1.4, Capstone 5.0.7; виртуальное окружение и build свои, игровые файлы
+только читаются. Никаких изменений в worktree и сборках параллельной сессии Claude нет.

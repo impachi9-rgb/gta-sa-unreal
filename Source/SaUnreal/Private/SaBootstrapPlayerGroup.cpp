@@ -11,6 +11,7 @@
 #include "SaVehicle.h"
 
 #include "Cheat.h"
+#include "PedList.h"
 #include "PedDecision.h"
 #include "ScriptWorldMission.h"
 #include "TrafficOccupants.h"
@@ -428,9 +429,52 @@ void ASaBootstrapGameMode::StepPlayerGroup()
         const int32* Population = Target != -1 ? Streamed->AmbientPedWorldIds.Find(Target) : nullptr;
         if (Population && !PlayerGroupFollowers.Contains(*Population))
         {
-            for (TPair<int32, FPlayerGroupFollower>& Pair : PlayerGroupFollowers)
+            // CTaskAllocatorPlayerCommandAttack::ProcessGroup (0x69D110) -> CTaskAllocatorAttack::
+            // ProcessGroup (0x69D0C0, its timer not set yet) -> CTaskAllocatorKillOnFoot::
+            // AllocateTasks (0x69BCA0; the virtual AllocateTasks 0x69C4D0 runs only on a resync): the
+            // members but the leader (CPedList::BuildListFromGroup_NoLeader 0x699DD0), without
+            // those that do not listen to the player (RemovePedsThatDontListenToPlayer 0x69A420),
+            // and, when the target's weapon is not melee, the armed ones moved to the cover list
+            // (ExtractPedsWithGuns 0x69A4C0). PedList.h.
+            const auto MemberPhysics = [this](std::int32_t Member) -> FAmbientPedPhysics* {
+                const TUniquePtr<FStreamedState::FAmbientPed>* Found =
+                    Streamed->AmbientPeds.Find(PopulationOfGroupHandle(Member));
+                return Found && *Found ? (*Found)->Physics.Get() : nullptr;
+            };
+            sa::PedListServices ListServices;
+            ListServices.inCarOrEntering = [](std::int32_t) { return false; }; // not asked here
+            ListServices.killPedOnFootTarget = [](std::int32_t) { return sa::PedListAttackTarget{}; };
+            // CPed::bDoesntListenToPlayerGroupCommands (+0x474 bit 5): the followers are ambient
+            // peds, which never get the flag (only LISTEN_TO_PLAYER_GROUP_COMMANDS, 0x07CB, sets it).
+            ListServices.doesntListen = [](std::int32_t) { return false; };
+            ListServices.isMeleeWeapon = [&MemberPhysics](std::int32_t Member) {
+                const FAmbientPedPhysics* P = MemberPhysics(Member);
+                return !P || P->CombatProfile.weaponMelee;
+            };
+            sa::PedList NotUsingCover, UsingCover;
+            NotUsingCover.BuildListFromGroup_NoLeader(Groups.groups[Group].members);
+            NotUsingCover.RemovePedsThatDontListenToPlayer(ListServices); // the leader is the player
+            const TUniquePtr<FStreamedState::FAmbientPed>* TargetPed = Streamed->AmbientPeds.Find(*Population);
+            const bool TargetArmed = TargetPed && *TargetPed && (*TargetPed)->Physics &&
+                                     !(*TargetPed)->Physics->CombatProfile.weaponMelee;
+            if (TargetArmed)
             {
-                Pair.Value.AttackTarget = *Population;
+                UsingCover.ExtractPedsWithGuns(NotUsingCover, ListServices);
+                if (UsingCover.count > 0)
+                {
+                    LogOnce(TEXT("CFormation::FindCoverPoints / DistributeDestinations_CoverPoints for the armed followers "
+                                 "against an armed target: they attack without taking cover"));
+                }
+            }
+            for (const sa::PedList* List : {&UsingCover, &NotUsingCover})
+            {
+                for (std::int32_t Index = 0; Index < List->count; ++Index)
+                {
+                    if (FPlayerGroupFollower* Follower = PlayerGroupFollowers.Find(PopulationOfGroupHandle(List->members[Index])))
+                    {
+                        Follower->AttackTarget = *Population;
+                    }
+                }
             }
             if (const std::int16_t Line = sa::AttackOrderSpeech(In.targetPedType); Line != 0 && Audio)
             {

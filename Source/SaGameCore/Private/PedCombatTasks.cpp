@@ -1,6 +1,7 @@
 // The tasks of a ped that fights on foot (CTaskComplexKillPedOnFoot, CTaskComplexKillPedOnFootMelee,
 // CTaskSimpleFightingControl), from the gta_sa.exe 1.0 US disassembly. docs/notes/ped-combat.ru.md.
 #include "PedCombatInternal.h"
+#include "EntitySeekPositions.h"
 
 #include <cmath>
 
@@ -101,6 +102,16 @@ bool FightingControl::ProcessPed(Context& c) {
 
 // --- CTaskComplexSeekEntity (reduced) ----------------------------------------------------
 
+namespace {
+// CTaskComplexSeekEntity<CEntitySeekPosCalculatorStandard>::ComputeSeekPos (0x46FEE0): the
+// calculator's ComputeEntitySeekPos (0x46AF20), the entity's own position.
+Vector3 StandardSeekPos(const PedThreatState& t) {
+    EntitySeekPose pose;
+    pose.position = t.matrix.position;
+    return StandardEntitySeekPosition(pose);
+}
+}
+
 std::unique_ptr<Task> SeekEntity::GoTo(Context& c, const Vector3& at) {
     const float dx = at.x - c.ped.matrix.position.x, dy = at.y - c.ped.matrix.position.y;
     const std::int32_t moveState = dx * dx + dy * dy > moveStateRadius * moveStateRadius ? kMoveRun : kMoveWalk;
@@ -114,7 +125,7 @@ std::unique_ptr<Task> SeekEntity::CreateFirstSubTask(Context& c) {
     }
     seekTimer.Start(c.in.timeInMilliseconds, maxSeekTime);
     intervalTimer.Start(c.in.timeInMilliseconds, interval);
-    return GoTo(c, t.matrix.position);
+    return GoTo(c, StandardSeekPos(t));
 }
 
 std::unique_ptr<Task> SeekEntity::CreateNextSubTask(Context&) {
@@ -131,8 +142,9 @@ std::unique_ptr<Task> SeekEntity::ControlSubTask(Context& c) {
     if (intervalTimer.IsOutOfTime(now) && sub && sub->Type() == ped_task::GoToPoint) {
         intervalTimer.Start(now, interval);
         auto& go = static_cast<GoToPoint&>(*sub);
-        go.UpdatePoint(t.matrix.position, radius);
-        const float dx = t.matrix.position.x - c.ped.matrix.position.x, dy = t.matrix.position.y - c.ped.matrix.position.y;
+        const Vector3 seek = StandardSeekPos(t);
+        go.UpdatePoint(seek, radius);
+        const float dx = seek.x - c.ped.matrix.position.x, dy = seek.y - c.ped.matrix.position.y;
         go.moveState = dx * dx + dy * dy > moveStateRadius * moveStateRadius ? kMoveRun : kMoveWalk;
     }
     return nullptr;

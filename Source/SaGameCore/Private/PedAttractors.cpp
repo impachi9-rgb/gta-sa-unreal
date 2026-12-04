@@ -1,6 +1,7 @@
 #include "PedAttractors.h"
 
 #include "PlayerControl.h"
+#include "PedPhysicsInternal.h"
 
 #include <algorithm>
 #include <cctype>
@@ -30,6 +31,64 @@ std::int32_t RandomInt(CrtRandom& random, std::int32_t low, std::int32_t high) {
     return static_cast<std::int32_t>(roll * static_cast<float>(high - low)) + low;
 }
 
+}
+
+// Adapted from Almamu/gtasa-pc-matching@56dc8a66628fdc55817d1a0b57ecf75c76db7af8,
+// src/Game/Peds/PedAttractor.cpp (GPL-3.0); checked against 1.0 US instructions.
+namespace ped_attractor {
+namespace {
+float SymmetricRandom(float delta, CrtRandom& random) {
+    using pedphys::Round24;
+    const auto roll = Round24(static_cast<double>(random.Next()) * 3.0518509447574615e-05f); // 0x858C7C
+    const auto range = Round24(static_cast<double>(delta) - (-delta));
+    return static_cast<float>(Round24(Round24(roll * range) + (-delta)));
+}
+}
+float ComputeAttractTime(const Parameters& p, bool arrived) { return arrived ? p.shuffleTime : p.queueTime; } // 0x5E95E0
+float ComputeDeltaPos(const Parameters& p, CrtRandom& r) { return SymmetricRandom(p.deltaPosition, r); } // 0x5E9600
+float ComputeDeltaHeading(const Parameters& p, CrtRandom& r) { return SymmetricRandom(p.deltaHeading, r); } // 0x5E9640
+void ComputeAttractPos(const Parameters& p, std::int32_t slot, Vector3& output, CrtRandom& random) { // 0x5EA110
+    if (!p.hasEffect) { return; }
+    using pedphys::Round24;
+    const auto x = Round24(static_cast<double>(slot) * p.queueDirection.x);
+    const float y = static_cast<float>(Round24(static_cast<double>(slot) * p.queueDirection.y));
+    const float z = static_cast<float>(Round24(static_cast<double>(slot) * p.queueDirection.z));
+    const float zOffset = static_cast<float>(Round24(static_cast<double>(z) * p.spacing));
+    output = {static_cast<float>(Round24(p.position.x - Round24(x * p.spacing))),
+        static_cast<float>(Round24(p.position.y - Round24(static_cast<double>(y) * p.spacing))),
+        static_cast<float>(Round24(static_cast<double>(p.position.z) - zOffset))};
+    if (slot != 0) {
+        output.x += ComputeDeltaPos(p, random);
+        output.y += ComputeDeltaPos(p, random);
+    }
+}
+void ComputeAttractHeading(const Parameters& p, std::int32_t slot, float& output, CrtRandom& random) { // 0x5EA1C0
+    if (!p.hasEffect) { return; }
+    const auto& direction = slot == 0 ? p.useDirection : p.queueDirection;
+    output = GetRadianAngleBetweenPoints(direction.x, direction.y, 0.f, 0.f);
+    if (slot != 0) { output += ComputeDeltaHeading(p, random); }
+}
+bool IsRegisteredWithPed(std::span<const std::int32_t> attracted, std::span<const std::int32_t> arrived,
+    std::int32_t ped) { // 0x5EB4C0
+    for (const auto candidate : attracted) { if (candidate == ped) { return true; } }
+    for (const auto candidate : arrived) { if (candidate == ped) { return true; } }
+    return false;
+}
+bool IsAtHeadOfQueue(std::span<const std::int32_t> arrived, std::int32_t ped) { return arrived.front() == ped; } // 0x5EB530
+std::int32_t GetQueueSlot(std::span<const std::int32_t> arrived, std::int32_t ped) { // 0x5EB550
+    for (std::size_t i = 0; i < arrived.size(); ++i) { if (arrived[i] == ped) { return static_cast<std::int32_t>(i); } }
+    return -1;
+}
+std::int32_t GetHeadOfQueue(std::span<const std::int32_t> arrived) { return arrived.empty() ? 0 : arrived.front(); } // 0x5EB590
+void AbortPedTasks(std::span<TaskPair> pairs,
+    const std::function<void(std::uint32_t, TaskPair&)>& deleteTask) { // 0x5EAF60, inlines Flush 0x5E95B0
+    for (auto& pair : pairs) {
+        pair.ped = 0;
+        if (pair.task) { deleteTask(pair.task, pair); }
+        pair.task = 0;
+        pair.slot = -1;
+    }
+}
 }
 
 std::string_view PedAttractorEffect::Script() const {
@@ -92,7 +151,7 @@ void PedAttractorRegistry::RegisterPed(std::int32_t entity, std::int32_t effect,
     }
     for (Attractor& a : attractors_) {
         if (a.entity == entity && a.effect == effect) {
-            if (std::find(a.peds.begin(), a.peds.end(), ped) == a.peds.end()) {
+            if (!ped_attractor::IsRegisteredWithPed({}, a.peds, ped)) {
                 a.peds.push_back(ped);
             }
             return;
@@ -120,6 +179,11 @@ void PedAttractorRegistry::RemoveEntity(std::int32_t entity) {
 std::int32_t PedAttractorRegistry::PedsAt(std::int32_t entity, std::int32_t effect) const {
     const Attractor* a = Find(entity, effect);
     return a ? static_cast<std::int32_t>(a->peds.size()) : 0;
+}
+
+std::span<const std::int32_t> PedAttractorRegistry::Peds(std::int32_t entity, std::int32_t effect) const {
+    const Attractor* a = Find(entity, effect);
+    return a ? std::span<const std::int32_t>(a->peds) : std::span<const std::int32_t>();
 }
 
 std::int32_t GetRandomAttractorEffect(const AttractorEntity& entity, const AttractorSlotQuery& hasEmptySlot,

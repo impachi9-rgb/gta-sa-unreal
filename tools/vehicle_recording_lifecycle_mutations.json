@@ -1,0 +1,30 @@
+{
+  "file": "Source/SaGameCore/Private/VehicleRecording.cpp",
+  "mutations": [
+    {
+      "name": "backwards_reaches_frame_zero",
+      "old": "if (p.index <= kFrameBytes) { break; }",
+      "new": "if (p.index <= 0) { break; }"
+    },
+    {
+      "name": "uses_z_in_distance",
+      "old": "Round24(dx * dx) + Round24(dy * dy)",
+      "new": "Round24(dx * dx) + Round24(dy * dy) + Round24((a.z - b.z) * (a.z - b.z))"
+    },
+    {
+      "name": "unloads_referenced_recordings",
+      "old": "if (paths_[i].loaded && paths_[i].refCount == 0)",
+      "new": "if (paths_[i].loaded)"
+    },
+    {
+      "name": "retains_collision_force_flag",
+      "old": "car->physics->physicalFlags &= ~VehiclePhysicalFlag::kDisableCollisionForce;\n    RestoreInfoForCar(*car, FrameAt(p, p.size - kFrameBytes), false);",
+      "new": "RestoreInfoForCar(*car, FrameAt(p, p.size - kFrameBytes), false);"
+    },
+    {
+      "name": "draws_after_failed_transform",
+      "old": "if (renderer.Transform(points, indices))",
+      "new": "if (renderer.Transform(points, indices) || true)"
+    }
+  ]
+}

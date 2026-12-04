@@ -249,8 +249,40 @@ def markdown(result, only_unused=False):
     return "\n".join(lines)
 
 
+WIRING_HEADER = """# Подключение к игре: что портировано, но игра не вызывает
+
+Файл пишет `python tools/core_host_usage.py --write docs/wiring.ru.md`; руками не править.
+Координатор обновляет его после каждой пачки слияний. Здесь — локальный список работы
+«подключить к игре». На GitHub отдельных задач под это нет: в каждой задаче бэклога, открытой и
+закрытой, только строка **In game** с тем же состоянием (`tools/sync_backlog.py`), так что
+внешний контрибьютор не возьмёт эту работу случайно. Как считается состояние — в
+`docs/notes/core-host-usage.ru.md` (ADR 0211).
+
+- **не подключена** — хост (`Source/SaUnreal`) не называет ни одного публичного символа системы;
+- **частично** — часть символов вызывается только из тестов или никем.
+"""
+
+
+def wiring_doc(result):
+    """The local wiring list: systems the game does not reach, or reaches only in part."""
+    statuses = {}
+    for s in result:
+        statuses[s["status"]] = statuses.get(s["status"], 0) + 1
+    lines = [WIRING_HEADER,
+             f"Итого систем: {len(result)} — не подключено {statuses.get('not wired', 0)}, "
+             f"частично {statuses.get('partly', 0)}, подключено {statuses.get('wired', 0)}.", "",
+             "## Не подключены", "", markdown(result, only_unused=True), "",
+             "## Подключены частично", "",
+             "| Система | Хост | Через ядро | Только тесты | Никто |", "|---|---|---|---|---|"]
+    for s in result:
+        if s["status"] == "partly":
+            lines.append(f"| `{s['system']}` | {s['host']} | {s['core']} | {s['tests']} | {s['unused']} |")
+    return "\n".join(lines) + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--write", metavar="FILE", help="write the local wiring list (docs/wiring.ru.md)")
     parser.add_argument("system", nargs="?", help="one system (public header stem) in detail")
     parser.add_argument("--markdown", action="store_true", help="the note's Markdown table")
     parser.add_argument("--unused", action="store_true", help="only systems the host does not reach")
@@ -259,6 +291,10 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     result = analyse()
+    if args.write:
+        Path(args.write).write_text(wiring_doc(result), encoding="utf-8", newline="\n")
+        print(f"wrote {args.write}")
+        return
     if args.json:
         json.dump(result, sys.stdout, ensure_ascii=False, indent=1)
         return

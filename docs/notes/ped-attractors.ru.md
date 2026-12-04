@@ -62,11 +62,12 @@ attractors in M of K models, read in T s.`); пока индекс не гото
 
 ## Не перенесено / отличия
 
-- `CTaskComplexUseAttractor` и всё использование: сидение, очередь, скрипты аттракторов
-  (`CScriptedBrainTaskStore`). Пед появляется на месте эффекта с курсом эффекта и уходит своей
-  задачей блуждания. В журнал один раз: `CTaskComplexUseAttractor (a ped made at an attractor
-  stands there and walks on) is not ported`.
-- Учёт мест (`PedAttractorRegistry`): пед занимает место аттрактора, пока он жив (в exe — пока
+- `CTaskComplexUseAttractor` лавок, ступенек и навесов подключён
+  ([ped-attractor-use](ped-attractor-use.ru.md)). Остальные типы (ATM, остановка, пицца, скрипты
+  аттракторов `CScriptedBrainTaskStore`, look-at, парк) и очереди — нет: пед появляется на месте
+  эффекта с курсом эффекта и уходит своей задачей блуждания. В журнал один раз:
+  `CTaskComplexUseAttractor of the ATM, stop, pizza, script, look-at and park attractors (...) is not ported`.
+- Учёт мест (`PedAttractorRegistry`): пед занимает место аттрактора, пока он жив (лавки, ступеньки и навесы — до конца использования; в exe — пока
   длится задача использования); «хвост очереди дошёл» всегда истина (задач нет). ADR 0128.
 - CObject: exe ищет объекты в повторяющихся секторах, а объектами пустышки становятся в
   `ManageDummy` ближе 80 м; порт берёт пустышки сектора (в радиусах населения это те же объекты), но
@@ -123,3 +124,60 @@ attractors: 916 2dfx attractors in 266 of 14081 models, read in 2.4 s.`). Без
 прогнан один раз: разброс между прогонами не измерен. Кадр оригинала в этой точке не снимался;
 полное совпадение с exe здесь не ожидается, пока нет задачи использования аттрактора (педы
 сразу уходят от скамей).
+
+
+## Дополнение #238: запросы attractor, координаты очереди и AbortPedTasks
+
+Адаптация из `Almamu/gtasa-pc-matching@56dc8a66628fdc55817d1a0b57ecf75c76db7af8`,
+`src/Game/Peds/PedAttractor.cpp/.h` (GPL-3.0). Дополнительно прочитаны
+`gta-reversed@7beed6d04dc4a113dcce06e096c1d432882896de`, `Attractors/PedAttractor.h`
+и `PedTaskPair.cpp`. Эталон — поддерживаемый EXE 1.0 US, оригинальные инструкции.
+
+| Адрес | Функция |
+| --- | --- |
+| 0x5E95E0 | ComputeAttractTime: queueTime либо shuffleTime по arrived, slot игнорируется |
+| 0x5E9600 | ComputeDeltaPos |
+| 0x5E9640 | ComputeDeltaHeading |
+| 0x5EA110 | ComputeAttractPos |
+| 0x5EA1C0 | ComputeAttractHeading |
+| 0x5EAF60 | AbortPedTasks, inline Flush 0x5E95B0 |
+| 0x5EB4C0 | IsRegisteredWithPed: сначала attracted, затем arrived |
+| 0x5EB530 | IsAtHeadOfQueue: первый arrived; требует непустой список |
+| 0x5EB550 | GetQueueSlot: индекс первого совпадения только в arrived, иначе −1 |
+| 0x5EB590 | GetHeadOfQueue: первый arrived либо 0 |
+
+Разброс использует 1/32767 (0x858C7C), не 1/32768, и порядок PC24 исходных операций.
+Для позиции сначала умножается точный int32 slot на queueDirection, затем spacing;
+промежуточные y/z сохраняются во float, x остаётся в x87. При любом ненулевом slot,
+включая отрицательный, отдельно расходуются два rand на x/y. Heading берёт useDirection
+для slot=0, queueDirection иначе, затем один rand; нормализации результата нет.
+При hasEffect=false выходные позиция/heading не меняются, эти функции rand не расходуют.
+Используется ранее проверенный GetRadianAngleBetweenPoints (0x53CBE0).
+
+AbortPedTasks сохраняет порядок: ped=0, deleting callback при ненулевом task, task=0,
+slot=−1. MatchId/usedTask сохраняются, включая изменения callback. Callback может менять
+поля, но storage и размер span должны оставаться стабильными; используется существующий
+шаблон явных handles/services (ADR 0202), без новой иерархии задач или владения указателями EXE.
+
+Потребитель: IsRegisteredWithPed заменил прежний std::find в
+PedAttractorRegistry::RegisterPed; его вызывает Population.cpp при регистрации созданного
+педа (строка 337 на базе a294a99). Host-путь системы — SaBootstrapPedAttractors.cpp,
+SetupPedAttractorWorld/AfterPedAttractorPopulation. Семантика проверки дубликата сохранена.
+Остальные новые операции пока не имеют host-вызовов; исполнение очереди/задач пешеходов
+не подключено. Визуальное изменение игры этим PR не утверждается.
+
+`prepare_attractor_queries_oracle.py` повторно использует surfaces_handling_oracle.Oracle;
+прежний executable ped_attractors_comparison, отдельный build fixture. Новый
+SA_ATTRACTOR_QUERIES_EXE нужен потому, что старый SA_POPULATION_EXE отключается без
+сконвертированного контента. Новый oracle требует только EXE, зарегистрирован отдельно.
+512 сценариев: все 10 функций, PC24, 0 расхождений результатов, RNG state и callback trace.
+Проверены пустые списки, дубликаты и NULL-элементы, отсутствие эффекта, slot=0/отрицательные/
+int32-границы/16777217, совпадение output с position и queueDirection, task=0 и мутация
+task-пары внутри удаления. IsAtHeadOfQueue не вызывается на пустом списке — это вне
+валидного домена оригинала. Allocator/общая работа task scheduler здесь не переносились.
+
+`tools/attractor_queries_mutations.json`: 5/5 ошибок пойманы — знаменатель 32768,
+отсутствие разброса при отрицательном slot, потеря регистрации в arrived при пустом
+attracted, выбор последнего дубликата, обнуление ped после deleting callback.
+Исходный код восстановлен и проходит сравнение. Unreal/игровые сценарии не проверялись;
+фикстуры и игровые данные в Git не добавляются. Нового решения для отдельной ADR нет.

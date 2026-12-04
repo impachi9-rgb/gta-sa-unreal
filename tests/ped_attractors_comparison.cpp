@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -174,7 +175,92 @@ int Behaviour() {
     return failures;
 }
 
+int QueryFixture(const char* path) {
+    std::ifstream input(path);
+    if (!input) { return 2; }
+    using U = std::uint32_t;
+    namespace pa = sa::ped_attractor;
+    std::string line;
+    int cases = 0, failures = 0;
+    while (std::getline(input, line)) {
+        const auto split = line.find('|');
+        if (split == std::string::npos) { return 2; }
+        std::istringstream parameters(line.substr(0, split)), expected(line.substr(split+1));
+        parameters >> std::hex; expected >> std::hex;
+        std::vector<U> words, wanted;
+        U value;
+        while (parameters >> value) { words.push_back(value); }
+        while (expected >> value) { wanted.push_back(value); }
+        std::size_t cursor = 0;
+        auto next = [&] { return words.at(cursor++); };
+        auto vector = [&] { const float x = F(next()), y = F(next()), z = F(next()); return sa::Vector3{x,y,z}; };
+        const auto seed = next();
+        const auto slot = std::bit_cast<std::int32_t>(next());
+        pa::Parameters p;
+        p.hasEffect = next() != 0;
+        const auto alias = next(), mutate = next();
+        p.position = vector(); p.queueDirection = vector(); p.useDirection = vector();
+        p.spacing = F(next()); p.queueTime = F(next()); p.shuffleTime = F(next());
+        p.deltaPosition = F(next()); p.deltaHeading = F(next());
+        std::vector<std::int32_t> attracted, arrived;
+        const auto attractedCount = next();
+        for (U i = 0; i < attractedCount; ++i) { attracted.push_back(static_cast<std::int32_t>(next())); }
+        const auto arrivedCount = next();
+        for (U i = 0; i < arrivedCount; ++i) { arrived.push_back(static_cast<std::int32_t>(next())); }
+        const auto ped = static_cast<std::int32_t>(next());
+        const auto pairCount = next();
+        std::vector<pa::TaskPair> pairs;
+        for (U i = 0; i < pairCount; ++i) {
+            pa::TaskPair pair;
+            pair.ped = next(); pair.task = next(); pair.slot = std::bit_cast<std::int32_t>(next());
+            pair.matchId = std::bit_cast<std::int32_t>(next()); pair.usedTask = next() != 0;
+            pairs.push_back(pair);
+        }
+        if (cursor != words.size()) { return 2; }
+        sa::CrtRandom random(seed);
+        std::vector<U> actual{B(pa::ComputeAttractTime(p, false)), B(pa::ComputeAttractTime(p, true)),
+            B(pa::ComputeDeltaPos(p, random)), B(pa::ComputeDeltaHeading(p, random))};
+        sa::Vector3 external{11,12,13};
+        auto& position = alias == 0 ? external : alias == 1 ? p.position : p.queueDirection;
+        pa::ComputeAttractPos(p, slot, position, random);
+        actual.insert(actual.end(), {B(position.x), B(position.y), B(position.z)});
+        float heading = 17;
+        pa::ComputeAttractHeading(p, slot, heading, random);
+        actual.insert(actual.end(), {B(heading), random.State(), pa::IsRegisteredWithPed(attracted, arrived, ped),
+            !arrived.empty() && pa::IsAtHeadOfQueue(arrived, ped), static_cast<U>(pa::GetQueueSlot(arrived, ped)),
+            static_cast<U>(pa::GetHeadOfQueue(arrived))});
+        auto state = [](const pa::TaskPair& pair) { return std::vector<U>{pair.ped, pair.task,
+            static_cast<U>(pair.slot), static_cast<U>(pair.matchId), pair.usedTask}; };
+        std::vector<U> events;
+        pa::AbortPedTasks(pairs, [&](U task, pa::TaskPair& pair) {
+            const auto snapshot = state(pair);
+            events.insert(events.end(), {static_cast<U>(&pair-pairs.data()), task});
+            events.insert(events.end(), snapshot.begin(), snapshot.end());
+            if (mutate) {
+                pair.ped = 7; pair.task = 0; pair.slot = 321;
+                pair.matchId = std::bit_cast<std::int32_t>(static_cast<U>(pair.matchId)^0x1234u);
+                pair.usedTask = !pair.usedTask;
+            }
+        });
+        for (const auto& pair : pairs) { const auto snapshot = state(pair); actual.insert(actual.end(), snapshot.begin(), snapshot.end()); }
+        actual.push_back(static_cast<U>(events.size())); actual.insert(actual.end(), events.begin(), events.end());
+        if (actual != wanted) {
+            if (failures++ < 15) {
+                std::cerr << "query case " << cases << " size " << actual.size() << "/" << wanted.size();
+                for (std::size_t i = 0; i < actual.size() && i < wanted.size(); ++i) {
+                    if (actual[i] != wanted[i]) { std::cerr << " field " << i << " core=" << std::hex << actual[i] << " exe=" << wanted[i] << std::dec; break; }
+                }
+                std::cerr << '\n';
+            }
+        }
+        ++cases;
+    }
+    std::cout << "attractor queries: " << cases << " scenarios, " << failures << " differences\n";
+    return failures || cases != 512 ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--queries") { return QueryFixture(argv[2]); }
     if (Behaviour() != 0) {
         return 1;
     }

@@ -53,6 +53,15 @@ SA_CORE_API float NormaliseAndMag(Vector3& v);
 // interior manager's boxes of temporary buildings (InteriorManager_c::GetBoundingBox) are
 // not ported: such entities are never passed here.
 SA_CORE_API Corners BoundingBoxCorners(float z, const Entity& entity, float radius = kPedNominalRadius);
+// The public entry 0x5F3650 delegates to the same corner body above.
+// 0x5F3640: physical velocity passed explicitly; ped pose is already resolved by the caller.
+SA_CORE_API std::int32_t PedHitSide(const Matrix& ped, const Vector3& physicalVelocity);
+SA_CORE_API Planes BoundingBoxSegmentPlanes(float z, const Entity& entity, float radius = kPedNominalRadius); // 0x5F36A0
+SA_CORE_API Vector3 BoundingBoxCentre(float z, const Entity& entity, float radius = kPedNominalRadius); // 0x5F3B40
+SA_CORE_API bool LiesInsideBoundingBox(const Vector3& pedPosition, const Vector3& point,
+    const Entity& entity, float radius = kPedNominalRadius); // 0x5F3880
+SA_CORE_API bool IsEntityBlockingTarget(const Entity& entity, const Vector3& point, float targetRadius,
+    float radius = kPedNominalRadius); // 0x5F3970
 // ComputeEntityBoundingBoxCentreUncached (0x5F1600).
 SA_CORE_API Vector3 BoundingBoxCentre(float z, const Corners& corners);
 // ComputeEntityBoundingBoxPlanesUncached (0x5F1670): the four side planes, normals outwards.
@@ -64,6 +73,7 @@ SA_CORE_API Planes BoundingBoxSegmentPlanes(const Corners& corners, const Vector
 SA_CORE_API std::int32_t HitSide(const Vector3& point, const Planes& segmentPlanes);
 // ComputeEntityHitSide (0x5F3AC0): of an entity, at the point's height.
 SA_CORE_API std::int32_t HitSide(const Vector3& point, const Entity& entity, float radius = kPedNominalRadius);
+// 0x5F3BC0 resolves the ped's position and delegates to the same HitSide(point, entity).
 // ComputeClosestSurfacePoint (0x5F2C10): the nearest point of the corners' edges, else of the
 // corners themselves. Returns false when no point is nearer than FLT_MAX.
 SA_CORE_API bool ClosestSurfacePoint(const Vector3& point, const Corners& corners, Vector3& out);
@@ -108,5 +118,9 @@ SA_CORE_API std::int32_t RouteRoundEntityBoundingBox(const Vector3& pedPosition,
                                                      const Entity& entity, const Vector3& to, PointRoute& route,
                                                      std::int32_t forceDirection, const LineOfSight& lineOfSight,
                                                      float radius = kPedNominalRadius);
+// 0x5F6110: start at the ped's resolved current position.
+SA_CORE_API std::int32_t RouteRoundEntityBoundingBox(const Vector3& pedPosition, const Entity& entity,
+    const Vector3& to, PointRoute& route, std::int32_t forceDirection, const LineOfSight& lineOfSight,
+    float radius = kPedNominalRadius);
 
 } // namespace sa::pedgeometry

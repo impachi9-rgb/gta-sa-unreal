@@ -16,6 +16,7 @@
 #include "Modules/ModuleManager.h"
 #include "UnrealClient.h"
 
+#include "SaRuntimeTexture.h"
 #include "SaVehicle.h"
 
 #include "CarHorn.h"
@@ -83,7 +84,9 @@ bool ASaBootstrapGameMode::RequestTrafficCarModel(int32 Model)
         return false;
     }
     const FString Path = FPaths::Combine(Streamed->ContentRoot, TEXT("vehicles"), *Name + TEXT(".glb"));
-    Streamed->CarModelReads.Add(Model, Async(EAsyncExecution::ThreadPool, [Path]() -> TSharedPtr<FSaVehicleModel>
+    // The mip chains are built here with the pixels, not at each car's creation (bug 345).
+    const bool bMips = SaRuntimeTextureMips();
+    Streamed->CarModelReads.Add(Model, Async(EAsyncExecution::ThreadPool, [Path, bMips]() -> TSharedPtr<FSaVehicleModel>
     {
         TSharedPtr<FSaVehicleModel> Read = MakeShared<FSaVehicleModel>();
         FString Error;
@@ -91,7 +94,7 @@ bool ASaBootstrapGameMode::RequestTrafficCarModel(int32 Model)
         {
             return nullptr;
         }
-        SaDecodeVehicleTextures(*Read);
+        SaDecodeVehicleTextures(*Read, bMips);
         SaPrepareVehicleMeshes(*Read);
         return Read;
     }));
@@ -584,6 +587,8 @@ void ASaBootstrapGameMode::UpdateTraffic(const sa::RendererInputs& Inputs)
         Streamed->Cars.GenerateRandomCars(In, Streamed->PopCycleData, Streamed->PopZones, Streamed->PopGroups, Streamed->Paths,
             World, Random, Create);
     }
+    // CRoadBlocks::GenerateRoadBlocks and the road block cops of RemoveDistantCars (0x53C1C6).
+    StepRoadBlocks();
 }
 
 void ASaBootstrapGameMode::RemoveDistantParkedCars(const sa::Vector3& Centre, float CameraFrontZ,
