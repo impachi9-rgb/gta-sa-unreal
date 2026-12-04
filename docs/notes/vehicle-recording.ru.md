@@ -154,7 +154,7 @@ IsPlaybackGoingOn/SetPlaybackSpeed` и `ScriptGame::Request/HasBeenLoaded/Remove
 `tools/mutation_check.py` с target `vehicle_recording_comparison` и `--query-fixture`.
 В телах Shutdown/RemoveUnused обход push ss/pop ss не потребовался.
 
-Границы хоста и недопустимых входов — ADR 0212. Renderer получает число вершин и индексы;
+Границы хоста и недопустимых входов — ADR 0216. Renderer получает число вершин и индексы;
 вершины принадлежат хосту. RenderWare/GPU и настоящие столкновения не эмулируются.
 Существующий класс используется `SaBootstrapVehicle.cpp`, `SaBootstrapCarMission.cpp`,
 `SaScriptWorld.cpp`. Новые методы этого дополнения пока не вызываются скриптовыми
