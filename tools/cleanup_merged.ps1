@@ -62,6 +62,7 @@ if (Test-Path -LiteralPath $trees) {
         }
         if ($dirty.Count -gt 0) { $keptRefs[$ref] = $true; Write-Output "kept worktree $($tree.Name) ($($dirty.Count) uncommitted changes)"; continue }
         if ($WhatIf) { Write-Output "would remove worktree $($tree.Name) ($ref)"; continue }
+        & "$PSScriptRoot\vendor_plugins_link.ps1" -Unlink $tree.FullName   # never delete through it
         $out = git -C $repo worktree remove --force $tree.FullName 2>&1
         if ($out -match 'Permission denied') { $keptRefs[$ref] = $true; Write-Output "kept worktree $($tree.Name) (in use by a session)" }
         else { Write-Output "removed worktree $($tree.Name) ($ref)" }
@@ -79,6 +80,7 @@ if (Test-Path -LiteralPath $builds) {
         if ($branch -and $keptRefs[$branch]) { Write-Output "kept slot $($slot.Name) (its worktree is kept)"; continue }
         if ($branch -and -not (IsMerged $branch)) { Write-Output "kept slot $($slot.Name) (not merged)"; continue }
         if ($WhatIf) { Write-Output "would remove slot $($slot.Name)"; continue }
+        & "$PSScriptRoot\vendor_plugins_link.ps1" -Unlink $slot.FullName   # never delete through it
         git -C $repo worktree remove --force $slot.FullName 2>&1 | Out-Null
         Write-Output "removed slot $($slot.Name)"
     }
