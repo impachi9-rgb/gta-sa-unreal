@@ -311,3 +311,4 @@ flowchart LR
 | [0214](0214-upsidedown-cars-ik-look-at.ru.md) | Перевёрнутые машины скриптов (0x018F/0x0190/0x0191, UpdateTimers 0x4655E0) и IK взгляда (планировщик 0x633C80, LookAt 0x618970, SetUpIK 0x66A850, BoneNodeManager) в игре; пустой пул узлов — отказ вместо падения | предложено | `-SaNoUpsideDownCarCheck`, `-SaNoIkLookAt` |
 | [0215](0215-traffic-mips-off-game-thread.ru.md) | mip-цепочки машин трафика на потоке чтения; F9 показывает, куда ушло время кадра | предложено | `SaDecodeVehicleTextures(*Read)`, `bMips`, `RequestTrafficCarModel`, `-SaNoHitchMark` |
 | [0212](0212-recording-lifecycle-boundaries.ru.md) | VehicleRecording: lifecycle, XY-перемотка, обязательные collision/renderer boundaries с порядком EXE | предложено | Реализация callback/renderer хостом |
+| [0213](0213-stuck-car-world-services.ru.md) | StuckCarCheck: 16 записей, native таймер/порог, обязательные world/path/camera services и EXE-only oracle | предложено | `SA_STUCK_CAR_EXE` |
