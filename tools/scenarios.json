@@ -4268,6 +4268,29 @@
       ]
     },
     {
+      "name": "ped-attractor-use",
+      "kind": "logic",
+      "seconds": 120,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2079.8,1447.7,0 -SaClock=12:00 -SaFreezeClock -SaWeather=16",
+      "expect": [
+        "Ped attractors: [1-9]\\d* peds made at attractors",
+        "Attractor use: ped \\d+ sits on a (seat|step) at",
+        "Attractor use: [1-9]\\d* sat \\(at most [1-9]\\d* at once\\), \\d+ sheltered"
+      ],
+      "forbid": [
+        "Attractor use: the (ped|attractors) block has no",
+        "Attractor use: ped \\d+ has no clump"
+      ],
+      "covers": [
+        "Source/*PedAttractorUse*",
+        "Source/*PedSitDown*",
+        "Source/*PedStandUp*",
+        "Source/*ShelterAttractor*",
+        "Source/*PedWaitingTasks*",
+        "Source/*Population*"
+      ]
+    },
+    {
       "name": "train-tunnel-camera",
       "kind": "logic",
       "nogpu": true,

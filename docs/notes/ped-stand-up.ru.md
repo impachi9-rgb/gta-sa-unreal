@@ -79,3 +79,8 @@ Unreal и поведение на экране, загрузка и проигр
 интеграция с деревом задач персонажа, исчерпание игрового task pool.
 Oracle доказывает логику задачи и запрос к сервису, а не реализацию BlendAnimation.
 Content-dependent сравнения требуют отдельного полного окружения.
+
+## Подключение к игре
+
+Пешеход у лавки или ступеньки встаёт этой задачей в конце `CTaskComplexSitDownThenIdleThenStandUp`
+(`PedSitSequence`, хост `SaBootstrapPedAttractorUse.cpp`). Подробности: [ped-attractor-use](ped-attractor-use.ru.md).

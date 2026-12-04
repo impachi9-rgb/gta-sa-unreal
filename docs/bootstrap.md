@@ -1994,6 +1994,16 @@ CJ's death sample (`CTaskComplexDie::SayDeathSample`, docs/notes/fall-death-audi
 `Audio: CJ says context 0x156 ...`; a fall death also logs `Audio: CJ death crunch, N sounds.`
 Scenario: `wasted-fall-sounds`.
 
+## Peds using seats, steps and shelters (docs/notes/ped-attractor-use.ru.md)
+
+A ped the population makes at a seat or step attractor sits there (CTaskComplexSitDownThenIdleThenStandUp:
+sit idle, then stand up after 15 to 60 s, or for good in 59 cases of 100) and one made at a shelter waits
+while it rains (CTaskComplexWaitForDryWeather), then wanders on. `LogSaPedAttractorUse` logs the
+first three sitting peds (`Attractor use: ped N sits on a seat at ...`) and their stages; the run's
+closing statistics add `Attractor use: N sat (at most M at once), K sheltered (...), F finished, A aborted.`
+`-SaNoAttractorUse` leaves those peds standing at the attractor until the wander moves them (the
+port before). Scenario: `ped-attractor-use` (midday, rain).
+
 ## Gang wars (docs/notes/gang-wars.ru.md)
 
 The headless oracle needs the executable and the content's `data` directory (map.zon, info.zon):
