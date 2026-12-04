@@ -2707,6 +2707,26 @@
       ]
     },
     {
+      "name": "traffic-car-lit-348",
+      "kind": "visual",
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2340,-1625,0 -SaClock=19:30 -SaFreezeClock -SaBootstrapCapture -SaCaptureTrafficCar -SaCaptureBurst=3 -SaCaptureName=traffic-car-lit-348",
+      "expect": [
+        "Traffic: car [0-9]+ \\(model [0-9]+\\) created",
+        "Vehicle [a-z0-9]+ \\(id [0-9]+, handling"
+      ],
+      "forbid": [
+        "Vehicle: cannot read the texture file",
+        "has no pixels of its texture",
+        "Vehicle: cannot decode texture",
+        "Vehicle: cannot read the env texture"
+      ],
+      "covers": [
+        "Source/*SaVehicle*",
+        "Source/*Traffic*"
+      ]
+    },
+    {
       "name": "plants-pop",
       "kind": "logic",
       "nogpu": true,
