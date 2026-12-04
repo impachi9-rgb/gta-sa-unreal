@@ -95,9 +95,12 @@ struct HeliAiWorld {
 
 class SA_CORE_API PoliceHeliAI {
 public:
-    static constexpr std::uint8_t kMissionPolice = 40, kMissionNews = 41, kMissionFlyAway = 42;
+    static constexpr std::uint8_t kMissionPolice = 40;
+    static constexpr std::uint8_t kMissionNews = 41;
+    static constexpr std::uint8_t kMissionFlyAway = 42;
     static constexpr std::uint8_t kMissionLandTouchingDown = 48;
-    static constexpr std::int32_t kPoliceMaverick = 497, kNewsChopper = 488;
+    static constexpr std::int32_t kPoliceMaverick = 497;
+    static constexpr std::int32_t kNewsChopper = 488;
     // CHeli::GenerateHeli (0x6C6520): where a police (or news) heli appears around the target and
     // its autopilot. groundZ is CWorld::FindGroundZForCoord (0x569660).
     static HeliAi GenerateHeli(const Vector3& target, bool news, CrtRandom& random,
