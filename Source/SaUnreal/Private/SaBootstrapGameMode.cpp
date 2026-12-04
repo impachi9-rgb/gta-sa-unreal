@@ -429,6 +429,7 @@ void ASaBootstrapGameMode::StartPlay()
     FrameMouseX = FrameMouseY = 0.f;
     UE_LOG(LogSaBootstrap, Display, TEXT("Fixed step: %d Hz, time step %.4f, at most %d steps a frame, sim-rate %s."), SimHz,
         StepTimeStep(), MaxStepsPerFrame, bSimRateScaled ? TEXT("scaled to 30 FPS frames") : TEXT("off (per-frame code as the exe)"));
+    ReadWeaponTickOptions(CommandLine);
     CaptureScreenshot = FParse::Param(CommandLine, TEXT("SaBootstrapCapture"));
     ScreenshotPending = false;
     Super::StartPlay();
@@ -1575,7 +1576,10 @@ void ASaBootstrapGameMode::UpdatePed()
     if (UpdatePedCarTask())
     {
         // CPopulation::ManagePopulation runs every frame, around the player's car now.
-        ManageDummyPopulation();
+        if (!PedSubStep || PedSubStep->last) // once a step with the weapon tick rate's sub-steps
+        {
+            ManageDummyPopulation();
+        }
         AbortPedDuck();
         AbortPedGun();
         AbortPedFight();
@@ -1710,7 +1714,17 @@ void ASaBootstrapGameMode::UpdatePed()
                 PedFirstPersonMode == 51 || PedFirstPersonMode == 45 || PedFirstPersonMode == 46 || PedFirstPersonMode == 65;
             Zelda.canDuck = In.canDuck;
             const sa::ZeldaWeaponOutputs Move = sa::PlayerControlZeldaWeapon(PedGunTask.get(), PedPad, Zelda);
-            if (Move.ran && bTraceHighFpsAimWalk)
+            if (Move.ran && PedSubStep)
+            {
+                // The weapon tick rate: the aim walk's own frames, the executable's ControlGunMove
+                // at moveHz FPS, with SA-MP's step by default (SaBootstrapWeaponTick.cpp).
+                if (PedSubStep->moveTick)
+                {
+                    PedGunTask->ControlGunMove(Move.moveX, Move.moveY,
+                        sa::GunMoveTimeStep(PedSubStep->moveTimeStep, WeaponTick.sampGunMove));
+                }
+            }
+            else if (Move.ran && bTraceHighFpsAimWalk)
             {
                 // HighFpsFixes (sa-high-fps-fixes aiming_walk.cpp) replaces the FMUL at 0x61E0CA by
                 // timeStep * (0.07 / (timeStep / (50 / 30))): 0.07 per 30 FPS frame at any rate.
@@ -1891,7 +1905,10 @@ void ASaBootstrapGameMode::UpdatePed()
             LastSwimState = SwimState;
         }
     }
-    ManageDummyPopulation();
+    if (!PedSubStep || PedSubStep->last) // CPopulation::ManagePopulation once a step with sub-steps
+    {
+        ManageDummyPopulation();
+    }
     if (PedPhysics.health != HealthBefore)
     {
         UE_LOG(LogSaBootstrap, Display, TEXT("Ped: fall damage, health %.1f -> %.1f."), HealthBefore, PedPhysics.health);
@@ -4136,7 +4153,8 @@ void ASaBootstrapGameMode::SimulationStep()
     {
         CSV_SCOPED_TIMING_STAT(SaUnreal, StepPed);
         SA_SYSTEM_SCOPE(Peds);
-        UpdatePed();
+        // Once, or as the weapon tick rate's sub-steps (SaBootstrapWeaponTick.cpp).
+        StepPlayerOnFoot();
     }
     StepTrains();
     {

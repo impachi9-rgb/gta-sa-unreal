@@ -160,6 +160,11 @@ struct UseGunPed {
 struct UseGunInputs {
     float timeStep{1.0f};                    // CTimer::ms_fTimeStep
     StepRate rate{};                         // not in the exe: docs/notes/sim-rate.ru.md
+    // Not in the exe: the weapon tick rate (WeaponTickRate.h). False on the sub-steps that do not
+    // close a frame of the aim walk: ProcessPed leaves SetMoveAnim out. moveTimeStep is the time
+    // step SetMoveAnim fades the stance with; below zero, timeStep. The defaults are the exe.
+    bool moveTick{true};
+    float moveTimeStep{-1.0f};
     const AnimManager* anims{};
     const WeaponInfoTable* weaponInfo{};
     ShotCamera camera{};                     // cam0Mode is Cams[0].m_nMode (0xB6F1A8)

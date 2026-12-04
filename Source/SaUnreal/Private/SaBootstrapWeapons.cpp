@@ -367,7 +367,8 @@ void ASaBootstrapGameMode::UpdatePedWeapons(bool OnFoot)
     }
     UpdatePedAnimGroup(); // CPlayerPed::ProcessAnimGroups, after the switch and CWeapon::Update
     PedWeaponAudio(Events);
-    if (PedGunflashSteps > 0)
+    // The gunflash is drawn for steps; the weapon tick rate's sub-steps count once a step.
+    if (PedGunflashSteps > 0 && (!PedSubStep || PedSubStep->first))
     {
         --PedGunflashSteps;
     }
@@ -601,6 +602,14 @@ sa::UseGunInputs ASaBootstrapGameMode::PedGunInputs() const
     sa::UseGunInputs In;
     In.timeStep = Timer.State().timeStep;
     In.rate = Rate;
+    if (PedSubStep)
+    {
+        // The weapon tick rate: the gun task is the executable's at weaponHz FPS (no sim-rate
+        // share), its aim walk at moveHz FPS on the sub-steps that close such a frame.
+        In.rate = sa::StepRate{};
+        In.moveTick = PedSubStep->moveTick;
+        In.moveTimeStep = PedSubStep->moveTimeStep;
+    }
     In.anims = &PedAnims;
     In.weaponInfo = &WeaponTable;
     // TheCamera as its last step left it: Cams[0] is the active camera.

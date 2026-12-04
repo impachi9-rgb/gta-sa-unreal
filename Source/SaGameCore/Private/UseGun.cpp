@@ -545,16 +545,18 @@ void UseGunTask::SetMoveAnim(UseGunPed& ped, const UseGunInputs& in, UseGunHost&
         return;
     }
     float share = 1.0f;
+    // CTimer::GetTimeStep: the aim walk's frame when it has its own rate (WeaponTickRate.h).
+    const float timeStep = in.moveTimeStep >= 0.0f ? in.moveTimeStep : in.timeStep;
     if (stand) {
         if (!(stand->blendDelta < 0.0f)) {
             stand->blendDelta = 0.0f;
-            float faded = stand->blendAmount - in.timeStep * kStandFade;
+            float faded = stand->blendAmount - timeStep * kStandFade;
             if (0.0f > faded) {
                 faded = 0.0f;
             }
             stand->blendAmount = faded;
         }
-        float amount = in.timeStep * stand->blendDelta * 0.02f + stand->blendAmount;
+        float amount = timeStep * stand->blendDelta * 0.02f + stand->blendAmount;
         if (1.0f < amount) {
             amount = 1.0f;
         } else if (0.0f > amount) {
@@ -795,7 +797,8 @@ bool UseGunTask::ProcessPed(UseGunPed& ped, const UseGunInputs& in, UseGunHost& 
                                  : (flags2 & gun_ped_flag::RightArmBlocked) != 0 && !info.Has(weapon_flag::AimWithArm);
     // 0x62A56D: the move animations, then the command for the next frame.
     const auto leave = [&] {
-        if (!info.Has(weapon_flag::AimWithArm) || ped.Ducking() || hasMoveControl) {
+        // in.moveTick: not in the exe, the aim walk's own frame rate (WeaponTickRate.h).
+        if (in.moveTick && (!info.Has(weapon_flag::AimWithArm) || ped.Ducking() || hasMoveControl)) {
             SetMoveAnim(ped, in, host);
         }
         if (nextCommand < gun_command::EndLeisure) {
