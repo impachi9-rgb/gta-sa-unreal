@@ -4329,7 +4329,7 @@
       "kind": "logic",
       "nogpu": true,
       "seconds": 20,
-      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=24:999 -SaWeaponSlot=2 -SaPedAim -SaIkLookAtLog",
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=22:999 -SaWeaponSlot=2 -SaPedAim -SaIkLookAtLog",
       "expect": [
         "IK look-at: the player 1 \\(TaskUseGun\\) looks at .+ for 9999999 ms, priority 3 \\(a new look-at\\)",
         "IK look-at: the player 1: chain of 1 bone\\(s\\) from bone 5 under bone 4",

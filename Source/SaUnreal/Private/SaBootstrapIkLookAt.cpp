@@ -57,10 +57,20 @@ float TurnDegrees(const sa::Quaternion& A, const sa::Quaternion& B)
 }
 } // namespace
 
+namespace
+{
+// The nodes carry no host payload: the chain keeps its bones itself. The lifecycle callbacks are
+// called unconditionally, so they must exist.
+sa::BoneNodeLifecycle NoBoneNodePayload()
+{
+    return {[](std::int32_t) {}, [](std::int32_t) {}};
+}
+} // namespace
+
 FSaIkLookAtWorld::FSaIkLookAtWorld()
 {
     // BoneNodeManager_c's constructor (0x617330) and Init (0x6173F0) from CGame::Init.
-    sa::ConstructBoneNodeManager(BoneNodes, {});
+    sa::ConstructBoneNodeManager(BoneNodes, NoBoneNodePayload());
     sa::InitializeBoneNodeManager(BoneNodes);
 }
 
@@ -70,7 +80,7 @@ FSaIkLookAtWorld::~FSaIkLookAtWorld()
         TEXT("IK look-at: %d requests, %d chains made, %d refused, %d done; the head turned up to %.1f degrees; %d bone nodes free."),
         Requests, ChainsMade, ChainsRefused, ChainsDone, MaxHeadTurnDegrees, sa::CountAvailableBoneNodes(BoneNodes));
     sa::ExitBoneNodeManager(BoneNodes);
-    sa::DestroyBoneNodeManager(BoneNodes, {});
+    sa::DestroyBoneNodeManager(BoneNodes, NoBoneNodePayload());
 }
 
 FSaPedLookAt::FSaPedLookAt(std::shared_ptr<FSaIkLookAtWorld> InWorld, int32 InPedId, const TCHAR* InWho)
