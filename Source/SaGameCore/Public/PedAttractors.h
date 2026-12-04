@@ -105,6 +105,8 @@ public:
     void RemoveEntity(std::int32_t entity);
     std::size_t Count() const { return attractors_.size(); }
     std::int32_t PedsAt(std::int32_t entity, std::int32_t effect) const;
+    // The attractor's peds in registration order (the arrived list), empty without one.
+    std::span<const std::int32_t> Peds(std::int32_t entity, std::int32_t effect) const;
 
 private:
     struct Attractor {

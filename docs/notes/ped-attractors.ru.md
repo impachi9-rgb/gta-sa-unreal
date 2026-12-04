@@ -62,11 +62,12 @@ attractors in M of K models, read in T s.`); пока индекс не гото
 
 ## Не перенесено / отличия
 
-- `CTaskComplexUseAttractor` и всё использование: сидение, очередь, скрипты аттракторов
-  (`CScriptedBrainTaskStore`). Пед появляется на месте эффекта с курсом эффекта и уходит своей
-  задачей блуждания. В журнал один раз: `CTaskComplexUseAttractor (a ped made at an attractor
-  stands there and walks on) is not ported`.
-- Учёт мест (`PedAttractorRegistry`): пед занимает место аттрактора, пока он жив (в exe — пока
+- `CTaskComplexUseAttractor` лавок, ступенек и навесов подключён
+  ([ped-attractor-use](ped-attractor-use.ru.md)). Остальные типы (ATM, остановка, пицца, скрипты
+  аттракторов `CScriptedBrainTaskStore`, look-at, парк) и очереди — нет: пед появляется на месте
+  эффекта с курсом эффекта и уходит своей задачей блуждания. В журнал один раз:
+  `CTaskComplexUseAttractor of the ATM, stop, pizza, script, look-at and park attractors (...) is not ported`.
+- Учёт мест (`PedAttractorRegistry`): пед занимает место аттрактора, пока он жив (лавки, ступеньки и навесы — до конца использования; в exe — пока
   длится задача использования); «хвост очереди дошёл» всегда истина (задач нет). ADR 0128.
 - CObject: exe ищет объекты в повторяющихся секторах, а объектами пустышки становятся в
   `ManageDummy` ближе 80 м; порт берёт пустышки сектора (в радиусах населения это те же объекты), но

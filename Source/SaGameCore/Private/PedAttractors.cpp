@@ -181,6 +181,11 @@ std::int32_t PedAttractorRegistry::PedsAt(std::int32_t entity, std::int32_t effe
     return a ? static_cast<std::int32_t>(a->peds.size()) : 0;
 }
 
+std::span<const std::int32_t> PedAttractorRegistry::Peds(std::int32_t entity, std::int32_t effect) const {
+    const Attractor* a = Find(entity, effect);
+    return a ? std::span<const std::int32_t>(a->peds) : std::span<const std::int32_t>();
+}
+
 std::int32_t GetRandomAttractorEffect(const AttractorEntity& entity, const AttractorSlotQuery& hasEmptySlot,
                                       CrtRandom& random) {
     std::array<std::int32_t, 32> found{};

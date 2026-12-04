@@ -160,7 +160,6 @@ public:
     virtual void HideAllFrontendBlips(bool hide);
     virtual void OverrideNextRestart(Vec3 position, float heading); // CRestart::OverrideNextRestart
     virtual void SwitchRubbish(bool on);
-    virtual void AddStuckCarCheck(std::int32_t car, float distance, int milliseconds); // CStuckCarCheck
     virtual void SetExtraColours(int colour, bool fade);            // CTimeCycle::StartExtraColour
     virtual void ForceAllVehicleLightsOff(bool on);
     // CTheScripts::AddScriptCheckpoint / RemoveScriptCheckpoint; `previous` peeked.

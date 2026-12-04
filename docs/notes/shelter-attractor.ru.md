@@ -106,3 +106,11 @@ SEH-unwind и поведение в игре. Callbacks должны сущес�
 slot, NaN/экстремальные координаты и все 2^32 начальных RNG-state.
 Смещения/позиции в fixture конечны; NaN-биты
 использованы только как неизменяемый исходный output в ветке без effect.
+
+## Подключение к игре
+
+`ShelterAttractPosition`/`ShelterAttractHeading` ставят пешехода, созданного у навеса
+(`InstantAttractorArrival`), `ShelterBroadcastDeparture` — его уход после
+`CTaskComplexWaitForDryWeather` (`Population::LeaveAttractor`). Пул — `Population::ShelterPool()`.
+Перевод идущих к навесу педов не нужен: сканер аттракторов не перенесён, все пешеходы у навеса уже
+дошли. Подробности: [ped-attractor-use](ped-attractor-use.ru.md).

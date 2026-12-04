@@ -6,6 +6,7 @@
 #include "VehiclePad.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <string>
@@ -380,6 +381,27 @@ void EnterExit() {
     Check(sa::FinishedDoorAnimRatio(group, sa::CarDoorAnim::GetOut, 0.5f) < 0.f &&
               sa::FinishedDoorAnimRatio(group, sa::CarDoorAnim::CloseFromOutside, 0.5f) < 0.f,
           "the get-out and close-from-outside callbacks leave the door");
+    // The host reads the pair from CVehicleAnimGroupData::GetInOutTimings (VehicleDataInOutTiming):
+    // the timing index of each door anim and the pair forms agree with the group forms.
+    Check(sa::CarDoorAnimTimingIndex(sa::CarDoorAnim::Open) == 0 &&
+              sa::CarDoorAnimTimingIndex(sa::CarDoorAnim::CloseDoorFromInside) == 1 &&
+              sa::CarDoorAnimTimingIndex(sa::CarDoorAnim::GetOut) == 2 &&
+              sa::CarDoorAnimTimingIndex(sa::CarDoorAnim::CloseFromOutside) == 3,
+          "door anims read DOOR_TIME_OPEN_OUTSIDE, CLOSE_INSIDE, OPEN_INSIDE, CLOSE_OUTSIDE");
+    const std::array<sa::VehicleAnimationGroup, 2> table{sa::VehicleAnimationGroup{}, group};
+    for (const sa::CarDoorAnim anim : {sa::CarDoorAnim::Open, sa::CarDoorAnim::CloseDoorFromInside,
+             sa::CarDoorAnim::GetOut, sa::CarDoorAnim::CloseFromOutside}) {
+        const sa::VehicleInOutTiming timing = sa::VehicleDataInOutTiming(table, 1, sa::CarDoorAnimTimingIndex(anim));
+        for (const float time : {0.f, 0.06f, 0.2f, 0.3f, 0.375f, 0.41f, 0.44f, 0.605f, 0.8f, 1.f}) {
+            for (const float ratio : {0.f, 0.4f, 1.f}) {
+                const float a = sa::ProcessOpenDoorRatio(group, anim, time, ratio);
+                const float b = sa::ProcessOpenDoorRatio(timing, anim, time, ratio);
+                Check(a == b || (a < 0.f && b < 0.f), "the timing pair gives the group's door ratio");
+            }
+            Check(sa::FinishedDoorAnimRatio(group, anim, time) == sa::FinishedDoorAnimRatio(timing, anim, time),
+                  "the timing pair gives the group's finished ratio");
+        }
+    }
     sa::VehicleAnimationGroup late = group;
     late.endTiming[1] = 1.2f;
     Check(Near(sa::FinishedDoorAnimRatio(late, sa::CarDoorAnim::CloseDoorFromInside, 0.6f), 2.f / 9.f),

@@ -63,6 +63,8 @@
 #include "MouseTarget.h"
 #include "BulletTraces.h"
 #include "AccidentManager.h"
+#include "VehicleAnimGroupData.h"
+#include "WaitPedOutCar.h"
 #include "PlayerGroup.h"
 #include "SpeedFx.h"
 #include "CameraZoom.h"
@@ -123,6 +125,7 @@ class UPoseableMeshComponent;
 class UProceduralMeshComponent;
 class FSaFxHost;
 class FSaPedLookAt;      // SaIkLookAt.h
+struct FSaPedAttractorUse; // SaBootstrapPedAttractorUse.cpp
 class FSaIkLookAtWorld;
 class UTexture2D;
 class UMaterialInterface;
@@ -661,9 +664,24 @@ private:
     void LightVehicle(ASaVehicle& Car, const sa::FrameLights& Frame);
     void TakeTrafficCar(ASaVehicle* Car, FSaVehicleSession& Session);
     sa::CarDoorVehicle CarDoorVehicleOf(const ASaVehicle& Car, const FSaVehicleSession& Session) const;
+    // CVehicleAnimGroupData (VehicleAnimGroupData.h, SaBootstrapCarJack.cpp): m_vehicleAnimGroups,
+    // set from handling.cfg's anim group lines as cHandlingDataMgr::LoadHandlingData does, with
+    // ComputeAnimDoorOffsets' lazily filled door offsets. A cache, so the const queries fill it.
+    std::span<sa::VehicleAnimationGroup> VehicleAnimGroupData(const ASaVehicle& Car) const;
+    int32 VehicleAnimGroupIndex(const ASaVehicle& Car) const; // pHandling->AnimGroup
+    int32 VehicleGroupForAnim(const ASaVehicle& Car, int32 Anim) const; // GetGroupForAnim 0x639FC0
+    sa::Vector3 VehicleAnimDoorOffset(const ASaVehicle& Car, int32 Kind) const; // GetAnimDoorOffset 0x645600
+    mutable std::array<sa::VehicleAnimationGroup, 30> VehicleAnimGroupTable{};
+    mutable bool bVehicleAnimGroupTableSet{};
+    mutable bool bVehicleAnimDoorOffsetWarned{};
     sa::CarDoorWorld CarDoorWorldFor(const ASaVehicle& Car);
     bool ChoosePlayerCarDoor(bool bLog = true); // CCarEnterExit::GetNearestCarDoor for the player's press
     void StartCarJack();                // after the door is open: the pull-out, if a seat is taken
+    // CTaskSimpleWaitUntilPedIsOutCar (WaitPedOutCar.h) of CTaskComplexEnterCar after a pull-out the
+    // player quit: started by the car task, stepped on foot (PedCarRollOut). True while it runs.
+    void StartWaitPedOutCar();
+    bool StepWaitPedOutCar();
+    sa::WaitPedOutCarServices PlayerWaitPedOutCarServices();
     // The same for the script peds in a script car (bug 309, SaBootstrapCarJack.cpp).
     void StartScriptCarJack(const sa::CarDoorVehicle& V, int32 Seat);
     void StartScriptPassengersLeaving(const sa::CarDoorVehicle& V);
@@ -734,6 +752,9 @@ private:
             FTransform InCarLocal{FTransform::Identity};
             // CTaskSimpleIKManager's LOOK_AT slot and its chain (SaBootstrapIkLookAt.cpp).
             std::shared_ptr<FSaPedLookAt> LookAt;
+            // CTaskComplexUseAttractor of a seat, step or shelter attractor (SaBootstrapPedAttractorUse.cpp);
+            // declared after the clump, so it goes first and its tasks still reach their associations.
+            std::shared_ptr<FSaPedAttractorUse> AttractorUse;
         };
         TMap<int32, TUniquePtr<FAmbientPed>> AmbientPeds;
         TMap<int32, int32> AmbientPedWorldIds; // PedPhysicsState::worldId -> population id
@@ -2109,6 +2130,7 @@ private:
     bool bCarQuitFireWarned{};             // CVehicle::m_pFire is not read by the quit check
     bool bLeaveBySpeedWarned{};            // the exit by speed is ported for automobiles and bikes only
     bool bLineUpAnimWarned{};              // a car anim the line-up is not ported for (logged once)
+    bool bDrivingAnimsWarned{};            // CVehicle::ProcessDrivingAnims of a car is not ported (logged once)
     bool bDoorRouteWarned{};               // CTaskComplexFollowPointRoute's own go-to tasks (logged once)
     bool bCrawlAnimWarned{};               // the crawl anim id differs from the exe's
     bool bJumpOutDoorWarned{};             // the jump-out's door damage status is not ported
@@ -2253,6 +2275,15 @@ private:
     void AfterPedAttractorPopulation(const sa::Vector3& Centre, double GameSeconds, int32 MadeAtAttractors);
     void LogPedAttractorStats() const;     // with the run's closing statistics
     void StopPedAttractorIndex();          // at EndPlay: stops the attractor index task and waits for it
+    // The use of seat, step and shelter attractors (SaBootstrapPedAttractorUse.cpp,
+    // docs/notes/ped-attractor-use.ru.md): true while the ped's CTaskComplexUseAttractor holds it
+    // (no wander); bInterrupted (a response task, death, the player's group) aborts it.
+    bool StepAmbientPedAttractorUse(sa::PopulationPed& Ped, bool bInterrupted);
+    struct FPedAttractorUseStats
+    {
+        int32 Seated{}, Sheltered{}, Finished{}, Aborted{}, NoClips{}, NoClump{};
+        int32 MaxSittingAtOnce{}, MaxShelteredAtOnce{}, Sitting{}, Sheltering{};
+    } PedAttractorUseStats;
     // CPointLights (SaBootstrapPointLights.cpp, docs/notes/point-lights.ru.md): the step's list of
     // point lights (Game::Idle empties it at the step's start; fires, explosions, lamps and vehicle
     // lights add to it) and the extra directional lights it gives each lit ped and vehicle.

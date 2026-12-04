@@ -85,6 +85,162 @@ bool AnimFinished(sa::AnimBlendClump& Clump, int32 Anim)
 
 }
 
+std::span<sa::VehicleAnimationGroup> ASaBootstrapGameMode::VehicleAnimGroupData(const ASaVehicle& Car) const
+{
+    if (!bVehicleAnimGroupTableSet)
+    {
+        // CVehicleAnimGroupData::m_vehicleAnimGroups: the static table's constructors run at start-up
+        // (CVehicleAnimGroup::CVehicleAnimGroup 0x5BD420). cHandlingDataMgr::LoadHandlingData (0x5BD830)
+        // then makes a local CVehicleAnimGroup for each anim group line of handling.cfg, sets it
+        // (InitAnimGroup 0x5B9EB0, 0x5BE179) and copies it into the table (CopyAnimGroup 0x5B9E40,
+        // 0x5BE193): the cached door offsets stay as the constructor left them. Every car's
+        // HandlingDataMgr parsed the same handling.cfg, so the first car's lines fill it.
+        bVehicleAnimGroupTableSet = true;
+        for (sa::VehicleAnimationGroup& Entry : VehicleAnimGroupTable)
+        {
+            sa::ConstructVehicleAnimationGroup(Entry);
+        }
+        const auto& Lines = Car.HandlingManager().AnimationGroups();
+        const auto& Loaded = Car.HandlingManager().LoadedAnimations();
+        int32 Count = 0;
+        for (std::size_t Index = 0; Index < Lines.size(); ++Index)
+        {
+            if (!Loaded[Index])
+            {
+                continue;
+            }
+            const sa::VehicleAnimationGroup& Line = Lines[Index];
+            sa::VehicleAnimationGroup Local;
+            sa::ConstructVehicleAnimationGroup(Local);
+            sa::InitializeVehicleAnimationGroup(Local, Line.firstGroup, Line.secondGroup, Line.animationFlags,
+                Line.specialFlags, Line.generalTiming, Line.startTiming, Line.endTiming);
+            sa::CopyVehicleAnimationGroup(VehicleAnimGroupTable[Index], Local);
+            ++Count;
+        }
+        UE_LOG(LogSaCarJack, Display, TEXT("CVehicleAnimGroupData: %d anim groups set from handling.cfg."), Count);
+    }
+    return VehicleAnimGroupTable;
+}
+
+int32 ASaBootstrapGameMode::VehicleAnimGroupIndex(const ASaVehicle& Car) const
+{
+    return FMath::Clamp(Car.Model().AnimGroup, 0, 29);
+}
+
+int32 ASaBootstrapGameMode::VehicleGroupForAnim(const ASaVehicle& Car, int32 Anim) const
+{
+    return sa::VehicleDataGroupForAnim(VehicleAnimGroupData(Car), VehicleAnimGroupIndex(Car), Anim);
+}
+
+sa::Vector3 ASaBootstrapGameMode::VehicleAnimDoorOffset(const ASaVehicle& Car, int32 Kind) const
+{
+    // CVehicleAnimGroup::ComputeAnimDoorOffsets (0x6E3D10): the anim's association (0x4D3A60), its
+    // root sequence uncompressed (0x4D41C0), the last key frame's translation; kept in the table
+    // until the game ends. No frames: nothing is kept and the next query reads the anim again.
+    return sa::VehicleDataDoorOffset(VehicleAnimGroupData(Car), VehicleAnimGroupIndex(Car), Kind,
+        [this](std::int32_t Group, std::int32_t Anim) -> std::optional<sa::Vector3>
+        {
+            const sa::AnimStaticAssociation* Association = PedAnims.GetAnimAssociation(Group, Anim);
+            if (!Association || !Association->hierarchy || Association->hierarchy->sequences.empty())
+            {
+                // The exe has the vehicle anim blocks loaded here; this host may ask before they
+                // are, so the offset stays empty and is read again later.
+                if (!bVehicleAnimDoorOffsetWarned)
+                {
+                    bVehicleAnimDoorOffsetWarned = true;
+                    UE_LOG(LogSaCarJack, Display,
+                        TEXT("CVehicleAnimGroupData: anim %d of group %d is not loaded for a door offset; it is read again on the next query."),
+                        Anim, Group);
+                }
+                return std::nullopt;
+            }
+            const auto& Sequence = Association->hierarchy->sequences[0];
+            if (Sequence.frames.empty())
+            {
+                return std::nullopt;
+            }
+            // A root without translation keys has no offset (the exe would read past a rotation-only
+            // frame; none of the seven door anims is one).
+            return Sequence.hasTranslation ? Sequence.frames.back().translation : sa::Vector3{};
+        });
+}
+
+sa::WaitPedOutCarServices ASaBootstrapGameMode::PlayerWaitPedOutCarServices()
+{
+    sa::WaitPedOutCarServices Services;
+    // REGISTER_REFERENCE / CLEAN_UP_REFERENCE (0x571B70, 0x571A00): the target is the pulled-out
+    // ped's ambient id, not a pointer; a ped that is gone answers the flags query as out of the car,
+    // as a cleared m_pTargetPed ends the task.
+    Services.registerReference = [](sa::WaitPedOutCarTask&) {};
+    Services.unregisterReference = [](sa::WaitPedOutCarTask&) {};
+    Services.standstill = [this](sa::WaitPedOutCarActor&, const sa::WaitPedOutCarStandstill& Still)
+    {
+        // CTaskSimpleStandStill::ProcessPed (0x62F370), duration 0, on foot: PEDMOVE_STILL, ANIM_STD_IDLE
+        // blended in at the task's delta, the player's m_moveBlendRatio 0. Its duck branch is not
+        // taken: entering a car has aborted the duck task (UpdatePed's AbortPedDuck).
+        PedPlayer.State().moveState = sa::PedMoveState::Still;
+        PedPlayer.State().moveBlendRatio = 0.f;
+        PedAnims.BlendAnimation(PedClump, PedAnimGroup, sa::move_anim::Idle, Still.blendDelta);
+    };
+    Services.pedFlags = [this](std::uint32_t Target) -> std::uint32_t
+    {
+        // CPed::m_nPedFlags bit 0x100, bInVehicle: the pulled-out ped is in the car until its
+        // CAR_jacked anim has ended (StepCarJack's stages 0 and 1, CTaskSimpleCarSetPedSlowDraggedOut).
+        const int32 Id = static_cast<int32>(Target);
+        return CarJackPeds.ContainsByPredicate([Id](const FCarJackPed& Ped) { return Ped.OccupantId == Id && Ped.Stage <= 1; })
+            ? 0x100u : 0u;
+    };
+    // CTaskSimpleWaitUntilPedIsOutCar::Clone (0x64A4B0) is not reached: the host keeps the one task.
+    return Services;
+}
+
+void ASaBootstrapGameMode::StartWaitPedOutCar()
+{
+    // CTaskComplexEnterCar::CreateSubTask(TASK_SIMPLE_WAIT_UNTIL_PED_OUT_CAR): the car's right axis,
+    // turned round for the left doors (CAR_DOOR_LF..CAR_DOOR_LR), m_pDraggedPed as the target.
+    FSaVehicleSession& Session = *VehicleSession;
+    const sa::Matrix& M = Vehicle->Physics().matrix;
+    sa::Vector3 Direction = M.right;
+    if (Session.Door >= sa::car_door::LeftFront && Session.Door <= sa::car_door::LeftRear)
+    {
+        Direction = {Direction.x * -1.0f, Direction.y * -1.0f, Direction.z * -1.0f};
+    }
+    sa::InitializeWaitPedOutCar(Session.WaitPedOutCar, static_cast<std::uint32_t>(Session.JackVictimId), Direction,
+        PlayerWaitPedOutCarServices());
+    Session.CarTask = ESaCarTask::WaitPedOutCar;
+    Session.CarTaskSeconds = 0.f;
+    UE_LOG(LogSaCarJack, Display, TEXT("Car jack: the player quit after the pull-out; CTaskSimpleWaitUntilPedIsOutCar (%d) waits for ped %d."),
+        sa::WaitPedOutCarTaskType(), Session.JackVictimId);
+}
+
+bool ASaBootstrapGameMode::StepWaitPedOutCar()
+{
+    FSaVehicleSession& Session = *VehicleSession;
+    const sa::WaitPedOutCarServices Services = PlayerWaitPedOutCarServices();
+    sa::WaitPedOutCarActor Actor;
+    Actor.aimingRotation = PedPlayer.State().aimingRotation;
+    const bool bDone = sa::ProcessWaitPedOutCar(Session.WaitPedOutCar, Actor, Services);
+    // m_fAimingRotation: CPed's heading turn (CalculateNewHeading after this hook) faces it.
+    PedPlayer.State().aimingRotation = Actor.aimingRotation;
+    if (!bDone)
+    {
+        return true;
+    }
+    // CTaskComplexEnterCar::CreateNextSubTask: TASK_FINISHED; CreateSubTask (0x63E67A) turns the
+    // ped's collision back on (CTaskSimpleCarSetPedOut::PositionPedOutOfCollision is not called here,
+    // as in QuitEnterCar).
+    sa::DestroyWaitPedOutCar(Session.WaitPedOutCar, Services);
+    Session.WaitPedOutCar = {};
+    Session.CarTask = ESaCarTask::None;
+    Session.CarTaskSeconds = 0.f;
+    Session.QuitAfterOpeningDoor = Session.QuitAfterDraggingPedOut = false;
+    PedPhysics.entityFlags |= sa::PedEntityFlag::kUsesCollision;
+    UE_LOG(LogSaCarJack, Display, TEXT("Car jack: ped %d is out of the car; the enter task ends at %.2f, %.2f, %.2f facing %.3f."),
+        Session.JackVictimId, PedPhysics.matrix.position.x, PedPhysics.matrix.position.y, PedPhysics.matrix.position.z,
+        PedPlayer.State().aimingRotation);
+    return false;
+}
+
 bool ASaBootstrapGameMode::IsTrafficCar(const ASaVehicle* Car) const
 {
     if (!Car || !Streamed)
@@ -156,14 +312,11 @@ sa::CarDoorVehicle ASaBootstrapGameMode::CarDoorVehicleOf(const ASaVehicle& Car,
     V.modelFlags = State.handling.modelFlags;
     V.animGroup = State.handling.animGroup;
     V.seatOffsetDistance = State.handling.seatOffsetDistance;
-    const sa::VehicleAnimationGroup& Group =
-        Car.HandlingManager().AnimationGroups()[static_cast<std::size_t>(FMath::Clamp(Model.AnimGroup, 0, 29))];
-    // ComputeAnimDoorOffsets: CAR_getin_LHS (359), CAR_getin_LHS_1 (361), CAR_jumpin_LHS (363).
-    const int32 OffsetAnims[3] = {sa::car_anim::GetInLhs, 361, 363};
+    // CVehicleAnimGroupData::ComputeAnimDoorOffsets (0x645600) 0..2: CAR_getin_LHS (359),
+    // CAR_getin_LHS_1 (361), CAR_jumpin_LHS (363), cached in the anim group.
     for (int32 Kind = 0; Kind < 3; ++Kind)
     {
-        V.doorOffsets[static_cast<std::size_t>(Kind)] =
-            RootTranslation(PedAnims, sa::VehicleAnimGroupForAnim(Group, OffsetAnims[Kind]), OffsetAnims[Kind], true);
+        V.doorOffsets[static_cast<std::size_t>(Kind)] = VehicleAnimDoorOffset(Car, Kind);
     }
     if (Model.IsBike)
     {
@@ -358,9 +511,7 @@ void ASaBootstrapGameMode::StartCarJack()
     // The ped's anim: CTaskSimpleCarSlowBeDraggedOut (CAR_jackedLHS / RHS), lined up at the door.
     if (TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed->AmbientPeds.Find(Jacked.OccupantId))
     {
-        const sa::VehicleAnimationGroup& Group = Vehicle->HandlingManager().AnimationGroups()[
-            static_cast<std::size_t>(FMath::Clamp(Vehicle->Model().AnimGroup, 0, 29))];
-        PedAnims.BlendAnimation((*Found)->Clump, sa::VehicleAnimGroupForAnim(Group, Jacked.Anim), Jacked.Anim, 1000.f);
+        PedAnims.BlendAnimation((*Found)->Clump, VehicleGroupForAnim(*Vehicle, Jacked.Anim), Jacked.Anim, 1000.f);
     }
     ClearSeat(Session.Crew, Seat);
     UE_LOG(LogSaCarJack, Display, TEXT("Car jack: pulling out the %s (model %d) through door %d; its CEventDraggedOutCar task %d."),
@@ -584,14 +735,12 @@ void ASaBootstrapGameMode::StepCarJack(float StepSeconds)
             CarJackPeds.RemoveAtSwap(Index);
             continue;
         }
-        const sa::VehicleAnimationGroup* Group = Car ? &Car->HandlingManager().AnimationGroups()[
-            static_cast<std::size_t>(FMath::Clamp(Car->Model().AnimGroup, 0, 29))] : nullptr;
         if (Jacked.Stage == 0)
         {
             Jacked.DelaySeconds -= StepSeconds;
             if (Jacked.DelaySeconds <= 0.f)
             {
-                PedAnims.BlendAnimation((*Found)->Clump, sa::VehicleAnimGroupForAnim(*Group, Jacked.Anim), Jacked.Anim, 1000.f);
+                PedAnims.BlendAnimation((*Found)->Clump, VehicleGroupForAnim(*Car, Jacked.Anim), Jacked.Anim, 1000.f);
                 Jacked.Stage = 1;
             }
         }
@@ -639,9 +788,10 @@ void ASaBootstrapGameMode::StepCarJack(float StepSeconds)
             sa::Vector3 Place = Door;
             if (Jacked.Event == sa::kDraggedOutCarEvent && Jacked.Anim == sa::SlowBeDraggedOutAnim(Jacked.Door))
             {
-                const int32 OffsetAnim = Jacked.Anim; // ComputeAnimDoorOffsets 5 / 6: CAR_jackedLHS / RHS
-                const sa::Vector3 JackedOffset =
-                    RootTranslation(PedAnims, sa::VehicleAnimGroupForAnim(*Group, OffsetAnim), OffsetAnim, true);
+                // CTaskSimpleCarSetPedSlowDraggedOut::ProcessPed (0x64C3FE): ComputeAnimDoorOffsets
+                // ANIM_OFFSET_JACKED_RHS (6) for the right doors, else JACKED_LHS (5).
+                const bool bRightDoor = Jacked.Door == sa::car_door::RightFront || Jacked.Door == sa::car_door::RightRear;
+                const sa::Vector3 JackedOffset = VehicleAnimDoorOffset(*Car, bRightDoor ? 6 : 5);
                 const sa::Vector3 GetUpOffset = RootTranslation(PedAnims, 0, 0x70, false);
                 Place = sa::SlowDraggedOutPosition(PedMatrix, JackedOffset, GetUpOffset);
             }
@@ -926,9 +1076,7 @@ void ASaBootstrapGameMode::StartScriptCarJack(const sa::CarDoorVehicle& V, int32
     ScriptWorld->HoldForCarJack(Victim->Handle, true);
     if (TUniquePtr<FStreamedState::FAmbientPed>* Found = Streamed ? Streamed->AmbientPeds.Find(Jacked.OccupantId) : nullptr)
     {
-        const sa::VehicleAnimationGroup& Group = Vehicle->HandlingManager().AnimationGroups()[
-            static_cast<std::size_t>(FMath::Clamp(Vehicle->Model().AnimGroup, 0, 29))];
-        PedAnims.BlendAnimation((*Found)->Clump, sa::VehicleAnimGroupForAnim(Group, Jacked.Anim), Jacked.Anim, 1000.f);
+        PedAnims.BlendAnimation((*Found)->Clump, VehicleGroupForAnim(*Vehicle, Jacked.Anim), Jacked.Anim, 1000.f);
     }
     UE_LOG(LogSaCarJack, Display, TEXT("Car jack: pulling out the script %s %d (model %d) through door %d; its CEventDraggedOutCar task %d."),
         Seat == -1 ? TEXT("driver") : TEXT("passenger"), Victim->Handle, Victim->Model, Session.Door, Jacked.Task);

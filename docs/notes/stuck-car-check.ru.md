@@ -69,3 +69,38 @@ SetCoordinates обязан обновить и host-машину, и её от�
 27,39 с; общий CTest — 344 passed, 0 failed, 8 skipped из 352 за 25,04 с.
 Без данных пропущены timecycle, plane, stencil_shadows, stats, fx, occlusion, vehicle_fx,
 weapon_fx executable comparisons. `public_audit.py --tree`: 0 находок.
+
+## Подключение к игре (хост)
+
+Ядро скриптов держит `ScriptVm::stuckCars` (как `CTheScripts::StuckCars`):
+
+- команды `0x03CC ADD_STUCK_CAR_CHECK`, `0x072F ADD_STUCK_CAR_CHECK_WITH_WARP` (флаги
+  «не ноль», число узлов как int8), `0x03CD REMOVE_STUCK_CAR_CHECK`, `0x03CE IS_CAR_STUCK`,
+  `0x06FC DOES_CAR_HAVE_STUCK_CAR_CHECK` — `ScriptCommandsMap.cpp`; хендл не проверяется;
+- `SET_CAR_COORDINATES` (0x00AB) снимает флаг машины, как `CCarCtrl::SetCoordsOfScriptCar`
+  (0x4342A0); `SET_CAR_COORDINATES_NO_OFFSET` (0x088C) в порте ещё нет;
+- `CStuckCarCheck::Process` (0x465680) — в `ScriptVm::Process` после `UpdateTimers`, со
+  временем `CTimer::m_snTimeInMilliseconds`; `Init` — в `CTheScripts::Init` и
+  `CMissionCleanup::Process`. Без мира хоста (`StuckCarWorld()` == nullptr) машины не
+  добавляются и Process не идёт (headless).
+
+`ScriptGame::AddStuckCarCheck` (заглушка Unimplemented) удалён. Поведенческий тест
+`script_vm_behavior` (StuckCarCommands): добавление, флаги warp, ожидание времени, «застряла»
+только с водителем, перенос на первый узел с координатами, снятие флага SET_CAR_COORDINATES,
+удаление, исчезнувшая машина, очистка миссии, отсутствие мира. 4/4 намеренные поломки пойманы
+(нет Process, потеряны флаги warp, нет снятия флага, нет очистки миссии).
+
+Хост — `Source/SaUnreal/Private/SaScriptStuckCars.cpp` (`FSaScriptWorld::FStuckCars`):
+машина — script-машина (позиция физики), водитель — script-пед на месте водителя или игрок
+за рулём, вода — `bIsInWater` (бит 8 `m_nPhysicalFlags`), `OldNode/NewNode` — узлы
+`CAutoPilot`; переворот — `SaScriptCarUpsideDown`; видимость — фрустум нарисованной камеры
+(`SaCameraView`, вынесен из `SaBootstrapPickups.cpp`); узлы — `ThePaths` стримингового мира;
+перенос — `SET_CAR_COORDINATES` хоста со снятием флага и `SetHeading`.
+
+Отличия хоста (логируются один раз): зеркала нет (`MirrorActive` — false); без камеры сфера
+считается видимой; у script-объектов нет коллизии в хосте — радиус 0 в
+`FindMissionEntitiesIntersectingCube` (машины и пешие педы — радиус сферы коллизии; учитываются
+все сущности, а не только из секторов куба).
+
+`-SaStuckCarAt=ms:x,y,heading[,warp]` — проверочная машина с водителем; сценарий
+`stuck-car-check` добавлен, не запускался.

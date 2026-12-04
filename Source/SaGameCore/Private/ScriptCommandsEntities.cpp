@@ -115,6 +115,9 @@ CMD(SetCoordinates) {
     if (command == 0x00A1) {
         vm.world.peds->SetCoordinates(I(vm, 0), V3(vm, 1));
     } else {
+        // CCarCtrl::SetCoordsOfScriptCar (0x4342A0) clears the car's stuck flag
+        // (CStuckCarCheck::ClearStuckFlagForCar) before it moves the car.
+        vm.stuckCars.ClearStuckFlagForCar(I(vm, 0));
         vm.world.vehicles->SetCoordinates(I(vm, 0), V3(vm, 1));
     }
     return R::Continue;

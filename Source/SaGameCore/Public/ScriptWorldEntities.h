@@ -7,6 +7,10 @@
 #include <optional>
 #include <string_view>
 
+namespace sa {
+struct StuckCarServices;
+}
+
 // Players, peds, vehicles, objects and ped tasks behind script handles (CPool::GetRef: index
 // << 8 | flags), handed out by the system that owns each kind. Every ped is its own instance
 // and several players can exist (SA-MP drives the same commands for remote players).
@@ -190,6 +194,11 @@ public:
     // sa::IsCarUpsideDown (CarLineUp.h) of the vehicle's base type, up.z, wheels on the ground
     // and CanPedStepOutCar(false). The default answers "no vehicle".
     virtual std::optional<bool> IsCarUpsideDown(std::int32_t car);
+    // The world CTheScripts::StuckCars (CStuckCarCheck, StuckCarCheck.h) asks about: the vehicle
+    // pool, the camera, the mission entities, the path nodes and CCarCtrl::SetCoordsOfScriptCar.
+    // nullptr (the default) leaves the stuck car commands without a world: nothing is added and
+    // Process does not run.
+    virtual sa::StuckCarServices* StuckCarWorld();
     // CVehicle::m_nCreatedBy: 1 random, 2 mission, 3 parked, 4 permanent.
     virtual int GetCreatedBy(std::int32_t car);
     virtual void SetCreatedBy(std::int32_t car, int createdBy);

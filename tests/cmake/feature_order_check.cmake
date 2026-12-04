@@ -32,8 +32,11 @@ expect_order("${a}" "Money;Oracles" "Mango;Zebra;Apple;Banana")
 write_module("${a}" Aardvark "# sa-feature")
 expect_order("${a}" "Money;Oracles" "Aardvark;Mango;Zebra;Apple;Banana")
 
-# The registered modules of the source tree order without error.
-sa_feature_order(order "${SA_SOURCE_DIR}/cmake" "")
+# The registered modules of the source tree order without error; they may name the modules
+# CMakeLists.txt includes by hand before cmake/Features.cmake.
+file(STRINGS "${SA_SOURCE_DIR}/CMakeLists.txt" included REGEX "^include\\(cmake/[A-Za-z0-9_]+\\.cmake\\)")
+list(TRANSFORM included REPLACE "^include\\(cmake/([A-Za-z0-9_]+)\\.cmake\\).*" "\\1")
+sa_feature_order(order "${SA_SOURCE_DIR}/cmake" "${included}")
 message(STATUS "source tree: ${order}")
 
 # A cycle and an unknown dependency stop the configure.

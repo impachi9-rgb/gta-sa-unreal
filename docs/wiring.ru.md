@@ -10,17 +10,13 @@
 - **не подключена** — хост (`Source/SaUnreal`) не называет ни одного публичного символа системы;
 - **частично** — часть символов вызывается только из тестов или никем.
 
-Итого систем: 270 — не подключено 28, частично 206, подключено 35.
+Итого систем: 271 — не подключено 17, частично 217, подключено 36.
 
 ## Не подключены
 
 | Система | Состояние | Хост | Через ядро | Только тесты | Никто | Что даст в игре |
 |---|---|---|---|---|---|---|
-| `PedWaitingTasks` | не подключена | 0 | 0 | 28 | 0 | Called only for a valid player on the bus. Balance is a wrapping uint32 counter. |
 | `AudioSmoothFades` | не подключена | 0 | 0 | 26 | 0 | Must create a suspended worker whose entry calls context.Run(*this); identity -1 fails. |
-| `ScriptedTaskRecords` | не подключена | 0 | 0 | 25 | 1 | Записи задач скриптов (кто выполняет какую задачу) — GET_SCRIPT_TASK_STATUS в миссиях. |
-| `StuckCarCheck` | не подключена | 0 | 0 | 25 | 1 | Explicit world boundaries: the core never assumes a missing service succeeded. |
-| `PedList` | не подключена | 0 | 0 | 16 | 3 | Списки пешеходов: члены группы не в машине, с оружием, слушающиеся игрока — команды группе. |
 | `ColourOctree` | не подключена | 0 | 0 | 16 | 0 | COctTree — квантование цветов в палитру (в exe им пользуется сборка текстур одежды); отдельно эффекта нет. |
 | `MemoryManager` | не подключена | 0 | 0 | 15 | 1 | Metadata is explicit; the portable core never reads a native descriptor before a pointer. |
 | `VehicleUpgrades` | не подключена | 0 | 0 | 13 | 3 | Тюнинг: TransFender, Loco Low Co, Wheel Arch Angels — детали, колёса, нитро на машинах. |
@@ -29,17 +25,10 @@
 | `MatrixPrimitives` | не подключена | 0 | 0 | 11 | 0 | RenderWare's four non-vector words are opaque except for the update flag mask. |
 | `Scripted2dEffects` | не подключена | 0 | 0 | 8 | 3 | 2D-эффекты, заданные скриптом (точки притяжения пешеходов, места сидения) — миссии и магазины. |
 | `PadSupport` | не подключена | 0 | 0 | 10 | 0 | Опрос геймпада/руля (CPad support) — точность управления с геймпада. |
-| `VehicleAnimGroupData` | не подключена | 0 | 0 | 9 | 1 | Анимационные группы машин (как садиться/выходить в разные типы машин) — посадка в машину. |
-| `WaitPedOutCar` | не подключена | 0 | 0 | 9 | 1 | Задача «ждать, пока пешеход выйдет из машины» — пешеход стоит у машины, пока водитель выходит. |
-| `ShelterAttractor` | не подключена | 0 | 0 | 9 | 0 | Укрытия от дождя: под дождём пешеходы бегут под навесы и ждут, пока дождь кончится. |
 | `InputDeviceState` | не подключена | 0 | 0 | 8 | 0 | CControllerState и состояния мыши/клавиатуры — служебные, для точного ввода. |
-| `PedSitDown` | не подключена | 0 | 0 | 8 | 0 | Пешеход садится (на лавку, на ступеньку) — CTaskSimpleSitDown. |
-| `PedStandUp` | не подключена | 0 | 0 | 8 | 0 | Пешеход встаёт с места — CTaskSimpleStandUp. |
 | `BuildingLifecycle` | не подключена | 0 | 0 | 7 | 0 | Служебные методы CBuilding (PreRender, пустой ProcessControl) — видимого эффекта сами не дают. |
 | `DummyLifecycle` | не подключена | 0 | 0 | 7 | 0 | Конструкторы CDummy/CDummyObject (dummy из объекта и обратно) — основа смены dummy на объект у игрока. |
 | `FurnitureSubgroups` | не подключена | 0 | 0 | 7 | 0 | Мебель процедурных интерьеров (подгруппы furnitur.dat) — наполнение домов при входе (кражи). |
-| `HeliPhysics` | не подключена | 0 | 0 | 7 | 0 | Управление вертолётом (FlyingControl, FLIGHTMODEL_HELI) в форме, общей с AI-вертолётами. |
-| `EntitySeekPositions` | не подключена | 0 | 0 | 6 | 0 | Точки, к которым идёт пешеход за целью (позади/сбоку сущности) — следование, сопровождение. |
 | `TypedPools` | не подключена | 0 | 0 | 6 | 0 | Пулы сущностей по типам (CPool) — служебные, видимого эффекта нет. |
 | `Bridge` | не подключена | 0 | 0 | 5 | 0 | Мост на PC: функции пустые (Init/Update ничего не делают, огни не мигают) — видимого эффекта нет. |
 | `ModelIndices` | не подключена | 0 | 0 | 2 | 1 | Имена индексов моделей — служебные. |
@@ -52,8 +41,8 @@
 | `AudioHardware` | 4 | 54 | 23 | 58 |
 | `ScriptVm` | 20 | 2 | 16 | 64 |
 | `WorldStreaming` | 66 | 1 | 20 | 57 |
-| `ScriptWorldEntities` | 121 | 0 | 19 | 55 |
-| `ScriptWorldGame` | 96 | 1 | 5 | 49 |
+| `ScriptWorldEntities` | 122 | 0 | 19 | 55 |
+| `ScriptWorldGame` | 96 | 1 | 5 | 48 |
 | `AudioVehicle` | 16 | 4 | 23 | 26 |
 | `AudioRadio` | 28 | 10 | 22 | 26 |
 | `ScriptWorldOddJobs` | 20 | 1 | 21 | 23 |
@@ -72,26 +61,26 @@
 | `EntryExits` | 24 | 1 | 17 | 10 |
 | `MenuSystem` | 13 | 0 | 14 | 13 |
 | `Pickups` | 42 | 0 | 16 | 10 |
-| `PathFind` | 17 | 12 | 15 | 10 |
+| `PathFind` | 19 | 11 | 14 | 10 |
 | `SurfaceInfos` | 13 | 22 | 22 | 2 |
 | `WaterRender` | 17 | 0 | 4 | 20 |
 | `SaveGame` | 51 | 0 | 11 | 12 |
 | `CameraCollision` | 3 | 0 | 15 | 7 |
 | `CullZones` | 17 | 0 | 19 | 3 |
-| `HandlingData` | 18 | 0 | 11 | 11 |
 | `Stats` | 32 | 0 | 16 | 6 |
 | `WorldRenderer` | 35 | 12 | 1 | 21 |
 | `AnimBlendClump` | 18 | 5 | 7 | 14 |
 | `AudioCollision` | 12 | 1 | 15 | 6 |
 | `Cheat` | 58 | 1 | 12 | 9 |
 | `GangWars` | 42 | 1 | 10 | 11 |
+| `HandlingData` | 19 | 0 | 11 | 10 |
 | `PlantMgr` | 27 | 0 | 9 | 12 |
 | `PedFall` | 21 | 0 | 3 | 17 |
 | `VehicleRecording` | 21 | 4 | 10 | 10 |
 | `Fire` | 36 | 1 | 15 | 4 |
-| `PedAttractors` | 7 | 11 | 13 | 6 |
 | `AudioScript` | 0 | 2 | 14 | 4 |
 | `AudioSoundManager` | 15 | 23 | 10 | 8 |
+| `PedAttractors` | 8 | 12 | 12 | 6 |
 | `UseGun` | 40 | 4 | 11 | 7 |
 | `CollisionWorld` | 34 | 3 | 4 | 12 |
 | `GraphicsSettings` | 38 | 15 | 13 | 3 |
@@ -104,16 +93,17 @@
 | `Fight` | 29 | 2 | 6 | 9 |
 | `FollowCamera` | 20 | 9 | 6 | 9 |
 | `IkChain` | 15 | 4 | 11 | 4 |
+| `Population` | 22 | 0 | 10 | 5 |
 | `ScriptBrains` | 13 | 4 | 9 | 6 |
 | `ScriptDrawing` | 9 | 0 | 8 | 7 |
 | `AudioEntities` | 29 | 10 | 3 | 11 |
 | `PedPhysics` | 43 | 10 | 5 | 9 |
-| `Population` | 21 | 0 | 10 | 4 |
 | `TheZones` | 22 | 12 | 10 | 4 |
 | `ControllerConfig` | 20 | 4 | 4 | 9 |
 | `Hud` | 23 | 1 | 3 | 10 |
 | `Occlusion` | 14 | 1 | 7 | 6 |
 | `Projectile` | 7 | 0 | 12 | 1 |
+| `PedList` | 7 | 0 | 10 | 2 |
 | `TimeCycle` | 27 | 2 | 8 | 4 |
 | `AudioData` | 8 | 9 | 3 | 8 |
 | `Font` | 11 | 25 | 2 | 9 |
@@ -130,6 +120,7 @@
 | `GangDriveBy` | 37 | 0 | 4 | 5 |
 | `PedJump` | 10 | 6 | 9 | 0 |
 | `PedStats` | 10 | 6 | 8 | 1 |
+| `PedWaitingTasks` | 0 | 19 | 9 | 0 |
 | `Reflections` | 12 | 0 | 9 | 0 |
 | `TrafficLights` | 11 | 0 | 4 | 5 |
 | `Weather` | 16 | 2 | 3 | 6 |
@@ -152,7 +143,7 @@
 | `PedGeometry` | 1 | 12 | 3 | 4 |
 | `PlayerControl` | 52 | 17 | 5 | 2 |
 | `ShotInfo` | 21 | 0 | 6 | 1 |
-| `VehiclePhysics` | 33 | 5 | 3 | 4 |
+| `VehiclePhysics` | 33 | 5 | 4 | 3 |
 | `AudioCutscene` | 0 | 18 | 4 | 2 |
 | `Gangs` | 0 | 1 | 0 | 6 |
 | `IkLookAt` | 17 | 0 | 5 | 1 |
@@ -174,13 +165,18 @@
 | `GameClock` | 13 | 0 | 4 | 1 |
 | `Markers3d` | 16 | 0 | 2 | 3 |
 | `PedClimb` | 3 | 3 | 5 | 0 |
+| `PedStandUp` | 0 | 3 | 5 | 0 |
+| `ScriptedTaskRecords` | 21 | 0 | 5 | 0 |
 | `VehicleCheckTransmission` | 4 | 1 | 4 | 1 |
 | `AnimClip` | 5 | 2 | 4 | 0 |
 | `AudioAreaWeapon` | 3 | 10 | 0 | 4 |
 | `BikeRiderAnims` | 11 | 1 | 2 | 2 |
-| `CarJack` | 34 | 0 | 4 | 0 |
+| `CarJack` | 33 | 1 | 4 | 0 |
+| `EntitySeekPositions` | 0 | 2 | 4 | 0 |
 | `MobilePhone` | 10 | 0 | 1 | 3 |
+| `PedAttractorUse` | 7 | 3 | 1 | 3 |
 | `PedDecision` | 3 | 2 | 3 | 1 |
+| `PedSitDown` | 0 | 4 | 4 | 0 |
 | `PedWander` | 4 | 1 | 1 | 3 |
 | `RoadBlocks` | 11 | 0 | 2 | 2 |
 | `SaveSystems` | 0 | 8 | 0 | 4 |
@@ -198,6 +194,7 @@
 | `HeliSearchLight` | 3 | 0 | 2 | 1 |
 | `MapData` | 10 | 7 | 1 | 2 |
 | `PedDamage` | 6 | 0 | 2 | 1 |
+| `StuckCarCheck` | 22 | 1 | 3 | 0 |
 | `Weapon` | 18 | 6 | 1 | 2 |
 | `Blood` | 18 | 0 | 2 | 0 |
 | `BoneNodeManager` | 9 | 0 | 1 | 1 |
@@ -218,6 +215,8 @@
 | `ScriptCarCommands` | 5 | 0 | 1 | 1 |
 | `ScriptObjects` | 8 | 0 | 2 | 0 |
 | `ShadowCast` | 8 | 0 | 0 | 2 |
+| `ShelterAttractor` | 0 | 7 | 2 | 0 |
+| `WaitPedOutCar` | 8 | 0 | 2 | 0 |
 | `WeaponFire` | 12 | 0 | 2 | 0 |
 | `WorldHlod` | 23 | 0 | 0 | 2 |
 | `AccidentManager` | 7 | 0 | 1 | 0 |
@@ -230,7 +229,7 @@
 | `CameraNearClip` | 5 | 3 | 1 | 0 |
 | `CameraZoom` | 9 | 0 | 1 | 0 |
 | `CarDirt` | 3 | 0 | 1 | 0 |
-| `CarEnterExit` | 6 | 0 | 1 | 0 |
+| `CarEnterExit` | 7 | 0 | 1 | 0 |
 | `ColModel` | 8 | 4 | 0 | 1 |
 | `CollisionTests` | 0 | 2 | 1 | 0 |
 | `CutsceneUi` | 4 | 0 | 0 | 1 |
@@ -251,6 +250,7 @@
 | `ScriptPedTasks` | 21 | 0 | 0 | 1 |
 | `TextureDeband` | 2 | 0 | 0 | 1 |
 | `UiDraw` | 15 | 12 | 0 | 1 |
+| `VehicleAnimGroupData` | 9 | 0 | 1 | 0 |
 | `VehicleModel` | 8 | 0 | 1 | 0 |
 | `VehicleOccupantShot` | 10 | 0 | 1 | 0 |
 | `WeaponFx` | 5 | 0 | 1 | 0 |

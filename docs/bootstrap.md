@@ -1382,6 +1382,8 @@ tasks that are not ported); `LogSaPedReactions` logs the response and the task.
 - `-SaNoPoliceHeli` makes no police helicopter: without it `CHeli::UpdateHelis` asks for one at the wanted levels `CWanted::NumOfHelisRequired` gives, the host makes the police Maverick with `GenerateHeli` and flies it each step with the ported heli AI until it flies away and goes (`LogSaPoliceHelis`, docs/notes/police.ru.md).
 - `-SaNoRoadBlocks` puts up no police road blocks: without it, while the player is wanted in a car, `CRoadBlocks::GenerateRoadBlocks` picks ROADBLOX.DAT nodes and the host builds each block's cars, barriers and cops (`LogSaRoadBlocks`); `-SaRoadBlockChance=<0-127>` (checks) replaces the wanted level's road block chance (docs/notes/police.ru.md).
 - `-SaNoUpsideDownCarCheck` answers "upright" for every script car in `CUpsideDownCarCheck::UpdateTimers` (`IS_CAR_STUCK_ON_ROOF` stays false); without it the scripts' checked cars (`ADD_UPSIDEDOWN_CAR_CHECK`) count their time on the roof from the vehicle's real state and each change of what `IS_CAR_STUCK_ON_ROOF` answers is logged (`LogSaUpsideDownCars`). `-SaUpsideDownCarAt=ms:x,y,heading` (with the scripts running) makes a mission GREENWOO at that CTimer time, turns it onto its roof and adds it to the check (scenario `upsidedown-car-check`).
+- `-SaStuckCarAt=ms:x,y,heading[,warp]` (with the scripts running) makes a mission GREENWOO with a random driver at that CTimer time and adds it to `CTheScripts::StuckCars` as `ADD_STUCK_CAR_CHECK` (2 m, 2000 ms) does, or as `ADD_STUCK_CAR_CHECK_WITH_WARP` (stuck flag, 3 nodes) with `,warp`; each change of what `IS_CAR_STUCK` answers and each warp is logged (`LogSaStuckCars`, scenario `stuck-car-check`).
+- `-SaTaskRecordLog` logs every `CPedScriptedTaskRecord` as it is set, takes its task, changes stage or is flushed (`LogSaScriptTaskRecords`, scenario `script-task-records-vending`).
 - `-SaNoIkLookAt` turns down every look-at request (CJ's look where the camera stick turns the view and at his aim, the ambient peds' look past the ped they step round); without it the head turns through the ported `CTaskSimpleIKLookAt` and IK chain. `-SaIkLookAtLog` logs the first 40 requests and chains; the run's end logs the counts and the largest head turn (`LogSaIkLookAt`; scenarios `ik-look-at-aim`, `ik-look-at-crowd`; docs/notes/core-host-usage.ru.md).
 - `-SaTestPedDecisionMaker=<n>` gives the test ped of `-SaTestPedAt` the decision maker slot `n`
   (2 R_Norm, 3 R_Tough, 4 R_Weak) instead of its pedstats one. With `-SaPedFight` the player
@@ -1993,6 +1995,16 @@ gets its model's voice from `maps/PEDS.IDE`; with `-SaAudioLog` every line spoke
 CJ's death sample (`CTaskComplexDie::SayDeathSample`, docs/notes/fall-death-audio.ru.md) logs as
 `Audio: CJ says context 0x156 ...`; a fall death also logs `Audio: CJ death crunch, N sounds.`
 Scenario: `wasted-fall-sounds`.
+
+## Peds using seats, steps and shelters (docs/notes/ped-attractor-use.ru.md)
+
+A ped the population makes at a seat or step attractor sits there (CTaskComplexSitDownThenIdleThenStandUp:
+sit idle, then stand up after 15 to 60 s, or for good in 59 cases of 100) and one made at a shelter waits
+while it rains (CTaskComplexWaitForDryWeather), then wanders on. `LogSaPedAttractorUse` logs the
+first three sitting peds (`Attractor use: ped N sits on a seat at ...`) and their stages; the run's
+closing statistics add `Attractor use: N sat (at most M at once), K sheltered (...), F finished, A aborted.`
+`-SaNoAttractorUse` leaves those peds standing at the attractor until the wander moves them (the
+port before). Scenario: `ped-attractor-use` (midday, rain).
 
 ## Gang wars (docs/notes/gang-wars.ru.md)
 

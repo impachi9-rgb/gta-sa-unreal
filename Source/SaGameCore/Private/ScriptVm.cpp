@@ -264,6 +264,8 @@ bool ScriptVm::Init(const std::vector<std::uint8_t>& mainScm) {
     scriptSpace.fill(0);
     missionLocals.fill(0);
     ResetLists();
+    // CTheScripts::Init (0x468D50): StuckCars.Init() after the cleanup and upside-down cars.
+    stuckCars.Init();
     brains.Init();
     drawing.Init();
     mainScm_ = mainScm;
@@ -1067,12 +1069,13 @@ void ScriptVm::ProcessMissionCleanup() {
     world.game->MissionCleanup(entries);
     missionCleanup.fill({});
     missionCleanupCount = 0;
-    // CMissionCleanup::Process: CTheScripts::UpsideDownCars.Init() (and StuckCars.Init()).
+    // CMissionCleanup::Process: CTheScripts::UpsideDownCars.Init() and StuckCars.Init().
     upsideDownCars = {};
+    stuckCars.Init();
 }
 
-// 0x46A000, the script part and CUpsideDownCarCheck::UpdateTimers. The other per-frame work
-// (stuck cars, mission cleanup collision, spheres, searchlights, intro text) belongs to those
+// 0x46A000, the script part, CUpsideDownCarCheck::UpdateTimers and CStuckCarCheck::Process. The
+// other per-frame work (mission cleanup collision, spheres, searchlights, intro text) belongs to those
 // systems.
 void ScriptVm::Process() {
     commandsExecuted = 0;
@@ -1090,6 +1093,11 @@ void ScriptVm::Process() {
         }
         return world.vehicles->IsCarUpsideDown(car);
     });
+    // StuckCars.Process (0x465680), after UpdateTimers, with CTimer::m_snTimeInMilliseconds. Without a host
+    // world (headless runs) the check does not run; AddCarToCheck added nothing then either.
+    if (StuckCarServices* stuckWorld = world.vehicles->StuckCarWorld()) {
+        stuckCars.Process(host_.timeInMilliseconds(), *stuckWorld);
+    }
     // 0x46A067, after the upside-down and stuck car checks, the cleanup and the searchlights.
     brains.ProcessWaitingForScriptBrainArray(*this);
     if (failCurrentMission > 0) {

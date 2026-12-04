@@ -21,6 +21,13 @@ sa::FlyingHandling MaverickHandling() {
     h.speedResistance={.5f,.5f,10.f};
     return h;
 }
+// CHeli::ProcessControlInputs without the mouse camera (0xB6EC2E clear), as the K oracle runs it.
+sa::HeliPhysicsState KeyboardControls(const sa::VehiclePadInput& pad) {
+    sa::VehiclePhysicsState v;
+    std::int32_t last=2;
+    sa::HeliPlayerControlInputs(v,last,pad,{});
+    return v.heli;
+}
 void Behaviour() {
     sa::HeliRotorState rotor;
     sa::HeliRotorInputs in;
@@ -45,9 +52,38 @@ void Behaviour() {
     sa::VehiclePadInput pad;
     pad.accelerate=255;pad.steerLeftRight=200;pad.steerUpDown=-200;
     pad.lookLeft=true;pad.lookRight=true;
-    const auto keys=sa::HeliKeyboardControls(pad);
+    const auto keys=KeyboardControls(pad);
     Check(keys.throttle==1.f && keys.roll==-1.f && keys.pitch==-1.f && keys.lateral==-1.f,
           "keyboard clamp and left yaw precedence");
+    {
+        // CHeli::ProcessControlInputs beyond the keyboard (0x6C4830).
+        sa::VehiclePhysicsState v; v.heli.handling=MaverickHandling();
+        sa::VehiclePadInput none; sa::HeliPlayerInputs mouse;
+        mouse.useMouse3rdPerson=true; mouse.enableMouseFlying=true; mouse.mouseX=40.f; mouse.mouseY=-20.f;
+        std::int32_t last=0;
+        sa::HeliPlayerControlInputs(v,last,none,mouse);
+        Check(last==2 && v.heli.roll<0.f && v.heli.pitch<0.f,"the mouse flies: right rolls right, up pitches down");
+        const float heldRoll=v.heli.roll;
+        mouse.mouseX=mouse.mouseY=0.f;
+        sa::HeliPlayerControlInputs(v,last,none,mouse);
+        Check(last==2 && v.heli.roll<0.f && v.heli.roll>heldRoll,"still mouse controls return towards level");
+        sa::VehiclePadInput stick; stick.steerUpDown=128;
+        sa::HeliPlayerControlInputs(v,last,stick,mouse);
+        Check(last==0 && v.heli.pitch==1.f && v.heli.roll==0.f,"a stick takes over from the mouse");
+        sa::VehiclePadInput hover; hover.horn=true; hover.lookRight=true;
+        v.moveSpeed={0.f,.2f,0.f};
+        sa::HeliPlayerControlInputs(v,last,hover,{});
+        Check(v.heli.lateral==0.f && v.heli.pitch==.3f && v.heli.roll==0.f,"the horn hovers against the drift");
+        v.matrix.up.z=-1.f;
+        sa::HeliPlayerControlInputs(v,last,hover,{});
+        Check(v.heli.lateral==1.f,"no hover upside down");
+        sa::VehiclePadInput disabled; disabled.disablePlayerControls=true;
+        v.moveSpeed={.6f,0.f,.8f}; v.health=200.f;
+        const bool keep=sa::HeliPlayerControlInputs(v,last,disabled,{});
+        Check(keep && std::fabs(v.moveSpeed.x-.168f)<1e-6f && std::fabs(v.moveSpeed.z-.224f)<1e-6f,
+              "disabled controls cap the speed at 0.28 and clear the area");
+        Check(v.heli.throttle==-.1f && v.heli.lateral==.5f,"a burning helicopter sinks and spins");
+    }
     sa::HandlingDataMgr handling;
     Check(handling.LoadHandlingData("LANDSTAL 1500 3500 2.0 0 0 -.1 75 .75 .8 .5 5 160 20 10 R P 8 .55 0 30 1.2 .1 5 .3 -.15 .5 0 .25 .5 20000 0 0 1 1 0\n"),
           "synthetic ground handling loads");
@@ -103,6 +139,35 @@ void Behaviour() {
     sa::HeliFlyingControl(v,h,controls);
     Check(v.turnSpeed.x<0.f,"forward pitch produces the native signed torque");
 }
+// One P line of the oracle: all of CHeli::ProcessControlInputs (0x6C4830) on a vehicle.
+void PlayerControls(std::istream& f, unsigned scene) {
+    int lr,ud,a,b,l,r,horn,disable,look,useMouse,flying,last;
+    f >> lr >> ud >> a >> b >> l >> r >> horn >> disable >> look >> useMouse >> flying >> last;
+    sa::VehiclePadInput pad;
+    pad.steerLeftRight=std::int16_t(lr);pad.steerUpDown=std::int16_t(ud);
+    pad.accelerate=std::int16_t(a);pad.brake=std::int16_t(b);pad.lookLeft=l!=0;pad.lookRight=r!=0;
+    pad.horn=horn!=0;pad.disablePlayerControls=disable!=0;pad.vehicleMouseLook=look!=0;
+    sa::HeliPlayerInputs in;
+    in.useMouse3rdPerson=useMouse!=0;in.enableMouseFlying=flying!=0;
+    in.mouseX=F(f);in.mouseY=F(f);
+    sa::VehiclePhysicsState v;
+    v.matrix.right=V(f);v.matrix.forward=V(f);v.matrix.up=V(f);v.moveSpeed=V(f);
+    v.heli.lateral=F(f);v.heli.pitch=F(f);v.heli.roll=F(f);v.heli.throttle=F(f);
+    v.heli.handling.pitchStability=F(f);v.heli.handling.rollStability=F(f);
+    v.health=F(f);in.timeStep=F(f);
+    std::int32_t lastControl=last;
+    const bool keep=sa::HeliPlayerControlInputs(v,lastControl,pad,in);
+    int field=0;
+    for (float x : {v.heli.lateral,v.heli.pitch,v.heli.roll,v.heli.throttle,v.moveSpeed.x,v.moveSpeed.y,v.moveSpeed.z}) {
+        const float expected=F(f);
+        if (std::bit_cast<unsigned>(x)!=std::bit_cast<unsigned>(expected) && failures++ < 30)
+            std::cerr << "player control " << scene << " field " << field << " expected " << expected << " actual " << x << '\n';
+        ++field;
+    }
+    int expectedLast{},expectedKeep{}; f >> expectedLast >> expectedKeep;
+    if ((lastControl!=expectedLast || int(keep)!=expectedKeep || !f) && failures++ < 30)
+        std::cerr << "player control " << scene << " last input/keep-clear differ\n";
+}
 void Flight(std::istream& f, unsigned scene) {
     sa::VehiclePhysicsState v;
     sa::HeliFlyingInputs in;
@@ -133,7 +198,7 @@ int main(int argc, char** argv) {
     Behaviour();
     if (argc > 1) {
         std::ifstream file(argv[1]);
-        unsigned rotors=0,flights=0,controls=0,angles=0;
+        unsigned rotors=0,flights=0,controls=0,angles=0,players=0;
         std::string line;
         while (std::getline(file,line)) {
             std::istringstream f(line); char tag{}; f >> tag;
@@ -142,7 +207,7 @@ int main(int argc, char** argv) {
                 int lr,ud,a,b,l,r; f >> lr >> ud >> a >> b >> l >> r;
                 pad.steerLeftRight=std::int16_t(lr);pad.steerUpDown=std::int16_t(ud);
                 pad.accelerate=std::int16_t(a);pad.brake=std::int16_t(b);pad.lookLeft=l!=0;pad.lookRight=r!=0;
-                const auto in=sa::HeliKeyboardControls(pad);
+                const auto in=KeyboardControls(pad);
                 for(float x:{in.lateral,in.pitch,in.roll,in.throttle}) if (std::bit_cast<unsigned>(x)!=std::bit_cast<unsigned>(F(f))) ++failures;
                 ++controls; continue;
             }
@@ -156,6 +221,7 @@ int main(int argc, char** argv) {
                 ++angles;continue;
             }
             if (tag=='F') { Flight(f,flights++); continue; }
+            if (tag=='P') { PlayerControls(f,players++); continue; }
             if (tag!='R') { ++failures; continue; }
             unsigned speed,dt,status,model,flags,physical,models,records,expected,ef,er;
             f >> speed >> dt >> status >> model >> flags >> physical >> models >> records >> expected >> ef >> er;
@@ -168,7 +234,7 @@ int main(int argc, char** argv) {
             if (!f) ++failures;
             ++rotors;
         }
-        if (rotors!=3000 || flights!=1000 || controls!=500 || angles!=500 || !file.eof()) ++failures;
+        if (rotors!=3000 || flights!=1000 || controls!=500 || angles!=500 || players!=1500 || !file.eof()) ++failures;
     }
     std::cout << failures << " failures\n";
     return failures ? 1 : 0;
