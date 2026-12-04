@@ -244,7 +244,7 @@ def random_inputs(rng, boxes):
         camera[axis] = rng.choice([edge, float_step(edge, -1), float_step(edge, 1)])
     if rng.random() < 0.1:
         camera[0] = f32(rng.choice([3000.0, -3000.0, 4000.0, -4000.0]))
-    return {
+    inputs = {
         'hours': rng.randrange(24), 'minutes': rng.randrange(60), 'seconds': rng.choice([rng.randrange(60), 0, 59]),
         'old': rng.randrange(23), 'new': rng.choice([rng.randrange(23), 2, 3]),
         'interp': unit(), 'camera': camera, 'forward': f32(rng.uniform(-1, 1)),
@@ -258,6 +258,24 @@ def random_inputs(rng, boxes):
         'postfx_cutscene': int(rng.random() < 0.1), 'night': int(rng.random() < 0.1),
         'infrared': int(rng.random() < 0.1),
     }
+    drift_clock(inputs)
+    return inputs
+
+
+# Bug 347: a cheat that holds the clock (MIDNIGHT 0x439510, DUSK) stops CClock::Update (0x52CF10)
+# from moving the last tick, so the 16-bit seconds grow by 60 a game minute up to 65535 and
+# CWeather::Update (0x72B866) sets InterpolationValue = (seconds / 60 + minutes) / 60 far past 1.
+# Its own generator, so the cases above stay the same.
+DRIFT = random.Random(0x439510)
+
+
+def drift_clock(inputs):
+    if DRIFT.random() >= 0.12:
+        return
+    inputs['hours'] = DRIFT.choice([0, 0, 21, DRIFT.randrange(24)])
+    inputs['minutes'] = DRIFT.choice([0, 0, DRIFT.randrange(60)])
+    inputs['seconds'] = DRIFT.choice([DRIFT.randrange(60, 65536), 65535, 3600, 21600, DRIFT.randrange(60, 7200)])
+    inputs['interp'] = f32(f32(f32(inputs['seconds'] / f32(60.0)) + inputs['minutes']) / f32(60.0))
 
 
 INPUT_KEYS = ('hours', 'minutes', 'seconds', 'old', 'new', 'interp', 'camera', 'forward', 'lights', 'under',

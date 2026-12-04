@@ -1951,6 +1951,8 @@ private:
     int32 DrawnLods{};
     int32 FadingEntities{};
     int32 DirtyBatchUpdates{};
+    // The game second of the last -SaTimeCycleLog line.
+    uint32 LastTimeCycleLogSecond = MAX_uint32;
     FSaFrameRecorder Recorder;
     // The player's vehicle and the driving state (SaBootstrapVehicle.cpp). The UPROPERTY itself
     // is declared near the top of the private section: UHT keeps property offsets in 16 bits,

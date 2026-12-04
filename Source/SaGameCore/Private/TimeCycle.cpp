@@ -991,8 +991,12 @@ float ClockMinutesToday(std::uint8_t hours, std::uint8_t minutes, std::uint16_t 
 }
 
 float ClockHoursToday(std::uint8_t hours, std::uint8_t minutes, std::uint16_t seconds) {
-    // 0x5604C8: minutes / 60 plus seconds / 3600, then the hours.
-    return static_cast<float>(minutes) * kClockOneSixtieth + static_cast<float>(seconds) * kClockOne3600th +
+    // 0x5604C8: minutes / 60 plus seconds / 3600, then the hours. The seconds are read as a byte
+    // (0x5604CF MOVZX byte [0xB70150]): only their low 8 bits count. CClock keeps 16 bits, and
+    // they grow past 255 while the MIDNIGHT or DUSK cheat holds the clock (bug 347); the word
+    // readers are the minutes of the day above, CClouds::Render and GetDayNightBalance.
+    return static_cast<float>(minutes) * kClockOneSixtieth +
+        static_cast<float>(static_cast<std::uint8_t>(seconds)) * kClockOne3600th +
         static_cast<float>(hours);
 }
 

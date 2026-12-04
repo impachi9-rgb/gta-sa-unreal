@@ -1,4 +1,5 @@
 #include "Weather.h"
+#include "TimeCycle.h"
 
 #include <cmath>
 #include <iostream>
@@ -75,6 +76,29 @@ void StartWeather() {
         weather.Update(in, random);
     }
     Check(weather.State().newWeatherType == 2 && weather.State().weatherTypeInList == 0, "no change within the hour");
+}
+
+// Bug 347: under the MIDNIGHT cheat CClock's 16-bit seconds grow to 65535 at 00:00; CWeather::Update
+// reads only their low byte (0x72B873), so the blend stays below 255 / 3600 and wraps every 256
+// seconds, stepping the list as an hour change would.
+void HeldClockSeconds() {
+    sa::Weather weather;
+    sa::CrtRandom random;
+    weather.Init();
+    auto in = Outside(0, 0);
+    in.seconds = 255;
+    weather.Update(in, random);
+    Check(weather.State().interpolationValue == 255.f * sa::kClockOneSixtieth * sa::kClockOneSixtieth,
+        "255 seconds blend 255 / 3600");
+    const auto listBefore = weather.State().weatherTypeInList;
+    in.seconds = 21600; // 0x5460: low byte 0x60
+    weather.Update(in, random);
+    Check(weather.State().interpolationValue == 96.f * sa::kClockOneSixtieth * sa::kClockOneSixtieth,
+        "21600 seconds count as their low byte 96, not as six hours");
+    Check(weather.State().weatherTypeInList == listBefore + 1, "the low byte falling back steps the list");
+    in.seconds = 65535;
+    weather.Update(in, random);
+    Check(weather.State().interpolationValue <= 1.f, "the held clock never blends past the new weather");
 }
 
 void HourChange() {
@@ -243,6 +267,7 @@ int main() {
     Regions();
     Random();
     StartWeather();
+    HeldClockSeconds();
     HourChange();
     Lightning();
     Rain();

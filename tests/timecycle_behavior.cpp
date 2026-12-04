@@ -175,6 +175,9 @@ void DayNight() {
     Check(sa::DayNightBalance(400.f) == (420.f - 400.f) * sa::kClockOneSixtieth, "fade multiplies by the stored 1/60");
     Check(sa::ClockMinutesToday(6, 30, 30) == 390.f + 30.f * sa::kClockOneSixtieth, "minutes today");
     Check(sa::ClockHoursToday(6, 30, 0) == 30.f * sa::kClockOneSixtieth + 6.f, "hours today");
+    // Bug 347: 0x5604CF reads the seconds as a byte; the minutes of the day (0x560A3D) as a word.
+    Check(sa::ClockHoursToday(0, 0, 21600) == 96.f * sa::kClockOne3600th, "hours today take the seconds' low byte");
+    Check(sa::ClockMinutesToday(0, 0, 21600) == 21600.f * sa::kClockOneSixtieth, "minutes today take all 16 bits");
 }
 
 void IplModifiers() {

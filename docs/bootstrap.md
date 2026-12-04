@@ -1950,6 +1950,11 @@ The vehicles need `tools/ue_car_vertex_material.py`, the other peds `tools/ue_pe
 - `-SaBrightnessInWindow`: the menu brightness's gamma ramp in any window (the executable's
   SetGammaRamp works only in exclusive fullscreen, so by default a window has no ramp);
 - `-SaFreezeClock`: the clock stays at `-SaClock` (frames at a fixed time, as FrameCapture does);
+- `-SaTimeCycleLog`: once a game second a `TimeCycle:` line with the clock (seconds to 65535), the
+  weather blend `old->new@interpolation` and the step's sky, cloud, ambient and fog values (bug 347,
+  scenario `cheat-midnight-held-sky`);
+- `-SaWeathers=old,new`: the two weathers of the blend at the start, written once and not forced
+  (the last `-SaWeather=` forcing is released), as FrameCapture's `weathers=o,n`;
 - banding (bug 156, docs/notes/sky-dither.ru.md): `Config/DefaultEngine.ini` keeps the 10-bit back
   buffer (`r.DefaultBackBufferPixelFormat=4`; the log line `LogSaDisplay: Back buffer:` gives the
   value in effect) and the post process chain in half floats (`r.PostProcessing.PropagateAlpha=True`),

@@ -19,9 +19,10 @@ REMOVED_FUNCTIONS = ("void CWeather::InjectHooks()", "void CWeather::AddRain()",
                      "void CWeather::AddSandStormParticles()", "void CWeather::RenderRainStreaks()")
 
 # Executable correction (0x72B873-0x72B89D): the interpolation multiplies by the stored
-# 1/60 constant; gta-reversed divides by 60.
+# 1/60 constant; gta-reversed divides by 60. The seconds are read as a byte (MOVZX byte
+# [0xB70150], bug 347); gta-reversed takes all 16 bits.
 INTERPOLATION = ("((float)CClock::GetGameClockSeconds() / 60.f + (float)CClock::GetGameClockMinutes()) / 60.f",
-                 "((float)CClock::GetGameClockSeconds() * std::bit_cast<float>(0x3C888889u)"
+                 "((float)(uint8)CClock::GetGameClockSeconds() * std::bit_cast<float>(0x3C888889u)"
                  " + (float)CClock::GetGameClockMinutes()) * std::bit_cast<float>(0x3C888889u)")
 
 # Initialised data the upstream header reads from the executable image.
