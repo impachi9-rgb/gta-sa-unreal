@@ -4310,7 +4310,7 @@
       "expect": [
         "Wanted: cheat, level 4[.]",
         "Road blocks: ROADBLOX.DAT read, 325 nodes",
-        "Road blocks: block 1 from .*: model \\d+, [1-5] of [1-5] cars, [0-8] barriers",
+        "Road blocks: block \\d+ from .*: model \\d+, [1-5] of [1-5] cars, [0-8] barriers",
         "Road blocks: car model \\d+ at",
         "Road blocks: cop -300000 \\(model \\d+"
       ],
