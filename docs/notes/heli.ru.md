@@ -32,7 +32,7 @@ gta-reversed `afbc26d70675b9138b740b857ffdcaeaa7c5ca7c` использован �
   главный винт получает множитель 1.66, хвостовой — 2.3. Главный угол
   заворачивается через -2π; отрицательный хвостовой остаётся незавёрнутым,
   как в exe. У Leviathan хвостовой множитель 2.
-- `HeliPhysicsWorld.cpp`: лётная стадия включена в уже перенесённый проход
+- `VehiclePhysicsHeli.cpp` (до 2026-12-04 `HeliPhysicsWorld.cpp`): лётная стадия включена в уже перенесённый проход
   CAutomobile::ProcessControl **0x6B1880**. Именно его первым вызывает
   CHeli::ProcessControl **0x6C7050**. Силы не интегрируются отдельным вторым
   шагом. Исключён автомобильный air-control, как у subtype 4 в exe
@@ -95,9 +95,7 @@ ProcessControl после общего автомобильного проход
 ветки **0x6C501D..0x6C5404**, спецрежимы Seasparrow/Leviathan на воде,
 авторотация/спецфлаги этих моделей. Обычные столкновения корпуса проходят через
 существующую автомобильную физику. Глубокая вода для вертолёта не сверялась.
-Не добавлены mouse-flight, удержание высоты/look-behind и поправка скорости
-при отключённых player controls. Последние два пути отмечают `unportedPaths`;
-клавиатурное управление — поддержанный режим этой реализации.
+Управление игрока теперь перенесено целиком (раздел «Подключение к игре» ниже).
 
 Визуальный хост вращает static-геометрию винта, пропускает moving/blurry proxy:
 нативная смена прозрачности/размытия винта пока отсутствует. Интерполяция
@@ -134,3 +132,71 @@ ctest --test-dir build/heli-core -C Release -R '^heli(_behavior|_executable_comp
 `-RenderOffscreen -SaBootstrapCapture -SaCaptureBurst=N -SaVehicle=maverick
 -SaDrive -SaNoScripts`, маршрут с подъёмом W и затем W+UP через существующий
 параметр маршрута; видимые окна не использовать.
+
+## Подключение к игре (2026-12-04)
+
+Ветка `claude/wire-heli-physics-1c93bc`. Отчёт `tools/core_host_usage.py` показывал
+`HeliPhysics` как «не подключена», но полёт уже шёл через ядро: хост шагает вертолёт
+`VehiclePhysicsWorld` (`ASaVehicle::StepControl` / `ProcessControl`), а тот вызывает
+стадии CHeli. Игрок (`-SaVehicle=maverick`, вход в любой вертолёт) идёт как STATUS_PLAYER
+через `HeliProcessControlInputs`; полицейские вертолёты (`SaBootstrapPoliceHelis.cpp`) — как
+STATUS_PHYSICS: их `PoliceHeliAI` пишет четыре управления в `aiHeli*`, ProcessAI переносит их
+в `heli.*`, и тот же `HeliProcessFlyingCarStuff` вызывает `HeliFlyingControl` (FLIGHTMODEL_HELI),
+как CHeli::ProcessFlyingCarStuff **0x6C4E60** в exe. Отчёт ошибался из-за имени файла: стадия
+лежала в `HeliPhysicsWorld.cpp`, а скрипт относит файл к системе по префиксу имени, поэтому
+вызовы `HeliFlyingControl` и прочих считались вызовами системы самой себя. Файл переименован в
+`VehiclePhysicsHeli.cpp`: по сути это часть прохода `VehiclePhysics` (`namespace vehphys`,
+`VehiclePhysicsInternal.h`), как `VehiclePhysicsControl.cpp`. Теперь отчёт видит доступ «через
+ядро» от `VehiclePhysics`, которую вызывает хост.
+
+Вызовы FlyingControl(FLIGHTMODEL_HELI) в exe (gtasa-pc-matching): CHeli::ProcessFlyingCarStuff
+(перенесён и вызывается) и CPlane::ProcessFlyingCarStuff для Hydra в режиме висения
+(`Planes.cpp`, nozzle ≥ 3000, тяга ×0.25, handling Hunter). У Hydra в порте нет сопла
+(`vtolNozzle` не ведётся, см. aircraft.ru.md), поэтому этот вызов не подключён. RC-вертолёты
+(FLIGHTMODEL_RCHELI, bIsRCVehicle) идут по ветке обычного вертолёта: RC-режим полёта не перенесён.
+
+### Перенесено в этой ветке
+
+`HeliPlayerControlInputs` — весь CHeli::ProcessControlInputs **0x6C4830..0x6C4E50** вместо одной
+клавиатурной части (`HeliKeyboardControls` удалена, K-случаи оракула идут через новую функцию
+без мыши):
+
+- полёт мышью **0x6C4873..0x6C4A4C**: при CCamera::m_bUseMouse3rdPerson и
+  CVehicle::m_bEnableMouseFlying движение мыши меняет крен (−X·0.0025) и тангаж (+Y·0.0025),
+  управление сохраняется между вызовами; малые (<0.5) значения возвращаются к нулю как
+  `0.98^timestep` (CRT pow); m_bVehicleMouseLook запрещает только приращение. Статический
+  CVehicle::m_nLastControlInput (**0xC1CC04**) хранится в `HeliPhysicsState::lastControlInput`
+  (в exe он общий для всех машин, но меняет его только машина игрока; самолёты и мышиное рулевое
+  управление машин в порте его не используют);
+- висение на гудке **0x6C4B4F..0x6C4D71**: при up.z > 0 рыскание 0, тангаж и крен — против сноса
+  по горизонтальным осям (CrossProduct, Normalise, порядок суммы y,z,x), ×fPitchStabilise /
+  ×fRollStabilise, ограничены ±2;
+- DisablePlayerControls **0x6C4D9A..0x6C4E16**: скорость больше 0.28 масштабируется до 0.28;
+- здоровье < 250 **0x6C4E1A..0x6C4E43**: throttle −0.1, yaw +0.5.
+
+Пад: `VehiclePadInput::horn` (CPad::GetHorn 0x53FEE0) и `vehicleMouseLook` заполняет
+`DriverPadInput`. Хост (`SaBootstrapVehicle.cpp`) даёт вертолёту игрока мышь шага
+(`StepMouseX/Y`, Y как у камер), `controlMethod == 0` и пункт меню «Mouse flying». Камера
+вертолёта получает `enableMouseFlying` так же, как в exe (0x525639): при полёте мышью мышь не
+вращает камеру, кроме режима vehicle mouse look. Самолёты мышью не летают и сохраняют обзор мышью.
+Другим машинам мышь не передаётся (рулёжка квадроцикла в воздухе мышью по-прежнему выключена).
+
+### Не перенесено
+
+- FindPlayerPed()->KeepAreaAroundPlayerClear (**0x60C1E0**) при DisablePlayerControls: ядро
+  считает это в `unportedPaths`, хост пишет в лог один раз.
+- Hydra в режиме висения и RC-модель полёта (см. выше), лопасти, вода — как раньше.
+
+### Проверки
+
+Оракул: новые **1 500 P-случаев** исполняют весь CHeli::ProcessControlInputs в Unicorn (пад,
+GetHorn и KeepAreaAroundPlayerClear — входы хоста; CrossProduct, Normalise и CRT pow — код exe) и
+сравнивают побитово четыре управления, скорость, m_nLastControlInput и вызов
+KeepAreaAroundPlayerClear. Матрицы — от перевёрнутых до вертикальной оси right (нулевое
+векторное произведение), мышь с NaN-проверкой, здоровье на границе 250, timestep 0..2.5.
+`heli_behavior` без exe проверяет знаки мыши, возврат, перехват стиком, висение, отсутствие
+висения вверх ногами, ограничение скорости и «горящий» вертолёт.
+
+Сценарий `heli-flight` (добавлен, не запускался): `-SaVehicle=maverick -SaDrive`, W 20 с; ждёт
+строку взлёта ротора и подъём на 20 м с throttle 1.00. Игру эта ветка не запускала; полёт мышью и
+висение на гудке в игре не проверены.

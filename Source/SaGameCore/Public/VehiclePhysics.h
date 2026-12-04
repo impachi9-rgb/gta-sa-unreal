@@ -228,6 +228,9 @@ struct HeliPhysicsState {
     FlyingHandling handling;
     float rotorSpeed{}, rotorAngle{}, tailRotorAngle{};
     float lateral{}, pitch{}, roll{}, throttle{};
+    // CVehicle::m_nLastControlInput (0xC1CC04, a static of every vehicle in the exe; only the
+    // player's helicopter here): 2 while the mouse flies, 0 after a stick did.
+    std::int32_t lastControlInput{};
 };
 
 // CPlane flight fields; landingGear uses the native signed transition encoding:
@@ -399,6 +402,8 @@ struct VehiclePadInput {
     bool lookLeft{}, lookRight{};
     bool landingGearJustDown{};
     bool hornJustDown{};                       // CPad::HornJustDown (0x53FF30): BoostJumpControl
+    bool horn{};                               // CPad::GetHorn (0x53FEE0): the helicopter's hover
+    bool vehicleMouseLook{};                   // CPad NewState.m_bVehicleMouseLook (+0x2C): no mouse flying
     std::int16_t carGunFired{};                // CPad::GetCarGunFired (0x53FF90): NitrousControl
     bool lookBehind{};                         // CPad::GetLookBehindForCar (0x53FE70)
     std::int16_t carGunUpDown{};               // CPad::GetCarGunUpDown (0x53FC10): FlyingControl's pitch
@@ -435,9 +440,13 @@ struct VehicleFrameInput {
     bool carsOnWater{};                        // CCheat CARS_ON_WATER (0x969152): CAutomobile::ProcessBuoyancy
     // CQuadBike::ProcessAI's steering in the air (0x6CE826): with the mouse camera
     // (CCamera::m_bUseMouse3rdPerson, 0xB6EC2E) and no steering key the mouse's horizontal
-    // movement (0xB73424) steers instead. The host gives no mouse movement to vehicles yet.
+    // movement (0xB73424) steers instead. The host gives the mouse only to the player's helicopter.
     bool useMouse3rdPerson{true};
     float mouseX{};
+    // CHeli::ProcessControlInputs' mouse flying (0x6C488D): the mouse's y of the step (0xB73428,
+    // up positive unless inverted) and CVehicle::m_bEnableMouseFlying (0xC1CC03).
+    float mouseY{};
+    bool enableMouseFlying{};
     // CWorld::FindPlayerVehicle() != this (0x6B2878): the traction and drive boosts of
     // PerfectHandling for the other cars. False is the player's vehicle.
     bool notPlayerVehicle{};

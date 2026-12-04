@@ -1763,7 +1763,7 @@ endif()
 
 # Helicopter flight, keyboard controls and rotors, with an optional executable oracle.
 target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/HeliPhysics.cpp
-    Source/SaGameCore/Private/HeliFlyingControl.cpp Source/SaGameCore/Private/HeliPhysicsWorld.cpp
+    Source/SaGameCore/Private/HeliFlyingControl.cpp Source/SaGameCore/Private/VehiclePhysicsHeli.cpp
     Source/SaGameCore/Private/HeliSearchLight.cpp)
 add_executable(heli_behavior tests/heli_behavior.cpp)
 target_link_libraries(heli_behavior PRIVATE SaGameCore)

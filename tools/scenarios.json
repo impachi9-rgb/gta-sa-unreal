@@ -3556,6 +3556,24 @@
       ]
     },
     {
+      "name": "heli-flight",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 40,
+      "args": "-SaNoScripts -SaNoPopulation -SaVehicle=maverick -SaDrive -SaKeyPress=5:W:20000",
+      "expect": [
+        "Heli: rotor 0\\.15\\d flies at",
+        "Heli: 20 m above take-off, climbing \\d+\\.\\d+, controls throttle 1\\.00"
+      ],
+      "covers": [
+        "Source/*HeliPhysics*",
+        "Source/*HeliFlyingControl*",
+        "Source/*VehiclePhysicsHeli*",
+        "Source/*VehiclePad.cpp",
+        "Source/*SaBootstrapVehicle.cpp"
+      ]
+    },
+    {
       "name": "camera-plane",
       "kind": "logic",
       "nogpu": true,
