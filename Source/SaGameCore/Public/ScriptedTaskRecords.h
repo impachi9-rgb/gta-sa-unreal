@@ -48,5 +48,8 @@ struct SA_CORE_API Records {
     std::int32_t GetRecordAssociatedWithEvent(Identity event) const; // 0x608580; -1 if absent
     void Process(Services& services); // 0x6085E0
     bool GetStatus(Identity ped) const; // 0x608750; presence, not stage or opcode status
+    // 0x608710: the stage of the first record of the ped with this command (-1: any command), -1
+    // when there is none. GET_SCRIPT_TASK_STATUS answers 7 (MAX_NUM_STAGES) for -1.
+    std::int32_t GetStatus(Identity ped, std::int32_t command) const;
 };
 }

@@ -68,3 +68,14 @@ Task/entity handles не содержат адресов исходного пр
 Планировщик пешеходов, ожидание появления автобуса,
 анимация посадки и подключение к Unreal остаются отдельной работой. Unreal и игровые
 сценарии не проверялись. Данные игры и фикстуры в Git не добавляются.
+
+## Подключение к игре
+
+Состояние на 2026-12-04: ожидание сухой погоды (QT_SHELTER, `CTaskComplexWaitForDryWeather`)
+подключает ветка задачи использования attractor (сидение/стояние/укрытие):
+`FirstDryWeatherWait`/`NextDryWeatherWait`/`ControlDryWeatherWait` через ядро
+`PedAttractorUse.cpp` и хост `SaBootstrapPedAttractorUse.cpp`. Ожидание автобуса (QT_BUS_STOP,
+`CTaskComplexWaitForBus`: `FirstBusWait`/`NextBusWait`, плата `BusFares` игрока) остаётся
+открытым: нужны поиск подходящего автобуса (`CTaskSimpleWaitForBus`) и
+`CTaskComplexEnterCarAsPassenger` для педа у остановки; в ветке wire-script-tasks не
+подключалось, чтобы не править файлы attractor.

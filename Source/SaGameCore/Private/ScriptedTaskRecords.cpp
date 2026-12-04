@@ -45,6 +45,12 @@ bool Records::GetStatus(Identity ped) const { // 0x608750
     for (const auto& r : entries) { if (r.ped == ped) { return true; } }
     return false;
 }
+std::int32_t Records::GetStatus(Identity ped, std::int32_t command) const { // 0x608710
+    for (const auto& r : entries) {
+        if ((command == -1 || r.command == command) && r.ped == ped) { return r.stage; }
+    }
+    return -1;
+}
 void Records::Process(Services& services) { // 0x6085E0
     for (auto& r : entries) {
         if (r.Vacant()) { continue; }

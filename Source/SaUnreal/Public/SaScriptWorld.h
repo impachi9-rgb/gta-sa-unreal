@@ -144,6 +144,7 @@ public:
     class FRadarWorld;
     class FMissions;
     class FStoryPilot;
+    class FStuckCars;
 
 private:
     // SaBootstrapCarMission.cpp: the vehicles a script car's AI sees, and one script car's AI.
@@ -165,6 +166,7 @@ private:
     std::unique_ptr<FAudio> Audio;
     std::unique_ptr<FRadarWorld> Radar;
     std::unique_ptr<FMissions> Missions; // CPedGroups, the wanted commands (ScriptMissionSystems)
+    std::unique_ptr<FStuckCars> StuckCars; // CTheScripts::StuckCars' world (SaScriptStuckCars.cpp)
 
     std::unique_ptr<FSaOddJobs> OddJobs; // the vehicle odd jobs (SaBootstrapOddJobs.cpp)
     std::unique_ptr<FSaScriptAirborne> Airborne; // the parachute scripts (SaScriptAirborne.cpp)
@@ -198,6 +200,21 @@ private:
         bool bStuck{};
     };
     FUpsideDownSlot UpsideDownSeen[6];
+    // CTheScripts::StuckCars: -SaStuckCarAt and the log of what IS_CAR_STUCK answers
+    // (SaScriptStuckCars.cpp).
+    void StepStuckCars();
+    bool bStuckTestParsed{};
+    bool bStuckTestDone{true};
+    bool bStuckTestWarp{};
+    uint32 StuckTestAt{};
+    sa::Vector3 StuckTestPosition{};
+    float StuckTestHeading{};
+    struct FStuckSlot
+    {
+        std::int32_t Handle{-1};
+        bool bStuck{};
+    };
+    FStuckSlot StuckSeen[16];
     uint32 LastPositionLog{};
     // The script's own sprites and text (CTheScripts::IntroRectangles / IntroTextLines): logged
     // when a script starts and stops drawing them (the arcade games, bug 306).

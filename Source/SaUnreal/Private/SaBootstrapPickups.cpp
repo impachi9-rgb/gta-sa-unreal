@@ -1,6 +1,7 @@
 // Pickups in the game (docs/notes/pickups.ru.md): CPickups on the fixed step, the scripts'
 // pickup commands, the drawn object of each pickup and what collecting one does to CJ.
 #include "SaBootstrapGameMode.h"
+#include "SaCameraView.h"
 #include "SaRuntimeTexture.h"
 #include "SaScenarioSequence.h"
 #include "SaProfile.h"
@@ -735,11 +736,7 @@ void ASaBootstrapGameMode::DrawPickups(float Alpha)
     }
 }
 
-namespace
-{
-// The camera drawn this frame as CCamera's frustum (as UpdateRenderer builds it) and
-// CCamera::FindCamFOV: the Unreal camera's horizontal FOV, which the GTA cameras set.
-bool PickupView(const UWorld* World, const sa::Vector3& Position, const sa::Vector3& Forward, const sa::Vector3& Up,
+bool SaCameraView(const UWorld* World, const sa::Vector3& Position, const sa::Vector3& Forward, const sa::Vector3& Up,
     sa::CameraFrustum& Frustum, float& Fov)
 {
     const APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
@@ -760,6 +757,8 @@ bool PickupView(const UWorld* World, const sa::Vector3& Position, const sa::Vect
     return true;
 }
 
+namespace
+{
 class FPickupStats final : public sa::PickupStats
 {
 public:
@@ -786,7 +785,7 @@ void ASaBootstrapGameMode::PickupPreRender(const sa::PickupFrame& Frame, sa::Pic
     // pool in view holds the shared corona.
     sa::CameraFrustum Frustum;
     float Fov = 70.f;
-    const bool bView = PickupView(GetWorld(), DrawnCameraPosition, DrawnCameraForward, DrawnCameraUp, Frustum, Fov);
+    const bool bView = SaCameraView(GetWorld(), DrawnCameraPosition, DrawnCameraForward, DrawnCameraUp, Frustum, Fov);
     sa::PickupEffectsFrame Effects;
     Effects.activeCameraMode = ActiveCameraMode;
     Effects.clockHours = static_cast<std::uint8_t>(Clock.State().hours);
@@ -826,7 +825,7 @@ bool ASaBootstrapGameMode::TakePlayerPhotograph()
     sa::PictureCamera Camera;
     sa::CameraFrustum Frustum;
     Camera.position = DrawnCameraPosition;
-    if (PickupView(GetWorld(), DrawnCameraPosition, DrawnCameraForward, DrawnCameraUp, Frustum, Camera.fov))
+    if (SaCameraView(GetWorld(), DrawnCameraPosition, DrawnCameraForward, DrawnCameraUp, Frustum, Camera.fov))
     {
         Camera.sphereVisible = [&Frustum](const sa::Vector3& P, float Radius) { return Frustum.IsSphereVisible(P, Radius); };
     }
