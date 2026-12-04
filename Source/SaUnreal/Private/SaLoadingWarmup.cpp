@@ -31,7 +31,7 @@ struct FLogState
     double GpuMs{};
 };
 
-TSaPerRun<FLogState> GLog;
+TSaPerRun<FLogState> GWarmupLog;
 }
 
 namespace SaLoadingWarmup
@@ -61,7 +61,7 @@ FWorkLeft Sample(FSaWorldStreamer* Streamer)
 
 bool LogWanted()
 {
-    FLogState& State = GLog.Get();
+    FLogState& State = GWarmupLog.Get();
     if (!State.bOn)
     {
         State.bOn = FParse::Param(SaCommandLine(), TEXT("SaWarmupLog")) ||
@@ -76,7 +76,7 @@ void StartLog()
     {
         return;
     }
-    FLogState& State = GLog.Get();
+    FLogState& State = GWarmupLog.Get();
     if (State.bStarted)
     {
         return;
@@ -88,7 +88,7 @@ void StartLog()
 
 void Frame(float DeltaSeconds, FSaWorldStreamer* Streamer, const FString& Ours)
 {
-    FLogState& State = GLog.Get();
+    FLogState& State = GWarmupLog.Get();
     if (!State.bStarted)
     {
         return;

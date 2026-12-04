@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 
+class FSaWorldStreamer;
+
 // The warm-up behind the loading screen (docs/notes/loading-warmup.ru.md, ADR loading-warmup):
 // the work the host still does after the screen ends that the executable never had (Unreal's
 // async loading of the world preload, PSO compiles) and a per-second log of where the frame's
@@ -23,7 +25,7 @@ struct FWorkLeft
     FString Describe() const;
 };
 
-FWorkLeft Sample(class FSaWorldStreamer* Streamer);
+FWorkLeft Sample(FSaWorldStreamer* Streamer);
 
 // -SaWarmupLog[=<seconds>] (diagnostic, 360 by default): from the game's first frame on, one line
 // a second for that many seconds with the frames drawn, the mean and longest frame, the mean game,
@@ -32,5 +34,5 @@ FWorkLeft Sample(class FSaWorldStreamer* Streamer);
 bool LogWanted();
 void StartLog();
 // Once per drawn frame on the game thread.
-void Frame(float DeltaSeconds, class FSaWorldStreamer* Streamer, const FString& Ours);
+void Frame(float DeltaSeconds, FSaWorldStreamer* Streamer, const FString& Ours);
 }
