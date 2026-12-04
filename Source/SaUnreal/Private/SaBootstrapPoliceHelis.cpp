@@ -84,6 +84,10 @@ void ASaBootstrapGameMode::StepPoliceHelis()
         In.playerCoors = Player;
         if (In.helisRequired > 0 && !Streamed->CarModels.Contains(kPoliceMaverick))
         {
+            // The traffic's model table holds the "car" lines of VEHICLES.IDE only; the police
+            // Maverick is the "heli" line polmav. Out of the zone's list: the traffic never picks it.
+            Streamed->CarModelNames.FindOrAdd(kPoliceMaverick, TEXT("polmav"));
+            Streamed->OutOfZoneCarModels.Add(kPoliceMaverick);
             RequestTrafficCarModel(kPoliceMaverick);
             if (!State.bWaitingForModel)
             {
