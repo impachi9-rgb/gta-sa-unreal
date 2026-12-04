@@ -149,6 +149,38 @@ allocation attempt/result; механизм нехватки памяти host f
 Clone, пропуск release, повторное получение ссылки на каждом control pass.
 Полные build/CTest/audit — в PR. Production consumer — прежний PedSitSequence
 из SaBootstrapPedAttractorUse.cpp; shared Process/destructor уже вызываются host.
-Новые Clone/GetTaskType пока нужны только core callers/tests. Текущий host не
-задаёт lease provider, поскольку блоки постоянно резидентны. Реальная выгрузка
+Новые Clone/GetTaskType пока нужны только core callers/tests. Реальная выгрузка
 анимаций, Unreal, игровые сценарии и визуальное поведение не проверены.
+
+Подключение (2026-12-04): хост задаёт `retainAttractorsBlock` — счётчик ссылок на блок
+`attractors` (`FPedAttractorUseStats::AttractorsBlock`, общий с closure освобождения, чтобы он
+пережил задачу). Ссылка берётся при первом `ControlSubTask` ступеньки с загруженным блоком и
+снимается деструктором последовательности, как AddAnimBlockRef/RemoveAnimBlockRef; блоки хоста
+резидентны, поэтому снятие последней ссылки ничего не выгружает (журнал один раз). Конец прогона
+пишет «the attractors block was referenced N times … at most M at once, K still held».
+`GetTaskType` (0x631490) выводится в журнале смены стадий. `Clone` (0x636390) EXE зовёт только
+через vtable при копировании дерева задач (последовательности, ответы на события); у хоста нет
+дерева задач пешехода, вызова нет.
+
+## Ожидание автобуса (CTaskComplexWaitForBus) — не подключено
+
+`CTaskComplexUseAttractor::CreateFirstSubTask` (0x6385D0) даёт педу у остановки (`QT_BUS_STOP`,
+тип 2) `CTaskComplexWaitForBus`; ядро `PedWaitingTasks` (First 0x638940, Next 0x632940 с платой
+игроку +5, если он пассажир или водитель автобуса) готово. Запуска нет, потому что не перенесены:
+
+- постановка у остановки: `InstantAttractorArrival` знает только лавку, ступеньку и навес;
+  для остановки нужны очередь `ComputeAttractPos` (0x5EA110) со слотами > 0 (`m_fSpacing`,
+  `ComputeDeltaPos`) и `ComputeAttractHeading` со смещением; `Population` по-прежнему ставит бит
+  `kUnportedAttractorUse` (журнал один раз);
+- `CTaskSimpleWaitForBus::ProcessPed` (0x632AA0): поиск среди ближних машин (`CEntityScanner`)
+  автобуса (`bIsBus`) почти стоящего (`ms_fBoardBusThresholdSpeed`) со свободным местом;
+- `CTaskComplexEnterCarAsPassenger` для пешехода толпы (подход к двери, посадка, место) и
+  `bRemoveFromWorld` после посадки.
+
+Это отдельный перенос (код ядра с oracle для 0x632AA0 и очереди остановки, затем хост).
+
+Связь сидения с IK: `CTaskSimpleSitIdle::ProcessPed` (0x637A60) 5 % кадров просит
+`g_ikChainMan.LookAt("TaskSitIdle", …)` — на ближнего педа впереди (dot > 0.2, 25 %) или на точку
+перед собой, 3000–8000 мс, скорость 0.25, blend 750, приоритет 3; по окончании —
+`AbortLookAt(750)`. Не перенесено (нужен oracle: броски `rand()` идут через x87 `ftol`), поэтому
+сидящие пешеходы не крутят головой и их `rand()` не делается.

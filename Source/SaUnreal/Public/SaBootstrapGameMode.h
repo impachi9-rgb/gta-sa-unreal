@@ -2306,6 +2306,13 @@ private:
     {
         int32 Seated{}, Sheltered{}, Finished{}, Aborted{}, NoClips{}, NoClump{};
         int32 MaxSittingAtOnce{}, MaxShelteredAtOnce{}, Sitting{}, Sheltering{};
+        // The "attractors" block's references the sitting sequences hold (CAnimManager::
+        // AddAnimBlockRef/RemoveAnimBlockRef, ADR 0221); shared with each lease's release.
+        struct FBlockRefs
+        {
+            int32 Held{}, Leases{}, MaxHeld{};
+        };
+        std::shared_ptr<FBlockRefs> AttractorsBlock{std::make_shared<FBlockRefs>()};
     } PedAttractorUseStats;
     // CPointLights (SaBootstrapPointLights.cpp, docs/notes/point-lights.ru.md): the step's list of
     // point lights (Game::Idle empties it at the step's start; fires, explosions, lamps and vehicle

@@ -397,6 +397,9 @@ void ASaBootstrapGameMode::LogPedAttractorStats() const
     UE_LOG(LogSaPedAttractors, Display, TEXT("Attractor use: %d sat (at most %d at once), %d sheltered (at most %d at "
         "once), %d finished, %d aborted."), Use.Seated, Use.MaxSittingAtOnce, Use.Sheltered, Use.MaxShelteredAtOnce,
         Use.Finished, Use.Aborted);
+    UE_LOG(LogSaPedAttractors, Display, TEXT("Attractor use: the attractors block was referenced %d times by sitting "
+        "sequences, at most %d at once, %d still held."), Use.AttractorsBlock->Leases, Use.AttractorsBlock->MaxHeld,
+        Use.AttractorsBlock->Held);
     if (Host.bSpread && Host.Samples > 0)
     {
         const double N = Host.Samples;

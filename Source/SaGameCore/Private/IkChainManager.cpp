@@ -41,6 +41,70 @@ void ResetIkChainManager(IkChainManagerState& state, BoneNodeManager& bones, con
     InitializeIkChainManager(state);
 }
 
+namespace {
+// List_c::AddItem (0x4A8DF0): to the head.
+void AddItem(IkChainManagerState& state, IkChainList& list, std::int32_t item) {
+    const auto head = list.first;
+    list.first = item;
+    state.links[item] = {-1, head};
+    if (head != -1) state.links[head].previous = item;
+    else list.last = item;
+    ++list.count;
+}
+// List_c::RemoveItem (0x4A8E30): the item's own links are left as they were.
+void RemoveItem(IkChainManagerState& state, IkChainList& list, std::int32_t item) {
+    const auto next = state.links[item].next;
+    const auto previous = state.links[item].previous;
+    if (next != -1) state.links[next].previous = previous;
+    else list.last = previous;
+    if (previous != -1) state.links[previous].next = next;
+    else list.first = next;
+    --list.count;
+}
+} // namespace
+
+// 0x618750: m_ikChainPool.RemoveHead (List_c::RemoveHead 0x4A8E70); the taken item's links stay.
+std::optional<std::int32_t> TakeIkChain(IkChainManagerState& state) {
+    const auto head = state.free.first;
+    if (head == -1) return std::nullopt;
+    if (head == state.free.last) {
+        state.free.first = state.free.last = -1;
+    } else {
+        state.free.first = state.links[head].next;
+        if (state.free.first != -1) state.links[state.free.first].previous = -1;
+    }
+    --state.free.count;
+    return head;
+}
+
+// 0x618750 after a successful IKChain_c::Init: m_ikChainList.AddItem.
+void ActivateIkChain(IkChainManagerState& state, std::int32_t chain) {
+    AddItem(state, state.active, chain);
+}
+
+// 0x618750 after a refused IKChain_c::Init: m_ikChainPool.AddItem.
+void ReturnIkChainToPool(IkChainManagerState& state, std::int32_t chain) {
+    AddItem(state, state.free, chain);
+}
+
+// 0x618170: IKChain_c::Exit (0x617870: the nodes back, the array freed and nulled), then
+// m_ikChainList.RemoveItem and m_ikChainPool.AddItem.
+void RemoveIkChain(IkChainManagerState& state, BoneNodeManager& bones, std::int32_t chain, const IkChainArrayRelease& release) {
+    auto& entry = state.payload[chain];
+    for (std::int32_t bone = 0; bone < entry.nodeCount; ++bone) {
+        ReturnBoneNode(bones, (*entry.nodes)[static_cast<std::size_t>(bone)]);
+    }
+    release(chain, entry.arrayResource);
+    entry.nodes.reset();
+    entry.arrayResource = 0;
+    RemoveItem(state, state.active, chain);
+    AddItem(state, state.free, chain);
+}
+
+std::int32_t CountActiveIkChains(const IkChainManagerState& state) {
+    return state.active.count;
+}
+
 // 0x618800. MagnitudeSqr (0x406DA0) and range*range stay on the x87 stack:
 // round every operation to PC=24 while retaining its wider exponent range.
 bool CanAcceptIk(const IkAcceptanceInputs& in, float range) {

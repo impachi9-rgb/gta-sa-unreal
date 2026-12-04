@@ -7,6 +7,7 @@
 
 #include "BoneNodeManager.h"
 #include "IkChain.h"
+#include "IkChainManager.h"
 #include "IkLookAt.h"
 #include "StepRate.h"
 
@@ -14,9 +15,11 @@
 #include <optional>
 #include <vector>
 
-// IKChainManager_c (g_ikChainMan, 0xC15448: 32 chains) and BoneNodeManager_c (g_boneNodeMan,
-// 128 bone nodes) as far as the look-at chains use them. The arms' chains (IkPointArmTask) keep
-// their own nodes and are not counted here.
+// IKChainManager_c (g_ikChainMan, 0xC15448: 32 chains, core IkChainManagerState) and
+// BoneNodeManager_c (g_boneNodeMan, 128 bone nodes) as far as the look-at chains use them: Init
+// (0x6180A0) with the world, Exit (0x6180D0, CGame::Shutdown) at its end; Reset (0x618140,
+// CGame::ShutDownForRestart) is the world's end and a new one, the level reopening. The arms'
+// chains (IkPointArmTask) keep their own nodes and are not counted here.
 class FSaIkLookAtWorld
 {
 public:
@@ -25,9 +28,8 @@ public:
     FSaIkLookAtWorld(const FSaIkLookAtWorld&) = delete;
     FSaIkLookAtWorld& operator=(const FSaIkLookAtWorld&) = delete;
 
-    static constexpr int32 MaxChains = 32;
     sa::BoneNodeManager BoneNodes;
-    int32 ChainsInUse{};
+    sa::IkChainManagerState Chains;
     // The run's counts for the log.
     int32 Requests{};
     int32 ChainsMade{};
@@ -81,8 +83,9 @@ private:
     FString Who;
     const sa::AnimBlendClump* ProcessClump{};
     bool bProcessRendered{};
+    // The IKChain_c of the pool entry ChainIndex (the entry's borrowed nodes are its payload).
     std::optional<sa::IkChain> ChainStorage;
-    std::vector<std::int32_t> Nodes;
+    int32 ChainIndex{INDEX_NONE};
     float ChainMaxTurn{};
     // Last: destroyed first, while the services above still exist.
     std::unique_ptr<sa::IkLookAtTask> Task;

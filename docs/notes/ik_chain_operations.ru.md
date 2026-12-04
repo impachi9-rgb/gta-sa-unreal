@@ -90,9 +90,16 @@ CMake 4.5.1; feature-order тест также прошёл на CMake 3.31.6.
 ## Потребитель и границы
 
 IkChain уже используется в SaBootstrapIkLookAt.cpp и SaBootstrapWeapons.cpp.
-Новые методы пока не подключены к хосту: следующий потребитель — существующий
-Solver/цепь в этих файлах вместо прямых обращений к полям, а также управление
-пулом при завершении цепи. Это дополнение ядра, не новая законченная механика.
+Подключено (2026-12-04): `IKChain_c::ClampLimits` хоста (0x618520) берёт узел через
+`GetBoneNodeFromTag` (0x617C60) — отсутствующая кость в EXE разыменовывает null, порт пишет
+предупреждение один раз; `RemoveIKChain` хоста вызывает `IkChain::Exit` (0x617870), заимствованные
+узлы возвращает пул менеджера (`RemoveIkChain`, ik_chain_manager.ru.md).
+Не подключены, потому что в EXE на них нет вызовов (проверено xrefs по анализу Ghidra):
+`SetOffsetBoneTag` 0x617C20, `SetOffsetPos` 0x617C30, `GetPriority` 0x617C50, `IsAtTarget`
+0x617F30, `GetLimits`/`SetLimits` 0x618590/0x6185E0, `GetBoneSpeed`/`SetBoneSpeed`
+0x618630/0x618680. `SetBlend` 0x617C10 вызывает только `CTaskSimpleIKChain::ProcessPed`
+(0x633C80): ядро `IkLookAtTask`/`IkPointArmTask` пишет blend так же, по полю.
+`IKChain_c::UpdateOffset` (0x617E20) в EXE пишет поля напрямую, без сеттеров; хост так и делает.
 Unreal, игра, визуальные сценарии и производительность не проверялись.
 Включено ранее проверенное исправление CMP0057 общего feature-order теста
 из PR #649/#650 для CMake 3.x script mode.

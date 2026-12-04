@@ -4398,7 +4398,8 @@
       "expect": [
         "Ped attractors: [1-9]\\d* peds made at attractors",
         "Attractor use: ped \\d+ sits on a (seat|step) at",
-        "Attractor use: [1-9]\\d* sat \\(at most [1-9]\\d* at once\\), \\d+ sheltered"
+        "Attractor use: [1-9]\\d* sat \\(at most [1-9]\\d* at once\\), \\d+ sheltered",
+        "Attractor use: the attractors block was referenced \\d+ times by sitting sequences, at most \\d+ at once"
       ],
       "forbid": [
         "Attractor use: the (ped|attractors) block has no",
@@ -4580,6 +4581,30 @@
         "Source/*BoneNodeManager*",
         "Source/*PedAvoidOtherPed*",
         "Source/SaUnreal/Private/SaBootstrapPedAvoidance.cpp"
+      ]
+    },
+    {
+      "name": "ik-chain-pool",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestCrowd=2488,-1656,24 -SaIkLookAtLog",
+      "expect": [
+        "IK look-at: ambient ped -?[0-9]+: chain of 1 bone\\(s\\) from bone 5 under bone 4 \\(pool entry 31, 1 chains, 127 nodes free\\)",
+        "IK look-at: ambient ped -?[0-9]+: chain done, the head turned up to",
+        "IK look-at: [0-9]+ requests, [1-9][0-9]* chains made, [0-9]+ refused, [1-9][0-9]* done; the head turned up to .+ degrees; 128 bone nodes free"
+      ],
+      "forbid": [
+        "memory fault",
+        "BoneNodeManager_c is out of its 128 nodes",
+        "chain\\(s\\) were still active at the end",
+        "ClampLimits for bone"
+      ],
+      "covers": [
+        "Source/*IkChainManager*",
+        "Source/*IkChain*",
+        "Source/*IkLookAt*",
+        "Source/*BoneNodeManager*"
       ]
     },
     {

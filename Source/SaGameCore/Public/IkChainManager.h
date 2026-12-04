@@ -36,6 +36,18 @@ SA_CORE_API bool InitializeIkChainManager(IkChainManagerState&); // 0x6180A0
 SA_CORE_API void ExitIkChainManager(IkChainManagerState&, BoneNodeManager&, const IkChainArrayRelease&); // 0x6180D0
 SA_CORE_API void ResetIkChainManager(IkChainManagerState&, BoneNodeManager&, const IkChainArrayRelease&); // 0x618140
 
+// IKChainManager_c::AddIKChain (0x618750) and RemoveIKChain (0x618170) around IKChain_c::Init and
+// Exit, which the caller runs: the pool's head is taken (List_c::RemoveHead 0x4A8E70); a chain
+// whose Init succeeded goes to the head of the active list, a refused one back to the head of the
+// pool (List_c::AddItem 0x4A8DF0). Removal hands the entry's borrowed nodes back as Exit does,
+// unlinks it from the active list (List_c::RemoveItem 0x4A8E30) and puts it at the pool's head.
+// The chain index must belong to the list it is moved from.
+SA_CORE_API std::optional<std::int32_t> TakeIkChain(IkChainManagerState&);
+SA_CORE_API void ActivateIkChain(IkChainManagerState&, std::int32_t chain);
+SA_CORE_API void ReturnIkChainToPool(IkChainManagerState&, std::int32_t chain);
+SA_CORE_API void RemoveIkChain(IkChainManagerState&, BoneNodeManager&, std::int32_t chain, const IkChainArrayRelease&);
+SA_CORE_API std::int32_t CountActiveIkChains(const IkChainManagerState&);
+
 // The ped's render object/matrix, alive and visibility queries are resolved by the
 // caller. Positions are CPlaceable::GetPosition, from a matrix or placement.
 struct IkAcceptanceInputs {
