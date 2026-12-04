@@ -1001,6 +1001,11 @@ frame. The call stacks need `-SaHitchMarkStacks`: by default the sampler does no
 the game's threads every millisecond of a slow frame made that frame slower still and could hold a
 slow run at ~24 FPS. Cost while not pressed: one row of figures per drawn frame, the `SA_SYSTEM_SCOPE`
 timers and one copy per game log line.
+Each long frame also says where its wall time went (bug 345, `SaFrameCpu.cpp`): the CPU time the process and its
+game, render and RHI threads ran in that frame (exact cycle counts), the engine's waits (game thread, render thread,
+RHI, present), garbage collection, synchronous loads and async-loading flushes, how many of the machine's cores were
+busy and how many other processes held, and a verdict: the game thread ran, a thread waited, or the process was not
+scheduled. The header gives the average load of the ten seconds; frame numbers match the log lines' numbers.
 `-SaNoHitchMark` turns all of it off; in Shipping it is off unless `-SaHitchMark`. With `-SaHitchLog` the mark gets
 the stacks of the frames the hitch log keeps (its threshold and sampling start).
 
