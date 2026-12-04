@@ -20,7 +20,10 @@ unported functions, and files with only a few unported functions are bundled per
 - the functions, by exe address and gta-reversed name, as a checklist. A box is ticked once the
   port cites the function's address in `Source/` (that is how `tools/port_coverage.py` counts);
 - where the port already touches that system, and the oracle to extend or the pattern for a new
-  one;
+  one (`python tools/new_oracle.py <feature>` generates a new one's files);
+- the **Consumer**: the host files (`Source/SaUnreal`) that already call the core system of that
+  file, the core systems the host reaches it through, or "none yet" (from
+  `tools/core_host_usage.py`);
 - what "done" means for it (below).
 
 Bug issues are labelled `bug` and written by hand, in English, with steps to reproduce them; the
@@ -60,7 +63,8 @@ the top of `tools/sync_backlog.py` (`CONTENT_SYSTEMS`, `AREAS`).
 
 1. Filter by `free` and `priority:gameplay` and, for a first contribution, `quick`:
    [free quick gameplay issues](https://github.com/sonochiwa/gta-sa-unreal/issues?q=is%3Aissue+is%3Aopen+label%3Afree+label%3Aquick+label%3Apriority%3Agameplay).
-   The tier comes from `TIERS` at the top of `tools/sync_backlog.py`.
+   The tier comes from `TIERS` at the top of `tools/sync_backlog.py`. Inside a tier, issues whose
+   system the host already calls come first (their **Consumer** line names the host files).
 2. A port the player cannot reach yet is only half done. Where the Unreal host already runs the
    system, call your functions from it; on the quick path, say in the pull request which host code
    would call them, so the maintainer can wire it.
