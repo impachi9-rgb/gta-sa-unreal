@@ -73,6 +73,7 @@
 #include "Occlusion.h"
 #include "DummyObjects.h"
 #include "GameClock.h"
+#include "HeliPresentation.h"
 #include "GameTimer.h"
 #include "StepRate.h"
 #include "TimeCycle.h"
@@ -998,6 +999,15 @@ private:
     // CHeli::UpdateHelis and the police heli's AI (SaBootstrapPoliceHelis.cpp).
     void StepPoliceHelis();
     TUniquePtr<FSaPoliceHeliState> PoliceHeliState;
+    // CHeli's searchlight registry (sa::heli::Registry, CHeli::HeliSearchLights): InitHelis at the
+    // start and before a load, emptied by CHeli::UpdateHelis before the vehicles step, filled by
+    // each helicopter's PreRender (HeliPreRenderSearchLight). SaBootstrapPoliceHelis.cpp.
+    void UpdateHeliSearchLights();
+public:
+    void HeliPreRenderSearchLight(ASaVehicle& Heli);
+private:
+    sa::heli::Registry HeliLights;
+    bool bHeliLightsInitialised{};
     // The 3D markers and the scripts' big messages (SaBootstrapMarkers.cpp, docs/notes/markers.ru.md).
     FSaMissionSystems& Missions();
     sa::markers3d::MarkerWorld MarkerWorldNow();

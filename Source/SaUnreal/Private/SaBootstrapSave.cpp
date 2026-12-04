@@ -326,6 +326,9 @@ bool ASaBootstrapGameMode::LoadGameFrom(const FString& Path)
     // CGame::ReInitGameObjectVariables (0x53BCF8) runs CCamera::Init before the blocks are read,
     // so the first camera step after the load turns behind the loaded player (bug 229).
     CameraReinitialiseForLoad();
+    // CGame::ReInitGameObjectVariables (0x53BDFA): CHeli::InitHelis.
+    sa::heli::InitHelis(HeliLights);
+    bHeliLightsInitialised = true;
     // CMenuManager::DoSettingsBeforeStartingAGame (0x573393): CHud::SetZoneName(nullptr, true),
     // so the loaded place's name is shown again (bug 232).
     if (Interface)

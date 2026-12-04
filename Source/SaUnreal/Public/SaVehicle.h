@@ -12,13 +12,17 @@
 #include "CarEnvMap.h"
 #include "EntityLighting.h"
 #include "HandlingData.h"
+#include "BoatComponents.h"
+#include "HeliPresentation.h"
 #include "HeliSearchLight.h"
+#include "PlaneLifecycle.h"
 #include "SaVehicleContent.h"
 #include "SurfaceInfos.h"
 #include "VehicleComponents.h"
 #include "VehiclePhysics.h"
 
 #include <array>
+#include <functional>
 
 #include "SaVehicle.generated.h"
 
@@ -206,7 +210,45 @@ public:
     // Fix is not ported (CHeli::Fix, CPlane::Fix).
     bool CheatFix();
 
+    // What a police helicopter's searchlight reads of the world (HeliSearchLightInputs), set by
+    // the police heli step before each StepControl (SaBootstrapPoliceHelis.cpp); heliType 0 for
+    // every other helicopter, whose light only the player's police maverick switches.
+    struct FHeliSearchLightFeed
+    {
+        std::uint8_t HeliType{};
+        std::int32_t PlayerVehicleSubType{-1};
+        sa::Vector3 PlayerEntityPosition{}, PlayerEntitySpeed{};
+        std::int32_t WantedLevel{};
+        std::uint8_t WantedFlags{};
+        bool bNoPolice{}, bPlayerNoRain{};
+        std::function<bool(const sa::Vector3&, const sa::Vector3&)> LineOfSightClear;
+        std::function<std::int32_t()> Random;
+    };
+    void SetHeliSearchLightFeed(FHeliSearchLightFeed Feed) { SearchLightFeed = MoveTemp(Feed); }
+    // CHeli::PreRender 0x6C5459..0x6C54F7: CHeli::AddHeliSearchLight (sa::heli::AddSearchLight)
+    // of this helicopter's light into the registry when it shines (SaVehicleAirSea.cpp).
+    void AddHeliSearchLight(sa::heli::Registry& Registry, bool bClockInNightRange);
+    // CBoat::ProcessOpenDoor (0x6F0190): a boat opens no door (true when this is a boat).
+    bool BoatProcessOpenDoor() const;
+
 private:
+    // CPlane's and CBoat's own construction and destruction around the base vehicle's
+    // (sa::plane::Initialise / ReleaseResources, sa::boat::SetupModelNodes / ReleaseResources),
+    // and CHeli's: SaVehicleAirSea.cpp.
+    void InitAirSeaParts();
+    void ReleaseAirSeaParts();
+    // CHeli::Render (0x6C4400) each drawn frame: the static rotors' alpha 255, the moving 0.
+    void RenderHeliRotors();
+    // Hands this helicopter to the game mode's registry step (ASaBootstrapGameMode::HeliPreRenderSearchLight).
+    void HeliSearchLightToGame();
+    sa::plane::State PlaneLife;
+    sa::boat::Components BoatParts;
+    sa::heli::RenderState HeliRender;
+    sa::heli::Handle HeliGunFlashes{};
+    std::array<std::uint8_t, 4> HeliRotorAlpha{255, 255, 255, 255};
+    std::uint8_t PlaneHiddenWheels{};   // bit per wheel (lf, lr, rf, rr): CPlane's HideFirstObject
+    bool bAirSeaReleased{};
+    FHeliSearchLightFeed SearchLightFeed;
     // CHeli::ProcessControl's searchlight (HeliSearchLight.h) for a helicopter; only the player's
     // police maverick switches it, with the horn (no police helicopters are generated yet).
     void StepSearchLight(const sa::VehicleFrameInput& Input);

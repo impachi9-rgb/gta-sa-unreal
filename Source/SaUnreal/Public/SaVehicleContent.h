@@ -39,6 +39,9 @@ struct FSaVehicleFrame
     sa::Matrix ParentRest;      // the model-space matrix of the node's own parent (its RwFrame parent)
     int32 CarNode{INDEX_NONE};  // eCarNodes of a door, the bonnet, the boot or a panel (sa::CarNode)
     int32 ExtraSlot{INDEX_NONE}; // an Extra frame's slot in m_apExtras (sa::VehicleExtraSlot)
+    // A helicopter rotor's slot in CHeli::Render's order (sa::heli::RenderState::rotorFrames):
+    // 0 static_rotor, 1 static_rotor2, 2 moving_rotor, 3 moving_rotor2; INDEX_NONE otherwise.
+    int32 HeliRotor{INDEX_NONE};
     TArray<FSaVehicleMesh> Meshes;
 };
 
@@ -105,6 +108,9 @@ struct FSaVehicleModel
     // turns into UpgradePosnDesc): frame name -> parentCompId, the car node of the moving frame it
     // hangs from (16 the bonnet, 17 the boot, ...), 1 (CAR_CHASSIS) on the chassis.
     TMap<FString, int32> UpgradeMounts;
+    // The model-space matrix of every named node, the first of a name in depth-first data order
+    // (CClumpModelInfo::FillFrameArray / GetFrameFromName): the boat's m_aBoatNodes positions.
+    TMap<FString, sa::Matrix> NodeRest;
     int32 AnimGroup{};          // handling animGroup (vehicle anim group)
     FString AnimationBlock;
     bool Heli{};

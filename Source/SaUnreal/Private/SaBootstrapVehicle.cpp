@@ -1655,6 +1655,11 @@ bool ASaBootstrapGameMode::UpdatePedCarTask()
     };
     const auto SetDoor = [&](sa::CarDoorAnim Kind, std::int32_t AnimId)
     {
+        // CBoat::ProcessOpenDoor (0x6F0190) overrides CVehicle's with nothing: no door, no sound.
+        if (Vehicle->BoatProcessOpenDoor())
+        {
+            return;
+        }
         const auto Apply = [&](float Ratio)
         {
             if (Ratio < 0.f)

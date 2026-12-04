@@ -665,7 +665,8 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
         }
         FString Motion;
         if (G) G->TryGetStringField(TEXT("motion"), Motion);
-        if (Out.Heli && Motion == TEXT("moving") && (Role == TEXT("mainRotor") || Role == TEXT("tailRotor"))) continue;
+        // A helicopter keeps its moving rotors: CHeli::Render (sa::heli::Render, 0x6C4400) gives them
+        // alpha 0 each drawn frame and the static ones 255 (ASaVehicle::RenderHeliRotors).
         if (Out.Plane && Motion == TEXT("moving") && Role == TEXT("propeller")) continue;
         const bool PlanePart = Out.Plane && (Role == TEXT("propeller") || Role == TEXT("aileron") ||
             Role == TEXT("elevator") || Role == TEXT("rudder") || Role == TEXT("gear"));
@@ -706,6 +707,8 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
                 : Role == TEXT("bonnet") ? 16 : Role == TEXT("boot") ? 17 : Role == TEXT("windscreen") ? 18 : INDEX_NONE;
             if (Role==TEXT("mainRotor")) NewFrame.Kind=ESaVehicleFrameKind::MainRotor;
             if (Role==TEXT("tailRotor")) NewFrame.Kind=ESaVehicleFrameKind::TailRotor;
+            if (Out.Heli && (Role==TEXT("mainRotor") || Role==TEXT("tailRotor")))
+                NewFrame.HeliRotor=(Motion==TEXT("moving") ? 2 : 0)+(Role==TEXT("tailRotor") ? 1 : 0);
             if (Role==TEXT("propeller")) NewFrame.Kind=ESaVehicleFrameKind::Propeller;
             if (Role==TEXT("aileron")) NewFrame.Kind=ESaVehicleFrameKind::Aileron;
             if (Role==TEXT("elevator")) NewFrame.Kind=ESaVehicleFrameKind::Elevator;
@@ -734,6 +737,10 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
                 Out.Bike.forksRear = At;
                 Out.Bike.hasForksRear = true;
             }
+        }
+        if (!Name.IsEmpty() && !Out.NodeRest.Contains(Name))
+        {
+            Out.NodeRest.Add(Name, GtaMatrix(Model));
         }
         if (Role == TEXT("dummy") && !DummyName.IsEmpty())
         {

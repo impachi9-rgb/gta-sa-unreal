@@ -266,6 +266,37 @@ void ASaBootstrapGameMode::StepPoliceHelis()
         {
             Car->PhysicsWorld()->objects = PedPhysicsWorld.Get();
         }
+        // CHeli::ProcessControl's searchlight reads the heli's mission (+0x3BA, 40 the police
+        // gunner) and the player (FindPlayerEntity, FindPlayerVehicle, FindPlayerWanted).
+        {
+            ASaVehicle::FHeliSearchLightFeed Feed;
+            Feed.HeliType = Mission;
+            const bool bDriving = PlayerInVehicle && Vehicle;
+            const sa::VehicleKind Kind = bDriving ? Vehicle->Physics().kind : sa::VehicleKind::Automobile;
+            Feed.PlayerVehicleSubType = !bDriving ? -1 : Kind == sa::VehicleKind::Heli ? 3 : Kind == sa::VehicleKind::Plane ? 4
+                : Vehicle->Physics().subTypeOverride;
+            Feed.PlayerEntityPosition = Player;
+            Feed.PlayerEntitySpeed = bDriving ? Vehicle->Physics().moveSpeed : PedPhysics.moveSpeed;
+            if (const sa::WantedState* Wanted = WantedState ? &WantedState->Wanted : nullptr)
+            {
+                Feed.WantedLevel = Wanted->wantedLevel;
+                // CWanted +0x1E: m_bPoliceBackOff, m_bPoliceBackOffGarage, m_bEverybodyBackOff.
+                Feed.WantedFlags = static_cast<std::uint8_t>((Wanted->policeBackOff ? 1 : 0) |
+                    (Wanted->policeBackOffGarage ? 2 : 0) | (Wanted->everybodyBackOff ? 4 : 0));
+            }
+            Feed.bNoPolice = Zones.NoPolice();
+            Feed.bPlayerNoRain = Zones.PlayerNoRain();
+            Feed.LineOfSightClear = [this](const sa::Vector3& A, const sa::Vector3& B)
+            {
+                // CWorld::GetIsLineOfSightClear(gun, target, buildings only).
+                sa::ColPoint Point;
+                std::int32_t Entity = -1;
+                sa::CollisionWorld::Query Query;
+                return !Collision.ProcessLineOfSight(A, B, Point, Entity, Query);
+            };
+            Feed.Random = [this] { return static_cast<std::int32_t>(Random.Next()); };
+            Car->SetHeliSearchLightFeed(MoveTemp(Feed));
+        }
         if (Car->StepControl(In))
         {
             JointVehicles.Add({Car, true});
@@ -286,4 +317,37 @@ void ASaBootstrapGameMode::StepPoliceHelis()
                 Heli.Ai.throttleControl, Heli.Ai.desiredHeight);
         }
     }
+}
+
+void ASaBootstrapGameMode::UpdateHeliSearchLights()
+{
+    if (!bHeliLightsInitialised)
+    {
+        // CGame::Init2 (0x5BA368): CHeli::InitHelis.
+        sa::heli::InitHelis(HeliLights);
+        bHeliLightsInitialised = true;
+    }
+    // Main's render: CHeli::RenderAllHeliSearchLights (0x6C7C50) draws what the helicopters'
+    // PreRender added; its SearchLightCone (0x6C58E0) is not ported.
+    if (HeliLights.count > 0)
+    {
+        static TSaPerRun<bool> bLogged;
+        if (!bLogged)
+        {
+            bLogged = true;
+            const sa::heli::SearchLight& Light = HeliLights.lights[0];
+            UE_LOG(LogSaPoliceHelis, Warning, TEXT("Heli searchlights: %u in the registry (the first from %.1f %.1f %.1f to "
+                "%.1f %.1f %.1f, brightness %.2f); CHeli::SearchLightCone (0x6C58E0) does not draw them (not ported)."),
+                HeliLights.count, Light.source.x, Light.source.y, Light.source.z, Light.target.x, Light.target.y,
+                Light.target.z, Light.brightness);
+        }
+    }
+    // CHeli::UpdateHelis (0x6C79A0) starts with NumberOfSearchLights = 0.
+    HeliLights.count = 0;
+}
+
+void ASaBootstrapGameMode::HeliPreRenderSearchLight(ASaVehicle& Heli)
+{
+    // CClock::GetIsTimeInRange(19, 6) of CHeli::PreRender.
+    Heli.AddHeliSearchLight(HeliLights, Clock.IsTimeInRange(19, 6));
 }
