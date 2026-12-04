@@ -1,0 +1,8 @@
+{
+ "file":"Source/SaGameCore/Private/PedFlagTasks.cpp",
+ "mutations":[
+  {"name":"normalizes_raw_flag_byte","old":"IgnoreWeaponRangeTask::IgnoreWeaponRangeTask(std::uint8_t value):value_(value)","new":"IgnoreWeaponRangeTask::IgnoreWeaponRangeTask(std::uint8_t value):value_(value != 0)"},
+  {"name":"clears_neighbor_weapon_flags","old":"(ped.weaponFlags&~0x200u)","new":"0u"},
+  {"name":"default_clone_loses_setting","old":"new (std::nothrow) KindaStayInSamePlaceTask(value_)","new":"new (std::nothrow) KindaStayInSamePlaceTask(0)"}
+ ]
+}
