@@ -22,7 +22,7 @@
 #include "SaVehicle.h"
 
 #include "PathFind.h"
-#include "PedPhysicsWorld.h"
+#include "PedPhysics.h"
 #include "ScriptVm.h"
 #include "WorldRenderer.h"
 

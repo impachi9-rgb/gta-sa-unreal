@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "SaScriptWorld.h"
 
+#include "PathFind.h"
 #include "StuckCarCheck.h"
 
 class FSaScriptWorld::FStuckCars final : public sa::StuckCarServices
