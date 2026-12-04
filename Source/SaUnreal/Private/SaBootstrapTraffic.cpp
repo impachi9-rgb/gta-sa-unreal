@@ -584,6 +584,8 @@ void ASaBootstrapGameMode::UpdateTraffic(const sa::RendererInputs& Inputs)
         Streamed->Cars.GenerateRandomCars(In, Streamed->PopCycleData, Streamed->PopZones, Streamed->PopGroups, Streamed->Paths,
             World, Random, Create);
     }
+    // CRoadBlocks::GenerateRoadBlocks and the road block cops of RemoveDistantCars (0x53C1C6).
+    StepRoadBlocks();
 }
 
 void ASaBootstrapGameMode::RemoveDistantParkedCars(const sa::Vector3& Centre, float CameraFrontZ,

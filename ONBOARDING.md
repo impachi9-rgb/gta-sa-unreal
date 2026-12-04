@@ -198,15 +198,21 @@ proves it, then the host (full path only). In short, for a core port:
    clear in a normal run) and say so in the note.
 2. Port it into `Source/SaGameCore` with the address next to it; integer and float widths, the
    order of operations and the rounding as in the executable.
-3. Write `tools/prepare_<feature>_oracle.py`, `tests/<feature>_comparison.cpp` and
-   `cmake/<Feature>.cmake` (included from `CMakeLists.txt`) after an existing set that needs only
-   `gta_sa.exe`, such as `money` (`tools/prepare_money_oracle.py`, `tests/money_comparison.cpp`,
-   `cmake/Money.cmake`); register the script with `sa_add_oracle`. Set the x87 control word to
-   `0x7F` before each call (`uc.reg_write(UC_X86_REG_FPCW, 0x7F)`): the game runs at 24-bit
-   precision, and Unicorn's default 64-bit precision gives different floats. An oracle whose CMake
-   block also needs a `*_DATA` or `*_CONTENT` option is not built on the quick path. After adding
-   a new `SA_<FEATURE>_EXE` option, run `tools\configure_oracles.ps1` (it configures the build
-   itself; no separate `cmake -S` before it).
+3. Generate the oracle set: `python tools/new_oracle.py <feature> --title "CFoo::Bar" --address
+   0x5A1B20` (`--source`/`--header` name the port's new `.cpp` and header; `--dry-run` prints the
+   files). It writes `tools/prepare_<feature>_oracle.py` (exe check, x87 precision `0x7F`, memory,
+   fixture writer, from `tools/exe_oracle.py`), `tests/<feature>_comparison.cpp` (fixture reader
+   and mismatch report, `tests/OracleFixture.h`) and `cmake/<Feature>.cmake` with its
+   `SA_<FEATURE>_EXE` option and `sa_add_oracle`. The module registers itself with its
+   `# sa-feature` line (`cmake/Features.cmake`): do not add an `include()` to `CMakeLists.txt`; if
+   it uses another module's targets, write `# sa-feature after <Module>`. Fill in only the TODOs:
+   the cases and what the executable computes for them in the script (expected values come from
+   the executable, never from the port), and the port call in the comparison (until then it
+   fails). Replace a callee by `ExeOracle.service` only for host services (allocation, files,
+   rendering). An oracle whose CMake block also needs a `*_DATA` or `*_CONTENT` option is not
+   built on the quick path. After adding a new `SA_<FEATURE>_EXE` option, run
+   `tools\configure_oracles.ps1` (it configures the build itself; no separate `cmake -S` before
+   it).
 4. Build, run your own tests (`ctest --test-dir build/headless -C Release -R <feature>`), then
    break the port on purpose and confirm the oracle notices: **3–5 breaks**, each on a different
    real risk (rounding or float width, a signed/unsigned boundary, an overflow, the order of

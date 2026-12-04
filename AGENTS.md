@@ -105,12 +105,15 @@ arithmetic stay exactly as in the executable (`std::int32_t`, `float`), never
    executable's own functions in Unicorn over generated cases and writes a
    fixture; `tests/<feature>_comparison.cpp` runs the port on the same cases and
    compares bit for bit. The path comes from a CMake cache option
-   `SA_<FEATURE>_EXE`; with an empty path the test is skipped. Follow an existing
-   set (`money`: script, `tests/money_comparison.cpp`, `cmake/Money.cmake`; for
-   bigger state, `pickups` with `tests/pickups_behavior.cpp`), set the x87 control
-   word to `0x7F` as the game runs it, and register the script with
-   `sa_add_oracle` (cmake/Oracles.cmake): the fixture is a build step, never a
-   configure step. Break the port on purpose in 3–5 places, each a different
+   `SA_<FEATURE>_EXE`; with an empty path the test is skipped. Start a new set
+   with `python tools/new_oracle.py <feature>`: it writes the script, the
+   comparison and `cmake/<Feature>.cmake` after `money` (shared pieces in
+   `tools/exe_oracle.py` and `tests/OracleFixture.h`, the x87 control word `0x7F`
+   as the game runs it, `sa_add_oracle` from cmake/Oracles.cmake), and the module
+   registers itself with a `# sa-feature` line (cmake/Features.cmake), so
+   `CMakeLists.txt` is not edited. For bigger state, see `pickups` with
+   `tests/pickups_behavior.cpp`. The fixture is a build step, never a configure
+   step. Break the port on purpose in 3–5 places, each a different
    real risk (rounding, width, signedness, overflow, call order, aliasing,
    ownership; 5–8 for a risky port; a break that does not compile is no catch),
    confirm the oracle notices, and name each break in one line in the report.
@@ -261,7 +264,11 @@ What a maintainer feature session checks, beyond the contributor rules:
   files. Record the merge in `docs/status.ru.md`. After each batch of merges run
   `tools\cleanup_merged.ps1`: build slots and worktrees of merged branches take 2-5 GB each
   and once filled drive D. A conflict in
-  `tools/scenarios.json` is resolved with `python tools/merge_scenarios.py`.
+  `tools/scenarios.json` is resolved with `python tools/merge_scenarios.py`. ADRs: merge with
+  `git merge --no-ff --no-commit <branch>`, run `python tools/merge_adr_index.py` (keeps both
+  sides of a conflict in `docs/adr/README.ru.md`, reports numbers used twice, and gives each
+  `docs/adr/new-<slug>.ru.md` the next free number, its title, links and index row through
+  `tools/adr_numbering.py`; `--dry-run` shows the plan), check `git diff --cached`, commit.
 - The progress site and its Discord post need nothing from the coordinator: every push to `main`
   recounts and deploys them on GitHub (`.github/workflows/pages.yml`, ADR 0160).
   `tools\preview_progress.ps1` shows locally what the next push would publish. After the

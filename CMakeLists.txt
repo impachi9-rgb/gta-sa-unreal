@@ -2341,6 +2341,10 @@ include(cmake/OddJobs.cmake)
 include(cmake/TextureMips.cmake)
 include(cmake/PedStandUp.cmake)
 
+# New feature modules register themselves with a "# sa-feature" line instead of an include here
+# (cmake/Features.cmake, tools/new_oracle.py).
+include(cmake/Features.cmake)
+
 # The data tables the core reads from the player's gta_sa.exe when the game starts (ExeTables.h,
 # docs/adr/0134-exe-tables-at-runtime.ru.md). The tests that need them list themselves there;
 # with SA_GAME_EXE empty they skip. Keep this last: it sets properties of tests defined above.
