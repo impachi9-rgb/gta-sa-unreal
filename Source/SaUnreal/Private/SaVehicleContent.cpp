@@ -7,6 +7,8 @@
 #include "VehicleComponents.h"
 
 #include "Algo/Reverse.h"
+
+#include <span>
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
 #include "Misc/CommandLine.h"
@@ -824,7 +826,12 @@ bool SaLoadVehicleModel(const FString& Path, FSaVehicleModel& Out, FString& Erro
     return true;
 }
 
-void SaDecodeVehicleTextures(FSaVehicleModel& Model)
+uint8 SaVehicleTextureAlphaReference(const FSaVehicleMaterial& Material)
+{
+    return Material.Blend && Material.BinaryAlpha ? 140 : 0;
+}
+
+void SaDecodeVehicleTextures(FSaVehicleModel& Model, bool bMips)
 {
     IImageWrapperModule& Images = FModuleManager::GetModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
     for (FSaVehicleMaterial& Material : Model.Materials)
@@ -839,6 +846,12 @@ void SaDecodeVehicleTextures(FSaVehicleModel& Model)
         {
             Material.Width = Png->GetWidth();
             Material.Height = Png->GetHeight();
+            if (bMips && int64{Material.Bgra.Num()} == int64{Material.Width} * Material.Height * 4)
+            {
+                Material.Chain = sa::texmips::BuildChain(
+                    std::span<const std::uint8_t>(Material.Bgra.GetData(), static_cast<std::size_t>(Material.Bgra.Num())),
+                    Material.Width, Material.Height, true, SaVehicleTextureAlphaReference(Material));
+            }
         }
     }
 }
