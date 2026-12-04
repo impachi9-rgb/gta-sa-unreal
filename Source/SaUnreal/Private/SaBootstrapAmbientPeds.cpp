@@ -281,6 +281,8 @@ bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float S
             Physics.bStanding ? TEXT("standing") : TEXT("wandering on"));
     }
     Physics.bTasked = Tasked;
+    // CTaskSimpleIKManager::ProcessPed, the ped's secondary IK task (SaBootstrapIkLookAt.cpp).
+    ProcessAmbientPedLookAt(Ambient);
     // CEntity::UpdateAnim before CPed::ProcessControl.
     Ambient.Clump.Update(StepSeconds);
     // CPed::PlayFootSteps in CPed::ProcessControl: the bloody feet's count, then a landing foot's
@@ -425,6 +427,8 @@ bool ASaBootstrapGameMode::StepAmbientPedPhysics(sa::PopulationPed& Ped, float S
         const float Dx = State.matrix.position.x - Before.x, Dy = State.matrix.position.y - Before.y;
         Streamed->PedDistance += std::sqrt(Dx * Dx + Dy * Dy);
     }
+    // IKChainManager_c::Update turns the head on the animated pose before it is taken.
+    UpdateAmbientPedLookAtChain(Ambient, Ped);
     SnapshotAmbientPed(Ped);
     return true;
 }

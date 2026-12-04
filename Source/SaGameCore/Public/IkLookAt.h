@@ -79,11 +79,19 @@ public:
     void UpdateLookAtInfo(IkLookAtInfo info, std::uint32_t now, std::int32_t unusedPriority = 0);
     IkLookAtEntity GetLookAtEntity() const; // 0x634120
     Vector3 GetLookAtOffset() const; // 0x634130
+    // CTaskSimpleIKChain::ProcessPed (0x633C80), the scheduler the look-at inherits, as
+    // CTaskSimpleIKManager::ProcessPed runs it for the LOOK_AT slot: creates the chain on the
+    // first step, then times the blend in and out and removes the chain at the end. True when the
+    // task is over. rate: not in the exe, docs/notes/sim-rate.ru.md (IkPointArmTask::ProcessPed).
+    bool ProcessPed(IkLookAtEntity ped, std::uint32_t timeInMilliseconds, float timeStep, const StepRate& rate = {});
+    // CTaskSimpleIKChain::BlendOut (0x633C40), as IKChainManager_c::AbortLookAt (0x618280) calls it.
+    void BlendOut(std::int32_t blendOutTime, std::uint32_t timeInMilliseconds);
 
     const IkLookAtInfo& info() const { return info_; }
     std::int8_t priority() const { return priority_; }
     bool entityExisted() const { return entityExisted_; }
     const IkChain* chain() const { return chain_; }
+    IkChain* chain() { return chain_; }
     IkLookAtProgress& progress() { return progress_; }
     const IkLookAtProgress& progress() const { return progress_; }
 
@@ -95,4 +103,12 @@ private:
     IkChain* chain_{};
     IkLookAtProgress progress_;
 };
+// IKChainManager_c::LookAt (0x618970) after CanAcceptLookAt: the ped's LOOK_AT slot of its
+// CTaskSimpleIKManager. A request of lower priority than the running task is dropped; a request
+// without the torso aborts a look-at that uses it (AbortLookAt, 250 ms) and one with the torso
+// keeps the running task's choice; otherwise the running task takes the new target
+// (UpdateLookAtInfo) or a new task is made. idString is not kept.
+SA_CORE_API void IkLookAtRequest(std::unique_ptr<IkLookAtTask>& slot, IkLookAtServices& services, IkLookAtInfo info,
+                                 std::int32_t priority, std::uint32_t timeInMilliseconds);
+
 } // namespace sa

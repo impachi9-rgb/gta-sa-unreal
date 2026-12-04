@@ -6,6 +6,7 @@
 // RenderWeaponPedsForPC) and the HUD's weapon fields. What is not ported is listed in
 // docs/notes/weapons.ru.md.
 #include "SaBootstrapGameMode.h"
+#include "SaIkLookAt.h"
 #include "SaRuntimeTexture.h"
 #include "SaScenarioSequence.h"
 #include "SaProfile.h"
@@ -391,8 +392,8 @@ void ASaBootstrapGameMode::UpdatePedWeapons(bool OnFoot)
 }
 
 // The systems CTaskSimpleUseGun calls. The arms point through IKChainManager_c::PointArm
-// (CTaskSimpleIKPointArm with its IKChain_c); the look-at chain is not ported, those calls do
-// nothing.
+// (CTaskSimpleIKPointArm with its IKChain_c); the head looks through IKChainManager_c::LookAt
+// (CTaskSimpleIKLookAt, SaBootstrapIkLookAt.cpp).
 class FSaPedGunHost final : public sa::UseGunHost
 {
 public:
@@ -403,6 +404,32 @@ public:
     bool DuckStopFireGun() override { return Mode.PedDuckTask && Mode.PedDuckTask->StopFireGun(); }
     void DuckForceStopMove() override { if (Mode.PedDuckTask) Mode.PedDuckTask->ForceStopMove(); }
 
+    bool IkIsLooking() override { return Mode.PedLookAt && Mode.PedLookAt->IsLooking(); }
+    void IkLookAt(sa::UseGunIkEntity Entity, std::int32_t Bone, const sa::Vector3* Position) override
+    {
+        // LookAt("TaskUseGun", ped, entity, 9999999, bone, position, true, 0.25, 250, 3, false). A
+        // lock-on target entity does not exist here; the ped itself is entity 1.
+        if (Entity == sa::UseGunIkEntity::Target)
+        {
+            return;
+        }
+        sa::IkLookAtInfo Look;
+        Look.entity = Entity == sa::UseGunIkEntity::Self ? 1u : 0u;
+        Look.duration = 9999999;
+        Look.offsetBone = Bone;
+        Look.offset = Position ? *Position : sa::Vector3{};
+        Look.useTorso = true;
+        Look.speed = 0.25f;
+        Look.blendDuration = 250;
+        Mode.PlayerLookAtRequest(TEXT("TaskUseGun"), Look, 3);
+    }
+    void IkAbortLookAt(std::int32_t BlendMs) override
+    {
+        if (Mode.PedLookAt)
+        {
+            Mode.PedLookAt->Abort(BlendMs, Mode.Timer.State().timeInMilliseconds);
+        }
+    }
     bool IkIsArmPointing(std::int32_t Arm) override { return Mode.PedArmTasks[Arm] != nullptr; }
     bool IkIsFacingTarget(std::int32_t Slot) override
     {
@@ -848,6 +875,10 @@ void ASaBootstrapGameMode::AbortPedGun()
     PedGunTask->MakeAbortable(Ped, PedGunInputs(), Host, 2);
     PedGunTask.reset();
     // CTaskSimpleIKManager::MakeAbortable(ABORT_PRIORITY_IMMEDIATE) deletes its tasks.
+    if (PedLookAt)
+    {
+        PedLookAt->Clear();
+    }
     PedArmTasks[0].reset();
     PedArmTasks[1].reset();
     PedAimModeWanted = false;

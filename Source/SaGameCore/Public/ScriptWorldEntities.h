@@ -4,6 +4,7 @@
 #include "ScriptWorldBase.h"
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 // Players, peds, vehicles, objects and ped tasks behind script handles (CPool::GetRef: index
@@ -184,6 +185,11 @@ public:
     virtual bool IsOnScreen(std::int32_t car);
     virtual bool IsWaitingForWorldCollision(std::int32_t car);
     virtual bool IsOnAllWheels(std::int32_t car);
+    // CUpsideDownCarCheck::IsCarUpsideDown(int) (0x463830) for UpdateTimers: nullopt when the
+    // handle names no vehicle (CPool::GetAt, the full generation byte compared), otherwise
+    // sa::IsCarUpsideDown (CarLineUp.h) of the vehicle's base type, up.z, wheels on the ground
+    // and CanPedStepOutCar(false). The default answers "no vehicle".
+    virtual std::optional<bool> IsCarUpsideDown(std::int32_t car);
     // CVehicle::m_nCreatedBy: 1 random, 2 mission, 3 parked, 4 permanent.
     virtual int GetCreatedBy(std::int32_t car);
     virtual void SetCreatedBy(std::int32_t car, int createdBy);

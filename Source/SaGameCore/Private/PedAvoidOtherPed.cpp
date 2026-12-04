@@ -3,6 +3,7 @@
 #include "PedAvoidOtherPed.h"
 #include "PedGeometry.h"
 
+#include <bit>
 #include <cmath>
 
 // Newer MSVC (the CI runners) reports C4723 "potential divide by 0" at code generation for the
@@ -25,6 +26,9 @@ constexpr float kQuitHeight = 3.0f;         // 0x858B3C
 constexpr std::int32_t kStuckSteps = 30;    // 0x86C938
 constexpr float kStaticMoveSq = 0.0625f;    // 0x86C940
 constexpr float kTimeStepsPerSecond = 50.0f;// 0x42480000
+constexpr float kIkMinDistSq = 9.0f;        // 0x85EED4
+constexpr float kIkLookAhead = 2.0f;        // added as d + d (0x66A98E)
+constexpr float kIkHeadHeight = 0.61f;      // 0x86FD40
 
 // CVector::Normalise (0x59C910): x is set to 1 when the squared length is not positive.
 void Normalise(Vector3& v) {
@@ -359,6 +363,30 @@ AvoidOtherPedWhileWandering::SubTask AvoidOtherPedWhileWandering::CreateNextSubT
     return subTask;
 }
 
+// 0x66A850.
+std::optional<Vector3> AvoidOtherPedWhileWandering::SetUpIk(const Vector3& pedPosition, const Vector3& pedForward,
+                                                            bool blocked) {
+    if (blocked || doingIk) {
+        return std::nullopt;
+    }
+    Vector3 toTarget{target.x - pedPosition.x, target.y - pedPosition.y, target.z - pedPosition.z};
+    if (!(SquaredMagnitude(toTarget) > kIkMinDistSq)) {
+        return std::nullopt;
+    }
+    Normalise(toTarget);
+    // g_PedIkDiffDot (0xC18D48): CMaths::Cos(PI / 8) stored at start-up, 0x3F6C835E.
+    static const float kPedIkDiffDot = std::bit_cast<float>(0x3F6C835Eu);
+    if (!(Dot(toTarget, pedForward) < kPedIkDiffDot)) {
+        return std::nullopt;
+    }
+    static_assert(kIkLookAhead == 2.0f);
+    Vector3 point{target.x + (toTarget.x + toTarget.x), target.y + (toTarget.y + toTarget.y),
+                  pedPosition.z + (toTarget.z + toTarget.z)};
+    point.z = point.z + kIkHeadHeight;
+    doingIk = true;
+    return point;
+}
+
 // 0x6721B0.
 AvoidOtherPedWhileWandering::Control AvoidOtherPedWhileWandering::ControlSubTask(const AvoidSelf& self,
     const AvoidPed* avoidedPed, const AvoidPedList& peds, std::int32_t staticCounter, std::uint32_t now,
@@ -372,7 +400,7 @@ AvoidOtherPedWhileWandering::Control AvoidOtherPedWhileWandering::ControlSubTask
     if (!timer.started) {
         timer.Start(now, 200);
     }
-    // SetUpIK (0x66A850): the look-at is not ported.
+    // SetUpIK (0x66A850) here: AvoidOtherPedWhileWandering::SetUpIk, which the host calls.
     if (subTask == SubTask::StandStill) {
         return Control::Keep;
     }

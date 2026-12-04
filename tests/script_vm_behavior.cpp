@@ -6,6 +6,9 @@
 #include <bit>
 #include <cstring>
 #include <iostream>
+#include <map>
+#include <optional>
+#include <vector>
 #include <string>
 #include <utility>
 
@@ -783,6 +786,74 @@ void StoryLsCommands() {
         "SET_CHAR_NEVER_LEAVES_GROUP sets and clears the ped's flag");
 }
 
+// CUpsideDownCarCheck: 0x0190/0x0191 fill and empty the six slots, CTheScripts::Process
+// (UpdateTimers 0x4655E0, before the scripts) counts ms_fTimeStep in ms while the host says the
+// car is on its roof, 0x018F IS_CAR_STUCK_ON_ROOF is true past 2000 ms, a car the host no
+// longer has leaves its slot, and CMissionCleanup::Process empties the list.
+struct UpsideDownCars : sa::scm::ScriptVehicles {
+    std::map<std::int32_t, std::optional<bool>> cars;
+    std::vector<std::int32_t> asked;
+    std::optional<bool> IsCarUpsideDown(std::int32_t car) override {
+        asked.push_back(car);
+        const auto found = cars.find(car);
+        return found == cars.end() ? std::nullopt : found->second;
+    }
+};
+
+void UpsideDownCarCommands() {
+    Fixture f;
+    UpsideDownCars w;
+    f.vm.world.vehicles = &w;
+    w.cars = {{0x100, true}, {0x200, false}, {0x300, true}};
+    scmtest::Code c{{}, kCode};
+    c.Op(0x0190).I32(0x100);                                            // ADD_UPSIDEDOWN_CAR_CHECK
+    c.Op(0x0190).I32(0x200);
+    c.Op(0x0190).I32(0x300);
+    c.Op(0x0190).I32(0x100);                                            // twice: two slots
+    c.Op(0x004E);
+    f.Run(c);
+    Check(w.asked.empty(), "UpdateTimers runs before the scripts and skips empty slots");
+    Check(f.vm.upsideDownCars[0].handle == 0x100 && f.vm.upsideDownCars[3].handle == 0x100 &&
+              f.vm.upsideDownCars[4].handle == -1, "ADD_UPSIDEDOWN_CAR_CHECK takes the first free slot, no duplicate test");
+    f.step = 1.0f; // 20 ms
+    for (int i = 0; i < 99; ++i) {
+        f.vm.Process();
+    }
+    Check(f.vm.upsideDownCars[0].elapsed == 1980 && f.vm.upsideDownCars[1].elapsed == 0,
+        "the time on the roof counts, an upright car stays at zero");
+    w.cars[0x300] = std::nullopt;                                       // the car is gone
+    scmtest::Code d{{}, kCode + 0x100};
+    d.Op(0x018F).I32(0x100);                                            // this step makes 2000 ms: not yet
+    auto skip = (d.Op(0x004D), d.Label());
+    d.Op(0x0004).G(8).I8(1);
+    d.Patch(skip, static_cast<std::int32_t>(d.Here()));
+    d.Op(0x004E);
+    f.Run(d);
+    Check(f.G(8) == 0, "IS_CAR_STUCK_ON_ROOF needs more than 2000 ms");
+    Check(f.vm.upsideDownCars[2].handle == -1, "a car the host no longer has leaves its slot");
+    scmtest::Code e{{}, kCode + 0x200};
+    e.Op(0x018F).I32(0x100);                                            // 2020 ms
+    skip = (e.Op(0x004D), e.Label());
+    e.Op(0x0004).G(12).I8(1);
+    e.Patch(skip, static_cast<std::int32_t>(e.Here()));
+    e.Op(0x018F).I32(0x200);
+    skip = (e.Op(0x004D), e.Label());
+    e.Op(0x0004).G(16).I8(1);
+    e.Patch(skip, static_cast<std::int32_t>(e.Here()));
+    e.Op(0x0191).I32(0x100);                                            // REMOVE: both slots
+    e.Op(0x018F).I32(0x100);
+    skip = (e.Op(0x004D), e.Label());
+    e.Op(0x0004).G(20).I8(1);
+    e.Patch(skip, static_cast<std::int32_t>(e.Here()));
+    e.Op(0x004E);
+    f.Run(e);
+    Check(f.G(12) == 1 && f.G(16) == 0, "IS_CAR_STUCK_ON_ROOF: the car on its roof, not the upright one");
+    Check(f.G(20) == 0 && f.vm.upsideDownCars[0].handle == -1 && f.vm.upsideDownCars[3].handle == -1,
+        "REMOVE_UPSIDEDOWN_CAR_CHECK empties every slot of the car");
+    f.vm.ProcessMissionCleanup();
+    Check(f.vm.upsideDownCars[1].handle == -1, "CMissionCleanup::Process empties the list");
+}
+
 int main() {
     if (!sa_test::LoadExeTablesOrSkip()) {
         return 0;
@@ -801,6 +872,7 @@ int main() {
     StoryPilotCommands();
     AirborneCommands();
     RangeCommands();
+    UpsideDownCarCommands();
     if (failures) {
         std::cerr << failures << " failure(s)\n";
         return 1;

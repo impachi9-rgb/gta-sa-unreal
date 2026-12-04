@@ -391,13 +391,6 @@ bool ASaBootstrapGameMode::StepAmbientPedAvoidPed(FAmbientPedPhysics& Physics, c
     sa::AvoidOtherPedWhileWandering& Task = *Physics.AvoidPed;
     sa::PedPhysicsState& State = Physics.State;
     const std::uint32_t Now = Timer.State().timeInMilliseconds;
-    static bool bIkLogged = false;
-    if (!bIkLogged)
-    {
-        bIkLogged = true;
-        UE_LOG(LogSaPedAvoidance, Display,
-            TEXT("CTaskComplexAvoidOtherPedWhileWandering::SetUpIK (the look at the target) is not ported."));
-    }
     const sa::AvoidPedList Scanner = AmbientPedScanner(State);
     // The avoided ped: gone when it left the ped world (CEntity::RegisterReference clears it).
     const sa::AvoidPed* Avoided = nullptr;
@@ -423,6 +416,24 @@ bool ASaBootstrapGameMode::StepAmbientPedAvoidPed(FAmbientPedPhysics& Physics, c
         return false;
     };
     using Control = sa::AvoidOtherPedWhileWandering::Control;
+    // ControlSubTask's SetUpIK (0x66A850), after its first checks: the look 2 m past the target
+    // when the way turns away from the ped's forward (SaBootstrapIkLookAt.cpp). Not blocked by
+    // the player test or the parent task: an ambient ped wanders under CTaskComplexWander.
+    if (Avoided && !Task.wantsToQuit)
+    {
+        const bool bOnScreen = Streamed->bHasInputs && Streamed->LastInputs.camera.IsSphereVisible(Self.position, 1.0f);
+        if (const std::optional<sa::Vector3> LookPoint =
+                Task.SetUpIk(Self.position, Self.forward, !bOnScreen || AmbientPedIkBusy(Ped.id)))
+        {
+            // g_ikChainMan.LookAt("TaskAvoidOthPed", ped, null, 5000, -1, point, false, 0.25, 500, 3, false).
+            sa::IkLookAtInfo Look;
+            Look.duration = 5000;
+            Look.offset = *LookPoint;
+            Look.speed = 0.25f;
+            Look.blendDuration = 500;
+            AmbientPedLookAtRequest(Ped, TEXT("TaskAvoidOthPed"), Look, 3);
+        }
+    }
     const Control C = Task.ControlSubTask(Self, Avoided, Scanner, Physics.StaticCounter.anotherCounter, Now,
         sa::weatherfx::RandomInt(Random, 0, 2000));
     if (C == Control::Quit)

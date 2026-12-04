@@ -310,6 +310,19 @@ int Behaviour() {
     StaticCounter stuck;
     for (int i = 0; i < 3; ++i) stuck.Process(4, true, {0, 0, 0});
     Check(stuck.anotherCounter == 3, "pushing against something: another counts");
+    // SetUpIK (0x66A850): the look 2 m past a target that is off the ped's forward.
+    AvoidOtherPedWhileWandering look(7, {10, 10, 0}, 4);
+    Check(!look.SetUpIk({0, 0, 0}, {0, 1, 0}, true) && !look.doingIk, "a blocked ped does not look");
+    AvoidOtherPedWhileWandering ahead(7, {0, 10, 0}, 4);
+    Check(!ahead.SetUpIk({0, 0, 0}, {0, 1, 0}, false) && !ahead.doingIk, "a target straight ahead needs no look");
+    AvoidOtherPedWhileWandering near(7, {2, 2, 0}, 4);
+    Check(!near.SetUpIk({0, 0, 0}, {0, 1, 0}, false), "a target within 3 m needs no look");
+    const auto point = look.SetUpIk({0, 0, 1}, {0, 1, 0}, false);
+    const float d = 1.0f / std::sqrt(10.0f * 10.0f + 10.0f * 10.0f + 1.0f);
+    Check(point && look.doingIk && point->x == 10.0f + (10.0f * d + 10.0f * d) &&
+              point->z == (1.0f + (-1.0f * d + -1.0f * d)) + 0.61f,
+        "the point: target + 2 dir, at the ped's height + 0.61");
+    Check(!look.SetUpIk({0, 0, 1}, {0, 1, 0}, false), "once a task");
     std::cout << "behaviour: " << failures << " failures\n";
     return failures ? 1 : 0;
 }
