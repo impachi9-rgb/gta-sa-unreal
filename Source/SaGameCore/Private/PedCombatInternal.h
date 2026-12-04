@@ -11,9 +11,11 @@ namespace sa::jumptask {
 // 8-byte simple task made at 0x463540): it ends at once and the kill task's CreateNextSubTask
 // then finishes the tree.
 struct SimpleNone : Simple {
-    std::int32_t Type() const override { return ped_task::SimpleNone; }
-    bool MakeAbortable(Context&, int, const Event*) override { return true; }
-    bool ProcessPed(Context&) override { return true; }
+    ~SimpleNone() override;
+    std::unique_ptr<SimpleNone> Clone() const;
+    std::int32_t Type() const override;
+    bool MakeAbortable(Context&, int, const Event*) override;
+    bool ProcessPed(Context&) override;
 };
 
 // CTaskSimpleFightingControl (0x24 bytes).

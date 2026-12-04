@@ -1,0 +1,25 @@
+{
+  "file": "Source/SaGameCore/Private/SimpleIdleTasks.cpp",
+  "mutations": [
+    {
+      "name": "clone_inherits_none_parent",
+      "old": "return std::unique_ptr<SimpleNone>(new (std::nothrow) SimpleNone());",
+      "new": "auto copy = std::unique_ptr<SimpleNone>(new (std::nothrow) SimpleNone());\n    if (copy) copy->parent = parent;\n    return copy;"
+    },
+    {
+      "name": "pause_clone_keeps_elapsed_timer",
+      "old": "return std::unique_ptr<Pause>(new (std::nothrow) Pause(time));",
+      "new": "auto copy = std::unique_ptr<Pause>(new (std::nothrow) Pause(time));\n    if (copy) copy->timer = timer;\n    return copy;"
+    },
+    {
+      "name": "escalator_model_zero_extended",
+      "old": "const std::int32_t model = contact.model;",
+      "new": "const std::int32_t model = static_cast<std::uint16_t>(contact.model);"
+    },
+    {
+      "name": "stationary_step_uses_zero_heading",
+      "old": "const float heading = LimitRadianAngle(GetRadianAngleBetweenPoints(contact.speedX, contact.speedY, 0.0f, 0.0f));",
+      "new": "const float heading = contact.speedX == 0.0f && contact.speedY == 0.0f ? 0.0f : LimitRadianAngle(GetRadianAngleBetweenPoints(contact.speedX, contact.speedY, 0.0f, 0.0f));"
+    }
+  ]
+}
