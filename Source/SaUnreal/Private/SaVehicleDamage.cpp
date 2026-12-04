@@ -4,6 +4,7 @@
 
 #include "AudioSpeech.h"
 #include "AudioVehicle.h"
+#include "BmxLifecycle.h"
 #include "Explosion.h"
 #include "PedPhysics.h"
 #include "ProceduralMeshComponent.h"
@@ -754,6 +755,11 @@ bool ASaVehicle::InflictDamage(const sa::VehicleDamager& Damager, int32 Culprit,
 
 void ASaVehicle::BlowUp(int32 Culprit, bool bHideExplosion)
 {
+    if (State.kind == sa::VehicleKind::Bmx)
+    {
+        sa::BlowUpBmx(Culprit, bHideExplosion);
+        return;
+    }
     if (State.status == 5)
     {
         return; // the host's guard against blowing a wreck up again
@@ -770,7 +776,7 @@ void ASaVehicle::BlowUp(int32 Culprit, bool bHideExplosion)
         ApplyDamageEvents();
         return;
     }
-    if (State.kind == sa::VehicleKind::Bike || State.kind == sa::VehicleKind::Bmx)
+    if (State.kind == sa::VehicleKind::Bike)
     {
         // CBike::BlowUpCar (0x6BEA10).
         sa::BikeBlowUp Bike;
