@@ -170,6 +170,7 @@ private:
 
     std::unique_ptr<FSaOddJobs> OddJobs; // the vehicle odd jobs (SaBootstrapOddJobs.cpp)
     std::unique_ptr<FSaScriptAirborne> Airborne; // the parachute scripts (SaScriptAirborne.cpp)
+    std::unique_ptr<sa::scm::ScriptVehicleMods> VehicleMods; // the mod commands (SaVehicleUpgrades.cpp)
     std::unique_ptr<FStoryPilot> Pilot; // -SaStoryPilot: a test player for off-screen story runs
     TSet<FString> Running; // script names active after the last step
     // -SaLaunchMission=<id>@<ms>: a test launch of a mission, as its trigger thread would.

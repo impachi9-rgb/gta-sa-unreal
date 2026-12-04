@@ -11,6 +11,7 @@
 #include "SaScriptStuckCars.h"
 #include "SaAudio.h"
 #include "SaVehicle.h"
+#include "SaVehicleUpgrades.h"
 
 #include "CarAIMission.h"
 #include "GameClock.h"
@@ -2687,6 +2688,10 @@ FSaScriptWorld::FSaScriptWorld(ASaBootstrapGameMode& InMode) : Mode(InMode)
 
     OddJobs = std::make_unique<FSaOddJobs>(Mode, *Entities);
     Airborne = std::make_unique<FSaScriptAirborne>(Mode);
+    VehicleMods = SaMakeScriptVehicleMods(Mode, [this](std::int32_t Handle) -> ASaVehicle* {
+        const FScriptEntities::FCar* Car = Entities->Cars.Find(Handle);
+        return Car ? Car->Actor : nullptr;
+    });
     const auto Sink = [](std::string_view Line) {
         UE_LOG(LogSaScriptWorld, Display, TEXT("Scripts: %s"), UTF8_TO_TCHAR(std::string(Line).c_str()));
     };
@@ -2728,6 +2733,7 @@ sa::scm::ScriptWorld FSaScriptWorld::Interfaces()
 
     World.oddJobs = OddJobs.get();
     World.airborne = Airborne.get();
+    World.vehicleMods = VehicleMods.get();
     return World;
 }
 

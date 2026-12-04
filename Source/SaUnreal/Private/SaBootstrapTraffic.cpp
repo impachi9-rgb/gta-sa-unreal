@@ -18,6 +18,7 @@
 
 #include "SaRuntimeTexture.h"
 #include "SaVehicle.h"
+#include "SaVehicleUpgrades.h"
 
 #include "CarHorn.h"
 
@@ -517,6 +518,10 @@ void ASaBootstrapGameMode::UpdateTraffic(const sa::RendererInputs& Inputs)
         Entry.Rails.id = Entry.Id;
         Entry.Rails.model = Creation.model;
         Entry.Rails.entitySeed = static_cast<std::uint16_t>(Random.Next());  // CEntity::m_nRandomSeed
+        // The CAutomobile constructor's hydraulics roll (after CEntity's seed, as the constructors
+        // run) and GenerateOneRandomCar's Funhouse hydraulics (SaVehicleUpgrades.cpp).
+        VehicleUpgradesService().OnAutomobileCreated(*Car);
+        VehicleUpgradesService().OnRandomCarCreated(*Car, CheatActive(sa::cheat::Funhouse));
         Entry.Rails.boxMin = State.collision.boxMin;
         Entry.Rails.boxMax = State.collision.boxMax;
         Entry.Rails.heightAboveRoad = State.frontHeightAboveRoad;

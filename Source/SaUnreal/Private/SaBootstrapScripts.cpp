@@ -13,6 +13,7 @@
 
 #include "SaCutscene.h"
 #include "SaVehicle.h"
+#include "SaVehicleUpgrades.h"
 
 #include "ScriptCarCommands.h"
 
@@ -75,6 +76,8 @@ ASaVehicle* ASaBootstrapGameMode::ScriptSpawnCar(const FString& Name, const sa::
         Car->Destroy();
         return nullptr;
     }
+    // The CAutomobile constructor's hydraulics roll (SaVehicleUpgrades.cpp).
+    VehicleUpgradesService().OnAutomobileCreated(*Car);
     // CCarCtrl::CreateCarForScript (0x431F80): the given height (or the ground's) is the model's
     // base; the centre goes up by GetDistanceFromCentreOfMassToBaseOfModel (0x536BE0).
     {
