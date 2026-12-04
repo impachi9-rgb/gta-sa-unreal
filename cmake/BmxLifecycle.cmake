@@ -1,3 +1,4 @@
+# sa-feature
 target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/BmxLifecycle.cpp)
 add_executable(bmx_lifecycle_comparison tests/bmx_lifecycle_comparison.cpp)
 target_link_libraries(bmx_lifecycle_comparison PRIVATE SaGameCore)
