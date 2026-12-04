@@ -54,7 +54,10 @@
 - Генератор каркаса oracle.
 - Поле «потребитель» в issue бэклога из `core_host_usage.py`.
 
-Этим занимается отдельная сессия; до её merge номера ADR присваивает координатор вручную.
+Сделано в ADR new-quick-path-tooling (`docs/notes/quick-path-tooling.ru.md`):
+`tools/adr_numbering.py` через `tools/merge_adr_index.py`, `cmake/Features.cmake` (маркер
+`# sa-feature`), `tools/new_oracle.py` с `tools/exe_oracle.py` и `tests/OracleFixture.h`, строка
+Consumer в `tools/sync_backlog.py`.
 
 ## Измерение
 
