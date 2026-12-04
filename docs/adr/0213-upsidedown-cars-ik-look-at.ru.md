@@ -51,10 +51,12 @@
 
 ## Измеренный результат
 
-Ядро: `script_vm_behavior` (команды 0x018F/0x0190/0x0191, таймер, очистка), `ik_look_at_behavior`
-(планировщик и `LookAt`), `ped_avoid_ped_comparison` (поведение `SetUpIk`). Игра: сценарии
-`upsidedown-car-check`, `ik-look-at-aim`, `ik-look-at-crowd`; их результат — в заметке
-`docs/notes/core-host-usage.ru.md`.
+Ядро: `script_vm_behavior` (команды 0x018F/0x0190/0x0191, таймер, очистка; поймал 2 из 2
+намеренных поломок: шаг таймера ×0,5, пропущенная очистка), `ik_look_at_behavior` (планировщик и
+`LookAt`), `ped_avoid_ped_behavior` (`SetUpIk`). Игра офскрин (`-nullrhi`, пакет ветки):
+`upsidedown-car-check` — машина на крыше «stuck» через 2013 мс; `ik-look-at-aim` — цепь игрока,
+голова до 10,3°; `ik-look-at-crowd` — 30 цепей `TaskAvoidOthPed`, до 18 одновременно, голова до
+73,9°, все 128 узлов вернулись. Подробности — `docs/notes/core-host-usage.ru.md`.
 
 ## Как вернуть поведение exe / выключить
 

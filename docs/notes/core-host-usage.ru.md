@@ -181,7 +181,7 @@ handling модели, в порту — копия машины). `-SaSimpleCar
 узлы из `BoneNodeManager` (128, `g_boneNodeMan`), не больше 32 цепей (`g_ikChainMan`),
 `ClampLimits` (0x618520), `UpdateEntity/Offset/Target`. Каждый шаг: задача (до анимации), затем
 `IkChain::Update` (0x6186D0) поворачивает голову к цели и вмешивает поворот в кадры клампа до
-снимка позы — для игрока перед цепями рук, для пешехода толпы в `StepAmbientPed`. Матрица шеи —
+снимка позы — для игрока перед цепями рук, для пешехода толпы в `StepAmbientPed` и `StepAmbientPedPhysics`. Матрица шеи —
 кадры клампа вверх по родителям и матрица педа. Кто просит:
 
 - игрок: `CCam::Process_FollowPed_SA` (0x523DD4, «FollowPedSA», 1500 мс) — CJ смотрит туда,
@@ -219,8 +219,8 @@ handling модели, в порту — копия машины). `-SaSimpleCar
 
 - Ядро: headless-сборка и весь `ctest` (292 из 292, сравнения с exe, которым нужны свои
   `SA_<FEATURE>_EXE`, пропущены); новая проверка 0x087F в `script_vm_behavior`.
-- Unreal: `toolsuild_branch.ps1` (SaUnreal Win64 Development) собрался. Офскрин-прогоны на
-  пакете ветки (`toolsranch_package.ps1`, exe ветки поверх пака main; слоту на время прогонов
+- Unreal: `tools\build_branch.ps1` (SaUnreal Win64 Development) собрался. Офскрин-прогоны на
+  пакете ветки (`tools\branch_package.ps1`, exe ветки поверх пака main; слоту на время прогонов
   дан junction `Plugins\Vendor` на плагины main, потом снят):
   - `ped-group-separation`: пед −1000 вступил в группу, после `-SaPedWarpAt` игрока на Грув-стрит
     «group 0 slot 0: ped … leaves (too far, 458.3 m from the leader)» и «leaves the group»;
@@ -234,3 +234,26 @@ handling модели, в порту — копия машины). `-SaSimpleCar
 - Не проверено: звук переключения передач на слух; поведение членства в миссиях со скриптовыми
   педами в группе (сценарий только с членом из толпы); `-SaNoScripts` выключает членство вместе
   со скриптами.
+
+Проверка перевёрнутых машин и IK взгляда (ADR 0213):
+
+- Ядро: headless-сборка; `script_vm_behavior` (с `SA_GAME_EXE`), `ik_look_at_behavior`,
+  `ped_avoid_ped_behavior`, `core_dll_interface` проходят. Намеренные поломки, пойманные
+  `script_vm_behavior`: шаг таймера ×0,5 и пропущенная очистка слотов в `ProcessMissionCleanup`
+  (2 из 2). `tools/core_host_usage.py`: `IkLookAt`, `BoneNodeManager`,
+  `VehicleCheckTransmission` теперь «partly» (хост называет ядро).
+- Unreal: `tools\build_branch.ps1` (SaUnreal Win64 Development) собрался. Слот ветки, как и
+  слот выше, не содержит `Plugins` (DLSS вне Git): exe без `DLSSUtility` закрывался на старте
+  («Plugin 'DLSS' failed to load»); слоту дан junction `Plugins` на плагины main. Офскрин на
+  пакете ветки (`tools\branch_package.ps1`, `-nullrhi`):
+  - `upsidedown-car-check`: «car 514 on its roof … added to the check», «slot 0 checks car 514»,
+    «car 514 is stuck on its roof (2013 ms on its roof)», при очистке «left the check»;
+  - `ik-look-at-aim` (Colt 45: у Desert Eagle нет `AimWithArm`, ветка взгляда `TaskUseGun` не
+    вызывается): цепь игрока «1 bone(s) from bone 5 under bone 4», голова до 10,3°;
+    `TaskUseGun` просит взгляд каждый шаг (1178 запросов за 20 с, ветка точки прицела не ставит
+    `m_bLookIK`, как в exe);
+  - `ik-look-at-crowd`: 30 запросов `TaskAvoidOthPed`, 30 цепей, 30 завершены, до 18 цепей
+    одновременно, голова до 73,9°, все 128 узлов вернулись.
+  Все ожидания совпали; каждый прогон завершается кодом 777003 после `LogExit`, как и выше.
+- Не проверено: поворот головы на кадре (только числа лога), сравнение угла с оригиналом;
+  `0x018F` из настоящей миссии; `FollowPedSA` (нужен ввод стика камеры).
