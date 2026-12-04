@@ -87,3 +87,10 @@ Unreal, скелетный look-at host и поворот головы на эк
 и интеграция с кадром/деревом задач остаются отдельной работой; существующий
 путь `IkPointArmTask` не меняется. Сравнения с converted content недоступны на
 этом quick path.
+
+## В игре
+
+Хост подключён (ADR 0214, `docs/notes/core-host-usage.ru.md`, раздел «IK взгляда»):
+`IkLookAtTask::ProcessPed`/`BlendOut` переносят унаследованный планировщик 0x633C80/0x633C40,
+`IkLookAtRequest` — `IKChainManager_c::LookAt` 0x618970; проверены `tests/ik_look_at_behavior.cpp`.
+Сервисы, цепь на клампе педа и узлы `BoneNodeManager` — `Source/SaUnreal/Private/SaBootstrapIkLookAt.cpp`.

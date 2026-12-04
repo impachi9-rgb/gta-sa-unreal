@@ -144,6 +144,66 @@ handling модели, в порту — копия машины). `-SaSimpleCar
 `-SaNoSimpleCarGear` оставляет передачу как раньше. Ветки `CBike::ProcessAI` (0x6BCCB6) и
 `CBmx::ProcessAI` (0x6C1BC4) не подключены: мотоциклов на рельсах в трафике порта нет.
 
+### Перевёрнутые машины скриптов (`CUpsideDownCarCheck`, ADR 0214)
+
+Ядро: `ScriptVm::upsideDownCars` — `CTheScripts::UpsideDownCars` (шесть слотов).
+0x0190 `ADD_UPSIDEDOWN_CAR_CHECK` (`AddCarToCheck` 0x4638D0) и 0x0191 `REMOVE_UPSIDEDOWN_CAR_CHECK`
+(`RemoveCarFromCheck` 0x463910) в `ScriptCommandsMap.cpp`, 0x018F `IS_CAR_STUCK_ON_ROOF`
+(`HasCarBeenUpsideDownForAWhile` 0x463940, больше 2000 мс). `ScriptVm::Process` первым делом
+вызывает `UpdateTimers` (0x4655E0) с `ms_fTimeStep` (0xB7CB5C, не unclipped-шаг скриптовых
+таймеров); `ProcessMissionCleanup` очищает слоты, как `CMissionCleanup::Process`. Раньше все три
+команды были не перенесены: скрипт на них останавливался.
+
+Хост: `SaBootstrapUpsideDownCars.cpp`. `ScriptVehicles::IsCarUpsideDown` отвечает для машины
+скрипта `sa::IsCarUpsideDown` (0x463830): базовый тип (`CBike`/BMX 9, лодка 5, остальное 0 —
+квадроцикл, вертолёт, самолёт наследуют `CAutomobile`), `up.z`, колёса на земле,
+`CanPedStepOutCar(false)` по скорости и вращению машины. Handle, которого нет у хоста, — «нет
+машины», слот освобождается. Лог: каждое изменение ответа `IS_CAR_STUCK_ON_ROOF` и слотов
+(`LogSaUpsideDownCars`). `-SaNoUpsideDownCarCheck` — все машины «на колёсах».
+`-SaUpsideDownCarAt=ms:x,y,heading` — проверка: миссионный GREENWOO на крыше в проверке.
+
+Отклонения (ADR 0214): отрицательный handle у хоста не спрашивается (exe прочитал бы байт перед
+флагами пула; такие слоты пустые); машина скрипта без своего актёра (класс, которого хост не
+рисует, или поезд) — «на колёсах», лог один раз. Сохранение слоты не пишет, как и exe.
+
+### IK взгляда (`IkLookAt`, `BoneNodeManager`, ADR 0214)
+
+Ядро: `IkLookAtTask::ProcessPed` и `BlendOut` — планировщик `CTaskSimpleIKChain::ProcessPed`
+(0x633C80) и `BlendOut` (0x633C40), который взгляд наследует (те же выражения, что у
+`IkPointArmTask::ProcessPed`, доказанного оракулом рук); `IkLookAtRequest` —
+`IKChainManager_c::LookAt` (0x618970) после `CanAcceptLookAt`: приоритет, торс, обновление или
+новая задача; `AvoidOtherPedWhileWandering::SetUpIk` — 0x66A850 (взгляд на 2 м дальше цели на
+высоте головы, если путь уходит от направления педа больше чем на 22,5°, `g_PedIkDiffDot`
+0x3F6C835E в 0xC18D48).
+
+Хост: `SaBootstrapIkLookAt.cpp`, `SaIkLookAt.h`. `FSaPedLookAt` — слот LOOK_AT одного педа и
+`IkLookAtServices`: цепь `IkChain::Init` по клампу педа (голова 5 под шеей 4, один узел),
+узлы из `BoneNodeManager` (128, `g_boneNodeMan`), не больше 32 цепей (`g_ikChainMan`),
+`ClampLimits` (0x618520), `UpdateEntity/Offset/Target`. Каждый шаг: задача (до анимации), затем
+`IkChain::Update` (0x6186D0) поворачивает голову к цели и вмешивает поворот в кадры клампа до
+снимка позы — для игрока перед цепями рук, для пешехода толпы в `StepAmbientPed` и `StepAmbientPedPhysics`. Матрица шеи —
+кадры клампа вверх по родителям и матрица педа. Кто просит:
+
+- игрок: `CCam::Process_FollowPed_SA` (0x523DD4, «FollowPedSA», 1500 мс) — CJ смотрит туда,
+  куда стик камеры поворачивает вид, пока он стоит; `CTaskSimpleUseGun` (0x61ED10,
+  «TaskUseGun», с торсом) — на точку прицела или вперёд от своей руки; `AbortPedGun` удаляет
+  задачу, как `CTaskSimpleIKManager::MakeAbortable`;
+- пешеход толпы: `CTaskComplexAvoidOtherPedWhileWandering::SetUpIK` («TaskAvoidOthPed», 5000 мс).
+
+`CanAcceptLookAt` (0x6188B0): жив, на экране (у пешехода — сфера 1 м в пирамиде камеры
+последнего кадра; игрок всегда), не дальше 20 м от камеры, кроме снайперской. Не читаются
+`bDontAcceptIKLookAts`, флаг `CPedIK` 0x10 и анимации «пьёт/курит» банды — этих состояний в
+хосте нет (лог один раз). `-SaNoIkLookAt` отклоняет все запросы, `-SaIkLookAtLog` пишет первые
+40 запросов и цепей; в конце прогона — число запросов, цепей и наибольший поворот головы
+(`LogSaIkLookAt`).
+
+Отклонения (ADR 0214): пустой пул узлов — отказ в цепи с предупреждением (exe упал бы); цепи рук
+держат свои узлы и в пуле не считаются. Не подключены остальные просящие (события
+`CEventEditableResponse::TriggerLookAt`, столкновения с игроком, `CTaskSimpleGoTo::SetUpIK`,
+`CPedIntelligence::LookAtInterestingEntities` и др.) и взгляд на сущность (кроме самого игрока):
+реестра ссылок на сущности у хоста нет. `CTaskComplexAvoidOtherPedWhileWandering::QuitIK` при
+прерывании задачи не перенесён: взгляд доживает свои 5 с.
+
 ## Следующие кандидаты
 
 - `CUpsideDownCarCheck` (`VehicleCheckTransmission`): команды 0x018F `IS_CAR_STUCK_ON_ROOF`,
@@ -155,6 +215,12 @@ handling модели, в порту — копия машины). `-SaSimpleCar
   (`PoliceHeliAI`, 0x429A70/0x42AAD0/0x42ACB0) перенесены с оракулом; не хватает хоста — шага
   ИИ-вертолёта с входом yaw/pitch/roll/throttle в `HeliFlyingControl` (police.ru.md).
 - `IkLookAt` + `BoneNodeManager`: поворот головы педов к игроку; нужен IK-хост скелета.
+- Остальные источники взгляда: `CEventEditableResponse::TriggerLookAt` (0x4AC5A0),
+  `CEventHandler::ComputePedCollisionWithPlayerResponse` (0x4B8CE0) и др. — нужен реестр ссылок
+  на сущности для взгляда на игрока и машины.
+- `RoadBlocks` и `PoliceHelis`: выбор места заслона и решение о вертолёте готовы; не хватает
+  `CRoadBlocks::CreateRoadBlockBetween2Points` (0x4619C0) и `CHeli::GenerateHeli` (0x6C6520) с
+  ИИ вертолёта — это перенос, не только подключение.
 - `PedSitDown`/`PedStandUp`, `ShelterAttractor`, `WaitPedOutCar`, `EntitySeekPositions`: задачи
   педов, которым нужны `CTaskComplexUseAttractor` и система событий педов.
 
@@ -162,8 +228,8 @@ handling модели, в порту — копия машины). `-SaSimpleCar
 
 - Ядро: headless-сборка и весь `ctest` (292 из 292, сравнения с exe, которым нужны свои
   `SA_<FEATURE>_EXE`, пропущены); новая проверка 0x087F в `script_vm_behavior`.
-- Unreal: `toolsuild_branch.ps1` (SaUnreal Win64 Development) собрался. Офскрин-прогоны на
-  пакете ветки (`toolsranch_package.ps1`, exe ветки поверх пака main; слоту на время прогонов
+- Unreal: `tools\build_branch.ps1` (SaUnreal Win64 Development) собрался. Офскрин-прогоны на
+  пакете ветки (`tools\branch_package.ps1`, exe ветки поверх пака main; слоту на время прогонов
   дан junction `Plugins\Vendor` на плагины main, потом снят):
   - `ped-group-separation`: пед −1000 вступил в группу, после `-SaPedWarpAt` игрока на Грув-стрит
     «group 0 slot 0: ped … leaves (too far, 458.3 m from the leader)» и «leaves the group»;
@@ -177,3 +243,26 @@ handling модели, в порту — копия машины). `-SaSimpleCar
 - Не проверено: звук переключения передач на слух; поведение членства в миссиях со скриптовыми
   педами в группе (сценарий только с членом из толпы); `-SaNoScripts` выключает членство вместе
   со скриптами.
+
+Проверка перевёрнутых машин и IK взгляда (ADR 0214):
+
+- Ядро: headless-сборка; `script_vm_behavior` (с `SA_GAME_EXE`), `ik_look_at_behavior`,
+  `ped_avoid_ped_behavior`, `core_dll_interface` проходят. Намеренные поломки, пойманные
+  `script_vm_behavior`: шаг таймера ×0,5 и пропущенная очистка слотов в `ProcessMissionCleanup`
+  (2 из 2). `tools/core_host_usage.py`: `IkLookAt`, `BoneNodeManager`,
+  `VehicleCheckTransmission` теперь «partly» (хост называет ядро).
+- Unreal: `tools\build_branch.ps1` (SaUnreal Win64 Development) собрался. Слот ветки, как и
+  слот выше, не содержит `Plugins` (DLSS вне Git): exe без `DLSSUtility` закрывался на старте
+  («Plugin 'DLSS' failed to load»); слоту дан junction `Plugins` на плагины main. Офскрин на
+  пакете ветки (`tools\branch_package.ps1`, `-nullrhi`):
+  - `upsidedown-car-check`: «car 514 on its roof … added to the check», «slot 0 checks car 514»,
+    «car 514 is stuck on its roof (2013 ms on its roof)», при очистке «left the check»;
+  - `ik-look-at-aim` (Colt 45: у Desert Eagle нет `AimWithArm`, ветка взгляда `TaskUseGun` не
+    вызывается): цепь игрока «1 bone(s) from bone 5 under bone 4», голова до 10,3°;
+    `TaskUseGun` просит взгляд каждый шаг (1178 запросов за 20 с, ветка точки прицела не ставит
+    `m_bLookIK`, как в exe);
+  - `ik-look-at-crowd`: 30 запросов `TaskAvoidOthPed`, 30 цепей, 30 завершены, до 18 цепей
+    одновременно, голова до 73,9°, все 128 узлов вернулись.
+  Все ожидания совпали; каждый прогон завершается кодом 777003 после `LogExit`, как и выше.
+- Не проверено: поворот головы на кадре (только числа лога), сравнение угла с оригиналом;
+  `0x018F` из настоящей миссии; `FollowPedSA` (нужен ввод стика камеры).

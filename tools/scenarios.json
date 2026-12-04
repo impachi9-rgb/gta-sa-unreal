@@ -4321,6 +4321,75 @@
         "Source/*RoadBlock*",
         "Source/*Wanted*"
       ]
+    },
+    {
+      "name": "upsidedown-car-check",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 50,
+      "args": "-SaPed -SaCutsceneSkipAt=3000 \"-SaBrainsPlaceAt=18000:2491,-1657.5,13.4,180\" -SaUpsideDownCarAt=18500:2491,-1662,90",
+      "expect": [
+        "Upside-down cars: -SaUpsideDownCarAt: car [0-9]+ on its roof at .+ \\(turned over\\), added to the check",
+        "Upside-down cars: slot [0-5] checks car [0-9]+",
+        "Upside-down cars: car [0-9]+ is stuck on its roof \\(20[0-9][0-9] ms on its roof\\)"
+      ],
+      "forbid": [
+        "memory fault",
+        "Upside-down cars: car [0-9]+ has no vehicle of its own"
+      ],
+      "covers": [
+        "Source/*UpsideDownCar*",
+        "Source/*VehicleCheckTransmission*",
+        "Source/SaGameCore/*/ScriptVm*",
+        "Source/*ScriptCommandsMap*"
+      ]
+    },
+    {
+      "name": "ik-look-at-aim",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 20,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=22:999 -SaWeaponSlot=2 -SaPedAim -SaIkLookAtLog",
+      "expect": [
+        "IK look-at: the player 1 \\(TaskUseGun\\) looks at .+ for 9999999 ms, priority 3 \\(a new look-at\\)",
+        "IK look-at: the player 1: chain of 1 bone\\(s\\) from bone 5 under bone 4",
+        "IK look-at: [0-9]+ requests, [1-9][0-9]* chains made, [0-9]+ refused, [0-9]+ done; the head turned up to [0-9]*[1-9][0-9]*\\.[0-9] degrees"
+      ],
+      "forbid": [
+        "memory fault",
+        "BoneNodeManager_c is out of its 128 nodes"
+      ],
+      "covers": [
+        "Source/*IkLookAt*",
+        "Source/*IkChain*",
+        "Source/*BoneNodeManager*",
+        "Source/*UseGun*",
+        "Source/SaUnreal/Private/SaBootstrapWeapons.cpp"
+      ]
+    },
+    {
+      "name": "ik-look-at-crowd",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 60,
+      "args": "-SaNoScripts -SaPed -SaPedAt=2488,-1666,0 -SaTestCrowd=2488,-1656,24 -SaIkLookAtLog",
+      "expect": [
+        "Test crowd: 2[0-9] wandering peds round 2488.0, -1656.0",
+        "IK look-at: ambient ped -?[0-9]+ \\(TaskAvoidOthPed\\) looks at .+ for 5000 ms, priority 3",
+        "IK look-at: ambient ped -?[0-9]+: chain of 1 bone\\(s\\) from bone 5 under bone 4",
+        "IK look-at: ambient ped -?[0-9]+: chain done, the head turned up to"
+      ],
+      "forbid": [
+        "memory fault",
+        "BoneNodeManager_c is out of its 128 nodes"
+      ],
+      "covers": [
+        "Source/*IkLookAt*",
+        "Source/*IkChain*",
+        "Source/*BoneNodeManager*",
+        "Source/*PedAvoidOtherPed*",
+        "Source/SaUnreal/Private/SaBootstrapPedAvoidance.cpp"
+      ]
     }
   ]
 }

@@ -1733,6 +1733,8 @@ void ASaBootstrapGameMode::UpdatePed()
     // The phone task is CJ's active task: CTaskSimplePlayerOnFoot's ProcessPlayerWeapon does not run.
     UpdatePedWeapons((!Tasked && !PedPhoneTask) || JetPackArmWeapon());
     ProcessPedDuckTask(); // secondary attack slot 0, duck slot 1, IK slot 3
+    // CTaskSimpleIKManager::ProcessPed: the LOOK_AT slot, then the arms'.
+    ProcessPlayerLookAt();
     ProcessPedArmTasks();
     if (!Tasked)
     {
@@ -1908,7 +1910,9 @@ void ASaBootstrapGameMode::UpdatePed()
     PedHeading = PedPlayer.State().currentRotation;
     ReportPlayerAgainstPeds();
 
-    // IKChainManager_c::Update: the arms' chains turn the frames the pose is taken from.
+    // IKChainManager_c::Update: the look-at's chain (slot 0), then the arms' chains turn the
+    // frames the pose is taken from.
+    UpdatePlayerLookAtChain();
     UpdatePedArmChains();
     SnapshotPed();
     // CPedIntelligence::ProcessAfterPreRender: the gun task's shots from the new pose's bones.
@@ -2318,7 +2322,11 @@ void ASaBootstrapGameMode::StepAmbientPed(const sa::PopulationPed& Ped, bool bWa
             PedAnims.BlendAnimation(Ambient.Clump, sa::move_anim::GroupDefault, Anim, 4.f);
         }
     }
+    // CTaskSimpleIKManager::ProcessPed (the ped's secondary IK task), the animation, then
+    // IKChainManager_c::Update turns the head before the pose is taken (SaBootstrapIkLookAt.cpp).
+    ProcessAmbientPedLookAt(Ambient);
     Ambient.Clump.Update(StepSeconds);
+    UpdateAmbientPedLookAtChain(Ambient, Ped);
     SnapshotAmbientPed(Ped);
 }
 
@@ -2994,6 +3002,17 @@ void ASaBootstrapGameMode::ProcessCameraModes(const FCameraTick& Tick, const sa:
         Out = PedCamera.ProcessFrame(PedPad, Ped, In, PedCameraCollision.Get(), &ClimbHooks);
         // CCam::Process 0x527DF0: the look-behind button (middle mouse, Num1) turns the view.
         PedCamera.ApplyLookBehindPed(Ped, In.timeStep, PedCameraCollision.Get(), Out);
+        if (Out.lookAtRequested)
+        {
+            // 0x523DD4: g_ikChainMan.LookAt("FollowPedSA", ped, null, 1500, -1, point, false, 0.25,
+            // 500, 3, false): CJ looks where the camera stick turns the view (SaBootstrapIkLookAt.cpp).
+            sa::IkLookAtInfo Look;
+            Look.duration = 1500;
+            Look.offset = Out.lookAtPoint;
+            Look.speed = 0.25f;
+            Look.blendDuration = 500;
+            PlayerLookAtRequest(TEXT("FollowPedSA"), Look, 3);
+        }
     }
     if (bCameraBetaLog)
     {

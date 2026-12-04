@@ -7,6 +7,7 @@
 #include "SaCutscene.h"
 #include "SaInterface.h"
 #include "SaScriptEntities.h"
+#include "SaBootstrapUpsideDownCars.h"
 #include "SaAudio.h"
 #include "SaVehicle.h"
 
@@ -1498,6 +1499,8 @@ public:
     int GetCreatedBy(std::int32_t Car) override { return Entities.Cars.Contains(Car) ? 2 : 0; }
     // A parked car stands on its wheels; the dynamics of a script car are not run.
     bool IsOnAllWheels(std::int32_t Car) override { return Entities.Cars.Contains(Car); }
+    // CUpsideDownCarCheck::UpdateTimers' question (SaBootstrapUpsideDownCars.cpp).
+    std::optional<bool> IsCarUpsideDown(std::int32_t Car) override { return SaScriptCarUpsideDown(Entities, Car); }
     bool IsInWater(std::int32_t) override { return false; }
     // SET_CAR_HEALTH (CVehicle::m_fHealth = (float)health) is kept for GET_CAR_HEALTH and
     // IS_CAR_HEALTH_GREATER; the other switches have no system here yet.
@@ -2748,6 +2751,7 @@ void FSaScriptWorld::SetVm(sa::scm::ScriptVm* Vm)
 void FSaScriptWorld::Step()
 {
     StepCarJackTestCar();
+    StepUpsideDownCars();
     OddJobs->Step(LaunchVm);
     if (Pilot)
     {

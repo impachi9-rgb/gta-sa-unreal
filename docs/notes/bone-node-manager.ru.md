@@ -85,3 +85,8 @@ timecycle, plane, stencil_shadows, stats, fx, occlusion, vehicle_fx и weapon_fx
 выданных узлов. Деструктор вызывается после конструктора один раз.
 Unreal, подключение менеджера к игровым объектам, изображение и работа
 в запущенной игре не проверены (quick path).
+
+## В игре
+
+Цепи взгляда берут узлы из `BoneNodeManager` хоста (`g_boneNodeMan`, 128) и возвращают их при
+удалении цепи; цепи рук по-прежнему держат свои (ADR 0214, `SaBootstrapIkLookAt.cpp`).

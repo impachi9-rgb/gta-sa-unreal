@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace sa {
 
@@ -139,6 +140,15 @@ struct AvoidOtherPedWhileWandering {
     SA_CORE_API Control ControlSubTask(const AvoidSelf& self, const AvoidPed* avoidedPed, const AvoidPedList& peds,
                                        std::int32_t staticCounter, std::uint32_t now, std::int32_t random2000,
                                        bool abortable = true);
+    // SetUpIK (0x66A850), which ControlSubTask calls after its first checks (an avoided ped,
+    // not quitting) and the timer. `blocked` is the ped's side of the test: the player with
+    // controls on, not on screen, a look-at entity already (IKChainManager_c::GetLookAtEntity), a
+    // secondary IK task (CTaskSimpleIKManager), or a parent task 0x395/0x3AB. When the target is
+    // more than 3 m away and more than 22.5 degrees off the ped's forward (the dot below
+    // g_PedIkDiffDot, cos(pi/8) at 0xC18D48), the point to look at: 2 m past the target, at the
+    // ped's height plus 0.61. The caller asks IKChainManager_c::LookAt("TaskAvoidOthPed", ped,
+    // null, 5000, -1, point, false, 0.25, 500, 3, false) with it; doingIk is set either way.
+    SA_CORE_API std::optional<Vector3> SetUpIk(const Vector3& pedPosition, const Vector3& pedForward, bool blocked);
     // CreateNextSubTask (0x66A2C0): after the stand still the first subtask again, after the
     // go-to the task ends (None).
     SA_CORE_API SubTask CreateNextSubTask(const Vector3& pedPosition, const AvoidPed* avoidedPed,

@@ -184,6 +184,20 @@ private:
     float JackTestHeading{};
     bool bJackTestPassenger{};
     bool bJackTestDriveBy{};
+    // CTheScripts::UpsideDownCars: -SaUpsideDownCarAt and the log of what IS_CAR_STUCK_ON_ROOF
+    // answers (SaBootstrapUpsideDownCars.cpp).
+    void StepUpsideDownCars();
+    bool bUpsideDownTestParsed{};
+    bool bUpsideDownTestDone{true};
+    uint32 UpsideDownTestAt{};
+    sa::Vector3 UpsideDownTestPosition{};
+    float UpsideDownTestHeading{};
+    struct FUpsideDownSlot
+    {
+        std::int32_t Handle{-1};
+        bool bStuck{};
+    };
+    FUpsideDownSlot UpsideDownSeen[6];
     uint32 LastPositionLog{};
     // The script's own sprites and text (CTheScripts::IntroRectangles / IntroTextLines): logged
     // when a script starts and stops drawing them (the arcade games, bug 306).
