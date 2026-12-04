@@ -76,6 +76,7 @@
 #include "HeliPresentation.h"
 #include "GameTimer.h"
 #include "StepRate.h"
+#include "WeaponTickRate.h"
 #include "TimeCycle.h"
 #include "WaterLevel.h"
 #include "WeaponFire.h"
@@ -2046,6 +2047,18 @@ private:
     bool bSimRateScaled{};
     sa::StepRate Rate;
     double RateFrameMsCarry{};
+    // The weapon tick rate (SaBootstrapWeaponTick.cpp, docs/notes/weapon-tick-rate.ru.md): CJ's
+    // on-foot step with a gun as sub-steps of 1/weaponHz s, the aim walk at moveHz.
+    sa::WeaponTickConfig WeaponTick;
+    sa::WeaponSubStepClock WeaponTickClock;
+    bool bWeaponTicking{};                     // the last step ran sub-steps
+    const sa::WeaponSubStep* PedSubStep{};     // the sub-step UpdatePed runs, null at the fixed step
+    double WeaponTickCostSeconds{};
+    uint32 WeaponTickCostSteps{}, WeaponTickSubSteps{}, WeaponTickLogMs{};
+    void ReadWeaponTickOptions(const TCHAR* CommandLine);
+    bool WeaponTickWanted() const;
+    void StepPlayerOnFoot();                   // UpdatePed once, or once per sub-step
+    void LogWeaponTickCost(double Seconds, int32 PedSteps);
     void UpdateStepRate();
     // CTimer::m_FrameCounter for the sites that count frames: the 30 FPS count with sim-rate.
     // The 30 FPS frame counter at the last render list (RendererInputs::alphaFrames).

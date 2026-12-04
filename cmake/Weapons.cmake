@@ -121,7 +121,11 @@ endif()
 
 # The gun task (CTaskSimpleUseGun), the torso IK it drives and the player's gun control.
 # -DSA_USE_GUN_EXE=<gta_sa.exe>: the executable's task, frame by frame (tools/prepare_use_gun_oracle.py).
-target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/UseGun.cpp Source/SaGameCore/Private/IkChain.cpp)
+# The weapon tick rate (WeaponTickRate.cpp, docs/notes/weapon-tick-rate.ru.md): its clock and the
+# aim walk's own rate are tested in use_gun_behavior; tools/prepare_weapon_tick_oracle.py runs the
+# task at 100, 500 and 1000 FPS (and with SA-MP's ControlGunMove step) for the same comparison.
+target_sources(SaGameCore PRIVATE Source/SaGameCore/Private/UseGun.cpp Source/SaGameCore/Private/IkChain.cpp
+    Source/SaGameCore/Private/WeaponTickRate.cpp)
 add_executable(use_gun_behavior tests/use_gun_behavior.cpp)
 target_link_libraries(use_gun_behavior PRIVATE SaGameCore)
 add_test(NAME use_gun_behavior COMMAND use_gun_behavior)
@@ -133,6 +137,14 @@ if(SA_USE_GUN_EXE)
         ARGS "${SA_USE_GUN_EXE}" "${use_gun_fixture}"
         DEPENDS "${SA_USE_GUN_EXE}" FOR use_gun_behavior)
     add_test(NAME use_gun_executable_comparison COMMAND use_gun_behavior "${use_gun_fixture}")
+    set(weapon_tick_fixture "${CMAKE_CURRENT_BINARY_DIR}/weapon_tick_oracle/fixture.txt")
+    sa_add_oracle(weapon_tick SCRIPT tools/prepare_weapon_tick_oracle.py OUTPUT "${weapon_tick_fixture}"
+        ARGS "${SA_USE_GUN_EXE}" "${weapon_tick_fixture}"
+        DEPENDS "${SA_USE_GUN_EXE}" FOR use_gun_behavior)
+    add_test(NAME weapon_tick_executable_comparison COMMAND use_gun_behavior "${weapon_tick_fixture}")
+else()
+    add_test(NAME weapon_tick_executable_comparison COMMAND "${CMAKE_COMMAND}" -E echo "SKIP: SA_USE_GUN_EXE is empty")
+    set_tests_properties(weapon_tick_executable_comparison PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
 endif()
 
 # The player's walk stick while a two-handed gun aims (CTaskSimplePlayerOnFoot::PlayerControlZeldaWeapon).

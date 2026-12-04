@@ -2,12 +2,18 @@
 // disassembly. Without arguments: a rifle aimed and fired on made-up clips. With a fixture from
 // tools/prepare_use_gun_oracle.py: every "ik" case and every call of every scene is replayed and
 // the task, the ped's fields, the clump's associations and the calls into other systems are
-// compared with the executable's, bit for bit.
+// compared with the executable's, bit for bit. A fixture from tools/prepare_weapon_tick_oracle.py
+// (the same format with `rate`, `outer` and `sub` lines) is the executable at a given frame rate:
+// the port's WeaponSubStepClock must plan the same frames with the same time step, and the scene
+// is replayed on them (with SA-MP's ControlGunMove step in its `samp` scenes).
 #include "IkChain.h"
 #include "UseGun.h"
+#include "WeaponTickRate.h"
 #include "ExeTablesForTests.h"
 
+#include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -173,18 +179,8 @@ std::string Joined(const std::vector<std::string>& calls) {
 
 // --- without a fixture ------------------------------------------------------------------------
 
-void Behaviour() {
-    float yaw = 0.0f, pitch = 0.0f;
-    Check(sa::MoveLimb(yaw, pitch, 0.01f, 0.0f, sa::TorsoLimbInfo()) == 2 && yaw == 0.01f, "MoveLimb reaches a near yaw");
-    Check(sa::MoveLimb(yaw, pitch, 3.0f, 0.0f, sa::TorsoLimbInfo()) == 1, "MoveLimb steps towards a far yaw");
-    Check(sa::MoveLimbBlended(yaw, pitch, 3.0f, 0.0f, sa::TorsoLimbInfo(), 1.0f) == 0 &&
-              yaw == sa::TorsoLimbInfo().maxYaw, "MoveLimb clamps the yaw");
-    sa::Quaternion q{};
-    sa::RtQuatRotatePostConcat(q, {1.0f, 0.0f, 0.0f}, 0.0f);
-    Check(q.x == 0.0f && q.w == 1.0f, "a zero rotation keeps the quaternion");
-
-    // The stock definitions' clips of the ped and rifle blocks, one second each.
-    sa::AnimManager anims;
+// The stock definitions' clips of the ped and rifle blocks, one second each.
+void LoadStockClips(sa::AnimManager& anims) {
     for (const char* blockName : {"ped", "rifle"}) {
         std::vector<sa::AnimBlendHierarchy> clips;
         std::vector<std::uint32_t> keys;
@@ -207,6 +203,20 @@ void Behaviour() {
         anims.LoadAnimBlock(blockName, std::move(clips));
     }
     anims.CreateAnimAssocGroups();
+}
+
+void Behaviour() {
+    float yaw = 0.0f, pitch = 0.0f;
+    Check(sa::MoveLimb(yaw, pitch, 0.01f, 0.0f, sa::TorsoLimbInfo()) == 2 && yaw == 0.01f, "MoveLimb reaches a near yaw");
+    Check(sa::MoveLimb(yaw, pitch, 3.0f, 0.0f, sa::TorsoLimbInfo()) == 1, "MoveLimb steps towards a far yaw");
+    Check(sa::MoveLimbBlended(yaw, pitch, 3.0f, 0.0f, sa::TorsoLimbInfo(), 1.0f) == 0 &&
+              yaw == sa::TorsoLimbInfo().maxYaw, "MoveLimb clamps the yaw");
+    sa::Quaternion q{};
+    sa::RtQuatRotatePostConcat(q, {1.0f, 0.0f, 0.0f}, 0.0f);
+    Check(q.x == 0.0f && q.w == 1.0f, "a zero rotation keeps the quaternion");
+
+    sa::AnimManager anims;
+    LoadStockClips(anims);
     sa::WeaponInfoTable table;
     sa::WeaponInfo& m4 = *table.Get(sa::weapon::M4);
     m4.fire = sa::WeaponFire::InstantHit;
@@ -279,6 +289,221 @@ void Behaviour() {
         }
     }
     Check(ended && (weapons.playerFlags & 8) == 0, "releasing the buttons ends the task and the free aim");
+}
+
+// --- the weapon tick rate (WeaponTickRate.h) ------------------------------------------------------
+
+// The 60 Hz steps' whole milliseconds, as the host's StepMilliseconds counts them.
+std::uint32_t StepEnd(std::int32_t step, std::int32_t simHz) {
+    return static_cast<std::uint32_t>(static_cast<std::int64_t>(step + 1) * 1000 / simHz);
+}
+
+void WeaponTickClock() {
+    Check(sa::ExeRateTimeStep(100) == 0.5f && sa::ExeRateTimeStep(500) == 0.1f && sa::ExeRateTimeStep(1000) == 0.05f,
+          "the executable's time step of a frame of 10, 2 and 1 ms");
+    Check(sa::ExeFrameTimeStep(0.0f) == 0.01f && sa::ExeFrameTimeStep(400.0f) == 3.0f, "the step stays in 0.01 .. 3");
+    Check(sa::GunMoveTimeStep(0.5f, true) == 1.5f && sa::GunMoveTimeStep(0.5f, false) == 0.5f, "SA-MP's three times the step");
+    sa::WeaponTickConfig c;
+    c.weaponHz = 480;
+    c.moveHz = 90;
+    sa::WeaponTickConfig n = sa::NormalisedWeaponTick(c);
+    Check(n.weaponHz == 500 && n.moveHz == 100, "rates go to whole-millisecond frames (480 -> 500, 90 -> 100)");
+    c.weaponHz = 200;
+    c.moveHz = 125;
+    n = sa::NormalisedWeaponTick(c);
+    Check(n.weaponHz == 200 && n.moveHz == 100, "an aim-walk frame of whole sub-steps (8 ms of 5 ms: 125 -> 100)");
+    c.weaponHz = 100;
+    c.moveHz = 500;
+    Check(sa::NormalisedWeaponTick(c).moveHz == 100, "the aim walk is not faster than the sub-steps");
+
+    for (const std::int32_t simHz : {30, 60, 120}) {
+        for (const std::int32_t hz : {100, 500, 1000}) {
+            c = {};
+            c.enabled = true;
+            c.weaponHz = hz;
+            c.moveHz = 100;
+            sa::WeaponSubStepClock clock;
+            clock.Reset(0);
+            std::vector<sa::WeaponSubStep> out(64);
+            std::uint32_t last = 0, frameMsSum = 0, outerMsSum = 0;
+            std::int32_t total = 0, moves = 0, ticks = 0;
+            bool steady = true;
+            for (std::int32_t step = 0; step < simHz; ++step) {
+                sa::StepRate outer;
+                outer.scaled = simHz != 30;
+                outer.frames = 30.0f / static_cast<float>(simHz);
+                outer.frameTick = (step * 30) % simHz < 30;
+                const std::uint32_t outerMs = outer.frameTick ? 33u : 0u;
+                outerMsSum += outerMs;
+                const std::int32_t count = clock.Plan(c, StepEnd(step, simHz), outer, outerMs, out.data(), 64);
+                for (std::int32_t k = 0; k < count; ++k) {
+                    const sa::WeaponSubStep& s = out[static_cast<std::size_t>(k)];
+                    steady = steady && s.previousTimeInMilliseconds == last &&
+                        s.timeInMilliseconds == last + static_cast<std::uint32_t>(1000 / hz) && s.timeStep == sa::ExeRateTimeStep(hz) &&
+                        s.timeInMilliseconds <= StepEnd(step, simHz) && s.rate.scaled && s.first == (k == 0) &&
+                        s.last == (k == count - 1) && (!s.moveTick || s.moveTimeStep == 0.5f);
+                    last = s.timeInMilliseconds;
+                    moves += s.moveTick;
+                    ticks += s.rate.frameTick;
+                    frameMsSum += s.rate.frameMs;
+                }
+                total += count;
+                steady = steady && StepEnd(step, simHz) - last < static_cast<std::uint32_t>(1000 / hz);
+            }
+            const std::string what = std::to_string(hz) + " Hz in " + std::to_string(simHz) + " Hz steps";
+            Check(total == hz && moves == 100, what + ": a second has " + std::to_string(total) + " sub-steps and " +
+                                                   std::to_string(moves) + " aim-walk frames");
+            Check(steady, what + ": every sub-step lasts exactly 1/Hz s with the exe's time step, at most one behind");
+            Check(ticks == 30 && frameMsSum == outerMsSum, what + ": the 30 FPS frames' events and milliseconds are kept");
+        }
+    }
+    // A clock that jumped keeps only the last sub-steps; one that went back starts again.
+    c = {};
+    c.weaponHz = 500;
+    c.moveHz = 100;
+    sa::WeaponSubStepClock clock;
+    clock.Reset(0);
+    std::vector<sa::WeaponSubStep> out(16);
+    Check(clock.Plan(c, 5000, sa::StepRate{}, 33, out.data(), 16) == 16 && out[15].timeInMilliseconds == 5000,
+          "a jump of 5 s runs the last 16 sub-steps");
+    Check(clock.Plan(c, 100, sa::StepRate{}, 33, out.data(), 16) == 0 && clock.Cursor() == 100, "a clock that went back resets");
+}
+
+// Aims the M4 and strafes right for 0.3 s, then left for 0.3 s, in fixed steps of 1/simHz s:
+// with `config`, each step as the sub-steps the clock plans; without it, one frame per step.
+struct StrafeTrace {
+    std::vector<std::uint32_t> ms;   // the ends of the aim walk's frames
+    std::vector<float> moveX;        // m_vecMoveCommand.x after each
+    std::vector<float> rightBlend;   // GunMove_R's blend after each
+    float maxMove{};
+};
+
+StrafeTrace Strafe(const sa::WeaponTickConfig* config, std::int32_t simHz) {
+    sa::AnimManager anims;
+    LoadStockClips(anims);
+    sa::WeaponInfoTable table;
+    sa::WeaponInfo& m4 = *table.Get(sa::weapon::M4);
+    m4.fire = sa::WeaponFire::InstantHit;
+    m4.flags = sa::weapon_flag::CanAim | sa::weapon_flag::MoveAim | sa::weapon_flag::MoveFire | sa::weapon_flag::Reload;
+    m4.animGroup = 25;
+    m4.animLoopStart = 0.2f;
+    m4.animLoopEnd = 0.4f;
+    m4.animLoopFire = 0.25f;
+    m4.moveSpeed = 1.5f;
+    sa::PedPhysicsState physics;
+    physics.pedFlags[2] = sa::gun_ped_flag::CalledPreRender;
+    sa::PedWeapons weapons;
+    weapons.hasPlayerData = true;
+    weapons.slots[5].type = sa::weapon::M4;
+    weapons.activeSlot = weapons.chosenWeapon = 5;
+    sa::PedIk ik;
+    sa::AnimBlendClump clump;
+    InitClump(clump);
+    sa::UseGunPed ped{physics, weapons, ik, clump};
+    ped.animGroup = 54;
+    sa::UseGunInputs in;
+    in.anims = &anims;
+    in.weaponInfo = &table;
+    in.camera.cam0Mode = in.camera.activeMode = 53;
+    Host host;
+    host.ped = &ped;
+    std::unique_ptr<sa::UseGunTask> task;
+    sa::PlayerGunInputs pad;
+    pad.padTarget = true;
+    sa::WeaponSubStepClock clock;
+    clock.Reset(0);
+    std::vector<sa::WeaponSubStep> subs(64);
+    StrafeTrace trace;
+    const std::int32_t steps = simHz * 6 / 10;
+    for (std::int32_t step = 0; step < steps; ++step) {
+        const float x = step < steps / 2 ? 1.0f : -1.0f;
+        std::int32_t count = 1;
+        if (config) {
+            count = clock.Plan(*config, StepEnd(step, simHz), sa::StepRate{}, 33, subs.data(), 64);
+        } else {
+            subs[0] = {};
+            subs[0].timeInMilliseconds = StepEnd(step, simHz);
+            subs[0].timeStep = 50.0f / static_cast<float>(simHz);
+            subs[0].moveTick = true;
+            subs[0].moveTimeStep = subs[0].timeStep;
+        }
+        for (std::int32_t k = 0; k < count; ++k) {
+            const sa::WeaponSubStep& s = subs[static_cast<std::size_t>(k)];
+            in.timeStep = s.timeStep;
+            in.moveTick = s.moveTick;
+            in.moveTimeStep = config ? s.moveTimeStep : -1.0f;
+            clump.Update(in.timeStep * 0.02f, true);
+            sa::ProcessPlayerGun(ped, task, pad, in, host);
+            if (!task) {
+                continue;
+            }
+            host.task = task.get();
+            if (s.moveTick && step > 0) {
+                task->ControlGunMove(x, 0.0f, sa::GunMoveTimeStep(s.moveTimeStep, config && config->sampGunMove));
+            }
+            if (task->ProcessPed(ped, in, host)) {
+                task.reset();
+                continue;
+            }
+            task->SetPedPosition(ped, in, host);
+            if (s.moveTick) {
+                const sa::AnimBlendAssociation* right = sa::RpAnimBlendClumpGetAssociation(clump, sa::gun_anim::GunMoveR);
+                trace.ms.push_back(s.timeInMilliseconds);
+                trace.moveX.push_back(task->moveX);
+                trace.rightBlend.push_back(right ? right->blendAmount : 0.0f);
+                trace.maxMove = std::max(trace.maxMove, std::fabs(task->moveX));
+            }
+        }
+    }
+    return trace;
+}
+
+// The first frame's end (ms) at which moveX reaches `value` at or after `from` ms, or 0.
+std::uint32_t Reaches(const StrafeTrace& t, float value, std::uint32_t from) {
+    for (std::size_t i = 0; i < t.ms.size(); ++i) {
+        if (t.ms[i] >= from && t.moveX[i] == value) {
+            return t.ms[i];
+        }
+    }
+    return 0;
+}
+
+void WeaponTickStrafe() {
+    // The executable at 30 FPS (the port with the deviation off at 30 Hz): 0.117 a frame, so the
+    // eight frames of a 0.3 s strafe (the first starts the task) end at 0.93, short of 1.
+    const StrafeTrace exe30 = Strafe(nullptr, 30);
+    const float perFrame30 = 50.0f / 30.0f * 0.07f;
+    Check(exe30.moveX.size() > 8 && exe30.moveX[1] == perFrame30 && exe30.maxMove < 1.0f &&
+              std::fabs(exe30.moveX[8] - 8.0f * perFrame30) < 1e-5f,
+          "30 FPS: 0.117 a frame, 0.93 after 0.3 s (" + std::to_string(exe30.maxMove) + ")");
+    sa::WeaponTickConfig c;
+    c.enabled = true;
+    // The executable at 500 and 100 FPS cannot aim-walk: 0.007 and 0.035 a frame stay under 0.1.
+    c.weaponHz = c.moveHz = 500;
+    c.sampGunMove = false;
+    Check(Strafe(&c, 60).maxMove == 0.0f, "500 FPS without SA-MP: the move vector is dropped every frame");
+    c.weaponHz = c.moveHz = 100;
+    Check(Strafe(&c, 60).maxMove == 0.0f, "100 FPS without SA-MP: the move vector is dropped every frame");
+    // SA-MP at 100 FPS: 0.105 a frame, 0.1 s to 1 and 0.2 s from 1 to -1.
+    c.sampGunMove = true;
+    const StrafeTrace samp100 = Strafe(&c, 60);
+    const std::uint32_t start = samp100.ms.empty() ? 0 : samp100.ms.front();
+    const std::uint32_t full = Reaches(samp100, 1.0f, 0);
+    const std::uint32_t back = Reaches(samp100, -1.0f, 300);
+    Check(full >= 100 && full - start == 100, "SA-MP at 100 FPS: 1 in 10 frames (" + std::to_string(full) + " ms)");
+    Check(back > 300 && back - 300 <= 210, "SA-MP at 100 FPS: from 1 to -1 in about 0.2 s (" + std::to_string(back) + " ms)");
+    // The deviation's split: sub-steps of 500 Hz, the aim walk at 100 Hz. Its frames are those of
+    // the executable at 100 FPS: the same vector, the same move blend (the animation time steps
+    // of 2 ms instead of 10 ms round differently).
+    c.weaponHz = 500;
+    const StrafeTrace split = Strafe(&c, 60);
+    bool same = split.ms == samp100.ms && split.moveX == samp100.moveX;
+    float blend = 0.0f;
+    for (std::size_t i = 0; same && i < split.rightBlend.size(); ++i) {
+        blend = std::max(blend, std::fabs(split.rightBlend[i] - samp100.rightBlend[i]));
+    }
+    Check(same, "500 Hz sub-steps with the aim walk at 100 Hz: the vector of every frame is the 100 FPS one");
+    Check(blend < 1e-4f, "500/100: GunMove_R's blend within 1e-4 of the 100 FPS one (" + std::to_string(blend) + ")");
 }
 
 // --- the executable's scenes ---------------------------------------------------------------------
@@ -364,6 +589,13 @@ int Compare(const std::string& path) {
     std::vector<Pending> pending;
     std::vector<std::string> expected, got;
     int line = 0, ikCases = 0, scenes = 0, steps = 0, sceneNumber = -1, armCases = 0, armSteps = 0;
+    // The weapon tick rate's scenes (tools/prepare_weapon_tick_oracle.py).
+    bool rateSamp = false;
+    int rateScenes = 0, rateFrames = 0;
+    sa::WeaponTickConfig rateConfig;
+    sa::WeaponSubStepClock rateClock;
+    std::vector<sa::WeaponSubStep> planned;
+    std::size_t plannedNext = 0;
     // The arm's IK chain cases.
     struct Arm {
         sa::AnimBlendClump clump;
@@ -626,6 +858,43 @@ int Compare(const std::string& path) {
             s.in.padWalkUpDown = static_cast<std::int16_t>(std::stoi(w[18]));
             s.in.padWalkLeftRight = static_cast<std::int16_t>(std::stoi(w[19]));
             e.fireState = static_cast<std::uint32_t>(std::stoul(w[20]));
+        } else if (tag == "rate") {
+            // rate <simHz> <weaponHz> <samp> <CTimer::UpdateVariables' step for a frame of 1000/Hz ms>
+            const std::int32_t simHz = std::stoi(w[1]);
+            const std::int32_t hz = std::stoi(w[2]);
+            rateSamp = w[3] == "1";
+            ++rateScenes;
+            const float step = hz ? sa::ExeRateTimeStep(hz) : 50.0f / static_cast<float>(simHz);
+            Check(Hex(step) == w[4], "line " + std::to_string(line) + ": the time step of " + w[2] + " Hz (sim " + w[1] +
+                                         "): exe " + w[4] + ", port " + Hex(step));
+            rateConfig = {};
+            rateConfig.enabled = hz != 0;
+            rateConfig.weaponHz = rateConfig.moveHz = hz ? hz : 1000;
+            rateConfig.sampGunMove = rateSamp;
+            Check(!hz || sa::NormalisedWeaponTick(rateConfig).weaponHz == hz, "line " + std::to_string(line) + ": rate kept");
+            rateClock.Reset(0);
+            planned.clear();
+        } else if (tag == "outer") {
+            if (rateConfig.enabled) {
+                planned.assign(64, {});
+                const sa::StepRate outer;
+                const std::int32_t count = rateClock.Plan(rateConfig, static_cast<std::uint32_t>(std::stoul(w[1])), outer, 33,
+                                                          planned.data(), static_cast<std::int32_t>(planned.size()));
+                planned.resize(static_cast<std::size_t>(count));
+                plannedNext = 0;
+                Check(count == std::stoi(w[2]), "line " + std::to_string(line) + ": " + w[2] + " frames in the step, port " +
+                                                    std::to_string(count));
+            }
+        } else if (tag == "sub") {
+            ++rateFrames;
+            if (rateConfig.enabled) {
+                const bool ok = plannedNext < planned.size() &&
+                    planned[plannedNext].previousTimeInMilliseconds == std::stoul(w[1]) &&
+                    planned[plannedNext].timeInMilliseconds == std::stoul(w[2]) && Hex(planned[plannedNext].timeStep) == w[3] &&
+                    planned[plannedNext].moveTick == (w[4] == "1");
+                Check(ok, "line " + std::to_string(line) + ": the planned sub-step differs from " + text);
+                ++plannedNext;
+            }
         } else if (tag == "fixnext") {
             scene->task->nextCommand = static_cast<std::int8_t>(std::stoi(w[1]));
         } else if (tag == "op") {
@@ -644,7 +913,7 @@ int Compare(const std::string& path) {
             } else if (op == "control") {
                 s.task->ControlGun(*s.ped, s.host, w[3] == "1" ? &s.entity : nullptr, static_cast<std::int8_t>(std::stoi(w[2])));
             } else if (op == "move") {
-                s.task->ControlGunMove(F(w[2]), F(w[3]), s.in.timeStep);
+                s.task->ControlGunMove(F(w[2]), F(w[3]), sa::GunMoveTimeStep(s.in.timeStep, rateSamp));
             } else if (op == "passive") {
                 result = s.task->PlayerPassiveControlGun() ? 1 : 0;
             } else if (op == "abort") {
@@ -679,11 +948,17 @@ int Compare(const std::string& path) {
             }
         } else if (tag == "endscene") {
             scene.reset();
+            rateSamp = false;
+            rateConfig = {};
         }
     }
     std::cout << "use gun comparison: " << ikCases << " ik cases, " << armCases << " arm chains (" << armSteps << " frames), "
               << scenes << " scenes, " << steps << " calls, " << failures
-              << " mismatches\n";
+              << " mismatches";
+    if (rateScenes) {
+        std::cout << "; " << rateScenes << " scenes at a frame rate, " << rateFrames << " frames";
+    }
+    std::cout << '\n';
     return failures == 0 ? 0 : 1;
 }
 
@@ -749,6 +1024,8 @@ int main(int argc, char** argv) {
     }
     Behaviour();
     MeleeMouseTarget();
+    WeaponTickClock();
+    WeaponTickStrafe();
     if (failures == 0) {
         std::cout << "use_gun_behavior: ok\n";
     }

@@ -873,6 +873,20 @@ deviation, docs/notes/sim-rate.ru.md. `-SaSimRateExe` keeps the executable's per
 any rate, `-SaSimRateScaled` turns the scaling on at 30 Hz too. A frame runs at most 5 steps at
 30 Hz and 8 above it.
 
+Weapon tick rate (a deliberate deviation, on by default; docs/notes/weapon-tick-rate.ru.md,
+docs/adr/new-weapon-tick-rate.ru.md): while CJ is on foot with a gun, his step (control, gun task,
+`CWeapon::Update`, animation, collision) runs as sub-steps of exactly 1/`-SaWeaponTickHz=<n>` s
+(500 by default) inside each fixed step, each with `CTimer`'s values of the executable at that
+frame rate, and the aim walk (`CTaskSimpleUseGun::ControlGunMove`, `SetMoveAnim`) runs once a
+frame of 1/`-SaAimMoveHz=<n>` s (100) with SA-MP 0.3.7's step of three times the time step.
+Rates are whole milliseconds a frame (100, 125, 200, 250, 500, 1000; others go to the nearest),
+the aim walk's frame holds whole sub-steps, and a rate under `-SaSimHz` turns the sub-steps off.
+`-SaAimMoveSamp=0` uses the stock `ControlGunMove` step (the executable cannot aim-walk above
+~35 FPS), `-SaWeaponTickExe` switches the deviation off (one ped step per fixed step), and
+`-SaWeaponTickLog` writes once a game second (`LogSaWeaponTick`) `Weapon tick cost: <sub-steps|fixed
+step>, <n> steps, <n> ped steps (<a step>), <ms> ms a ped step, <ms> ms a step, <ms> ms a second.`
+Scenario `weapon-tick-strafe`.
+
 `-SaLatencyProbe=<walk|run|sprint|mouse|aim>` gives that key or a mouse move at known times
 (`-SaLatencyProbeSettle=<ms>` 6000, `-SaLatencyProbePeriod=<ms>` 3007, `-SaLatencyProbeCount=<n>`
 8, `-SaLatencyProbeCounts=<mouse counts>` 40) and logs (`LogSaLatency`) how many drawn frames

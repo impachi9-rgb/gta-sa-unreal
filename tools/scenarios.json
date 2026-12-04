@@ -949,6 +949,27 @@
       ]
     },
     {
+      "name": "weapon-tick-strafe",
+      "kind": "logic",
+      "nogpu": true,
+      "seconds": 20,
+      "args": "-SaNoScripts -SaNoPopulation -SaControlsDefault -SaPed -SaPedAt=2488,-1666,0 -SaWeapons=31:500 -SaWeaponSlot=5 -SaWeaponTickLog -SaKeyPress=8:RMB:9000,9:D:1500,10.5:A:1500,12:D:400,12.4:A:400,12.8:D:400,13.2:A:400,11:LMB:3000,14:W:1500",
+      "expect": [
+        "Weapon tick: on, sub-steps 500 Hz \\(time step 0\\.1000\\), aim walk 100 Hz \\(0\\.5000\\), SA-MP's ControlGunMove step\\.",
+        "Weapon tick: 500 Hz sub-steps from \\d+ ms\\.",
+        "Weapons: shot time=",
+        "Weapon tick cost: sub-steps, \\d+ steps, \\d+ ped steps \\(8\\.[0-9]+ a step\\)"
+      ],
+      "forbid": [
+        "memory fault"
+      ],
+      "covers": [
+        "Source/*WeaponTick*",
+        "Source/*UseGun*",
+        "Source/SaUnreal/Private/SaBootstrapWeapons.cpp"
+      ]
+    },
+    {
       "name": "vehicle-extras",
       "kind": "logic",
       "nogpu": true,
