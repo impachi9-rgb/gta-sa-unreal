@@ -43,6 +43,14 @@ LOD-модели SA сделаны вручную: грубые, освещен�
 5. Ячейка — одна сетка с одной секцией (один вызов отрисовки), `SM_Slod_<ур>_<x>_<y>`,
    `MI_Slod_…`, `T_Slod_…_{Albedo,Day,Night,Param}`; строка в `Content/World/Slod/SlodRegistry.txt`.
 
+Вся карта — `tools\slod_generate_all.ps1` (`-SaSlodRegion=map`, −3000…3000 м): цикл запусков
+редактора по 12 ячеек (`-SaSlodMaxCells`; память редактора растёт с каждой загруженной моделью).
+Реестр переписывается после каждой ячейки (через временный файл), ячейки без оболочки записываются
+в `SlodEmpty.txt`, и `-SaSlodResume=1` пропускает готовые: сбой или перезагрузка теряют только
+ячейку в работе, продолжение — тот же запуск ещё раз. Перед каждой ячейкой проверяется свободное
+место (`-SaSlodMinFreeGB`, 5 ГБ); лог запуска заканчивается строкой `World SLOD: all cells done`
+или `World SLOD: stopped (…)`, ход — `build\slod-generate\progress.txt`.
+
 ### Альбедо: средний цвет текстуры, а не тексели
 
 Запекание текстур Geometry Script (`MultiTexture`, `FMeshMultiResampleImageEvaluator`) читает
