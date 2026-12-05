@@ -72,6 +72,7 @@ void ASaHud::DrawHUD()
                 Mode->DrawInterface(Canvas);
             }
             Mode->DrawFpsOverlay(Canvas);
+            Mode->DrawDebugMenu(Canvas);
             SaHitchMark::DrawNotice(Canvas);
             Mode->FlushHelpBoxAudio();
         }

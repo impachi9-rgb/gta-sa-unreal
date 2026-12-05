@@ -1342,6 +1342,15 @@ saved to `SaUnrealSettings.ini` beside `sa_unreal.set` (imported from it once).
   `GRAPHICS: ORIGINAL / MODERN` entry; there is no graphics screen then.
 - Scenarios: `game-menu-*` (frames of each page; `game-menu-mouse` and `game-menu-keys` logic).
 
+## Debug menu (F8)
+
+**F8** opens a small debug overlay in the game (docs/notes/debug-menu.ru.md): the time of day
+(hour, ten-minute steps, presets, freezing the clock as `-SaFreezeClock`), any weather 0..22 forced
+as `-SaWeather=` and released back to the cycle, "no haze" (a debug deviation: no timecycle fog
+short of the far clip, no heat haze, no Unreal height fog) and teleports on foot to the map's
+waypoint or a few places. Arrows choose and change, Enter applies, F8 or Esc closes; the game keeps
+running and does not read its keys while the menu is open. `-SaNoDebugMenu` turns it off.
+
 ## Graphics settings: Original / Modern, the graphics screen (F10)
 
 Not in the original game (docs/notes/graphics-settings.ru.md, ADR 0154). Every graphics option

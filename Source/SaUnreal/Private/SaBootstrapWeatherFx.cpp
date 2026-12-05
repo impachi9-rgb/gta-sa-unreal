@@ -1896,7 +1896,8 @@ void ASaBootstrapGameMode::DrawWeatherFx(float Alpha)
     // CPostEffects::Grain's UVs: u up to 1.5 (times width / 640 above 640 pixels), v by the aspect.
     const float U = Cam.rasterWidth > 640.f ? Cam.rasterWidth * std::bit_cast<float>(0x3ACCCCCDu) * 1.5f : 1.5f;
     Post->SetVectorParameterValue(TEXT("GrainScale"), FLinearColor(U, Cam.rasterHeight / Cam.rasterWidth * U, 0.f, 0.f));
-    const int32 Count = S.bDisabled ? 0 : static_cast<int32>(S.HazeFrame.quads.size());
+    // The debug menu's "no haze" (docs/notes/debug-menu.ru.md) draws no heat haze either.
+    const int32 Count = (S.bDisabled || bDebugNoHaze) ? 0 : static_cast<int32>(S.HazeFrame.quads.size());
     // The heat haze in the view extension's pass (one draw per quad), unless the diagnostic asks
     // for the material's loop.
     const int32 MaterialCount = S.bHazeInMaterial ? Count : 0;

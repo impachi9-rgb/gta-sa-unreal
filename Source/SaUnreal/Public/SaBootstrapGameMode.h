@@ -196,6 +196,7 @@ class SAUNREAL_API ASaBootstrapGameMode : public AGameModeBase
     friend class FSaBrainsWorld;
     friend class FSaScriptPedHost;
     friend class FSaCheats;
+    friend class FSaDebugMenu;
     friend class FSaScriptAirborne;
     friend class FSaVehicleUpgrades;
 
@@ -277,6 +278,8 @@ public:
     bool PhotoHidesHud() const { return Photo.takePhoto || !PhotoPendingFile.IsEmpty(); }
     // -SaFps: the frame rate panel in the top-left corner, over the game's interface.
     void DrawFpsOverlay(UCanvas* Canvas) const;
+    // ASaHud: the debug menu (SaBootstrapDebugMenu.cpp, docs/notes/debug-menu.ru.md), over everything.
+    void DrawDebugMenu(UCanvas* Canvas) const;
     void PrepareHelpBox();
     void InitPlayerStats();
     void SyncPlayerStatsInputs();
@@ -1935,6 +1938,13 @@ private:
     // The HUD, radar and pause menu (needs -SaContentRoot=); null without content.
     TSharedPtr<FSaInterface> Interface;
     TSharedPtr<class FSaGraphicsOptions> GraphicsOptions; // Unreal post effects, off by default
+    // The debug menu (F8, SaDebugMenu.h); null with -SaNoDebugMenu.
+    TSharedPtr<class FSaDebugMenu> DebugMenu;
+    bool DebugMenuTakesInput() const;
+    // The debug menu's switches: the clock frozen as -SaFreezeClock, and no haze (a debug
+    // deviation: the timecycle fog starts at the far clip, no heat haze).
+    bool bDebugFreezeClock{};
+    bool bDebugNoHaze{};
     TUniquePtr<FSaAudio> Audio;            // CAudioEngine (P8), -SaNoAudio turns it off
     // The end of this run: the game exits, or a scenario sequence starts its next scenario.
     void EndRun(const TCHAR* Why, const TCHAR* CallSite = nullptr);
