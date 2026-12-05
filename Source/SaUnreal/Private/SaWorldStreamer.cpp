@@ -341,7 +341,24 @@ bool FSaWorldStreamer::Initialise(UWorld* InWorld, const FString& ContentRoot, s
     // Bug 188 stage B (a deviation of the generous streaming): far proxies beyond the HD reach.
     if (bGenerous)
     {
-        Proxies.Initialise(Root.Get());
+        // SA's LOD models (the LOD instances of the IPLs) with a mesh: none once the converter
+        // dropped them (docs/adr, tools/drop_sa_lods.py).
+        const auto& Placed = Core.Renderer().Entities();
+        bool bSaLodMeshes = false;
+        for (const sa::RenderEntity& Entity : Placed)
+        {
+            if (Entity.lod >= 0 && static_cast<std::size_t>(Entity.lod) < Placed.size() &&
+                MeshPaths.Contains(Placed[static_cast<std::size_t>(Entity.lod)].model))
+            {
+                bSaLodMeshes = true;
+                break;
+            }
+        }
+        Proxies.Initialise(Root.Get(), bSaLodMeshes, [this](int32 Model)
+        {
+            const sa::IdeModel* Ide = Core.Model(Model);
+            return Ide ? FString(UTF8_TO_TCHAR(Ide->name.c_str())) : FString(TEXT("?"));
+        });
     }
     if (Options.entityFade)
     {

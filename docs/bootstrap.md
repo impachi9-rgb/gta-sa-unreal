@@ -57,7 +57,10 @@ A later run with a larger profile continues the import with the steps it lacks.
 to date is skipped by itself (stamps `<Out>\setup-content.json`, `build\setup-content\*.json`:
 converter commit, exe hash, which conversion an import and a package were made from); an
 interrupted import resumes at the step it stopped at. `-Force` redoes everything; `-DryRun` prints
-every command without running it. Afterwards point the tools at the result:
+every command without running it. SA's LOD models are not imported (the LOD chain replaces them,
+`docs/notes/world-slod.ru.md`); `-KeepSaLods` imports them, for `-SaOriginalLods`. A `Content\` imported
+before that is cleaned by `python tools\drop_sa_lods.py --content "<Out>\content"` (`--dry-run` measures).
+Afterwards point the tools at the result:
 `SA_CONTENT_ROOT=<Out>\content`, `SA_EXE=<game>\gta_sa.exe`,
 `SA_CONVERTER=converter\build\ResourceConverter.exe` (see "Local paths").
 
@@ -1046,6 +1049,9 @@ SLOD1 (500 m cells) and SLOD2 (1000 m cells) from `tools/ue_world_slod.py` repla
 `-SaOriginalLods` draws SA's LOD models as the executable (LOD cells from 400 m, no SLODs);
 `-SaSlodDistance1=<m>` (650) / `-SaSlodDistance2=<m>` (1300) and `-SaSlodBand1=<m>` (75) / `-SaSlodBand2=<m>`
 (100) set where the levels fade in. The smoke end logs `LOD chain: on, <n> of <m> SLOD cells drawn, ...`.
+Each HD model with an SA LOD that no LOD cell holds is logged once (`LOD chain gap: <name> (<id>) at (x, y, z)`):
+without SA's LOD models nothing draws it beyond its own distance. Without them in the content, `-SaOriginalLods`
+logs a warning and keeps the chain.
 `tools\slod_frames.ps1` takes A/B frames and the cost of both modes in a build slot's editor (`-game`).
 `tools\slod_generate_all.ps1` builds the SLOD cells of the whole map on the main checkout's `Content/` in a loop of
 editor runs (12 cells each, `-SaSlodResume=1`: the cells already built are skipped, so a stopped run is continued

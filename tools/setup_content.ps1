@@ -49,6 +49,9 @@ param(
     [int]$ImportWorkers = 0,
     # One editor process per editor script instead of one per run of consecutive scripts.
     [switch]$SeparateEditors,
+    # Import SA's LOD models too (tools\sa_lod_models.py). By default they are skipped: the LOD
+    # chain draws the distance in their place (docs/notes/world-slod.ru.md); -SaOriginalLods needs them.
+    [switch]$KeepSaLods,
     [switch]$SkipBuild,
     [switch]$SkipConvert,
     [switch]$SkipImport,
@@ -88,7 +91,7 @@ $KnownExe = @{
 $ImportSteps = @(
     # Every world model of the IDE files, prepared GLBs in references\full-world-sources
     # (docs/notes/streaming.ru.md, "Импорт всей карты").
-    @{ Kind = 'python'; Run = 'world_full_manifest.py'; Args = @('--content', '{content}') }
+    @{ Kind = 'python'; Run = 'world_full_manifest.py'; Args = @('--content', '{content}', $(if ($KeepSaLods) { '--keep-sa-lods' })) }
     # /Game/WorldProbe, MPC_GtaWorld and the M_GtaWorld* parents; the importer also sets blend
     # modes, generated mips, colour textures and Nanite off. Several editor passes.
     @{ Kind = 'ps1'; Run = 'import-full-world.ps1'; Args = @('-UnrealRoot', '{unreal}'); Extra = @('-Workers', '{workers}') }

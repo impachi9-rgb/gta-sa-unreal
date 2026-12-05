@@ -13,10 +13,16 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogSaHlod, Log, All);
 
-bool FSaWorldHlod::Initialise(AActor* InRoot)
+bool FSaWorldHlod::Initialise(AActor* InRoot, bool bSaLodMeshes, TFunction<FString(int32)> InModelName)
 {
     bActive = false;
     Root = InRoot;
+    ModelName = MoveTemp(InModelName);
+    if (!bSaLodMeshes)
+    {
+        UE_LOG(LogSaHlod, Display, TEXT("SA's LOD models are not in the converted content (dropped by the converter, docs/adr; "
+            "tools/setup_content.ps1 -KeepSaLods keeps them): beyond its own draw distance an HD model only the LOD chain draws."));
+    }
     if (FParse::Param(SaCommandLine(), TEXT("SaNoHlod")))
     {
         UE_LOG(LogSaHlod, Display, TEXT("Far proxies: off (-SaNoHlod)."));
@@ -48,7 +54,14 @@ bool FSaWorldHlod::Initialise(AActor* InRoot)
     // The LOD chain (docs/notes/world-slod.ru.md): SA's LOD models are not drawn; the HD models are
     // drawn until their cell's proxy (the chain's LOD level, merged from the same HD models) is
     // opaque, from 300 m. -SaOriginalLods: SA's LODs as before, proxies from 400 m.
-    const bool bChain = !FParse::Param(SaCommandLine(), TEXT("SaOriginalLods"));
+    // Without SA's LOD meshes -SaOriginalLods would draw nothing beyond the HD models' distances.
+    bool bChain = !FParse::Param(SaCommandLine(), TEXT("SaOriginalLods"));
+    if (!bChain && !bSaLodMeshes)
+    {
+        UE_LOG(LogSaHlod, Warning, TEXT("-SaOriginalLods: the converted content has no SA LOD models (reconvert with "
+            "tools/setup_content.ps1 -KeepSaLods); the LOD chain stays on."));
+        bChain = true;
+    }
     float Reach = bChain ? 300.f : 400.f;
     float Band = 50.f;
     FParse::Value(SaCommandLine(), TEXT("SaHlodDistance="), Reach);
@@ -83,6 +96,28 @@ bool FSaWorldHlod::Initialise(AActor* InRoot)
         InitialiseSlod();
     }
     return true;
+}
+
+void FSaWorldHlod::LogGaps(const std::vector<sa::RenderEntity>& Entities)
+{
+    for (const std::int32_t E : Core.TakeUncovered())
+    {
+        if (E < 0 || static_cast<std::size_t>(E) >= Entities.size())
+        {
+            continue;
+        }
+        const sa::RenderEntity& Entity = Entities[static_cast<std::size_t>(E)];
+        ++GapInstances;
+        if (GapModels.Contains(Entity.model))
+        {
+            continue;
+        }
+        GapModels.Add(Entity.model);
+        UE_LOG(LogSaHlod, Warning, TEXT("LOD chain gap: %s (%d) at (%.1f, %.1f, %.1f) has an SA LOD but is in no LOD cell; "
+            "beyond its own draw distance nothing draws it (%d models, %d instances so far; tools/ue_world_hlod.py)."),
+            ModelName ? *ModelName(Entity.model) : TEXT("?"), Entity.model, Entity.position.x, Entity.position.y,
+            Entity.position.z, GapModels.Num(), GapInstances);
+    }
 }
 
 void FSaWorldHlod::InitialiseSlod()
@@ -329,6 +364,7 @@ void FSaWorldHlod::Draw(const sa::Vector3& Camera, float FarClip, const std::vec
         Drawn += Proxies[Index].Component && Value > 0.f ? 1 : 0;
     }
     Hidden = Core.Hide(Entities, Fade.GetData(), static_cast<std::size_t>(Fade.Num()));
+    LogGaps(Entities);
     Beyond = 0;
     const float Far = Core.Reach() + Core.Band();
     for (int32 E = 0; E < Fade.Num() && E < static_cast<int32>(Entities.size()); ++E)

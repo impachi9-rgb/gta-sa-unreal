@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace sa {
@@ -94,6 +95,10 @@ public:
     // How many SA LODs the last Hide hid in chain mode where not all their cells were opaque: the
     // places where SA drew an LOD and the chain draws the HD models (or nothing while they stream).
     std::int32_t ChainHiddenLods() const { return chainHiddenLods_; }
+    // Chain mode: the entities matched since the last call that are HD instances with an SA LOD
+    // but in no LOD cell (a gap of the chain: without SA's LOD models, nothing draws them beyond
+    // their own draw distance). Each entity slot is reported at its match (again after Forget).
+    std::vector<std::int32_t> TakeUncovered() { return std::exchange(uncovered_, {}); }
 
     // How many entities of the last Hide matched a proxy instance / a covered LOD (diagnostics).
     std::int32_t MatchedInstances() const { return matchedInstances_; }
@@ -121,6 +126,7 @@ private:
     bool extendReach_{true};
     bool chain_{};
     std::int32_t chainHiddenLods_{};
+    std::vector<std::int32_t> uncovered_;
     std::int32_t extended_{};
     float reach_{800.f};
     float band_{50.f};

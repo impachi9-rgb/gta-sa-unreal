@@ -217,6 +217,8 @@ void WorldHlod::Match(std::int32_t entity, const RenderEntity& data) {
         }
     } else if (const auto lod = lodGroup_.find(key); lod != lodGroup_.end()) {
         slot = -3 - lod->second;
+    } else if (chain_ && data.lod >= 0) {
+        uncovered_.push_back(entity); // an HD instance with an SA LOD in no LOD cell: a gap
     }
 }
 
