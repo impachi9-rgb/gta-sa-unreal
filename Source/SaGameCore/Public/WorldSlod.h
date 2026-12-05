@@ -37,7 +37,7 @@ struct SlodCell {
     std::int32_t shellTriangles{};
     std::int32_t cutoutTriangles{};
     std::int32_t cutoutSections{};
-    std::int32_t textureKb{};
+    std::int32_t textureKb{};  // thousands of texels (1024) of its maps, not bytes
 };
 
 class SA_CORE_API WorldSlod {

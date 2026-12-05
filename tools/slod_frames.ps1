@@ -4,32 +4,41 @@
 # primitives) and the RHI's memory dump. Results: <Out>\<shot>-chain.png / -original.png, .log,
 # .csv, and <Out>\report.txt (tools/slod_frames_report.py).
 #
-#   tools\slod_frames.ps1 -Out <folder> [-Shots 'name|hh:mm|eye|look', ...] [-Modes chain,original]
-#       [-Editor] [-Project <folder with SaUnreal.uproject>] [-Package <folder with Windows\>]
+#   tools\slod_frames.ps1 -Out <folder> [-Shots 'name|hh:mm|eye|look[|weather[|options]]', ...]
+#       [-Modes chain,original] [-Project <folder with SaUnreal.uproject>] [-Package <folder with Windows\>]
+#
+# The default shots look at the Grove Street - Ganton - Idlewood prototype from inside it (HD and LOD
+# cells), from 300 m (LOD cells against SA's LODs) and from 700 m (SLOD1), at noon and at 23:00. Los
+# Santos' far clip is at most 800 m (timecyc.dat; 400-600 m at night in EXTRASUNNY_LA), so the night
+# shots take weather 1 (SUNNY_LA, 800 m) and SLOD2 (from 1300 m) is never seen there: the slod2 shot
+# brings the levels nearer (-SaSlodDistance1/2) to show its look. A shot's options go to both modes.
 #
 # Without a package the editor of a build slot runs the project uncooked (-game): the chain's
 # assets need no cook, so a prototype is measured before any package exists. -Project is that slot
 # (tools\build_branch.ps1 -Target SaUnrealEditor); its Content must be the project's content
 # (a junction to the main checkout's Content). Editor times are not package times: compare the two
 # modes of one run with each other, not with a package. Each run waits -Warm seconds before it
-# records (shaders and streaming settle) and records -Record seconds.
+# records (shaders and streaming settle) and records -Record seconds. An editor loads packages on
+# the game thread (no async loading thread): with the default time limit the LOD cells and SLODs
+# were not loaded after 60 s, hence the longer default wait and s.AsyncLoadingTimeLimit=30.
+# The clock is frozen at the shot's time (-SaFreezeClock).
 # Runs at Normal priority with -RenderOffscreen under the GPU lock, never a visible window.
 param(
     [Parameter(Mandatory)][string]$Out,
     [string[]]$Shots = @(
-        'street|12:00|2440,-1660,40|2100,-1750,15',
-        'mid|12:00|2900,-1050,150|2250,-1650,20',
-        'far|12:00|1380,-830,180|2300,-1700,20',
-        'air|12:00|3600,-500,500|2250,-1500,0',
-        'mid-night|23:00|2900,-1050,150|2250,-1650,20',
-        'far-night|23:00|1380,-830,180|2300,-1700,20'),
+        'street|12:00|2440,-1660,40|2100,-1750,15|0',
+        'mid|12:00|3300,-1500,120|2600,-1550,10|0',
+        'far|12:00|3700,-1500,180|2800,-1550,0|0',
+        'mid-night|23:00|3300,-1500,120|2600,-1550,10|1',
+        'far-night|23:00|3700,-1500,180|2800,-1550,0|1',
+        'slod2|12:00|3700,-1500,180|2800,-1550,0|0|-SaHlodDistance=150 -SaSlodDistance1=300 -SaSlodDistance2=650'),
     [string[]]$Modes = @('chain', 'original'),
     [string]$Project = '',
     [string]$Package = '',
-    [string]$Extra = '-SaNoScripts -SaNoPopulation',
+    [string]$Extra = '-SaNoScripts -SaNoPopulation -SaFreezeClock -dpcvars=s.AsyncLoadingTimeLimit=30',
     [string]$Content = (& "$PSScriptRoot\sa_path.ps1" SA_CONTENT_ROOT),
     [string]$GameDir = (& "$PSScriptRoot\sa_path.ps1" SA_GAME_DIR -Optional),
-    [int]$Warm = 45,
+    [int]$Warm = 150,
     [int]$Record = 10,
     [string]$Res = '1920x1080'
 )
@@ -56,16 +65,17 @@ $csvDir = Join-Path $saved 'Profiling\CSV'
 $smoke = $Warm + $Record + 5
 . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
 foreach ($shot in $Shots) {
-    $name, $clock, $eye, $look = $shot -split '\|'
+    $name, $clock, $eye, $look, $weather, $options = $shot -split '\|'
+    if (-not $weather) { $weather = '0' }
     foreach ($mode in $Modes) {
         Wait-SaUserGame
         $capture = "slod-$name-$mode"
         $switch = if ($mode -eq 'original') { '-SaOriginalLods' } else { '' }
         $log = Join-Path $outDir "$name-$mode.log"
         $console = "`"-SaConsoleAt=$($Warm):csvprofile start;$($Warm + $Record):csvprofile stop;$($Warm + $Record + 1):rhi.DumpMemory`""
-        $arguments = "$prefix /Game/Maps/WorldStream -d3d12 -SaClock=$clock -SaWeather=0 -RenderOffscreen -windowed -ResX=$resX -ResY=$resY -ForceRes " +
+        $arguments = "$prefix /Game/Maps/WorldStream -d3d12 -SaClock=$clock -SaWeather=$weather -RenderOffscreen -windowed -ResX=$resX -ResY=$resY -ForceRes " +
             "-nosound -unattended -csvGpuStats `"-SaUserFiles=$userFiles`" $Extra -SaCamera=$eye -SaLookAt=$look -SaBootstrapCapture " +
-            "-SaCaptureName=$capture $switch $console `"-SaContentRoot=$Content`" $gameDirArg " +
+            "-SaCaptureName=$capture $switch $options $console `"-SaContentRoot=$Content`" $gameDirArg " +
             "`"-ini:Engine:[/Script/Engine.Engine]:LocalPlayerClassName=/Script/SaUnreal.SaLocalPlayer`" " +
             "-SaBootstrapSmokeSeconds=$smoke `"-abslog=$log`""
         $before = @(if (Test-Path $csvDir) { Get-ChildItem $csvDir -Filter *.csv | ForEach-Object FullName })

@@ -128,8 +128,8 @@ void FSaWorldHlod::InitialiseSlod()
         Triangles[Cell.level - 1] += Cell.shellTriangles + Cell.cutoutTriangles;
         TextureKb[Cell.level - 1] += Cell.textureKb;
     }
-    UE_LOG(LogSaHlod, Display, TEXT("LOD chain: SLOD1 %d cells (%lld triangles, %lld KB of baked maps) from %.0f m over %.0f m; "
-        "SLOD2 %d cells (%lld triangles, %lld KB) from %.0f m over %.0f m (-SaSlodDistance1/2=, -SaSlodBand1/2=)."),
+    UE_LOG(LogSaHlod, Display, TEXT("LOD chain: SLOD1 %d cells (%lld triangles, %lld k texels of baked maps) from %.0f m over %.0f m; "
+        "SLOD2 %d cells (%lld triangles, %lld k texels) from %.0f m over %.0f m (-SaSlodDistance1/2=, -SaSlodBand1/2=)."),
         Count[0], Triangles[0], TextureKb[0], Slod.Reach(1), Slod.Band(1), Count[1], Triangles[1], TextureKb[1],
         Slod.Reach(2), Slod.Band(2));
     bSlod = true;

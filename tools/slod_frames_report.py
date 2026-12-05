@@ -19,7 +19,9 @@ def read_csv(path):
     if not rows:
         return {}
     header = rows[0]
-    data = [r for r in rows[1:] if len(r) == len(header) and r and re.match(r"^-?[\d.]+$", r[0] or "x")]
+    # The first column is EVENTS (mostly empty); the metadata rows at the end are shorter.
+    frame = header.index("FrameTime") if "FrameTime" in header else 1
+    data = [r for r in rows[1:] if len(r) == len(header) and re.match(r"^-?[\d.]+$", r[frame] or "x")]
     out = {}
     for key, column in COLUMNS:
         if column not in header:
@@ -34,7 +36,8 @@ def read_csv(path):
 
 def read_log(path):
     text = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
-    memory = re.findall(r"(\d+(?:\.\d+)?) MB total", text)
+    # rhi.DumpMemory ends with a line "<n>MB total" (LogMemory's "... MB total" lines are the machine's).
+    memory = re.findall(r"\]\s*(\d+(?:\.\d+)?)MB total", text)
     chain = re.findall(r"LOD chain: [^\r\n]*", text)
     proxies = re.findall(r"Far proxies[^\r\n]*", text)
     return (memory[-1] if memory else "?"), (chain[-1] if chain else ""), (proxies[-1] if proxies else "")
