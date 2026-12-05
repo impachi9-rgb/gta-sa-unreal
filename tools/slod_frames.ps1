@@ -10,8 +10,10 @@
 # The default shots look at the Grove Street - Ganton - Idlewood prototype from inside it (HD and LOD
 # cells), from 300 m (LOD cells against SA's LODs) and from 700 m (SLOD1), at noon and at 23:00. Los
 # Santos' far clip is at most 800 m (timecyc.dat; 400-600 m at night in EXTRASUNNY_LA), so the night
-# shots take weather 1 (SUNNY_LA, 800 m) and SLOD2 (from 1300 m) is never seen there: the slod2 shot
-# brings the levels nearer (-SaSlodDistance1/2) to show its look. A shot's options go to both modes.
+# shots take weather 1 (SUNNY_LA, 800 m) and SLOD2 (from 1300 m) is never seen there. The over shots
+# look down on the district from above it; over-slod brings the levels nearer (LOD cells from 150 m,
+# SLOD1 from 300 m, SLOD2 from 650 m) to show what each level looks like inside the fog (its
+# original-mode frame is the same as over's). A shot's options go to both modes.
 #
 # Without a package the editor of a build slot runs the project uncooked (-game): the chain's
 # assets need no cook, so a prototype is measured before any package exists. -Project is that slot
@@ -31,7 +33,8 @@ param(
         'far|12:00|3700,-1500,180|2800,-1550,0|0',
         'mid-night|23:00|3300,-1500,120|2600,-1550,10|1',
         'far-night|23:00|3700,-1500,180|2800,-1550,0|1',
-        'slod2|12:00|3700,-1500,180|2800,-1550,0|0|-SaHlodDistance=150 -SaSlodDistance1=300 -SaSlodDistance2=650'),
+        'over|12:00|2750,-1250,250|2000,-1800,0|0',
+        'over-slod|12:00|2750,-1250,250|2000,-1800,0|0|-SaHlodDistance=150 -SaSlodDistance1=300 -SaSlodDistance2=650'),
     [string[]]$Modes = @('chain', 'original'),
     [string]$Project = '',
     [string]$Package = '',
