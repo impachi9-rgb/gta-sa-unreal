@@ -30,6 +30,7 @@ add_library(SaGameCore STATIC Source/SaGameCore/Private/GameClock.cpp
     Source/SaGameCore/Private/WorldScan.cpp
     Source/SaGameCore/Private/LodSwapMeter.cpp
     Source/SaGameCore/Private/WorldHlod.cpp
+    Source/SaGameCore/Private/WorldSlod.cpp
     Source/SaGameCore/Private/PathFind.cpp
     Source/SaGameCore/Private/PathFindQueries.cpp
     Source/SaGameCore/Private/PathFindSearch.cpp
@@ -1018,6 +1019,9 @@ add_test(NAME lod_swap_meter_behavior COMMAND lod_swap_meter_behavior)
 add_executable(world_hlod_behavior tests/world_hlod_behavior.cpp)
 target_link_libraries(world_hlod_behavior PRIVATE SaGameCore)
 add_test(NAME world_hlod_behavior COMMAND world_hlod_behavior)
+add_executable(world_slod_behavior tests/world_slod_behavior.cpp)
+target_link_libraries(world_slod_behavior PRIVATE SaGameCore)
+add_test(NAME world_slod_behavior COMMAND world_slod_behavior)
 add_executable(entity_fade_behavior tests/entity_fade_behavior.cpp)
 target_link_libraries(entity_fade_behavior PRIVATE SaGameCore)
 add_test(NAME entity_fade_behavior COMMAND entity_fade_behavior)

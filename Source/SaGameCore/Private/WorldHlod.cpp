@@ -169,6 +169,7 @@ bool WorldHlod::Load(std::string_view registry, std::string_view lods, std::stri
         }
     }
     fades_.assign(cells_.size(), 0.f);
+    covered_.assign(cells_.size(), 0);
     return true;
 }
 
@@ -184,6 +185,7 @@ void WorldHlod::UpdateFades(const Vector3& camera, float farClip) {
         const float distance = CellDistance(i, camera);
         fades_[i] = distance >= farClip ? 0.f : std::clamp((distance - reach_) / band_, 0.f, 1.f);
     }
+    std::fill(covered_.begin(), covered_.end(), std::uint8_t{0});
 }
 
 void WorldHlod::Forget(std::int32_t entity) {
@@ -207,7 +209,7 @@ void WorldHlod::Match(std::int32_t entity, const RenderEntity& data) {
     const Key key = KeyOf(data);
     if (const auto found = instanceCell_.find(key); found != instanceCell_.end()) {
         slot = found->second;
-        if (data.lod < 0) {
+        if (data.lod < 0 || chain_) {
             const HlodCell& c = cells_[static_cast<std::size_t>(slot)];
             const float dx = std::max(data.position.x - c.minX, c.maxX - data.position.x);
             const float dy = std::max(data.position.y - c.minY, c.maxY - data.position.y);
@@ -229,6 +231,10 @@ std::int32_t WorldHlod::Hide(const std::vector<RenderEntity>& entities, float* f
     matchedInstances_ = 0;
     matchedLods_ = 0;
     extended_ = 0;
+    chainHiddenLods_ = 0;
+    const auto opaque = [&](std::int32_t cell) {
+        return fades_[static_cast<std::size_t>(cell)] >= 1.f || covered_[static_cast<std::size_t>(cell)] != 0;
+    };
     for (std::size_t e = 0; e < count; ++e) {
         if (match_[e] == -2) {
             Match(static_cast<std::int32_t>(e), entities[e]);
@@ -238,7 +244,7 @@ std::int32_t WorldHlod::Hide(const std::vector<RenderEntity>& entities, float* f
         float reach = 0.f;
         if (slot >= 0) {
             ++matchedInstances_;
-            covered = fades_[static_cast<std::size_t>(slot)] >= 1.f;
+            covered = opaque(slot);
             if (extendReach_ && !covered && corner_[e] >= 0.f) {
                 reach = reach_ + band_ + corner_[e];
                 ++extended_;
@@ -247,7 +253,11 @@ std::int32_t WorldHlod::Hide(const std::vector<RenderEntity>& entities, float* f
             ++matchedLods_;
             covered = true;
             for (const std::int32_t cell : lodCells_[static_cast<std::size_t>(-3 - slot)]) {
-                covered = covered && fades_[static_cast<std::size_t>(cell)] >= 1.f;
+                covered = covered && opaque(cell);
+            }
+            if (chain_ && !covered) {
+                covered = true;
+                chainHiddenLods_ += fade[e] > 0.f ? 1 : 0;
             }
         }
         reaches_[e] = reach;

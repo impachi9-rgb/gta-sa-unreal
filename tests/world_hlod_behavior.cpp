@@ -145,6 +145,41 @@ int main() {
         Check(r.Reaches()[2] == 0.f && r.Extended() == 0, "reach: off keeps every own reach");
     }
 
+    // The LOD chain: SA LODs are hidden at any distance, instances with an SA LOD are extended
+    // too, and a covered cell (an opaque SLOD over it) hides its instances like an opaque one.
+    {
+        sa::WorldHlod c;
+        Check(c.Load(kRegistry, kLods), "chain: loads");
+        c.SetReach(300.f, 50.f);
+        c.SetChain(true);
+        const auto es = Entities();
+        std::vector<float> f(es.size(), 1.f);
+        c.UpdateFades({125.f, 125.f, 0.f}); // inside cell 0: nothing opaque
+        c.Hide(es, f.data(), f.size());
+        Check(f[3] == 0.f, "chain: the covered SA LOD is hidden near its cells");
+        Check(c.ChainHiddenLods() == 1, "chain: counted as hidden by the chain");
+        Check(f[4] == 1.f, "chain: an SA LOD with a child outside the cells stays");
+        // Entity 0 at (10.5, 20.25) has an SA LOD; farthest corner of cell 0 is (250, 250).
+        const float corner0 = std::sqrt(239.5f * 239.5f + 229.75f * 229.75f);
+        Check(std::fabs(c.Reaches()[0] - (350.f + corner0)) < 1e-2f, "chain: an instance with an SA LOD is extended");
+        Check(c.Extended() == 3, "chain: all three instances extended");
+        c.UpdateFades({125.f, 125.f, 0.f});
+        Check(!c.Covered(1), "chain: UpdateFades resets the cover");
+        c.SetCovered(1, true);
+        f.assign(es.size(), 1.f);
+        c.Hide(es, f.data(), f.size());
+        Check(f[2] == 0.f && c.Reaches()[2] == 0.f, "chain: a covered cell hides its instance and keeps its own reach");
+        Check(f[0] == 1.f && f[1] == 1.f, "chain: the uncovered cell's instances stay");
+        c.SetChain(false);
+        for (std::int32_t e = 0; e < static_cast<std::int32_t>(es.size()); ++e) {
+            c.Forget(e);
+        }
+        c.UpdateFades({125.f, 125.f, 0.f});
+        f.assign(es.size(), 1.f);
+        c.Hide(es, f.data(), f.size());
+        Check(f[3] == 1.f && c.Reaches()[0] == 0.f && c.ChainHiddenLods() == 0, "chain off: as before");
+    }
+
     // Malformed rows are refused.
     {
         sa::WorldHlod bad;
