@@ -180,6 +180,30 @@ int main() {
         Check(f[3] == 1.f && c.Reaches()[0] == 0.f && c.ChainHiddenLods() == 0, "chain off: as before");
     }
 
+    // Gaps of the chain: an HD instance with an SA LOD in no cell is reported once per match.
+    {
+        sa::WorldHlod g;
+        Check(g.Load(kRegistry, kLods), "gaps: loads");
+        auto es = Entities();
+        es[5].lod = 3; // 1 cm off its cell's instance: in no cell
+        std::vector<float> f(es.size(), 1.f);
+        g.UpdateFades({125.f, 125.f, 0.f});
+        g.Hide(es, f.data(), f.size());
+        Check(g.TakeUncovered().empty(), "gaps: none reported without the chain");
+        g.SetChain(true);
+        for (std::int32_t e = 0; e < static_cast<std::int32_t>(es.size()); ++e) {
+            g.Forget(e);
+        }
+        g.Hide(es, f.data(), f.size());
+        const auto gaps = g.TakeUncovered();
+        Check(gaps.size() == 1 && gaps[0] == 5, "gaps: the uncovered instance with an SA LOD");
+        g.Hide(es, f.data(), f.size());
+        Check(g.TakeUncovered().empty(), "gaps: taken once, not again while matched");
+        g.Forget(5);
+        g.Hide(es, f.data(), f.size());
+        Check(g.TakeUncovered().size() == 1, "gaps: reported again after Forget");
+    }
+
     // Malformed rows are refused.
     {
         sa::WorldHlod bad;

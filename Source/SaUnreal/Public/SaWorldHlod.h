@@ -26,8 +26,11 @@ class SAUNREAL_API FSaWorldHlod
 {
 public:
     // Reads the registry; false (logged) when it is missing, empty or off. A proxy starts to fade
-    // in at -SaHlodDistance= metres (400) over -SaHlodBand= (50).
-    bool Initialise(AActor* Root);
+    // in at -SaHlodDistance= metres (400) over -SaHlodBand= (50). bSaLodMeshes: the converted content
+    // has meshes of SA's LOD models (tools/drop_sa_lods.py removes them, docs/adr); without them
+    // -SaOriginalLods has nothing to draw and the chain stays on. ModelName names a model id in the
+    // log of the chain's gaps.
+    bool Initialise(AActor* Root, bool bSaLodMeshes, TFunction<FString(int32)> ModelName);
     bool IsActive() const { return bActive; }
     void SetInstant(bool bOn) { bInstant = bOn; }
     // Once per drawn frame, after the render lists: proxy loads and fades, and the fade of the
@@ -77,6 +80,8 @@ private:
     bool Prepare(FProxy& Proxy, const std::string& Mesh, const sa::Vector3& Pivot, float Distance, float Fade, int32& Created);
     void Show(FProxy& Proxy, float Value);
     void InitialiseSlod();
+    // Logs once per model each HD instance with an SA LOD in no LOD cell (sa::WorldHlod::TakeUncovered).
+    void LogGaps(const std::vector<sa::RenderEntity>& Entities);
 
     sa::WorldHlod Core;
     TArray<FProxy> Proxies; // per sa::WorldHlod cell
@@ -95,6 +100,9 @@ private:
     // Bug 235: in a cutscene a proxy in reach is waited for and created without the frame budget.
     bool bInstant{};
     bool bActive{};
+    TFunction<FString(int32)> ModelName;
+    TSet<int32> GapModels; // models whose gap was logged
+    int32 GapInstances{};
     int32 Drawn{};
     int32 Loaded{};
     int32 Hidden{};
