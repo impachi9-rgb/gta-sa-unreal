@@ -1047,6 +1047,9 @@ SLOD1 (500 m cells) and SLOD2 (1000 m cells) from `tools/ue_world_slod.py` repla
 `-SaSlodDistance1=<m>` (650) / `-SaSlodDistance2=<m>` (1300) and `-SaSlodBand1=<m>` (75) / `-SaSlodBand2=<m>`
 (100) set where the levels fade in. The smoke end logs `LOD chain: on, <n> of <m> SLOD cells drawn, ...`.
 `tools\slod_frames.ps1` takes A/B frames and the cost of both modes in a build slot's editor (`-game`).
+`tools\slod_generate_all.ps1` builds the SLOD cells of the whole map on the main checkout's `Content/` in a loop of
+editor runs (12 cells each, `-SaSlodResume=1`: the cells already built are skipped, so a stopped run is continued
+by running it again; it stops below 5 GB free on the drive).
 
 `-SaInteriorAlphaTest` keeps the alpha test at 100/255 of draw-last world models in interiors too (bug 324, diagnostic): by default, as `CVisibilityPlugins::RenderEntity` (0x732B40) does while `CGame::currArea` is not 0, their alpha-tested materials take M_GtaWorld_AlphaDither there (`tools/ue_world_interior_alpha.py`: the alpha dithered against the temporal noise, with depth; without it the test stays) (`docs/notes/world-render-bugs.ru.md`, "Баг 324").
 

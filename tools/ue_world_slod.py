@@ -66,14 +66,29 @@ checkout pass -EnablePlugins=GeometryScripting). No renderer: the bake runs on t
 
 Options (inside the -script string):
     -SaWorldSlod=generate|restore     build the SLOD cells (default) or delete /Game/World/Slod
-    -SaSlodRegion=<x0,y0,x1,y1>       only cells that overlap this GTA box (metres); default the
-                                      Grove Street - Ganton - Idlewood prototype 1500,-2000,3000,-1000
+    -SaSlodRegion=<x0,y0,x1,y1>|map   only cells that overlap this GTA box (metres); default the
+                                      Grove Street - Ganton - Idlewood prototype 1500,-2000,3000,-1000;
+                                      map is the whole map -3000,-3000,3000,3000
     -SaSlodLevels=1,2                 which levels
     -SaSlodCell=<x,y>                 one cell (with one level)
     -SaContent=<dir>                  the converted content (the IPLs)
+    -SaSlodResume=1                   skip cells already built: a registry row whose shell mesh
+                                      exists, or a cell listed in SlodEmpty.txt (nothing for a shell)
+    -SaSlodMaxCells=<n>               stop after building n cells (0: no limit); the editor's memory
+                                      grows with every model loaded, so a long run is split into
+                                      several editor runs (tools/slod_generate_all.ps1)
+    -SaSlodMinFreeGB=<gb>             stop before a cell when the content's drive has less free (5)
+    -SaSlodRetryFailed=1              with -SaSlodResume=1, build again the cells in SlodFailed.txt
+                                      (a cell whose build raised is listed there with the error, and
+                                      the run goes on with the next cell)
+
+The registry is rewritten after every cell, so a run that stops (a crash, a reboot, the limits
+above) keeps the cells it finished; the log ends with "World SLOD: all cells done" or "World SLOD:
+stopped (<reason>)".
 """
 from collections import defaultdict
 import math
+import shutil
 from pathlib import Path
 import sys
 import time
@@ -91,6 +106,9 @@ ROOT = "/Game/World/Slod"
 MATERIAL = "/Game/SaMaterials/World/M_GtaSlod"
 TAG = "SaWorldSlod"
 DISTRICT = "1500,-2000,3000,-1000"
+MAP = "-3000,-3000,3000,3000"
+REGISTRY_HEADER = ("# level\tx\ty\tshell mesh\tcutout mesh\tgta box\tgta pivot\tinstances\tshell triangles\t"
+                   "cutout triangles\tcutout sections\ttexture KB\tbuild seconds\n")
 CUTOUT_PARENTS = ("M_GtaWorld_AlphaTest", "M_GtaWorld_AlphaTestOpaque")
 SAMPLES = 32                # texture means from a SAMPLES x SAMPLES grid
 WHITE = "/Engine/EngineResources/WhiteSquareTexture"  # the samplers' default in M_GtaSlod
@@ -295,7 +313,11 @@ class Source:
         rg = GS.lists.convert_uv_list_to_array(rg)
         ba = GS.lists.convert_uv_list_to_array(ba)
         if not valid1 or not valid2 or len(rg) != len(ba):
-            raise RuntimeError(f"{self.mesh.get_name()}: no night colours in UV1/UV2")
+            # A model imported without night colours (no UV1/UV2, e.g. LOD_lopolbrij1): the night
+            # bake keeps its day colours (this mesh is a copy of the day one), as a model without
+            # extra vertex colours has one prelight for day and night.
+            unreal.log_warning(f"World SLOD: {self.mesh.get_name()}: no night colours in UV1/UV2, night = day")
+            return
         colours = [unreal.LinearColor(a.x, a.y, b.x, b.y) for a, b in zip(rg, ba)]
         GS.colours.set_mesh_per_vertex_colors(self.night, GS.lists.convert_array_to_color_list(colours))
 
@@ -532,6 +554,23 @@ def build_cell(level, cx, cy, rows, sources, config, material):
     return line, stats
 
 
+def read_rows(path):
+    """{(level, x, y): line} of a registry or an empty-cell list."""
+    rows = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line and not line.startswith("#"):
+                rows[tuple(line.split("\t")[:3])] = line
+    return rows
+
+
+def write_rows(path, rows, header):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(header + "\n".join(sorted(rows.values())) + "\n", encoding="utf-8")
+    temporary.replace(path)  # never a half-written registry
+
+
 def main():
     global GS
     mode = argument("SaWorldSlod", "generate")
@@ -548,7 +587,19 @@ def main():
     # ApplyMeshSolidify clamps a grid to 256 cells a side unless this is set (a 500 m cell at 1 m is ~600).
     unreal.SystemLibrary.execute_console_command(None, "geometry.GeometryScript.AllowUnclampedGridDimensions 1")
     material = slod_material()
-    region = [float(v) for v in argument("SaSlodRegion", DISTRICT).split(",")]
+    region_text = argument("SaSlodRegion", DISTRICT)
+    region = [float(v) for v in (MAP if region_text == "map" else region_text).split(",")]
+    resume = argument("SaSlodResume", "0") == "1"
+    max_cells = int(argument("SaSlodMaxCells", "0"))
+    min_free = float(argument("SaSlodMinFreeGB", "5"))
+    empty_path = registry_path.parent / "SlodEmpty.txt"
+    registry_rows = read_rows(registry_path)
+    empty_rows = read_rows(empty_path)
+    failed_path = registry_path.parent / "SlodFailed.txt"
+    failed_rows = read_rows(failed_path)
+    retry_failed = argument("SaSlodRetryFailed", "0") == "1"
+    built_cells = 0
+    stopped = None
     levels = [int(v) for v in argument("SaSlodLevels", "1,2").split(",")]
     only = argument("SaSlodCell", "")
     only = tuple(int(v) for v in only.split(",")) if only else None
@@ -560,7 +611,6 @@ def main():
     eligible = [row for row in ue_world_hlod.eligible_rows(rows_all, lod_targets) if int(row["model_id"]) in registry]
     sources = {}
     skipped = defaultdict(int)
-    lines = []
     totals = defaultdict(float)
     started = time.time()
     for level in levels:
@@ -576,41 +626,64 @@ def main():
         for (cx, cy), rows in sorted(cells.items()):
             if only and (cx, cy) != only:
                 continue
-            kept = []
-            for row in rows:
-                model = int(row["model_id"])
-                if model not in sources:
-                    mesh = unreal.load_asset(registry[model])
-                    if not isinstance(mesh, unreal.StaticMesh):
-                        sources[model] = None
-                    elif mesh.get_name().upper() in objects or ue_world_hlod.blends(mesh):
-                        sources[model] = None
-                    else:
-                        sources[model] = Source(mesh)
-                if sources[model] is None:
-                    skipped["not in LOD cells"] += 1
-                else:
-                    kept.append(row)
-            if not kept:
+            key = (str(level), str(cx), str(cy))
+            if resume and key in empty_rows:
                 continue
-            line, stats = build_cell(level, cx, cy, kept, sources, config, material)
-            if line is not None:
-                lines.append(line)
-            for key, value in stats.items():
-                totals[f"L{level}_{key}"] += value
-            totals[f"L{level}_cells"] += 1
+            if resume and key in failed_rows and not retry_failed:
+                continue
+            if resume and key in registry_rows and library.does_asset_exist(registry_rows[key].split("\t")[3].split(".")[0]):
+                continue
+            if stopped is None and max_cells and built_cells >= max_cells:
+                stopped = f"{max_cells} cells built, more remain"
+            if stopped is None and shutil.disk_usage(project).free / 2 ** 30 < min_free:
+                stopped = f"less than {min_free:g} GB free on the content's drive"
+            if stopped is not None:
+                break
+            try:
+                kept = []
+                for row in rows:
+                    model = int(row["model_id"])
+                    if model not in sources:
+                        mesh = unreal.load_asset(registry[model])
+                        if not isinstance(mesh, unreal.StaticMesh):
+                            sources[model] = None
+                        elif mesh.get_name().upper() in objects or ue_world_hlod.blends(mesh):
+                            sources[model] = None
+                        else:
+                            sources[model] = Source(mesh)
+                    if sources[model] is None:
+                        skipped["not in LOD cells"] += 1
+                    else:
+                        kept.append(row)
+                if not kept:
+                    continue
+                line, stats = build_cell(level, cx, cy, kept, sources, config, material)
+                built_cells += 1
+                if line is not None:
+                    registry_rows[key] = line
+                    write_rows(registry_path, registry_rows, REGISTRY_HEADER)
+                    if failed_rows.pop(key, None) is not None:
+                        write_rows(failed_path, failed_rows, "# level\tx\ty\terror: cells whose build failed (retried with -SaSlodRetryFailed=1)\n")
+                else:
+                    empty_rows[key] = "\t".join(key)
+                    write_rows(empty_path, empty_rows, "# level\tx\ty: cells with nothing large enough for a shell\n")
+                for name, value in stats.items():
+                    totals[f"L{level}_{name}"] += value
+                totals[f"L{level}_cells"] += 1
+            except Exception as error:  # one bad model must not stop the map: the cell is listed
+                built_cells += 1
+                failed_rows[key] = "\t".join(key + (f"{type(error).__name__}: {error}".replace("\t", " "),))
+                write_rows(failed_path, failed_rows, "# level\tx\ty\terror: cells whose build failed (retried with -SaSlodRetryFailed=1)\n")
+                unreal.log_error(f"World SLOD: level {level} cell {cx},{cy} failed: {error}")
             unreal.SystemLibrary.collect_garbage()
-    registry_path.parent.mkdir(parents=True, exist_ok=True)
-    header = ("# level\tx\ty\tshell mesh\tcutout mesh\tgta box\tgta pivot\tinstances\tshell triangles\t"
-              "cutout triangles\tcutout sections\ttexture KB\tbuild seconds\n")
-    built = {tuple(line.split("\t")[:3]) for line in lines}
-    if registry_path.exists():
-        for line in registry_path.read_text(encoding="utf-8").splitlines():
-            if line and not line.startswith("#") and tuple(line.split("\t")[:3]) not in built:
-                lines.append(line)
-    registry_path.write_text(header + "\n".join(sorted(lines)) + "\n", encoding="utf-8")
+        if stopped is not None:
+            break
+    write_rows(registry_path, registry_rows, REGISTRY_HEADER)
     unreal.log(f"World SLOD (generate, levels {levels}, region {region}, {round(time.time() - started)} s): "
                f"{ {k: round(v, 1) for k, v in totals.items()} }; skipped {dict(skipped)}; registry {registry_path}.")
+    if failed_rows:
+        unreal.log_warning(f"World SLOD: {len(failed_rows)} cells failed (SlodFailed.txt): {sorted(failed_rows)}")
+    unreal.log(f"World SLOD: stopped ({stopped})" if stopped else "World SLOD: all cells done")
 
 
 if __name__ == "__main__":
