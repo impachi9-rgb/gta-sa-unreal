@@ -51,6 +51,7 @@
 #include "FirstPersonCamera.h"
 #include "HAL/IConsoleManager.h"
 #include "SaGraphicsOptions.h"
+#include "SaDebugMenu.h"
 #include "SaLoadingWarmup.h"
 #include "SaUserFiles.h"
 #include "ProceduralMeshComponent.h"
@@ -482,6 +483,13 @@ void ASaBootstrapGameMode::StartPlay()
     // The Unreal post effects keep the volume's settings (with the decode) as their "off".
     GraphicsOptions = MakeShared<FSaGraphicsOptions>();
     GraphicsOptions->Start(GetWorld(), UserFilesDirectory());
+    // The debug menu (F8, docs/notes/debug-menu.ru.md); -SaNoDebugMenu turns it off.
+    bDebugFreezeClock = bDebugNoHaze = false;
+    DebugMenu.Reset();
+    if (!FParse::Param(CommandLine, TEXT("SaNoDebugMenu")))
+    {
+        DebugMenu = MakeShared<FSaDebugMenu>(*this);
+    }
     PlaceCamera();
     if (APlayerController* Controller = GetWorld()->GetFirstPlayerController(); Controller && Controller->GetPawn())
     {
@@ -3755,7 +3763,10 @@ void ASaBootstrapGameMode::UpdateWorldParameters()
         : GameBytes(Colours.skyBottomRed, Colours.skyBottomGreen, Colours.skyBottomBlue);
     UKismetMaterialLibrary::SetVectorParameterValue(this, WorldParameters, TEXT("SkyBottom"), SkyBottom);
     UKismetMaterialLibrary::SetVectorParameterValue(this, WorldParameters, TEXT("FogColour"), SkyBottom);
-    UKismetMaterialLibrary::SetScalarParameterValue(this, WorldParameters, TEXT("FogStart"), Colours.fogStart);
+    // The debug menu's "no haze" (a debug deviation): the fog starts at the far clip, so nothing
+    // short of it is fogged and the far clip itself is unchanged.
+    UKismetMaterialLibrary::SetScalarParameterValue(this, WorldParameters, TEXT("FogStart"),
+        bDebugNoHaze ? Colours.farClip : Colours.fogStart);
     UKismetMaterialLibrary::SetScalarParameterValue(this, WorldParameters, TEXT("FarClip"), Colours.farClip);
     const auto Grey = sa::SkyBelowHorizon(TimeCycle, Inputs.cameraPosition.z, Weather.foggyness);
     UKismetMaterialLibrary::SetVectorParameterValue(this, WorldParameters, TEXT("BelowHorizon"),
@@ -3920,7 +3931,8 @@ void ASaBootstrapGameMode::PollInput()
         bInputAfterController = true;
         UE_LOG(LogSaBootstrap, Display, TEXT("Input: the game mode ticks after %s (reads this frame's input)."), *Player->GetName());
     }
-    if (!Player || (Interface && Interface->MenuActive()) || (GraphicsOptions && GraphicsOptions->TakesInput()))
+    if (!Player || (Interface && Interface->MenuActive()) || (GraphicsOptions && GraphicsOptions->TakesInput()) ||
+        DebugMenuTakesInput())
     {
         KeysDown.reset();
         KeysPressed.reset();
@@ -4210,7 +4222,7 @@ void ASaBootstrapGameMode::SimulationStep()
     // FrameCapture holds the original's clock for its frames.
     const bool bFreezeClock = SaRunParam(TEXT("SaFreezeClock"));
     sa::ClockControls Controls = Cheats ? Cheats->ClockControls() : sa::ClockControls{};
-    Controls.freeze = Controls.freeze || bFreezeClock || SurveyActive();
+    Controls.freeze = Controls.freeze || bFreezeClock || bDebugFreezeClock || SurveyActive();
     DaysPassed += Clock.Update(Timer.State().timeInMilliseconds, Controls);
     UpdateWorldParameters();
     // -SaTimeCycleLog (checks, bug 347): once a game second, the clock, the weather blend and the
@@ -4669,12 +4681,16 @@ void ASaBootstrapGameMode::Tick(float DeltaSeconds)
     {
         GraphicsOptions->Frame(GetWorld()->GetFirstPlayerController(), DeltaSeconds);
     }
+    if (DebugMenu)
+    {
+        DebugMenu->Frame(GetWorld()->GetFirstPlayerController(), DeltaSeconds);
+    }
     PollInput();
-    if (Cheats)
+    if (Cheats && !DebugMenuTakesInput())
     {
         Cheats->PollKeys(GetWorld()->GetFirstPlayerController());
     }
-    if (Interface && !(GraphicsOptions && GraphicsOptions->TakesInput()))
+    if (Interface && !(GraphicsOptions && GraphicsOptions->TakesInput()) && !DebugMenuTakesInput())
     {
         Interface->PollInput(GetWorld()->GetFirstPlayerController());
     }
