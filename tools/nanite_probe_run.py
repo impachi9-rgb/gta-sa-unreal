@@ -23,7 +23,12 @@ LABEL = argument("SaProbeLabel", "probe")
 
 class Runner:
     def __init__(self):
-        self.world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
+        # A -game session runs UGameEngine: no editor subsystems. The probe level is the one world
+        # whose name starts with NaniteProbe.
+        worlds = [w for w in unreal.ObjectIterator(unreal.World) if w.get_name().startswith("NaniteProbe")]
+        if not worlds:
+            raise RuntimeError("Nanite probe run: no NaniteProbe level loaded")
+        self.world = worlds[0]
         cameras = unreal.GameplayStatics.get_all_actors_of_class(self.world, unreal.CameraActor)
         self.views = sorted((c for c in cameras if c.get_actor_label().startswith("SaProbeView_")), key=lambda c: c.get_actor_label())
         self.index = -1
@@ -55,10 +60,11 @@ class Runner:
         self.frame += 1
         name = self.views[self.index].get_actor_label().replace("SaProbeView_", "")
         if not self.recording and self.frame == WARMUP:
-            self.command(f"csvprofile start")
+            self.command("csvprofile start")
             self.recording = True
         elif self.recording and self.frame == WARMUP + FRAMES:
             self.command("csvprofile stop")
+            self.command("rhi.DumpMemory")
             self.recording = False
             unreal.log(f"Nanite probe run ({LABEL}): recorded {name}.")
             # The CSV profiler names its file by time; the log line above tells the files apart.

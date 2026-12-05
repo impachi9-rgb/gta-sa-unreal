@@ -19,33 +19,42 @@ the soup onto the shell, as the inputs of the world shader (tools/ue_world_impor
 and not as its result, so that the shell is lit, fogged and clipped like the HD world at every
 hour:
 
-    albedo  the source texture of each material (MultiTexture by material id), linear colour in an
-            sRGB texture, as the HD material samples BaseColorTexture
+    albedo  the mean colour of each material's texture (sRGB bytes, as TexS in the shader;
+            alpha-weighted for alpha-tested ones), stored linear so that M_GtaSlod's encode gives
+            the bytes back. Not the texels themselves: Geometry Script's texture bake samples with
+            clamped UVs (TImageBuilder::BilinearSampleUV, EImageTilingMethod::Clamp) and SA's
+            textures tile (UVs far outside 0..1), so a MultiTexture bake smears the edge texels
+            over whole walls. The texture's mean is sampled with wrapping
+            (GeometryScript_TextureUtils, bWrap). A shell texel at SLOD distances (650 m and more)
+            covers about a metre, so a texture's own detail is mostly below a pixel there anyway.
     day     the day prelight (vertex colour; a DynamicMesh holds it sRGB-encoded, the byte value
             the HD shader reads from VertexColor)
     night   the night prelight (UV1 = RG, UV2 = BA of the HD meshes, byte values)
     param   rgb: the material colour sRGB-encoded (BaseColorFactor, as ColS in the shader),
             a: SaLit (1 where the timecycle ambient is added, tools/ue_world_unlit.py)
 
-Vertex colour bakes are written to sRGB textures with the values converted to sRGB
+All four maps are vertex colour bakes. They are written to sRGB textures with the values converted to sRGB
 (MeshBakeFunctions.cpp, FTexture2DBuilder::ETextureType::Color), so sampling returns the values
 put in. M_GtaSlod (made here) evaluates the world shader from them: the albedo is sRGB-encoded as
-TexS, the other maps are used as they are.
+TexS, the other maps are used as they are. A shell is one mesh with one section: one draw per cell.
 
 Alpha-tested parts (tree crowns, palm leaves, fences, grilles: triangles of an M_GtaWorld_AlphaTest*
-material) are not remeshed: a voxel wrap turns a card into a slab, and the bake would take the
-colour of transparent texels. They are cut out of the soup and kept per SLOD cell as their
-original masked geometry with their own materials, UVs and prelight (one section per material, as
-an LOD cell) in a second mesh SM_SlodCut_<level>_<x>_<y>, but only parts at least the level's
-min_cutout large (4 m at SLOD1, 8 m at SLOD2: trees and palms stay, a grille ends at the LOD
-cells). Models smaller than the level's min_radius (lamp posts, bins: 2 m at SLOD1, 4 m at SLOD2)
-are left out of the shells: below a pixel at those distances, and the wrap would make blobs.
+material) are judged by their texture's coverage (the share of texels the alpha test keeps, 100/255
+as the HD material) and size. Dense ones (coverage at least COVERAGE: crowns and palm leaves) at
+least the level's min_foliage large (4 m at SLOD1, 8 m at SLOD2) go into the soup and are wrapped
+with it, like GTA V's distant trees: a canopy becomes a closed volume in the alpha-weighted
+colour of its leaves. Sparse ones (fences, grilles, chain link) and small ones are left out: as a
+volume they would read as solid walls, and below a pixel they are not seen. They stay drawn by the
+LOD cells up to the SLOD reach. Keeping them as original masked geometry was tried first and
+dropped: one section per material came to 333 sections (draw calls) in one Ganton cell. Models
+smaller than the level's min_radius (lamp posts, bins: 2 m at SLOD1, 4 m at SLOD2) are left out:
+below a pixel at those distances, and the wrap would make blobs.
 
 The instances are those of the LOD cells (ue_world_hlod.eligible_rows: HD, not interiors, not
 object.dat objects, not blended), so a SLOD cell holds exactly what the LOD cells it covers hold
 and the streamer can hide those cells when it draws the SLOD (sa::WorldSlod).
 
-Writes /Game/World/Slod/SM_Slod_<level>_<x>_<y> (shell), SM_SlodCut_<level>_<x>_<y> (cutouts),
+Writes /Game/World/Slod/SM_Slod_<level>_<x>_<y> (shell),
 T_Slod_<level>_<x>_<y>_{Albedo,Day,Night,Param}, MI_Slod_<level>_<x>_<y>, and
 Content/World/Slod/SlodRegistry.txt (one row per cell, read by the host).
 
@@ -83,13 +92,16 @@ MATERIAL = "/Game/SaMaterials/World/M_GtaSlod"
 TAG = "SaWorldSlod"
 DISTRICT = "1500,-2000,3000,-1000"
 CUTOUT_PARENTS = ("M_GtaWorld_AlphaTest", "M_GtaWorld_AlphaTestOpaque")
-WHITE = "/Engine/EngineResources/WhiteSquareTexture"
+ALPHA_REF = 100.0 / 255.0   # the HD alpha test (tools/ue_world_import.py)
+COVERAGE = 0.35             # the least share of kept texels of a foliage texture
+SAMPLES = 32                # texture means from a SAMPLES x SAMPLES grid
+WHITE = "/Engine/EngineResources/WhiteSquareTexture"  # the samplers' default in M_GtaSlod
 
 # Per level: cell size (m), voxel (m), simplification tolerance (m), albedo and light map sizes,
-# the smallest model radius (m) in the shell and the smallest alpha-tested part (m) kept as a cutout.
+# the smallest model radius (m) in the shell and the smallest dense alpha-tested part (m) wrapped.
 LEVELS = {
-    1: dict(cell=500.0, voxel=1.0, tolerance=0.5, albedo=2048, light=512, min_radius=2.0, min_cutout=4.0),
-    2: dict(cell=1000.0, voxel=2.5, tolerance=1.25, albedo=2048, light=256, min_radius=4.0, min_cutout=8.0),
+    1: dict(cell=500.0, voxel=1.0, tolerance=0.5, albedo=1024, light=512, min_radius=2.0, min_foliage=4.0),
+    2: dict(cell=1000.0, voxel=2.5, tolerance=1.25, albedo=512, light=256, min_radius=4.0, min_foliage=8.0),
 }
 RESOLUTION = {256: "RESOLUTION256", 512: "RESOLUTION512", 1024: "RESOLUTION1024", 2048: "RESOLUTION2048",
               4096: "RESOLUTION4096"}
@@ -118,7 +130,7 @@ def geometry_script():
                  simplify="GeometryScript_MeshSimplification", uvs="GeometryScript_UVs", bake="GeometryScript_Bake",
                  colours="GeometryScript_VertexColors", lists="GeometryScript_List", new="GeometryScript_NewAssetUtils",
                  normals="GeometryScript_Normals", repair="GeometryScript_MeshRepair", query="GeometryScript_MeshQueries",
-                 materials="GeometryScript_Materials")
+                 materials="GeometryScript_Materials", textures="GeometryScript_TextureUtils")
     missing = [n for n in names.values() if not hasattr(unreal, n)]
     if missing:
         raise RuntimeError(f"Geometry Script is not loaded ({', '.join(missing)}): enable the GeometryScripting plugin "
@@ -234,9 +246,9 @@ def ue_world_import_dither():
 
 
 class Source:
-    """One HD model for the SLOD bake: its LOD 0 as DynamicMeshes with the same topology and three
-    vertex colourings (day, night, param) without its alpha-tested triangles (the shell's soup),
-    and its alpha-tested parts (the cutouts) with their own attributes, per material."""
+    """One HD model for the SLOD bake: its LOD 0 as DynamicMeshes with the same topology and four
+    vertex colourings (day, night, param, albedo), and per level the triangles that go into the
+    shell's soup (opaque ones and dense alpha-tested parts large enough)."""
 
     def __init__(self, mesh):
         self.mesh = mesh
@@ -246,30 +258,53 @@ class Source:
         self.full = copy_from(mesh)
         self.materials = list(GS.asset.get_section_material_list_from_static_mesh(mesh, lod)[0])
         self.cut_ids = [i for i, m in enumerate(self.materials) if parent_name(m) in CUTOUT_PARENTS]
+        self.stats = [texture_stats(m, i in self.cut_ids) for i, m in enumerate(self.materials)]
         # The largest extent (m) of each alpha-tested part: a fence, a tree crown, a sign.
         self.extent = {}
         for material_id in self.cut_ids:
             part = only_materials(self.full, [material_id])
             box = GS.query.get_mesh_bounding_box(part)
             self.extent[material_id] = max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) / 100.0
-        opaque = [i for i in range(len(self.materials)) if i not in self.cut_ids]
-        self.day = only_materials(self.full, opaque)
-        self.night = only_materials(self.full, opaque)
-        self.param = only_materials(self.full, opaque)
-        self.has_opaque = self.day.get_triangle_count() > 0
-        if self.has_opaque:
-            self._night_colours()
-            self._param_colours()
-        self._cutouts = {}
+        self.opaque = [i for i in range(len(self.materials)) if i not in self.cut_ids]
+        self.day = only_materials(self.full, list(range(len(self.materials))))
+        self.night = only_materials(self.full, list(range(len(self.materials))))
+        self.param = only_materials(self.full, list(range(len(self.materials))))
+        self.albedo = only_materials(self.full, list(range(len(self.materials))))
+        self._night_colours()
+        per_material = []
+        for material in self.materials:
+            colour = unreal.LinearColor(1, 1, 1, 1)
+            lit = 1.0
+            if isinstance(material, unreal.MaterialInstance):
+                colour = unreal.MaterialEditingLibrary.get_material_instance_vector_parameter_value(material, "BaseColorFactor")
+                lit = unreal.MaterialEditingLibrary.get_material_instance_scalar_parameter_value(material, "SaLit")
+            per_material.append(unreal.LinearColor(srgb(colour.r), srgb(colour.g), srgb(colour.b), lit))
+        self._material_colours(self.param, per_material)
+        # The albedo soup holds the linear value whose sRGB encode is the texture's mean bytes.
+        self._material_colours(self.albedo, [unreal.LinearColor(linear(c[0]), linear(c[1]), linear(c[2]), 1.0)
+                                             for c, _ in self.stats])
+        self._soups = {}
 
-    def cutouts(self, min_extent):
-        """The alpha-tested parts at least min_extent metres large, or None."""
-        kept = tuple(i for i in self.cut_ids if self.extent[i] >= min_extent)
+    def shell_ids(self, min_foliage):
+        return tuple(self.opaque) + tuple(i for i in self.cut_ids
+                                          if self.extent[i] >= min_foliage and self.stats[i][1] >= COVERAGE)
+
+    def dropped_ids(self, min_foliage):
+        kept = self.shell_ids(min_foliage)
+        return [i for i in self.cut_ids if i not in kept]
+
+    def soups(self, min_foliage):
+        """(day, night, param, albedo) of the triangles in the shell at this level, or None."""
+        kept = self.shell_ids(min_foliage)
         if not kept:
             return None
-        if kept not in self._cutouts:
-            self._cutouts[kept] = only_materials(self.full, list(kept))
-        return self._cutouts[kept]
+        if kept not in self._soups:
+            if len(kept) == len(self.materials):
+                self._soups[kept] = (self.day, self.night, self.param, self.albedo)
+            else:
+                self._soups[kept] = tuple(only_materials(m, list(kept)) for m in (self.day, self.night, self.param, self.albedo))
+        soups = self._soups[kept]
+        return soups if soups[0].get_triangle_count() > 0 else None
 
     def _night_colours(self):
         # The night prelight is UV1 (r, g) and UV2 (b, a) as byte values / 255 (ue_world_import.py).
@@ -283,28 +318,51 @@ class Source:
         colours = [unreal.LinearColor(a.x, a.y, b.x, b.y) for a, b in zip(rg, ba)]
         GS.colours.set_mesh_per_vertex_colors(self.night, GS.lists.convert_array_to_color_list(colours))
 
-    def _param_colours(self):
-        # Material colour (sRGB-encoded, as ColS) and SaLit per vertex. Every vertex of an imported
-        # SA mesh belongs to one primitive, so to one material.
-        per_material = []
-        for material in self.materials:
-            colour = unreal.LinearColor(1, 1, 1, 1)
-            lit = 1.0
-            if isinstance(material, unreal.MaterialInstance):
-                colour = unreal.MaterialEditingLibrary.get_material_instance_vector_parameter_value(material, "BaseColorFactor")
-                lit = unreal.MaterialEditingLibrary.get_material_instance_scalar_parameter_value(material, "SaLit")
-            per_material.append(unreal.LinearColor(srgb(colour.r), srgb(colour.g), srgb(colour.b), lit))
-        count = GS.lists.get_color_list_length(GS.colours.get_mesh_per_vertex_colors(self.param)[1])
+    def _material_colours(self, mesh, per_material):
+        # One colour per material on its triangles' vertices. Every vertex of an imported SA mesh
+        # belongs to one primitive, so to one material.
+        count = GS.lists.get_color_list_length(GS.colours.get_mesh_per_vertex_colors(mesh)[1])
         colours = [unreal.LinearColor(1, 1, 1, 1)] * count
-        triangles = GS.query.get_all_triangle_indices(self.param, False)[1]
-        ids = GS.query.get_all_triangle_i_ds(self.param)[1]
-        materials = GS.lists.convert_index_list_to_array(GS.materials.get_material_i_ds_of_triangles(self.param, ids)[1])
+        triangles = GS.query.get_all_triangle_indices(mesh, False)[1]
+        ids = GS.query.get_all_triangle_i_ds(mesh)[1]
+        materials = GS.lists.convert_index_list_to_array(GS.materials.get_material_i_ds_of_triangles(mesh, ids)[1])
         for triangle, material in zip(GS.lists.convert_triangle_list_to_array(triangles), materials):
             if not 0 <= material < len(per_material):
                 raise RuntimeError(f"{self.mesh.get_name()}: triangle material id {material} outside its {len(per_material)} sections")
             value = per_material[material]
             colours[triangle.x] = colours[triangle.y] = colours[triangle.z] = value
-        GS.colours.set_mesh_per_vertex_colors(self.param, GS.lists.convert_array_to_color_list(colours))
+        GS.colours.set_mesh_per_vertex_colors(mesh, GS.lists.convert_array_to_color_list(colours))
+
+
+TEXTURE_STATS = {}
+
+
+def texture_stats(material, alpha_tested):
+    """((r, g, b) mean sRGB colour 0..1, coverage) of a material's BaseColorTexture: the mean of the
+    sRGB-encoded texels (as TexS), over the texels the alpha test keeps for an alpha-tested one;
+    coverage is the share of kept texels (1 for an opaque material). White for no texture."""
+    texture = None
+    if isinstance(material, unreal.MaterialInstance):
+        texture = unreal.MaterialEditingLibrary.get_material_instance_texture_parameter_value(material, "BaseColorTexture")
+    if not isinstance(texture, unreal.Texture2D):
+        return (1.0, 1.0, 1.0), 1.0
+    key = (texture.get_path_name(), alpha_tested)
+    if key not in TEXTURE_STATS:
+        uvs = [unreal.Vector2D((i + 0.5) / SAMPLES, (j + 0.5) / SAMPLES) for j in range(SAMPLES) for i in range(SAMPLES)]
+        options = unreal.GeometryScriptSampleTextureOptions()
+        options.set_editor_property("wrap", True)
+        result = GS.textures.sample_texture2d_at_uv_positions(GS.lists.convert_array_to_uv_list(uvs), texture, options)
+        colours = GS.lists.convert_color_list_to_array(result[0] if isinstance(result, tuple) else result)
+        if len(colours) != len(uvs):
+            raise RuntimeError(f"{texture.get_path_name()}: {len(colours)} samples for {len(uvs)}")
+        kept = [c for c in colours if not alpha_tested or c.a >= ALPHA_REF]
+        coverage = len(kept) / len(colours)
+        if not kept:
+            TEXTURE_STATS[key] = ((0.0, 0.0, 0.0), 0.0)
+        else:
+            mean = tuple(sum(srgb(getattr(c, ch)) for c in kept) / len(kept) for ch in "rgb")
+            TEXTURE_STATS[key] = (mean, coverage)
+    return TEXTURE_STATS[key]
 
 
 def copy_from(mesh):
@@ -332,6 +390,11 @@ def only_materials(mesh, keep):
 def srgb(value):
     value = min(max(value, 0.0), 1.0)
     return value * 12.92 if value <= 0.0031308 else 1.055 * value ** (1.0 / 2.4) - 0.055
+
+
+def linear(value):
+    value = min(max(value, 0.0), 1.0)
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
 
 
 def relative_transform(row, pivot):
@@ -406,28 +469,25 @@ def build_cell(level, cx, cy, rows, sources, config, material):
     cell = config["cell"]
     name = f"{level}_{cx}_{cy}".replace("-", "m")
     pivot = ((cx + 0.5) * cell, (cy + 0.5) * cell, 0.0)
-    shell_rows = [r for r in rows if sources[int(r["model_id"])].has_opaque and sources[int(r["model_id"])].radius >= config["min_radius"]]
-    cut_rows = [r for r in rows if sources[int(r["model_id"])].cutouts(config["min_cutout"]) is not None]
-    stats = dict(instances=len(rows), shell_instances=len(shell_rows), cut_instances=len(cut_rows))
-    shell_path = "-"
+    shell_rows = [r for r in rows if sources[int(r["model_id"])].radius >= config["min_radius"]
+                  and sources[int(r["model_id"])].soups(config["min_foliage"]) is not None]
+    stats = dict(instances=len(rows), shell_instances=len(shell_rows),
+                 dropped_cutout_parts=sum(len(sources[int(r["model_id"])].dropped_ids(config["min_foliage"])) for r in rows))
     shell_triangles = 0
     texture_kb = 0
+    if not shell_rows:
+        unreal.log(f"World SLOD: level {level} cell {cx},{cy}: nothing large enough for a shell {stats}")
+        return None, stats
     if shell_rows:
-        # The soup, three times (day, night and param colours) with the same topology.
-        soups = [unreal.DynamicMesh(), unreal.DynamicMesh(), unreal.DynamicMesh()]
-        material_list = [[], [], []]
+        # The soup, four times (day, night, param and albedo colours) with the same topology.
+        soups = [unreal.DynamicMesh() for _ in range(4)]
+        material_list = [[], [], [], []]
         for row in shell_rows:
             source = sources[int(row["model_id"])]
             transform = relative_transform(row, pivot)
-            for index, mesh in enumerate((source.day, source.night, source.param)):
+            for index, mesh in enumerate(source.soups(config["min_foliage"])):
                 material_list[index] = list(GS.edit.append_mesh_with_materials(
                     soups[index], material_list[index], mesh, source.materials, transform, True)[1])
-        textures = []
-        for material_item in material_list[0]:
-            texture = None
-            if isinstance(material_item, unreal.MaterialInstance):
-                texture = unreal.MaterialEditingLibrary.get_material_instance_texture_parameter_value(material_item, "BaseColorTexture")
-            textures.append(texture if isinstance(texture, unreal.Texture2D) else unreal.load_asset(WHITE))
         stats["soup_triangles"] = soups[0].get_triangle_count()
         t = time.time()
         shell = unreal.DynamicMesh()
@@ -461,14 +521,11 @@ def build_cell(level, cx, cy, rows, sources, config, material):
         projection = config["voxel"] * 300.0
         identity = unreal.Transform()
         maps = {}
-        albedo = GS.bake.bake_texture(shell, identity, target, soups[0], identity, source_options,
-                                      [GS.bake.make_bake_type_multi_texture(textures, 0)],
-                                      bake_options(config["albedo"], unreal.GeometryScriptBakeSamplesPerPixel.SAMPLE4, projection))
-        maps["Albedo"] = albedo[0]
-        for map_name, soup in (("Day", soups[0]), ("Night", soups[1]), ("Param", soups[2])):
+        for map_name, soup, size in (("Albedo", soups[3], config["albedo"]), ("Day", soups[0], config["light"]),
+                                     ("Night", soups[1], config["light"]), ("Param", soups[2], config["light"])):
             baked = GS.bake.bake_texture(shell, identity, target, soup, identity, source_options,
                                          [GS.bake.make_bake_type_vertex_color()],
-                                         bake_options(config["light"], unreal.GeometryScriptBakeSamplesPerPixel.SAMPLE1, projection))
+                                         bake_options(size, unreal.GeometryScriptBakeSamplesPerPixel.SAMPLE4, projection))
             maps[map_name] = baked[0]
         stats["bake_s"] = round(time.time() - t, 1)
         instance_path = f"{ROOT}/MI_Slod_{name}"
@@ -483,22 +540,10 @@ def build_cell(level, cx, cy, rows, sources, config, material):
             unreal.MaterialEditingLibrary.set_material_instance_texture_parameter_value(instance, f"Slod{map_name}", asset)
         unreal.EditorAssetLibrary.save_loaded_asset(instance, False)
         shell_path = save_mesh(shell, f"{ROOT}/SM_Slod_{name}", [instance], level, recompute_normals=True)
+    # No cutout mesh: dense foliage is in the shell, the rest is left to the LOD cells.
     cut_path = "-"
     cut_triangles = 0
     cut_sections = 0
-    if cut_rows:
-        # The alpha-tested parts keep their geometry, UVs, prelight (vertex colour, UV1/UV2) and
-        # materials: one section per material, as an LOD cell.
-        cut = unreal.DynamicMesh()
-        cut_materials = []
-        for row in cut_rows:
-            source = sources[int(row["model_id"])]
-            cut_materials = list(GS.edit.append_mesh_with_materials(
-                cut, cut_materials, source.cutouts(config["min_cutout"]), source.materials,
-                relative_transform(row, pivot), True)[1])
-        cut_path = save_mesh(cut, f"{ROOT}/SM_SlodCut_{name}", cut_materials, level, recompute_normals=False)
-        cut_triangles = cut.get_triangle_count()
-        cut_sections = len(cut_materials)
     seconds = round(time.time() - started, 1)
     stats.update(shell_triangles=shell_triangles, cut_triangles=cut_triangles, cut_sections=cut_sections,
                  texture_kb=texture_kb, seconds=seconds)
@@ -571,7 +616,8 @@ def main():
             if not kept:
                 continue
             line, stats = build_cell(level, cx, cy, kept, sources, config, material)
-            lines.append(line)
+            if line is not None:
+                lines.append(line)
             for key, value in stats.items():
                 totals[f"L{level}_{key}"] += value
             totals[f"L{level}_cells"] += 1
