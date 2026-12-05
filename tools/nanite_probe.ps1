@@ -22,7 +22,12 @@ $outDir = if ([System.IO.Path]::IsPathRooted($Out)) { $Out } else { Join-Path $r
 New-Item -ItemType Directory -Force $outDir | Out-Null
 $editor = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe'
 $csvDir = Join-Path $Project 'Saved\Profiling\CSV'
-$runner = (Join-Path $PSScriptRoot 'nanite_probe_run.py') -replace '\', '/'
+# -ExecCmds splits 'py <file>' at spaces: the runner runs from a copy in a folder without them.
+$runnerDir = Join-Path ([System.IO.Path]::GetTempPath()) 'sa-nanite-probe'
+New-Item -ItemType Directory -Force $runnerDir | Out-Null
+Copy-Item (Join-Path $PSScriptRoot 'nanite_probe_run.py') $runnerDir -Force
+$runner = (Join-Path $runnerDir 'nanite_probe_run.py') -replace '\', '/'
+if ($runner -match ' ') { Write-Output "the temporary folder $runnerDir has a space; set TEMP to one without"; exit 2 }
 . (Join-Path $PSScriptRoot 'gpu_lock.ps1')   # one game on the GPU at a time
 foreach ($level in @('Off', 'On')) {
     Wait-SaUserGame
@@ -44,4 +49,5 @@ foreach ($level in @('Off', 'On')) {
         Copy-Item $csvs[$i].FullName (Join-Path $outDir "$label-$($views[$i]).csv") -Force
     }
 }
+Remove-Item $runnerDir -Recurse -Force -Confirm:$false
 & python (Join-Path $PSScriptRoot 'nanite_probe_report.py') $outDir | Tee-Object (Join-Path $outDir 'report.txt')

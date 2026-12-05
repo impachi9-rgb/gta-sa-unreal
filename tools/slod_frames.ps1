@@ -18,7 +18,9 @@
 # Without a package the editor of a build slot runs the project uncooked (-game): the chain's
 # assets need no cook, so a prototype is measured before any package exists. -Project is that slot
 # (tools\build_branch.ps1 -Target SaUnrealEditor); its Content must be the project's content
-# (a junction to the main checkout's Content). Editor times are not package times: compare the two
+# (a junction to the main checkout's Content; delete the junction
+# before tools\build_branch.ps1 -Remove, which deletes the slot recursively). Editor times are not
+# package times: compare the two
 # modes of one run with each other, not with a package. Each run waits -Warm seconds before it
 # records (shaders and streaming settle) and records -Record seconds. An editor loads packages on
 # the game thread (no async loading thread): with the default time limit the LOD cells and SLODs

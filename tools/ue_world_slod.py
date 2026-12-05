@@ -45,7 +45,7 @@ Two ways of keeping them were tried and dropped:
     section per material came to 333 sections (draw calls) in one Ganton cell;
   - wrapped with the soup when their texture is dense (at least 35 % of texels kept by the alpha
     test) and large: SA's palms and trees are crossed cards, and the wrap made each crown a slab,
-    a dark box around every palm (frame over-slod, docs/notes/world-slod.ru.md).
+    a dark box around every palm (the first over-slod frame, docs/notes/world-slod.ru.md).
 Distant trees need impostors (a baked card per tree model); not made here. Models
 smaller than the level's min_radius (lamp posts, bins: 2 m at SLOD1, 4 m at SLOD2) are left out:
 below a pixel at those distances, and the wrap would make blobs.

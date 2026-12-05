@@ -1040,6 +1040,14 @@ components of the streamed world; an entity whose model has no component yet wai
 creates everything at once). `-SaHlodCreatesPerFrame=<n>` (2; 0 = no limit) far proxy components per frame. The
 smoke end logs `Component budget: … ms a frame; <n> instances waited, at most <k> at once`.
 
+The LOD chain (`docs/notes/world-slod.ru.md`, a visual deviation, on by default): SA's LOD models are not
+drawn; HD models are drawn until their LOD cell (the far proxies, from 300 m with the chain) is opaque, and
+SLOD1 (500 m cells) and SLOD2 (1000 m cells) from `tools/ue_world_slod.py` replace the LOD cells farther out.
+`-SaOriginalLods` draws SA's LOD models as the executable (LOD cells from 400 m, no SLODs);
+`-SaSlodDistance1=<m>` (650) / `-SaSlodDistance2=<m>` (1300) and `-SaSlodBand1=<m>` (75) / `-SaSlodBand2=<m>`
+(100) set where the levels fade in. The smoke end logs `LOD chain: on, <n> of <m> SLOD cells drawn, ...`.
+`tools\slod_frames.ps1` takes A/B frames and the cost of both modes in a build slot's editor (`-game`).
+
 `-SaInteriorAlphaTest` keeps the alpha test at 100/255 of draw-last world models in interiors too (bug 324, diagnostic): by default, as `CVisibilityPlugins::RenderEntity` (0x732B40) does while `CGame::currArea` is not 0, their alpha-tested materials take M_GtaWorld_AlphaDither there (`tools/ue_world_interior_alpha.py`: the alpha dithered against the temporal noise, with depth; without it the test stays) (`docs/notes/world-render-bugs.ru.md`, "Баг 324").
 
 Render-state churn (bug 280, `docs/notes/frame-evenness.ru.md`; host only, the picture is the same):
