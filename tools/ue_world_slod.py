@@ -456,9 +456,13 @@ def save_mesh(dynamic, path, materials, level, recompute_normals):
     slots = mesh.get_editor_property("static_materials")
     if len(slots) != len(materials):
         raise RuntimeError(f"{path}: {len(slots)} material slots for {len(materials)} materials")
-    for slot, material in zip(slots, materials):
-        slot.set_editor_property("material_interface", material)
-    mesh.set_editor_property("static_materials", slots)
+    # Setting the slots' material_interface on the copies get_editor_property returns and writing the
+    # list back left WorldGridMaterial in the asset (the first district build drew black shells).
+    for index, material in enumerate(materials):
+        mesh.set_material(index, material)
+    assigned = [slot.material_interface for slot in mesh.get_editor_property("static_materials")]
+    if assigned != list(materials):
+        raise RuntimeError(f"{path}: materials not assigned ({[m.get_name() if m else None for m in assigned]})")
     unreal.EditorAssetLibrary.set_metadata_tag(mesh, TAG, f"level={level}")
     unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
     return mesh.get_path_name()
