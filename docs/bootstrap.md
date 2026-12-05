@@ -975,7 +975,7 @@ exe) and the game's first frame comes when it is done, at most `-SaLoadingWarmup
 (`Loading warm-up: …` lines with the measured times). `-SaNoLoadingWarmup` queues every chunk at once as before
 (the screen then holds a full splash for the preload only). `-SaWarmupLog[=<s>]` logs one line a second for `<s>`
 (360) seconds from the game's first frame: frames, mean and longest frame, game, render, RHI and GPU times, the
-preload, async packages, PSO compiles and the host's streaming; `toolsun_warmup.ps1` runs it off screen with
+preload, async packages, PSO compiles and the host's streaming; `tools\run_warmup.ps1` runs it off screen with
 Play.cmd's options and a save loaded from the menu, `tools/warmup_report.py` sums it into minute windows.
 
 `-SaPedFarPoseRate=<n>` (deviation, off by default; bug 280) poses the bones of ambient peds farther than
