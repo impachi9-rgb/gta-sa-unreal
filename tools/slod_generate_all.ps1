@@ -32,9 +32,11 @@ $logs = Join-Path $Project 'build\slod-generate'
 New-Item -ItemType Directory -Force $logs | Out-Null
 $registry = Join-Path $Project 'Content\World\Slod\SlodRegistry.txt'
 $empty = Join-Path $Project 'Content\World\Slod\SlodEmpty.txt'
+$failed = Join-Path $Project 'Content\World\Slod\SlodFailed.txt'
 function Get-SlodCellCount {
+    # Cells done: built, empty, or failed (listed with the error; -SaSlodRetryFailed=1 retries them).
     $count = 0
-    foreach ($file in $registry, $empty) {
+    foreach ($file in $registry, $empty, $failed) {
         if (Test-Path $file) { $count += @(Get-Content $file | Where-Object { $_ -and -not $_.StartsWith('#') }).Count }
     }
     $count

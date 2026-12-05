@@ -78,6 +78,9 @@ Options (inside the -script string):
                                       grows with every model loaded, so a long run is split into
                                       several editor runs (tools/slod_generate_all.ps1)
     -SaSlodMinFreeGB=<gb>             stop before a cell when the content's drive has less free (5)
+    -SaSlodRetryFailed=1              with -SaSlodResume=1, build again the cells in SlodFailed.txt
+                                      (a cell whose build raised is listed there with the error, and
+                                      the run goes on with the next cell)
 
 The registry is rewritten after every cell, so a run that stops (a crash, a reboot, the limits
 above) keeps the cells it finished; the log ends with "World SLOD: all cells done" or "World SLOD:
@@ -310,7 +313,11 @@ class Source:
         rg = GS.lists.convert_uv_list_to_array(rg)
         ba = GS.lists.convert_uv_list_to_array(ba)
         if not valid1 or not valid2 or len(rg) != len(ba):
-            raise RuntimeError(f"{self.mesh.get_name()}: no night colours in UV1/UV2")
+            # A model imported without night colours (no UV1/UV2, e.g. LOD_lopolbrij1): the night
+            # bake keeps its day colours (this mesh is a copy of the day one), as a model without
+            # extra vertex colours has one prelight for day and night.
+            unreal.log_warning(f"World SLOD: {self.mesh.get_name()}: no night colours in UV1/UV2, night = day")
+            return
         colours = [unreal.LinearColor(a.x, a.y, b.x, b.y) for a, b in zip(rg, ba)]
         GS.colours.set_mesh_per_vertex_colors(self.night, GS.lists.convert_array_to_color_list(colours))
 
@@ -588,6 +595,9 @@ def main():
     empty_path = registry_path.parent / "SlodEmpty.txt"
     registry_rows = read_rows(registry_path)
     empty_rows = read_rows(empty_path)
+    failed_path = registry_path.parent / "SlodFailed.txt"
+    failed_rows = read_rows(failed_path)
+    retry_failed = argument("SaSlodRetryFailed", "0") == "1"
     built_cells = 0
     stopped = None
     levels = [int(v) for v in argument("SaSlodLevels", "1,2").split(",")]
@@ -619,6 +629,8 @@ def main():
             key = (str(level), str(cx), str(cy))
             if resume and key in empty_rows:
                 continue
+            if resume and key in failed_rows and not retry_failed:
+                continue
             if resume and key in registry_rows and library.does_asset_exist(registry_rows[key].split("\t")[3].split(".")[0]):
                 continue
             if stopped is None and max_cells and built_cells >= max_cells:
@@ -627,40 +639,50 @@ def main():
                 stopped = f"less than {min_free:g} GB free on the content's drive"
             if stopped is not None:
                 break
-            kept = []
-            for row in rows:
-                model = int(row["model_id"])
-                if model not in sources:
-                    mesh = unreal.load_asset(registry[model])
-                    if not isinstance(mesh, unreal.StaticMesh):
-                        sources[model] = None
-                    elif mesh.get_name().upper() in objects or ue_world_hlod.blends(mesh):
-                        sources[model] = None
+            try:
+                kept = []
+                for row in rows:
+                    model = int(row["model_id"])
+                    if model not in sources:
+                        mesh = unreal.load_asset(registry[model])
+                        if not isinstance(mesh, unreal.StaticMesh):
+                            sources[model] = None
+                        elif mesh.get_name().upper() in objects or ue_world_hlod.blends(mesh):
+                            sources[model] = None
+                        else:
+                            sources[model] = Source(mesh)
+                    if sources[model] is None:
+                        skipped["not in LOD cells"] += 1
                     else:
-                        sources[model] = Source(mesh)
-                if sources[model] is None:
-                    skipped["not in LOD cells"] += 1
+                        kept.append(row)
+                if not kept:
+                    continue
+                line, stats = build_cell(level, cx, cy, kept, sources, config, material)
+                built_cells += 1
+                if line is not None:
+                    registry_rows[key] = line
+                    write_rows(registry_path, registry_rows, REGISTRY_HEADER)
+                    if failed_rows.pop(key, None) is not None:
+                        write_rows(failed_path, failed_rows, "# level\tx\ty\terror: cells whose build failed (retried with -SaSlodRetryFailed=1)\n")
                 else:
-                    kept.append(row)
-            if not kept:
-                continue
-            line, stats = build_cell(level, cx, cy, kept, sources, config, material)
-            built_cells += 1
-            if line is not None:
-                registry_rows[key] = line
-                write_rows(registry_path, registry_rows, REGISTRY_HEADER)
-            else:
-                empty_rows[key] = "\t".join(key)
-                write_rows(empty_path, empty_rows, "# level\tx\ty: cells with nothing large enough for a shell\n")
-            for key, value in stats.items():
-                totals[f"L{level}_{key}"] += value
-            totals[f"L{level}_cells"] += 1
+                    empty_rows[key] = "\t".join(key)
+                    write_rows(empty_path, empty_rows, "# level\tx\ty: cells with nothing large enough for a shell\n")
+                for name, value in stats.items():
+                    totals[f"L{level}_{name}"] += value
+                totals[f"L{level}_cells"] += 1
+            except Exception as error:  # one bad model must not stop the map: the cell is listed
+                built_cells += 1
+                failed_rows[key] = "\t".join(key + (f"{type(error).__name__}: {error}".replace("\t", " "),))
+                write_rows(failed_path, failed_rows, "# level\tx\ty\terror: cells whose build failed (retried with -SaSlodRetryFailed=1)\n")
+                unreal.log_error(f"World SLOD: level {level} cell {cx},{cy} failed: {error}")
             unreal.SystemLibrary.collect_garbage()
         if stopped is not None:
             break
     write_rows(registry_path, registry_rows, REGISTRY_HEADER)
     unreal.log(f"World SLOD (generate, levels {levels}, region {region}, {round(time.time() - started)} s): "
                f"{ {k: round(v, 1) for k, v in totals.items()} }; skipped {dict(skipped)}; registry {registry_path}.")
+    if failed_rows:
+        unreal.log_warning(f"World SLOD: {len(failed_rows)} cells failed (SlodFailed.txt): {sorted(failed_rows)}")
     unreal.log(f"World SLOD: stopped ({stopped})" if stopped else "World SLOD: all cells done")
 
 
