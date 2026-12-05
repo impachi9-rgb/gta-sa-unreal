@@ -241,30 +241,26 @@ suggest splitting the issue.
    other tools add `Model: <model>, <effort>` (for example `Model: GPT Sol, high`). The owner uses
    it to decide how carefully to review.
 2. Push to the fork: `git push -u origin feature/<short-name>`.
-3. Fill [`.github/pull_request_template.md`](.github/pull_request_template.md) into a file and
-   open the PR against the project **as a draft**:
+3. Fill [`.github/pull_request_template.md`](.github/pull_request_template.md) into a file and,
+   after the required local checks pass, open a regular PR against the project:
 
    ```powershell
-   gh pr create --draft --repo sonochiwa/gta-sa-unreal --base main --head <github user>:feature/<short-name> --title "<what it does>" --body-file pr-body.md
+   gh pr create --repo sonochiwa/gta-sa-unreal --base main --head <github user>:feature/<short-name> --title "<what it does>" --body-file pr-body.md
    ```
 
    Every section of the template is filled, briefly: what changed, the exe addresses, the consumer
    (which host code calls it, or none), the oracle output and the deliberate breaks it caught, what
    was **not** checked, `Closes #<issue>`, the **Model** and the agent tool. Details live in the
    note; the PR links it instead of repeating it. A check fails the PR unless the body has a filled
-   `Model: <value>` line (an empty template line, `TODO`, `?` or `n/a` fail); it runs on drafts
-   too, so fix the body before the next step. Delete `pr-body.md` afterwards; it is not
-   committed. A draft is not reviewed and leaves the issue `claimed`.
-4. Show the human the draft's link and ask them to read the diff and the description themselves.
-   A PR the human has not read is not sent. Fix what they ask for (push again; the draft follows
-   the branch).
-5. Once the human says it is ready, mark it so:
-
-   ```powershell
-   gh pr ready <PR number> --repo sonochiwa/gta-sa-unreal
-   ```
-
-   Only now does `Closes #<issue>` move the issue to `in review`, and the maintainers review it.
+   `Model: <value>` line (an empty template line, `TODO`, `?` or `n/a` fail).
+   Delete `pr-body.md` afterwards; it is not committed.
+4. Publication means the author considers the PR ready to merge. Do not add a draft stage or wait
+   for a human to read the diff or approve publication. Share the PR link and validation results.
+   `Closes #<issue>` moves the issue to `in review` immediately for a regular PR.
+5. Follow CI and fix failures by pushing to the same branch. Required checks must pass before
+   merging; local executable-oracle results remain required because CI has no game executable.
+   Review happens during integration into `main` and may be done by an agent. Publication and
+   green checks do not automatically merge the PR; contributors still do not merge their own work.
 
 ## 6. Stay up to date
 

@@ -92,8 +92,10 @@ Do not start work on an issue someone else has claimed. If you want to help, say
 
 ## Sending the pull request
 
-- Open the PR as a draft (`gh pr create --draft`) until your human has read the diff, then mark it
-  ready (`gh pr ready <number>`); a draft is not reviewed (ONBOARDING.md, step 5).
+- Publish completed work as a regular PR (`gh pr create`, without `--draft`) after the required
+  local checks pass. Publication is the author's statement that it is ready to merge. There is
+  no separate human diff-reading or approval gate. Required CI checks must pass before merging;
+  review happens during integration into `main` and may be done by an agent (ONBOARDING.md, step 5).
 - Put `Closes #<issue>` in the PR description. Once the PR is ready (not a draft) the issue moves
   to `in review`; merging the PR closes it. A PR closed without merging, or turned back into a
   draft, moves the issue back to `claimed`.

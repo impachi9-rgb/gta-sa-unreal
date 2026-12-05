@@ -187,11 +187,14 @@ Finishing a piece of work:
   inside the worktree goes with the worktree.
 - Report in a few lines: the commit hash, what the oracle and the builds showed, and what was not
   checked. Do not describe unverified behaviour as working.
-- An outside contributor opens a pull request as a draft (`gh pr create --draft`), marks it ready
-  (`gh pr ready`) once their human has read the diff, and fills the template
-  `.github/pull_request_template.md`: what changed, the exe addresses, the oracle output and how
-  many deliberate breaks it caught, what was not checked, `Closes #<issue>`, and the required
-  **Model** line with the agent tool (ONBOARDING.md, step 5).
+- Publish completed work as a regular pull request (`gh pr create`, without `--draft`) after
+  the required local checks pass. Publication means the author considers the PR ready to merge;
+  CI must pass before merging. There is no separate human diff-reading or approval gate and no
+  mandatory draft stage. Review happens during integration into `main` and may be done by an
+  agent; a green check does not itself merge the PR.
+- Fill `.github/pull_request_template.md`: what changed, the exe addresses, the oracle output
+  and how many deliberate breaks it caught, what was not checked, `Closes #<issue>`, and the
+  required **Model** line with the agent tool (ONBOARDING.md, step 5).
 
 # Maintainer and coordinator only
 
