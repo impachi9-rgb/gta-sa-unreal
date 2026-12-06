@@ -20,7 +20,10 @@ param(
     [int]$CellsPerRun = 12,
     [double]$MinFreeGB = 5,
     [int]$MaxFailures = 3,
-    [string]$Extra = ''
+    [string]$Extra = '',
+    # Log prefix, for several runs at once on disjoint regions (-Region with edges on 1000 m lines,
+    # e.g. -1000,-2999,999,2999: the cell lists are shared under a lock, tools/ue_world_slod.py).
+    [string]$Tag = 'run'
 )
 (Get-Process -Id $PID).PriorityClass = 'Normal'
 $editor = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
@@ -53,7 +56,7 @@ while ($true) {
     if ($free -lt $MinFreeGB) { Write-Output ("stopped: {0:N1} GB free" -f $free); break }
     $run++
     $before = Get-SlodCellCount
-    $log = Join-Path $logs "run-$run.log"
+    $log = Join-Path $logs "$Tag-$run.log"
     $arguments = "`"$uproject`" -run=pythonscript `"-script=$script -SaSlodRegion=$Region -SaSlodLevels=$Levels " +
         "-SaSlodResume=1 -SaSlodMaxCells=$CellsPerRun -SaSlodMinFreeGB=$MinFreeGB $Extra`" -unattended -nosplash -nullrhi `"-abslog=$log`""
     $process = Start-Process -FilePath $editor -ArgumentList $arguments -WindowStyle Hidden -PassThru
@@ -62,7 +65,7 @@ while ($true) {
     $after = Get-SlodCellCount
     $text = if (Test-Path $log) { Get-Content -Raw $log } else { '' }
     $line = "{0:u} run {1}: exit {2}, cells {3} -> {4}, {5:N0} min so far" -f (Get-Date), $run, $process.ExitCode, $before, $after, ((Get-Date) - $started).TotalMinutes
-    Add-Content (Join-Path $logs 'progress.txt') $line
+    Add-Content (Join-Path $logs "progress-$Tag.txt") $line
     Write-Output $line
     if ($text -match 'World SLOD: all cells done') { Write-Output 'all cells done'; break }
     if ($text -match 'World SLOD: stopped \(less than') { Write-Output 'stopped: disk'; break }
