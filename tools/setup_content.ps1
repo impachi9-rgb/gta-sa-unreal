@@ -131,6 +131,9 @@ $ImportSteps = @(
     # The alpha-tested parents dither the LOD fade in their clip (ADR 0162); before the lit copies.
     @{ Kind = 'editor'; Run = 'ue_world_alphatest_dither.py' }
     @{ Kind = 'editor'; Run = 'ue_world_interior_alpha.py' }
+    # SaNormals for world geometry without normals (bug 349): the parameter in the world parents
+    # before the lit copies are made from them (the copies face such geometry up for the sun).
+    @{ Kind = 'editor'; Run = 'ue_world_no_normals.py'; Env = @{ SA_CONTENT_ROOT = '{content}' } }
     # Lit copies of the final world, ped and car parents and MPC_GtaSun for the Modern sun
     # (ADR 0155); adds assets only, the unlit parents stay.
     @{ Kind = 'editor'; Run = 'ue_lit_materials.py' }
