@@ -84,6 +84,9 @@ Options (inside the -script string):
                                       wide (40; 0: none)
     -SaSlodRebuildLandmarks=1         with -SaSlodResume=1, build again the cells that hold a landmark
                                       but have no landmark mesh (cells built before landmarks)
+    -SaSlodRebuildTrees=1             with -SaSlodResume=1, build again the cells not listed in
+                                      SlodTrees.txt (built before trees were kept out of the shell,
+                                      bug 351); every build lists its cell there
     -SaSlodRetryFailed=1              with -SaSlodResume=1, build again the cells in SlodFailed.txt
                                       (a cell whose build raised is listed there with the error, and
                                       the run goes on with the next cell)
@@ -94,6 +97,7 @@ stopped (<reason>)".
 """
 from collections import defaultdict
 import math
+import os
 import shutil
 from pathlib import Path
 import sys
@@ -106,6 +110,7 @@ from sa_paths import lookup as sa_lookup  # noqa: E402
 import ue_world_hlod  # noqa: E402
 import ue_world_lods  # noqa: E402
 from world_coordinates import gta_position_to_unreal  # noqa: E402
+from world_ipl import ContentPaths, definitions, records  # noqa: E402
 
 NEEDS_RENDERER = False
 ROOT = "/Game/World/Slod"
@@ -113,6 +118,7 @@ MATERIAL = "/Game/SaMaterials/World/M_GtaSlod"
 TAG = "SaWorldSlod"
 DISTRICT = "1500,-2000,3000,-1000"
 MAP = "-3000,-3000,3000,3000"
+TREES_HEADER = "# level\tx\ty: cells built with trees kept out of the shell (bug 351)\n"
 REGISTRY_HEADER = ("# level\tx\ty\tshell mesh\tcutout mesh\tgta box\tgta pivot\tinstances\tshell triangles\t"
                    "cutout triangles\tcutout sections\ttexture KB\tbuild seconds\n")
 CUTOUT_PARENTS = ("M_GtaWorld_AlphaTest", "M_GtaWorld_AlphaTestOpaque")
@@ -122,9 +128,17 @@ WHITE = "/Engine/EngineResources/WhiteSquareTexture"  # the samplers' default in
 # Per level: cell size (m), voxel (m), simplification tolerance (m), albedo and light map sizes,
 # and the smallest model radius (m) in the shell.
 LEVELS = {
-    1: dict(cell=500.0, voxel=1.0, tolerance=0.5, albedo=1024, light=512, min_radius=2.0),
-    2: dict(cell=1000.0, voxel=2.5, tolerance=1.25, albedo=512, light=256, min_radius=4.0),
+    1: dict(cell=500.0, voxel=1.0, tolerance=0.5, albedo=1024, light=512, min_radius=2.0, trees=True),
+    2: dict(cell=1000.0, voxel=2.5, tolerance=1.25, albedo=512, light=256, min_radius=4.0, trees=False),
 }
+# Bug 351: a tree's trunk is opaque and its crown alpha-tested, so the shell kept the trunk and
+# dropped the crown, and with SA's LOD models gone nothing drew the crown beyond the LOD cells: bare
+# trunks ("needles") on the horizon. A tree (the exe's tree or palm type, IDE flag 0x2000 or 0x4000,
+# CAtomicModelInfo::GetIsAnyTree 0x4212C0; or a model whose materials are at least half
+# alpha-tested, as veg_tree3 without the type) is never in the shell. SLOD1 merges it as it is
+# (LOD 0, own materials, crown and trunk) into the cell's second mesh; SLOD2 (from 1300 m) leaves it
+# out whole. A trunk without its crown is never drawn.
+IDE_TREE_TYPES = 0x2000 | 0x4000
 # Towers (the City Hall tower, the downtown towers) are seen from far over everything else, and a
 # shell makes them a pale stepped block: the voxel steps show along their outline and the albedo is
 # one mean colour per material, so their windows are gone. A model at least this tall (its bounding
@@ -311,6 +325,10 @@ class Source:
         self._material_colours(self.albedo, [unreal.LinearColor(linear(c[0]), linear(c[1]), linear(c[2]), 1.0)
                                              for c in self.means])
         self._soups = None
+        self.ide_tree = False  # set by main() from the IDE flags
+
+    def tree(self):
+        return self.ide_tree or (bool(self.cut_ids) and len(self.cut_ids) * 2 >= len(self.materials))
 
     def landmark(self, height):
         """A tower: at least height metres tall, taller than it is wide (hillsides and long
@@ -489,16 +507,38 @@ def save_mesh(dynamic, path, materials, level, recompute_normals):
     return mesh.get_path_name()
 
 
+def ide_flags(content):
+    """{model id: IDE flags} of the level's objs and tobj rows (flags: the last column of objs, the
+    third from last of tobj, which ends with the hours on and off)."""
+    paths = ContentPaths(content)
+    models, _, _ = definitions(paths, ["maps/default.dat", "maps/gta.dat"])
+    flags = {}
+    for ide in sorted({m["ide"] for m in models.values()}):
+        for kind, row, _ in records(paths.resolve(ide), {"objs", "tobj"}):
+            try:
+                flags[int(row[0])] = int(row[-3] if kind == "tobj" else row[-1])
+            except ValueError:
+                pass
+    return flags
+
+
 def build_cell(level, cx, cy, rows, sources, config, material, landmark_height):
     started = time.time()
     cell = config["cell"]
     name = f"{level}_{cx}_{cy}".replace("-", "m")
     pivot = ((cx + 0.5) * cell, (cy + 0.5) * cell, 0.0)
-    landmark_rows = [r for r in rows if sources[int(r["model_id"])].landmark(landmark_height)]
+    tree_rows = [r for r in rows if sources[int(r["model_id"])].tree()]
+    tree_keys = {r["key"] for r in tree_rows}
+    landmark_rows = [r for r in rows if r["key"] not in tree_keys and sources[int(r["model_id"])].landmark(landmark_height)]
     landmark_keys = {r["key"] for r in landmark_rows}
     shell_rows = [r for r in rows if sources[int(r["model_id"])].radius >= config["min_radius"]
-                  and sources[int(r["model_id"])].soups() is not None and r["key"] not in landmark_keys]
-    stats = dict(instances=len(rows), shell_instances=len(shell_rows), landmark_instances=len(landmark_rows),
+                  and sources[int(r["model_id"])].soups() is not None and r["key"] not in landmark_keys
+                  and r["key"] not in tree_keys]
+    # Trees in SLOD1 above the level's smallest radius (shrubs and saplings stay out, as in the shell).
+    kept_trees = [r for r in tree_rows if config["trees"] and sources[int(r["model_id"])].radius >= config["min_radius"]]
+    landmark_rows = landmark_rows + kept_trees
+    stats = dict(instances=len(rows), shell_instances=len(shell_rows), landmark_instances=len(landmark_rows) - len(kept_trees),
+                 tree_instances=len(kept_trees), trees_left_out=len(tree_rows) - len(kept_trees),
                  dropped_cutout_parts=sum(len(sources[int(r["model_id"])].cut_ids) for r in rows))
     shell_triangles = 0
     texture_kb = 0
@@ -568,8 +608,8 @@ def build_cell(level, cx, cy, rows, sources, config, material, landmark_height):
             unreal.MaterialEditingLibrary.set_material_instance_texture_parameter_value(instance, f"Slod{map_name}", asset)
         unreal.EditorAssetLibrary.save_loaded_asset(instance, False)
         shell_path = save_mesh(shell, f"{ROOT}/SM_Slod_{name}", [instance], level, recompute_normals=True)
-    # The second mesh: the landmarks as they are (LOD 0, own materials, alpha-tested parts too).
-    # Other alpha-tested parts are left to the LOD cells.
+    # The second mesh: the landmarks and (SLOD1) the trees as they are (LOD 0, own materials,
+    # alpha-tested parts too). Other alpha-tested parts are left to the LOD cells.
     cut_path = "-"
     cut_triangles = 0
     cut_sections = 0
@@ -583,7 +623,8 @@ def build_cell(level, cx, cy, rows, sources, config, material, landmark_height):
         cut_triangles = merged.get_triangle_count()
         cut_path = save_mesh(merged, f"{ROOT}/SM_SlodLandmarks_{name}", merged_materials, level, recompute_normals=False)
         cut_sections = len(unreal.load_asset(cut_path).get_editor_property("static_materials"))
-        stats["landmarks"] = sorted({sources[int(r["model_id"])].mesh.get_name() for r in landmark_rows})
+        stats["landmarks"] = sorted({sources[int(r["model_id"])].mesh.get_name() for r in landmark_rows
+                                     if r["key"] not in tree_keys})
     seconds = round(time.time() - started, 1)
     stats.update(shell_triangles=shell_triangles, cut_triangles=cut_triangles, cut_sections=cut_sections,
                  texture_kb=texture_kb, seconds=seconds)
@@ -606,9 +647,35 @@ def read_rows(path):
 
 def write_rows(path, rows, header):
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
+    temporary = path.with_suffix(f".{os.getpid()}.tmp")
     temporary.write_text(header + "\n".join(sorted(rows.values())) + "\n", encoding="utf-8")
     temporary.replace(path)  # never a half-written registry
+
+
+def update_row(path, key, line, header):
+    """Sets (or with line None removes) one row of a list file, re-read under a lock file: several
+    editors building disjoint regions (tools/slod_generate_all.ps1 -Region) share the lists."""
+    lock = path.with_suffix(".lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(600):
+        try:
+            handle = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            time.sleep(0.1)
+    else:
+        raise RuntimeError(f"{lock} held for a minute: remove it if no editor is running")
+    try:
+        rows = read_rows(path)
+        if line is None:
+            rows.pop(key, None)
+        else:
+            rows[key] = line
+        write_rows(path, rows, header)
+        return rows
+    finally:
+        os.close(handle)
+        os.unlink(lock)
 
 
 def main():
@@ -646,6 +713,10 @@ def main():
     content = argument("SaContent", ue_world_hlod.CONTENT)
     landmark_height = float(argument("SaSlodLandmarkHeight", str(LANDMARK_HEIGHT)))
     rebuild_landmarks = argument("SaSlodRebuildLandmarks", "0") == "1"
+    rebuild_trees = argument("SaSlodRebuildTrees", "0") == "1"
+    trees_path = registry_path.parent / "SlodTrees.txt"
+    trees_rows = read_rows(trees_path)
+    tree_models = {model for model, flags in ide_flags(content).items() if flags & IDE_TREE_TYPES}
 
     registry = ue_world_lods.registry()
     objects = ue_world_hlod.object_dat_models(content)
@@ -678,6 +749,11 @@ def main():
             # -SaSlodRebuildLandmarks=1: a built cell without a landmark mesh is built again when
             # it holds a landmark (decided below, once its models are loaded).
             recheck = built and rebuild_landmarks and registry_rows[key].split("\t")[4] == "-"
+            # -SaSlodRebuildTrees=1: a built cell not in SlodTrees.txt (built before bug 351's
+            # trees-out-of-the-shell) is built again.
+            if built and rebuild_trees and key not in trees_rows:
+                recheck = False
+                built = False
             if built and not recheck:
                 continue
             if stopped is None and max_cells and built_cells >= max_cells:
@@ -698,6 +774,7 @@ def main():
                             sources[model] = None
                         else:
                             sources[model] = Source(mesh)
+                            sources[model].ide_tree = model in tree_models
                     if sources[model] is None:
                         skipped["not in LOD cells"] += 1
                     else:
@@ -710,12 +787,15 @@ def main():
                 built_cells += 1
                 if line is not None:
                     registry_rows[key] = line
-                    write_rows(registry_path, registry_rows, REGISTRY_HEADER)
+                    update_row(registry_path, key, line, REGISTRY_HEADER)
                     if failed_rows.pop(key, None) is not None:
-                        write_rows(failed_path, failed_rows, "# level\tx\ty\terror: cells whose build failed (retried with -SaSlodRetryFailed=1)\n")
+                        update_row(failed_path, key, None, "# level\tx\ty\terror: cells whose build failed (retried with -SaSlodRetryFailed=1)\n")
                 else:
                     empty_rows[key] = "\t".join(key)
-                    write_rows(empty_path, empty_rows, "# level\tx\ty: cells with nothing large enough for a shell\n")
+                    update_row(empty_path, key, empty_rows[key], "# level\tx\ty: cells with nothing large enough for a shell\n")
+                    if registry_rows.pop(key, None) is not None:  # a rebuilt cell that only held trees
+                        update_row(registry_path, key, None, REGISTRY_HEADER)
+                update_row(trees_path, key, "\t".join(key), TREES_HEADER)
                 for name, value in stats.items():
                     if not isinstance(value, (int, float)):
                         continue
@@ -724,12 +804,11 @@ def main():
             except Exception as error:  # one bad model must not stop the map: the cell is listed
                 built_cells += 1
                 failed_rows[key] = "\t".join(key + (f"{type(error).__name__}: {error}".replace("\t", " "),))
-                write_rows(failed_path, failed_rows, "# level\tx\ty\terror: cells whose build failed (retried with -SaSlodRetryFailed=1)\n")
+                update_row(failed_path, key, failed_rows[key], "# level\tx\ty\terror: cells whose build failed (retried with -SaSlodRetryFailed=1)\n")
                 unreal.log_error(f"World SLOD: level {level} cell {cx},{cy} failed: {error}")
             unreal.SystemLibrary.collect_garbage()
         if stopped is not None:
             break
-    write_rows(registry_path, registry_rows, REGISTRY_HEADER)
     unreal.log(f"World SLOD (generate, levels {levels}, region {region}, {round(time.time() - started)} s): "
                f"{ {k: round(v, 1) for k, v in totals.items()} }; skipped {dict(skipped)}; registry {registry_path}.")
     if failed_rows:
