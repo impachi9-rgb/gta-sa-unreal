@@ -1863,7 +1863,9 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     }
     // -SaHeldLog (diagnostic, bug 351): every 5 s, the held entities (bug 291) drawn in view
     // beyond their own draw radius, with their fade, set and materials.
-    if (SaRunParam(TEXT("SaHeldLog")) && ListReaches.Num() > 0)
+    // -SaDrawnLog: every drawn instance in view instead (with a narrow -SaFov=, what is there).
+    const bool bDrawnLog = SaRunParam(TEXT("SaDrawnLog"));
+    if ((SaRunParam(TEXT("SaHeldLog")) && ListReaches.Num() > 0) || bDrawnLog)
     {
         static double NextHeldLog = 0.0;
         const double Now = FPlatformTime::Seconds();
@@ -1875,7 +1877,8 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
             FString Sample;
             for (const auto& [Entity, Instance] : Instances)
             {
-                if (Entity >= ListReaches.Num() || ListReaches[Entity] <= 0.f || EntityFade[Entity] <= 0.f || OffScreen(Entity))
+                const bool bHeld = Entity < ListReaches.Num() && ListReaches[Entity] > 0.f;
+                if ((!bHeld && !bDrawnLog) || EntityFade[Entity] <= 0.f || OffScreen(Entity))
                 {
                     continue;
                 }
@@ -1883,12 +1886,12 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
                 const sa::Vector3& P = Entities[Entity].position;
                 const float Distance = FMath::Sqrt((P.x - C.x) * (P.x - C.x) + (P.y - C.y) * (P.y - C.y) + (P.z - C.z) * (P.z - C.z));
                 const float Own = RendererInputs.lodDistMultiplier * M.drawDistance;
-                if (Distance <= Own)
+                if (Distance <= Own && !bDrawnLog)
                 {
                     continue;
                 }
                 ++Count;
-                if (Count <= 40)
+                if (Count <= 120)
                 {
                     const sa::IdeModel* Ide = Core.Model(Entities[Entity].model);
                     FString Materials;
@@ -1906,7 +1909,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
                         }
                     }
                     Sample += FString::Printf(TEXT("\n  %hs (flags 0x%x) at %.0f m, own %.0f m, reach %.0f m, fade %.2f, set %d, alpha %d, draw-last %d, materials %s"),
-                        Ide ? Ide->name.c_str() : "?", Ide ? Ide->flags : 0, Distance, Own, ListReaches[Entity], EntityFade[Entity],
+                        Ide ? Ide->name.c_str() : "?", Ide ? Ide->flags : 0, Distance, Own, bHeld ? ListReaches[Entity] : 0.f, EntityFade[Entity],
                         Instance.Set, static_cast<int32>(Core.Renderer().EntityAlpha(Entity)), Entities[Entity].drawLast ? 1 : 0, *Materials);
                 }
             }
