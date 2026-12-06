@@ -103,7 +103,11 @@ SA_CORE_API ShadowSetup ChooseShadows(const ShadowRequest& request);
 // CastRealTimeShadowSectorList (0x70A7E0) skip such entities. The sun's shadows stand in for those
 // shadows (and for the stencil ones), so such a model keeps its unlit material: it draws the
 // executable's colour C in sun and shade alike and still casts. Every street tree and palm has the
-// flag (veg_tree3, veg_palm04...). `shadowsOnAll` (-SaSunShadowsOnAll) gives every model the sun,
+// flag (veg_tree3, veg_palm04...). The executable's own vegetation types stay unlit too: IDE
+// flags 0x2000 and 0x4000, which SetAtomicModelInfoFlags (0x5B3B20) turns into the atomic model's
+// tree and palm type (CAtomicModelInfo::GetIsAnyTree 0x4212C0; CEntity::ModifyMatrixForTreeInWind
+// 0x534E90 sways them). 35 trees and 5 palms carry the type without 0x80, among them the Flint
+// County pines and redwoods (sm_fir_tallgroup, sm_redwood_, tree_hipoly04). `shadowsOnAll` (-SaSunShadowsOnAll) gives every model the sun,
 // the look before bug 350.
 SA_CORE_API bool ModelTakesSun(std::uint32_t ideFlags, bool shadowsOnAll);
 

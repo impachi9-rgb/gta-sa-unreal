@@ -431,7 +431,7 @@ bool WorldModelTakesSun(uint32 IdeFlags)
     if (S.UnlitModels++ == 0)
     {
         UE_LOG(LogSaSunLight, Display, TEXT("Sun light: world models with IDE flag 0x80 (the executable casts no "
-            "shadow onto them: trees, palms) keep their unlit materials and only cast (bug 350; -SaSunShadowsOnAll lights them)."));
+            "shadow onto them) or the tree or palm type (0x2000, 0x4000) keep their unlit materials and only cast (bug 350; -SaSunShadowsOnAll lights them)."));
     }
     return false;
 }

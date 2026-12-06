@@ -145,7 +145,10 @@ void DontCastShadowsOnFlag() {
     Check(!ModelTakesSun(0x80, false), "0x80 model keeps unlit");
     Check(!ModelTakesSun(0x4 | 0x80 | 0x8000 | 0x200000, false), "veg_tree3 flags keep unlit");
     Check(ModelTakesSun(0x80, true), "-SaSunShadowsOnAll lights it");
-    Check(ModelTakesSun(0x2000, false), "tree flag alone is not the rule");
+    Check(!ModelTakesSun(0x4 | 0x2000 | 0x8000 | 0x200000, false), "sm_fir_tallgroup flags (tree, no 0x80) keep unlit");
+    Check(!ModelTakesSun(0x4 | 0x4000, false), "palm without 0x80 keeps unlit");
+    Check(ModelTakesSun(0x1000 | 0x8000 | 0x400000, false), "damageable, flyer and cover bits do not count");
+    Check(ModelTakesSun(0x6000, true), "-SaSunShadowsOnAll lights trees too");
 }
 
 }  // namespace

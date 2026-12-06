@@ -46,7 +46,7 @@ ShadowSetup ChooseShadows(const ShadowRequest& request) {
 }
 
 bool ModelTakesSun(std::uint32_t ideFlags, bool shadowsOnAll) {
-    return shadowsOnAll || (ideFlags & kIdeDontCastShadowsOn) == 0;
+    return shadowsOnAll || (ideFlags & (kIdeDontCastShadowsOn | kIdeTree | kIdePalm)) == 0;
 }
 
 }  // namespace sa::sunlight
