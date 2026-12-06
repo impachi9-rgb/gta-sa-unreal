@@ -1878,7 +1878,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
             for (const auto& [Entity, Instance] : Instances)
             {
                 const bool bHeld = Entity < ListReaches.Num() && ListReaches[Entity] > 0.f;
-                if ((!bHeld && !bDrawnLog) || EntityFade[Entity] <= 0.f || OffScreen(Entity))
+                if ((!bHeld && !bDrawnLog) || EntityFade[Entity] <= 0.f || (!bDrawnLog && OffScreen(Entity)))
                 {
                     continue;
                 }
@@ -1886,12 +1886,12 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
                 const sa::Vector3& P = Entities[Entity].position;
                 const float Distance = FMath::Sqrt((P.x - C.x) * (P.x - C.x) + (P.y - C.y) * (P.y - C.y) + (P.z - C.z) * (P.z - C.z));
                 const float Own = RendererInputs.lodDistMultiplier * M.drawDistance;
-                if (Distance <= Own && !bDrawnLog)
+                if (bDrawnLog ? Distance < 700.f : Distance <= Own)
                 {
                     continue;
                 }
                 ++Count;
-                if (Count <= 120)
+                if (Count <= 3000)
                 {
                     const sa::IdeModel* Ide = Core.Model(Entities[Entity].model);
                     FString Materials;
