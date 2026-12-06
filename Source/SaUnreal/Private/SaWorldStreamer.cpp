@@ -1861,6 +1861,58 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
             AddInstance(Move.Key, Instance.Model, Move.Value, EntityFade[Move.Key]);
         }
     }
+    // -SaHeldLog (diagnostic, bug 351): every 5 s, the held entities (bug 291) drawn in view
+    // beyond their own draw radius, with their fade, set and materials.
+    if (SaRunParam(TEXT("SaHeldLog")) && ListReaches.Num() > 0)
+    {
+        static double NextHeldLog = 0.0;
+        const double Now = FPlatformTime::Seconds();
+        if (Now >= NextHeldLog)
+        {
+            NextHeldLog = Now + 5.0;
+            const sa::Vector3& C = RendererInputs.camera.Position();
+            int32 Count = 0;
+            FString Sample;
+            for (const auto& [Entity, Instance] : Instances)
+            {
+                if (Entity >= ListReaches.Num() || ListReaches[Entity] <= 0.f || EntityFade[Entity] <= 0.f || OffScreen(Entity))
+                {
+                    continue;
+                }
+                const sa::RenderModel& M = Core.Renderer().Models()[static_cast<std::size_t>(Entities[Entity].model)];
+                const sa::Vector3& P = Entities[Entity].position;
+                const float Distance = FMath::Sqrt((P.x - C.x) * (P.x - C.x) + (P.y - C.y) * (P.y - C.y) + (P.z - C.z) * (P.z - C.z));
+                const float Own = RendererInputs.lodDistMultiplier * M.drawDistance;
+                if (Distance <= Own)
+                {
+                    continue;
+                }
+                ++Count;
+                if (Count <= 40)
+                {
+                    const sa::IdeModel* Ide = Core.Model(Entities[Entity].model);
+                    FString Materials;
+                    if (const FModelComponent* Entry = Components.Find(Instance.Model))
+                    {
+                        if (const UInstancedStaticMeshComponent* Component = Entry->Sets[Instance.Set].Component)
+                        {
+                            for (int32 Slot = 0; Slot < Component->GetNumMaterials(); ++Slot)
+                            {
+                                const UMaterialInterface* Material = Component->GetMaterial(Slot);
+                                const UMaterial* Base = Material ? Material->GetMaterial() : nullptr;
+                                Materials += FString::Printf(TEXT("%s%s"), Slot ? TEXT(",") : TEXT(""),
+                                    Base ? *Base->GetName() : TEXT("-"));
+                            }
+                        }
+                    }
+                    Sample += FString::Printf(TEXT("\n  %hs (flags 0x%x) at %.0f m, own %.0f m, reach %.0f m, fade %.2f, set %d, alpha %d, draw-last %d, materials %s"),
+                        Ide ? Ide->name.c_str() : "?", Ide ? Ide->flags : 0, Distance, Own, ListReaches[Entity], EntityFade[Entity],
+                        Instance.Set, static_cast<int32>(Core.Renderer().EntityAlpha(Entity)), Entities[Entity].drawLast ? 1 : 0, *Materials);
+                }
+            }
+            UE_LOG(LogSaStreaming, Display, TEXT("Held log: %d held entities in view beyond their own radius:%s"), Count, *Sample);
+        }
+    }
     ++PopInFrameCount;
     SA_CSV_PHASE(PhaseScope, "StreamerSwapMeter");
     const bool bSwapLog = SaRunParam(TEXT("SaSwapLog"));
