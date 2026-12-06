@@ -1886,7 +1886,7 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
                 const sa::Vector3& P = Entities[Entity].position;
                 const float Distance = FMath::Sqrt((P.x - C.x) * (P.x - C.x) + (P.y - C.y) * (P.y - C.y) + (P.z - C.z) * (P.z - C.z));
                 const float Own = RendererInputs.lodDistMultiplier * M.drawDistance;
-                if (bDrawnLog ? Distance < 700.f : Distance <= Own)
+                if (!bDrawnLog && Distance <= Own)
                 {
                     continue;
                 }
@@ -1908,8 +1908,8 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
                             }
                         }
                     }
-                    Sample += FString::Printf(TEXT("\n  %hs (flags 0x%x) pos %.1f,%.1f,%.1f at %.0f m, own %.0f m, reach %.0f m, fade %.2f, set %d, alpha %d, draw-last %d, materials %s"),
-                        Ide ? Ide->name.c_str() : "?", Ide ? Ide->flags : 0, P.x, P.y, P.z, Distance, Own, bHeld ? ListReaches[Entity] : 0.f, EntityFade[Entity],
+                    Sample += FString::Printf(TEXT("\n  %hs (flags 0x%x) pos %.1f,%.1f,%.1f bound %.1f,%.1f,%.1f r %.1f at %.0f m, own %.0f m, reach %.0f m, fade %.2f, set %d, alpha %d, draw-last %d, materials %s"),
+                        Ide ? Ide->name.c_str() : "?", Ide ? Ide->flags : 0, P.x, P.y, P.z, M.boundCentre.x, M.boundCentre.y, M.boundCentre.z, M.boundRadius, Distance, Own, bHeld ? ListReaches[Entity] : 0.f, EntityFade[Entity],
                         Instance.Set, static_cast<int32>(Core.Renderer().EntityAlpha(Entity)), Entities[Entity].drawLast ? 1 : 0, *Materials);
                 }
             }
