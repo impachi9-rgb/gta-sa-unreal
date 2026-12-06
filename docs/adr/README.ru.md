@@ -320,3 +320,4 @@ flowchart LR
 | [0223](0223-weapon-tick-rate.ru.md) | шаг игрока с оружием подшагами 500 Гц, ходьба с прицелом на 100 Гц (как SA-MP) | предложено | `-SaWeaponTickExe`, `-SaWeaponTickHz=<n>`, `-SaAimMoveHz=<n>`, `-SaAimMoveSamp=0` |
 | [0224](0224-lod-chain.ru.md) | цепочка LOD из HD-моделей вместо LOD-моделей SA | предложено (прототип на районе Грув-стрит – Гантон – Айдлвуд) | `-SaOriginalLods`, `-SaSlodDistance1/2=`, `-SaSlodBand1/2=`, `tools/ue_world_slod.py -SaWorldSlod=restore` |
 | [0225](0225-drop-sa-lods.ru.md) | LOD-модели SA не конвертируются | предложено | `tools/setup_content.ps1 -KeepSaLods`, `-SaOriginalLods` |
+| [0226](0226-slod-landmarks.ru.md) | башни в SLOD — своей геометрией, не в оболочке | предложено | `-SaOriginalLods`, `-SaSlodLandmarkHeight=0` |

@@ -5,7 +5,10 @@
 # Run it again to continue. It stops when the log says "World SLOD: all cells done", when the
 # content's drive has less than -MinFreeGB free, or after -MaxFailures runs in a row without a new cell.
 #
-#   tools\slod_generate_all.ps1 [-Region map] [-Project <folder with SaUnreal.uproject and Content\>]
+#   tools\slod_generate_all.ps1 [-Region map] [-Project <folder with SaUnreal.uproject and Content\>] [-Extra <options>]
+#
+# -Extra passes options to the script, e.g. '-SaSlodRebuildLandmarks=1' builds again the cells built
+# before the landmark meshes that hold a landmark (a rebuilt cell counts as progress).
 #
 # Content/ is shared by every session: only the coordinator (or a session it asked) runs this.
 # Logs: <Project>\build\slod-generate\run-<n>.log; build\slod-generate\progress.txt has one line per run.
@@ -16,7 +19,8 @@ param(
     [string]$Project = '',
     [int]$CellsPerRun = 12,
     [double]$MinFreeGB = 5,
-    [int]$MaxFailures = 3
+    [int]$MaxFailures = 3,
+    [string]$Extra = ''
 )
 (Get-Process -Id $PID).PriorityClass = 'Normal'
 $editor = 'C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe'
@@ -51,7 +55,7 @@ while ($true) {
     $before = Get-SlodCellCount
     $log = Join-Path $logs "run-$run.log"
     $arguments = "`"$uproject`" -run=pythonscript `"-script=$script -SaSlodRegion=$Region -SaSlodLevels=$Levels " +
-        "-SaSlodResume=1 -SaSlodMaxCells=$CellsPerRun -SaSlodMinFreeGB=$MinFreeGB`" -unattended -nosplash -nullrhi `"-abslog=$log`""
+        "-SaSlodResume=1 -SaSlodMaxCells=$CellsPerRun -SaSlodMinFreeGB=$MinFreeGB $Extra`" -unattended -nosplash -nullrhi `"-abslog=$log`""
     $process = Start-Process -FilePath $editor -ArgumentList $arguments -WindowStyle Hidden -PassThru
     try { $process.PriorityClass = 'Normal' } catch {}
     $process.WaitForExit()
@@ -62,7 +66,8 @@ while ($true) {
     Write-Output $line
     if ($text -match 'World SLOD: all cells done') { Write-Output 'all cells done'; break }
     if ($text -match 'World SLOD: stopped \(less than') { Write-Output 'stopped: disk'; break }
-    if ($after -gt $before) { $failures = 0 } else {
+    $rebuilt = ([regex]::Matches($text, 'World SLOD: level \d+ cell -?\d+,-?\d+: \{')).Count
+    if ($after -gt $before -or $rebuilt -gt 0) { $failures = 0 } else {
         $failures++
         if ($failures -ge $MaxFailures) { Write-Output "stopped: $failures runs without a new cell (see $log)"; break }
     }

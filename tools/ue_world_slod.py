@@ -54,7 +54,8 @@ The instances are those of the LOD cells (ue_world_hlod.eligible_rows: HD, not i
 object.dat objects, not blended), so a SLOD cell holds exactly what the LOD cells it covers hold
 and the streamer can hide those cells when it draws the SLOD (sa::WorldSlod).
 
-Writes /Game/World/Slod/SM_Slod_<level>_<x>_<y> (shell),
+Writes /Game/World/Slod/SM_Slod_<level>_<x>_<y> (shell), SM_SlodLandmarks_<level>_<x>_<y> (tall models
+as they are, see LANDMARK_HEIGHT),
 T_Slod_<level>_<x>_<y>_{Albedo,Day,Night,Param}, MI_Slod_<level>_<x>_<y>, and
 Content/World/Slod/SlodRegistry.txt (one row per cell, read by the host).
 
@@ -78,6 +79,11 @@ Options (inside the -script string):
                                       grows with every model loaded, so a long run is split into
                                       several editor runs (tools/slod_generate_all.ps1)
     -SaSlodMinFreeGB=<gb>             stop before a cell when the content's drive has less free (5)
+    -SaSlodLandmarkHeight=<m>         models at least this tall go into the cell's landmark mesh as
+                                      they are, not into the shell, when also taller than
+                                      wide (40; 0: none)
+    -SaSlodRebuildLandmarks=1         with -SaSlodResume=1, build again the cells that hold a landmark
+                                      but have no landmark mesh (cells built before landmarks)
     -SaSlodRetryFailed=1              with -SaSlodResume=1, build again the cells in SlodFailed.txt
                                       (a cell whose build raised is listed there with the error, and
                                       the run goes on with the next cell)
@@ -119,6 +125,15 @@ LEVELS = {
     1: dict(cell=500.0, voxel=1.0, tolerance=0.5, albedo=1024, light=512, min_radius=2.0),
     2: dict(cell=1000.0, voxel=2.5, tolerance=1.25, albedo=512, light=256, min_radius=4.0),
 }
+# Towers (the City Hall tower, the downtown towers) are seen from far over everything else, and a
+# shell makes them a pale stepped block: the voxel steps show along their outline and the albedo is
+# one mean colour per material, so their windows are gone. A model at least this tall (its bounding
+# box, metres) and taller than it is wide is left out of the shell and merged as it is, from its LOD
+# 0 with its own materials, into the cell's second mesh (the registry's "cutout mesh" column, drawn
+# and faded with the shell). In the City Hall's 500 m cell that is LAcityhall2_LAn and
+# LanOfficeBlok1; hillsides (hillpalos01_LAs: 246 x 57 x 214 m) stay in the shell.
+# -SaSlodLandmarkHeight=<m> sets it, 0 puts every model in the shell.
+LANDMARK_HEIGHT = 40.0
 RESOLUTION = {256: "RESOLUTION256", 512: "RESOLUTION512", 1024: "RESOLUTION1024", 2048: "RESOLUTION2048",
               4096: "RESOLUTION4096"}
 
@@ -268,6 +283,9 @@ class Source:
     def __init__(self, mesh):
         self.mesh = mesh
         self.radius = radius(mesh)
+        extent = mesh.get_bounds().box_extent
+        self.height = extent.z * 2.0 / 100.0
+        self.width = max(extent.x, extent.y) * 2.0 / 100.0
         lod = unreal.GeometryScriptMeshReadLOD()
         lod.set_editor_property("lod_index", 0)
         self.full = copy_from(mesh)
@@ -293,6 +311,13 @@ class Source:
         self._material_colours(self.albedo, [unreal.LinearColor(linear(c[0]), linear(c[1]), linear(c[2]), 1.0)
                                              for c in self.means])
         self._soups = None
+
+    def landmark(self, height):
+        """A tower: at least height metres tall, taller than it is wide (hillsides and long
+        buildings, also tall by their box, stay in the shell) and mostly opaque (tall trees, a bark
+        and a leaf material, stay with the other alpha-tested parts in the LOD cells)."""
+        return (height > 0 and self.height >= height and self.height >= self.width
+                and len(self.cut_ids) * 2 < len(self.materials))
 
     def soups(self):
         """(day, night, param, albedo) of the model's opaque triangles (the shell's soup), or None."""
@@ -464,18 +489,21 @@ def save_mesh(dynamic, path, materials, level, recompute_normals):
     return mesh.get_path_name()
 
 
-def build_cell(level, cx, cy, rows, sources, config, material):
+def build_cell(level, cx, cy, rows, sources, config, material, landmark_height):
     started = time.time()
     cell = config["cell"]
     name = f"{level}_{cx}_{cy}".replace("-", "m")
     pivot = ((cx + 0.5) * cell, (cy + 0.5) * cell, 0.0)
+    landmark_rows = [r for r in rows if sources[int(r["model_id"])].landmark(landmark_height)]
+    landmark_keys = {r["key"] for r in landmark_rows}
     shell_rows = [r for r in rows if sources[int(r["model_id"])].radius >= config["min_radius"]
-                  and sources[int(r["model_id"])].soups() is not None]
-    stats = dict(instances=len(rows), shell_instances=len(shell_rows),
+                  and sources[int(r["model_id"])].soups() is not None and r["key"] not in landmark_keys]
+    stats = dict(instances=len(rows), shell_instances=len(shell_rows), landmark_instances=len(landmark_rows),
                  dropped_cutout_parts=sum(len(sources[int(r["model_id"])].cut_ids) for r in rows))
     shell_triangles = 0
     texture_kb = 0
-    if not shell_rows:
+    shell_path = "-"
+    if not shell_rows and not landmark_rows:
         unreal.log(f"World SLOD: level {level} cell {cx},{cy}: nothing large enough for a shell {stats}")
         return None, stats
     if shell_rows:
@@ -540,10 +568,22 @@ def build_cell(level, cx, cy, rows, sources, config, material):
             unreal.MaterialEditingLibrary.set_material_instance_texture_parameter_value(instance, f"Slod{map_name}", asset)
         unreal.EditorAssetLibrary.save_loaded_asset(instance, False)
         shell_path = save_mesh(shell, f"{ROOT}/SM_Slod_{name}", [instance], level, recompute_normals=True)
-    # No cutout mesh: the alpha-tested parts are left to the LOD cells.
+    # The second mesh: the landmarks as they are (LOD 0, own materials, alpha-tested parts too).
+    # Other alpha-tested parts are left to the LOD cells.
     cut_path = "-"
     cut_triangles = 0
     cut_sections = 0
+    if landmark_rows:
+        merged = unreal.DynamicMesh()
+        merged_materials = []
+        for row in landmark_rows:
+            source = sources[int(row["model_id"])]
+            merged_materials = list(GS.edit.append_mesh_with_materials(
+                merged, merged_materials, source.full, source.materials, relative_transform(row, pivot), True)[1])
+        cut_triangles = merged.get_triangle_count()
+        cut_path = save_mesh(merged, f"{ROOT}/SM_SlodLandmarks_{name}", merged_materials, level, recompute_normals=False)
+        cut_sections = len(unreal.load_asset(cut_path).get_editor_property("static_materials"))
+        stats["landmarks"] = sorted({sources[int(r["model_id"])].mesh.get_name() for r in landmark_rows})
     seconds = round(time.time() - started, 1)
     stats.update(shell_triangles=shell_triangles, cut_triangles=cut_triangles, cut_sections=cut_sections,
                  texture_kb=texture_kb, seconds=seconds)
@@ -604,6 +644,8 @@ def main():
     only = argument("SaSlodCell", "")
     only = tuple(int(v) for v in only.split(",")) if only else None
     content = argument("SaContent", ue_world_hlod.CONTENT)
+    landmark_height = float(argument("SaSlodLandmarkHeight", str(LANDMARK_HEIGHT)))
+    rebuild_landmarks = argument("SaSlodRebuildLandmarks", "0") == "1"
 
     registry = ue_world_lods.registry()
     objects = ue_world_hlod.object_dat_models(content)
@@ -631,7 +673,12 @@ def main():
                 continue
             if resume and key in failed_rows and not retry_failed:
                 continue
-            if resume and key in registry_rows and library.does_asset_exist(registry_rows[key].split("\t")[3].split(".")[0]):
+            built = resume and key in registry_rows and any(
+                path != "-" and library.does_asset_exist(path.split(".")[0]) for path in registry_rows[key].split("\t")[3:5])
+            # -SaSlodRebuildLandmarks=1: a built cell without a landmark mesh is built again when
+            # it holds a landmark (decided below, once its models are loaded).
+            recheck = built and rebuild_landmarks and registry_rows[key].split("\t")[4] == "-"
+            if built and not recheck:
                 continue
             if stopped is None and max_cells and built_cells >= max_cells:
                 stopped = f"{max_cells} cells built, more remain"
@@ -657,7 +704,9 @@ def main():
                         kept.append(row)
                 if not kept:
                     continue
-                line, stats = build_cell(level, cx, cy, kept, sources, config, material)
+                if recheck and not any(sources[int(r["model_id"])].landmark(landmark_height) for r in kept):
+                    continue
+                line, stats = build_cell(level, cx, cy, kept, sources, config, material, landmark_height)
                 built_cells += 1
                 if line is not None:
                     registry_rows[key] = line
@@ -668,6 +717,8 @@ def main():
                     empty_rows[key] = "\t".join(key)
                     write_rows(empty_path, empty_rows, "# level\tx\ty: cells with nothing large enough for a shell\n")
                 for name, value in stats.items():
+                    if not isinstance(value, (int, float)):
+                        continue
                     totals[f"L{level}_{name}"] += value
                 totals[f"L{level}_cells"] += 1
             except Exception as error:  # one bad model must not stop the map: the cell is listed
