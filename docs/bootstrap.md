@@ -1504,7 +1504,8 @@ A wandering ambient ped scans for the nearest car every 500 ms; a car in its way
   the visible sun above 10 degrees instead of the stencil shadow direction, `-SaSunShadowDistance=<m>`
   (120) and `-SaSunCascades=<n>` (3) set the cascades, `-SaSunKeepExeShadows` keeps the
   executable's shadows too (diagnostic). World models with IDE flag 0x80 (the executable casts no
-  shadow onto them: every street tree and palm) keep their unlit materials (bug 350);
+  shadow onto them: every street tree and palm) and the tree and palm types (0x2000, 0x4000:
+  the Flint County pines) keep their unlit materials (bug 350);
   `-SaSunShadowsOnAll` gives them the lit copies too. `-SaSunRayTraced` (or `-SaGfx=light:sunrt`, the "Sun RT"
   value) traces the sun's shadows instead of the cascades on a run that can trace rays (D3D12, a DXR
   card; ADR 0180, docs/notes/ray-tracing.ru.md): it turns `r.RayTracing.Enable` on (0 otherwise),
