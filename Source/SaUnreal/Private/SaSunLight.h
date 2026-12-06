@@ -24,6 +24,8 @@ class UMeshComponent;
 //   -SaSunShadowDistance=<m>    the cascades' reach in metres (default 120)
 //   -SaSunCascades=<n>          cascades (default 3)
 //   -SaSunKeepExeShadows        keep the executable's shadows too (diagnostic: both at once)
+//   -SaSunShadowsOnAll          world models with IDE flag 0x80 (every street tree and palm) take
+//                               the lit copies too (the look before bug 350, ADR 0229)
 //   -SaSunRayTraced             hardware ray-traced shadows instead of the cascades (ADR 0180,
 //                               docs/notes/ray-tracing.ru.md; also -SaGfx=light:sunrt). Needs a run
 //                               that can trace rays (D3D12, a DXR card); elsewhere the cascades,
@@ -56,6 +58,10 @@ UMaterialInterface* LitParent(UMaterialInterface* Parent);
 // goes off (world models, peds). Call after its materials are set. Its materials must not be
 // dynamic instances another system keeps pointers to.
 void Track(UMeshComponent& Component);
+
+// Whether a world model of these IDE flags is tracked: models the executable casts no shadow onto
+// (flag 0x80, sa::sunlight::ModelTakesSun) keep their unlit materials, still casting (bug 350).
+bool WorldModelTakesSun(uint32 IdeFlags);
 
 // The world ends: drop the light, the cached copies and the tracked components.
 void Reset();

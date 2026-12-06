@@ -1,5 +1,6 @@
 #include "SunLight.h"
 
+#include "MapData.h"
 #include "StencilShadows.h"
 
 #include <algorithm>
@@ -42,6 +43,10 @@ ShadowSetup ChooseShadows(const ShadowRequest& request) {
     setup.distanceMetres = std::clamp(request.cascadeDistanceMetres, 10.0f, 2000.0f);
     setup.cascades = std::clamp<std::int32_t>(request.cascades, 1, 10);
     return setup;
+}
+
+bool ModelTakesSun(std::uint32_t ideFlags, bool shadowsOnAll) {
+    return shadowsOnAll || (ideFlags & kIdeDontCastShadowsOn) == 0;
 }
 
 }  // namespace sa::sunlight

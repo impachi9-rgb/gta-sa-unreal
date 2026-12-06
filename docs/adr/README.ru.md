@@ -323,3 +323,4 @@ flowchart LR
 | [0226](0226-slod-landmarks.ru.md) | башни в SLOD — своей геометрией, не в оболочке | предложено | `-SaOriginalLods`, `-SaSlodLandmarkHeight=0` |
 | [0227](0227-pr-publication-readiness.ru.md) | ADR: Публикация PR означает готовность автора к слиянию | принято | Это правило разработки, не поведение игры. |
 | [0228](0228-sun-level-normals.ru.md) | солнце освещает геометрию мира без нормалей как горизонтальную | предложено | `tools\run_content_scripts.ps1 "ue_world_no_normals.py --restore"` |
+| [0229](0229-sun-dont-cast-shadows-on.ru.md) | модели с флагом IDE 0x80 не берут солнце | предложено | `-SaSunShadowsOnAll` |

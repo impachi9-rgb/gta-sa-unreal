@@ -28,6 +28,7 @@ enum class IdeKind : std::uint8_t { Object, TimeObject, AnimatedObject };
 constexpr std::uint32_t kIdeDrawLast = 0x4;
 constexpr std::uint32_t kIdeAdditive = 0x8;
 constexpr std::uint32_t kIdeNoZBufferWrite = 0x40;
+constexpr std::uint32_t kIdeDontCastShadowsOn = 0x80; // CBaseModelInfo MI_DONT_CAST_SHADOWS
 constexpr std::uint32_t kIdeDisableBackfaceCulling = 0x200000;
 
 // One objs / tobj / anim line: CFileLoader::LoadObject (0x5B3C60), LoadTimeObject
