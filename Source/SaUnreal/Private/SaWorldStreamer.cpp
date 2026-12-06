@@ -1792,9 +1792,29 @@ void FSaWorldStreamer::Draw(const sa::RendererInputs& RendererInputs)
     };
     const auto OffScreen = [&](int32 Entity) { return !InView(Entity, RendererInputs.camera); };
     KeptOffScreen = 0;
+    // -SaHideModels=a,b (diagnostic): those models are not drawn.
+    static TSaPerRunOnce<TArray<FString>> HiddenNamesOnce;
+    const TArray<FString>& HiddenNames = HiddenNamesOnce.Get([]
+    {
+        FString Text;
+        TArray<FString> Names;
+        if (FParse::Value(SaCommandLine(), TEXT("SaHideModels="), Text, false))
+        {
+            Text.ParseIntoArray(Names, TEXT(","));
+        }
+        return Names;
+    });
     for (const auto& [Entity, Instance] : Instances)
     {
         float Value = Fade[Entity];
+        if (HiddenNames.Num() > 0)
+        {
+            const sa::IdeModel* Ide = Core.Model(Entities[Entity].model);
+            if (Ide && HiddenNames.Contains(FString(UTF8_TO_TCHAR(Ide->name.c_str()))))
+            {
+                Value = 0.f;
+            }
+        }
         if (Value > 0.f)
         {
             ++(Entities[Entity].numLodChildren > 0 ? DrawnLodCount : Drawn);
