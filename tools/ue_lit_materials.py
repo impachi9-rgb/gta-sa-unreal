@@ -90,6 +90,7 @@ SHADOW_ONLY = [
     f"{WORLD}/M_GtaWorld_Alpha",
 ]
 WORLD_REFLECTS = {f"{WORLD}/M_GtaWorld", f"{WORLD}/M_GtaWorld_AlphaTest", f"{WORLD}/M_GtaWorld_AlphaTestOpaque"}
+NORMALS = "SaNormals"               # world parents' scalar: 0 on geometry without normals (bug 349)
 CAR_REFLECTS = {f"{PEDS}/M_GtaCarVertex", f"{PEDS}/M_GtaCarVertex_AlphaTest"}
 SUFFIXES = (("_Lit", False), ("_Lit_TwoSided", True))
 MP = unreal.MaterialProperty
@@ -296,6 +297,46 @@ def split(material, path):
     material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
 
 
+def level_normal(material):
+    """Normal = lerp(world up in tangent space, (0, 0, 1), SaNormals) on a world copy whose parent has
+    the parameter (tools/ue_world_no_normals.py, bug 349): geometry without normals (SaNormals 0 on its
+    instances) faces up for the sun instead of the importer's flat per-triangle normals. A copy of a
+    parent without the parameter keeps the vertex normal (logged)."""
+    names = []
+    pending = [lib().get_material_property_input_node(material, MP.MP_EMISSIVE_COLOR)]
+    seen = []
+    while pending:
+        node = pending.pop()
+        if node is None or node in seen:
+            continue
+        seen.append(node)
+        if isinstance(node, unreal.MaterialExpressionScalarParameter):
+            names.append(str(node.get_editor_property("parameter_name")))
+        pending.extend(lib().get_inputs_for_material_expression(material, node))
+    if NORMALS not in names:
+        unreal.log_warning(f"Lit materials: {material.get_path_name()} has no {NORMALS} "
+                           f"(run tools/ue_world_no_normals.py): the sun keeps the importer's normals")
+        return
+    x, y = -1200, 1800
+    scalar = lib().create_material_expression(material, unreal.MaterialExpressionScalarParameter, x, y)
+    scalar.set_editor_property("parameter_name", NORMALS)
+    scalar.set_editor_property("default_value", 1.0)
+    up = lib().create_material_expression(material, unreal.MaterialExpressionConstant3Vector, x, y + 150)
+    up.set_editor_property("constant", unreal.LinearColor(0.0, 0.0, 1.0, 0.0))
+    to_tangent = lib().create_material_expression(material, unreal.MaterialExpressionTransform, x + 250, y + 150)
+    to_tangent.set_editor_property("transform_source_type",
+                                   unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD)
+    to_tangent.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_TANGENT)
+    vertex = lib().create_material_expression(material, unreal.MaterialExpressionConstant3Vector, x + 250, y + 300)
+    vertex.set_editor_property("constant", unreal.LinearColor(0.0, 0.0, 1.0, 0.0))
+    blend = lib().create_material_expression(material, unreal.MaterialExpressionLinearInterpolate, x + 500, y + 150)
+    connect(up, "", to_tangent, "")
+    connect(to_tangent, "", blend, "A")
+    connect(vertex, "", blend, "B")
+    connect(scalar, "", blend, "Alpha")
+    lib().connect_material_property(blend, "", MP.MP_NORMAL)
+
+
 def collection_parameters():
     share = unreal.CollectionScalarParameter()
     share.set_editor_property("parameter_name", SHARE)
@@ -366,6 +407,8 @@ def make(path, kind, dry):
         shadow_pass_depth(copy, depth_clips(copy))
         if kind == "lit":
             split(copy, path)
+            if path in WORLD_REFLECTS:
+                level_normal(copy)
         else:
             copy.set_editor_property("cast_dynamic_shadow_as_masked", True)
         errors = lib().recompile_material(copy)
