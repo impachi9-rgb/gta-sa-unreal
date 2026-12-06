@@ -533,6 +533,12 @@ model component none of whose instances is drawn is hidden, so it costs no draw 
 (`-SaKeepHiddenComponents` keeps it, diagnostic); the `Streaming: ...` smoke line counts the
 components and the hidden ones.
 
+Diagnostics for "what is this on screen" (bug 351): `-SaHeldLog` logs every 5 s the entities the
+far proxies hold (bug 291) that are drawn in view beyond their own radius, with position, bound
+sphere, fade, instance set and base materials; `-SaDrawnLog` logs every drawn instance that way;
+`-SaHideModels=name1,name2` does not draw those IDE models. With a narrow `-SaFov=4` and the
+positions projected onto the frame, they name an object in a few runs.
+
 The streamed world reads its requests visible and near first (a deviation, docs/notes/streaming.ru.md,
 bugs 83 and 91): a read takes up to 16 models in that order, wherever they lie in the IMG, and
 both channels are serviced every step. The log line `Streaming: ...` says which streaming and
