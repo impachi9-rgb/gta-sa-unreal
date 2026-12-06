@@ -1,8 +1,8 @@
 # Moves backlog issues along with the pull requests that close them (docs/backlog.md).
 #   PR opened/edited/reopened/marked ready with "Closes #N" (or Fixes/Resolves): issue N gets
 #     `in review`, loses `free`/`claimed`; an unassigned issue is assigned to the PR author.
-#     A draft PR changes nothing: the contributor opens it as a draft until their human has read
-#     the diff (ONBOARDING.md, step 5), and `gh pr ready` moves the issue to `in review`.
+#     Completed work is published as a regular PR (ONBOARDING.md, step 5), so opening it moves
+#     the issue to `in review`. A draft PR changes nothing until it is marked ready.
 #   PR closed without merging, or turned back into a draft: issue N goes back to `claimed`
 #     (assigned) or `free`.
 #   PR merged: GitHub itself closes issue N through the keyword.

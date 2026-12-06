@@ -321,3 +321,4 @@ flowchart LR
 | [0224](0224-lod-chain.ru.md) | цепочка LOD из HD-моделей вместо LOD-моделей SA | предложено (прототип на районе Грув-стрит – Гантон – Айдлвуд) | `-SaOriginalLods`, `-SaSlodDistance1/2=`, `-SaSlodBand1/2=`, `tools/ue_world_slod.py -SaWorldSlod=restore` |
 | [0225](0225-drop-sa-lods.ru.md) | LOD-модели SA не конвертируются | предложено | `tools/setup_content.ps1 -KeepSaLods`, `-SaOriginalLods` |
 | [0226](0226-slod-landmarks.ru.md) | башни в SLOD — своей геометрией, не в оболочке | предложено | `-SaOriginalLods`, `-SaSlodLandmarkHeight=0` |
+| [0227](0227-pr-publication-readiness.ru.md) | ADR: Публикация PR означает готовность автора к слиянию | принято | Это правило разработки, не поведение игры. |

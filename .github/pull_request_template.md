@@ -1,6 +1,7 @@
 <!--
-Fill every section; write "none" where nothing applies. The agent drafts it, the human reads the
-diff and this text before sending. Rules: AGENTS.md; the walk-through: ONBOARDING.md.
+Fill every section; write "none" where nothing applies. Publish a regular PR after required
+local checks pass. Publication states the author's readiness to merge; CI and integration review
+must still pass. No separate human approval is required. Rules: AGENTS.md; ONBOARDING.md.
 -->
 
 Closes #
@@ -52,4 +53,4 @@ ADR only for a real decision (docs/adr/new-<slug>.ru.md; the maintainer numbers 
 - [ ] Every commit carries the model in a trailer: `Co-Authored-By: <model> <noreply@...>` (as Claude Code writes it) or `Model: <model>, <effort>`.
 - [ ] No game file, converted content, `Content/` asset or table copied out of the executable is committed.
 - [ ] The core builds headless and the whole `ctest` has no failure.
-- [ ] The human who sends this PR has read the diff.
+- [ ] The author considers this PR ready to merge; required local validation results are recorded above.
