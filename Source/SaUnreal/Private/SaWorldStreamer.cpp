@@ -769,7 +769,12 @@ UInstancedStaticMeshComponent* FSaWorldStreamer::ComponentFor(int32 Model, int32
             {
                 ApplyInteriorBlend(*Component, true);
             }
-            SaSunLight::Track(*Component);
+            // Bug 350: models the executable casts no shadow onto (IDE flag 0x80) stay unlit.
+            const sa::IdeModel* Ide = Core.Model(KeyModel(Model));
+            if (SaSunLight::WorldModelTakesSun(Ide ? Ide->flags : 0u))
+            {
+                SaSunLight::Track(*Component);
+            }
         }
         Component->SetupAttachment(Root->GetRootComponent());
         Component->RegisterComponent();

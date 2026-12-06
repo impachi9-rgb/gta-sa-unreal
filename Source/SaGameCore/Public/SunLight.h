@@ -95,4 +95,16 @@ struct ShadowSetup {
 
 SA_CORE_API ShadowSetup ChooseShadows(const ShadowRequest& request);
 
+// Whether a world model takes the sun (its lit material copies, so its shading and the sun's
+// shadow on it), bug 350. The executable projects no shadow onto an entity whose model has IDE
+// flag 0x80: SetBaseModelInfoFlags (0x5B3AD0) sets
+// MI_DONT_CAST_SHADOWS, CFileLoader::LoadObjectInstance (0x538090) copies it to
+// CEntity::bDontCastShadowsOn, and CShadows::CastShadowSectorList (0x70A470) and
+// CastRealTimeShadowSectorList (0x70A7E0) skip such entities. The sun's shadows stand in for those
+// shadows (and for the stencil ones), so such a model keeps its unlit material: it draws the
+// executable's colour C in sun and shade alike and still casts. Every street tree and palm has the
+// flag (veg_tree3, veg_palm04...). `shadowsOnAll` (-SaSunShadowsOnAll) gives every model the sun,
+// the look before bug 350.
+SA_CORE_API bool ModelTakesSun(std::uint32_t ideFlags, bool shadowsOnAll);
+
 }  // namespace sa::sunlight

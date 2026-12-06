@@ -54,6 +54,8 @@ struct FSunState
     bool bRead = false;
     bool bOn = false;
     bool bKeepExeShadows = false;
+    bool bShadowsOnAll = false;   // -SaSunShadowsOnAll (bug 350)
+    int32 UnlitModels = 0;        // world models kept unlit by flag 0x80
     float Share = sa::sunlight::Inputs::kDefaultShare;
     sa::sunlight::Direction Direction = sa::sunlight::Direction::StencilShadows;
     float DistanceMetres = sa::sunlight::ShadowRequest::kDefaultCascadeDistance;
@@ -141,6 +143,7 @@ void ReadOptions()
     FParse::Value(SaCommandLine(), TEXT("SaSunAngle="), S.SourceAngleDegrees);
     S.SourceAngleDegrees = FMath::Clamp(S.SourceAngleDegrees, 0.f, 5.f);
     S.bKeepExeShadows = SaRunParam(TEXT("SaSunKeepExeShadows"));
+    S.bShadowsOnAll = SaRunParam(TEXT("SaSunShadowsOnAll"));
     FParse::Value(SaCommandLine(), TEXT("SaSunShare="), S.Share);
     S.Share = FMath::Clamp(S.Share, 0.f, 1.f);
     FString Direction;
@@ -415,6 +418,22 @@ void Track(UMeshComponent& Component)
     {
         MakeLit(Entry);
     }
+}
+
+bool WorldModelTakesSun(uint32 IdeFlags)
+{
+    ReadOptions();
+    FSunState& S = State();
+    if (sa::sunlight::ModelTakesSun(IdeFlags, S.bShadowsOnAll))
+    {
+        return true;
+    }
+    if (S.UnlitModels++ == 0)
+    {
+        UE_LOG(LogSaSunLight, Display, TEXT("Sun light: world models with IDE flag 0x80 (the executable casts no "
+            "shadow onto them: trees, palms) keep their unlit materials and only cast (bug 350; -SaSunShadowsOnAll lights them)."));
+    }
+    return false;
 }
 
 void Reset()

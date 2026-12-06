@@ -138,6 +138,16 @@ void ShadowMethod() {
     Check(Near(setup.distanceMetres, 2000.0f), "ray traced distance clamped");
 }
 
+// Bug 350: models the executable casts no shadow onto keep their unlit materials.
+void DontCastShadowsOnFlag() {
+    Check(ModelTakesSun(0, false), "plain model takes the sun");
+    Check(ModelTakesSun(0x4 | 0x200000, false), "draw-last two-sided model without 0x80 takes the sun");
+    Check(!ModelTakesSun(0x80, false), "0x80 model keeps unlit");
+    Check(!ModelTakesSun(0x4 | 0x80 | 0x8000 | 0x200000, false), "veg_tree3 flags keep unlit");
+    Check(ModelTakesSun(0x80, true), "-SaSunShadowsOnAll lights it");
+    Check(ModelTakesSun(0x2000, false), "tree flag alone is not the rule");
+}
+
 }  // namespace
 
 int main() {
@@ -146,6 +156,7 @@ int main() {
     SkyDirection();
     StrengthAndShare();
     SplitKeepsTheExecutableColour();
+    DontCastShadowsOnFlag();
     if (failures != 0) {
         std::cerr << failures << " failures\n";
         return 1;
